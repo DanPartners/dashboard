@@ -5,6 +5,7 @@ import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { columnName, columnOf, DEFAULT_BOARD } from "@/lib/board";
 import { amountLabel, signedPence } from "@/lib/addons";
 import { dishesFor, draftKey } from "@/lib/create-order";
+import { sellable } from "@/lib/drafts";
 import { isDanError } from "@/lib/errors";
 import { formatPence, orderLabel, primaryName, secondaryName } from "@/lib/format";
 import { listTime } from "@/lib/history";
@@ -278,7 +279,7 @@ function OrderEditor({ order, justSaved, onSaved }: { order: Order; justSaved: b
   const dirty = Boolean(preview.problem) || Boolean(preview.applied && (preview.applied.changes.length > 0 || preview.applied.lines.length > 0));
   const total = preview.applied?.order.totalPence ?? order.totalPence;
   const difference = preview.applied ? paidDifference(preview.applied.order) : null;
-  const matches = search.trim() ? dishesFor(items, categories, null, search).slice(0, 6) : [];
+  const matches = search.trim() ? dishesFor(sellable(items), categories, null, search).slice(0, 6) : [];
   // The add-ons the bill can carry: the ones on it (as they were sold), then the shop's others.
   const onBill = order.addons ?? [];
   const billChoices: { id: string; nameEn: string; nameZh: string; kind: Addon["kind"]; value: number; sold: boolean }[] = [

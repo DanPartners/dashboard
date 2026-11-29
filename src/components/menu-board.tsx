@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { countDrafts, publishPatch, withCount } from "@/lib/drafts";
 import { isDanError } from "@/lib/errors";
 import { formatPence, parsePoundsToPence, primaryName, secondaryName } from "@/lib/format";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
@@ -47,6 +48,7 @@ export function MenuBoard() {
   const [notice, setNotice] = useState<string | null>(null);
   // The chosen category, or the first one if it has gone.
   const active = categories.some((category) => category.id === categoryId) ? categoryId : categories[0]?.id;
+  const drafts = countDrafts(items);
   const visible = useMemo(
     () => (shop.snapshot?.items ?? []).filter((item) => item.categoryId === active).sort((a, b) => a.number - b.number),
     [active, shop.snapshot?.items],
@@ -55,6 +57,11 @@ export function MenuBoard() {
   return (
     <div>
       <PageTitle title={t("menuTitle")} gloss={locale === "zh-Hant" ? "Menu" : "餐牌"} />
+      {drafts > 0 ? (
+        <p className="mb-4 max-w-xl border border-accent-ink px-3 py-2 text-sm text-accent-ink" role="status" data-testid="menu-drafts-notice">
+          {withCount(t(drafts === 1 ? "menuDraftsNoticeOne" : "menuDraftsNotice"), drafts)}
+        </p>
+      ) : null}
       {!isOwner ? <p className="mb-4 max-w-xl text-sm text-ink-soft" data-testid="menu-counter-note">{t("menuCounterNote")}</p> : null}
       {isOwner ? <SettingsReadOnlyNote className="mb-4" /> : null}
       {canEdit ? (
@@ -119,8 +126,18 @@ export function MenuBoard() {
                     </span>
                     <span className="mt-1 flex gap-3 pl-[3.25rem] text-sm text-ink-soft">
                       <span className="font-zh">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
+                      {item.draft ? (
+                        <span className="border border-accent-ink px-1.5 font-display text-xs tracking-[0.14em] text-accent-ink uppercase" data-testid="draft-badge">
+                          {t("menuDraft")}
+                        </span>
+                      ) : null}
                       {item.soldOut ? <span className="font-display tracking-[0.14em] text-accent-ink uppercase">{t("menuSoldOut")}</span> : null}
                     </span>
+                    {item.draft ? (
+                      <span className="mt-1 block pl-[3.25rem] text-sm text-ink-soft" data-testid="draft-note">
+                        {t("menuDraftNote")}
+                      </span>
+                    ) : null}
                     {item.allergens.length > 0 ? (
                       <span className="mt-1 block pl-[3.25rem] text-xs tracking-wide text-ink-soft uppercase">
                         {item.allergens.map((allergen) => t(ALLERGEN_KEY[allergen])).join(" · ")}
@@ -133,6 +150,23 @@ export function MenuBoard() {
                     ) : null}
                   </button>
                   <DishPhoto photo={item.photo} size="thumb" className="mt-1 size-11 shrink-0 border border-rule" />
+                  {/* Publishing is the owner's: staff with the PIN only mark dishes sold out. */}
+                  {canEdit ? (
+                    <button
+                      type="button"
+                      className="mt-1 min-h-11 min-w-24 cursor-pointer border border-rule px-2 font-display text-sm hover:bg-paper-deep"
+                      data-testid="publish-toggle"
+                      aria-label={`${item.draft ? t("menuPublish") : t("menuUnpublish")} ${item.number} ${item.nameEn}`}
+                      onClick={() => {
+                        setNotice(null);
+                        void shop.updateItem(item.id, publishPatch(item)).catch((error: unknown) => {
+                          setNotice(isDanError(error) ? error.message : t("errGeneric"));
+                        });
+                      }}
+                    >
+                      {item.draft ? t("menuPublish") : t("menuUnpublish")}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     role="switch"

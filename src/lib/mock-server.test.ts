@@ -65,6 +65,18 @@ describe("mock shop", () => {
     ).rejects.toMatchObject({ code: "sold_out" });
   });
 
+  it("keeps a draft patch, and refuses to sell a draft", async () => {
+    const shop = server();
+    const items = (await shop.getMenu()).items;
+    expect(items.every((item) => item.draft === false)).toBe(true);
+    const rice = items.find((item) => item.number === 80)!;
+    expect((await shop.updateMenuItem(rice.id, { draft: true })).draft).toBe(true);
+    expect((await shop.getMenu()).items.find((item) => item.number === 80)?.draft).toBe(true);
+    await expect(shop.createOrder({ source: "counter", fulfilment: "collection", lines: [{ number: 80, qty: 1 }] })).rejects.toMatchObject({ code: "unknown_item" });
+    expect((await shop.updateMenuItem(rice.id, { draft: false })).draft).toBe(false);
+    await expect(shop.createOrder({ source: "counter", fulfilment: "collection", lines: [{ number: 80, qty: 1 }] })).resolves.toBeTruthy();
+  });
+
   it("expands a set meal onto kitchen stations without charging the parts twice", async () => {
     const shop = server();
     const order = await shop.createOrder({

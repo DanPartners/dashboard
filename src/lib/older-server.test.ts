@@ -21,11 +21,15 @@ describe("a shop server from before dish photos", () => {
     );
     const menu = await new GraphQLDanClient("http://shop.test", "token").getMenu();
     expect(menu.items[0].id).toBe("item-81");
-    // Asked with options, then with photos, then with neither.
-    expect(asked).toHaveLength(3);
-    expect(asked[0]).toContain("options");
-    expect(asked[1]).not.toContain("options");
-    expect(asked[2]).not.toContain("photo");
+    // Asked with drafts, then with options, then with photos, then with none of them.
+    expect(asked).toHaveLength(4);
+    expect(asked[0]).toContain("draft");
+    expect(asked[1]).toContain("options");
+    expect(asked[1]).not.toContain("draft");
+    expect(asked[2]).not.toContain("options");
+    expect(asked[3]).not.toContain("photo");
+    // A server that does not say counts every dish as for sale.
+    expect(menu.items[0].draft).toBe(false);
   });
 
   it("still saves a dish, once", async () => {
@@ -42,6 +46,27 @@ describe("a shop server from before dish photos", () => {
     const saved = await new GraphQLDanClient("http://shop.test", "token").updateMenuItem("item-81", { soldOut: true });
     expect(saved.id).toBe("item-81");
     expect(asked.filter((query) => !query.includes("photo"))).toHaveLength(1);
+  });
+});
+
+describe("drafts on the wire", () => {
+  it("asks for draft with every dish and sends a draft patch", async () => {
+    const asked: { query: string; variables: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as { query: string; variables: Record<string, unknown> };
+        asked.push(body);
+        if (body.query.includes("catalog")) return reply({ data: { catalog: { categories: [], items: [{ id: "item-1", draft: true }] } } });
+        return reply({ data: { updateItem: { id: "item-1", draft: false } } });
+      }),
+    );
+    const client = new GraphQLDanClient("http://shop.test", "token");
+    expect((await client.getMenu()).items[0].draft).toBe(true);
+    expect((await client.updateMenuItem("item-1", { draft: false })).draft).toBe(false);
+    expect(asked).toHaveLength(2);
+    expect(asked.every((call) => /\bdraft\b/.test(call.query.replace("Catalog", "")))).toBe(true);
+    expect(asked[1].variables.patch).toEqual({ draft: false });
   });
 });
 

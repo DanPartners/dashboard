@@ -226,6 +226,8 @@ export type MenuItem = {
   station: string;
   allergens: Allergen[];
   soldOut: boolean;
+  /** A draft is on the owner's menu only: customers never see it and no order can take it. */
+  draft: boolean;
   kind: "item" | "set";
   includes: MenuInclude[];
   /** The dish's photo, `images/<hash>`, served by the Dan cloud at the shop's address. */
@@ -245,6 +247,8 @@ export type NewMenuItem = {
   station?: string;
   allergens?: Allergen[];
   options?: OptionGroup[];
+  /** Starts as a draft when true. Left out, the dish is for sale. */
+  draft?: boolean;
 };
 
 /** A category's names. A name given in one language only is used for both. */
@@ -265,6 +269,7 @@ export type MenuItemPatch = Partial<
     | "station"
     | "allergens"
     | "soldOut"
+    | "draft"
     | "options"
   >
 >;

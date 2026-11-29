@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { countDrafts, publishPatch, sellable, withCount } from "./drafts";
+
+const dishes = [
+  { number: 1, draft: false },
+  { number: 2, draft: true },
+  { number: 3, draft: true },
+  { number: 4, draft: false },
+];
+
+describe("draft dishes", () => {
+  it("counts the drafts", () => {
+    expect(countDrafts(dishes)).toBe(2);
+    expect(countDrafts([])).toBe(0);
+    expect(countDrafts([{ draft: false }])).toBe(0);
+  });
+
+  it("leaves drafts out of what can be sold, keeping the order", () => {
+    expect(sellable(dishes).map((dish) => dish.number)).toEqual([1, 4]);
+    expect(sellable([{ draft: true }])).toEqual([]);
+  });
+
+  it("builds the publish and unpublish patch", () => {
+    expect(publishPatch({ draft: true })).toEqual({ draft: false });
+    expect(publishPatch({ draft: false })).toEqual({ draft: true });
+  });
+
+  it("puts the count into the copy", () => {
+    expect(withCount("{count} dishes are drafts.", 10)).toBe("10 dishes are drafts.");
+  });
+});

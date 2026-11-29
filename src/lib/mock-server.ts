@@ -186,6 +186,7 @@ export class MockDanServer implements DanClient {
       station: input.station?.trim() ?? (this.stations().some((station) => station.id === "counter") ? "counter" : ""),
       allergens: [...new Set(input.allergens ?? [])],
       soldOut: false,
+      draft: input.draft ?? false,
       kind: "item",
       includes: [],
     };

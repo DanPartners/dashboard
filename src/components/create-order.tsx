@@ -13,6 +13,7 @@ import { writePersisted } from "@/lib/storage";
 import { lineDetails } from "@/lib/ticket";
 import type { MenuItem } from "@/lib/types";
 import { defaultChoice, DishChooser, type DishChoice } from "./dish-chooser";
+import { sellable } from "@/lib/drafts";
 import { DishPhoto } from "./dish-photo";
 import { LineDetails } from "./line-details";
 import { Button, PageTitle } from "./ui";
@@ -46,7 +47,8 @@ function entryReducer(state: Entry, action: "digit" | "back" | "clear" | "times"
 export function CreateOrder() {
   const { t, locale } = useI18n();
   const shop = useShop();
-  const items = useMemo(() => shop.snapshot?.items ?? [], [shop.snapshot?.items]);
+  // Drafts are not for sale: the server refuses them, so the till never offers one.
+  const items = useMemo(() => sellable(shop.snapshot?.items ?? []), [shop.snapshot?.items]);
   const [entry, dispatch] = useReducer(entryReducer, { phase: "dish", qty: 1, digits: "" });
   const [lines, setLines] = useState<Draft[]>([]);
   // The bill add-ons ticked. Null: nobody has touched them, so the ones ticked by default.

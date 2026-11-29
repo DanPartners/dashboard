@@ -734,6 +734,7 @@ function buildItems(): MenuItem[] {
     station: item.station,
     allergens: item.allergens ?? [],
     soldOut: item.soldOut ?? false,
+    draft: false,
     kind: item.kind ?? "item",
     includes: item.includes ?? [],
   }));

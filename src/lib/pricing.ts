@@ -108,7 +108,8 @@ export function componentsFor(item: MenuItem, menu: MenuItem[], qty: number): Ti
 export function lineFromMenu(number: number, qty: number, options: string[], menu: MenuItem[]): OrderLine {
   if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) throw new DanError("invalid", "Quantity must be between 1 and 99.");
   const item = menu.find((entry) => entry.number === number);
-  if (!item) throw new DanError("unknown_item", `No dish with number ${number}.`);
+  // A draft is not for sale: the server answers as if there were no such dish.
+  if (!item || item.draft) throw new DanError("unknown_item", `No dish with number ${number}.`);
   if (item.soldOut) throw new DanError("sold_out", `${item.number} ${item.nameEn} is sold out.`);
   const picked = optionsFor(item, options);
   const unitPricePence = item.pricePence + picked.reduce((sum, option) => sum + option.pricePence, 0);

@@ -59,9 +59,16 @@ const MENU_ITEM_BASE =
   "id number categoryId nameEn nameZh descriptionEn pricePence station allergens soldOut kind includes { number qty }";
 const MENU_ITEM_PHOTO = `${MENU_ITEM_BASE} photo`;
 /** With a dish's options (DAN-32). */
-const MENU_ITEM = `${MENU_ITEM_PHOTO} options { id nameEn nameZh kind choices { id nameEn nameZh pricePence allergens } }`;
+const MENU_ITEM_OPTIONS = `${MENU_ITEM_PHOTO} options { id nameEn nameZh kind choices { id nameEn nameZh pricePence allergens } }`;
+/** With whether the dish is a draft. */
+const MENU_ITEM = `${MENU_ITEM_OPTIONS} draft`;
 /** What a shop server may know of a dish, newest first: asked in turn until one is read. */
-const MENU_ITEM_LEVELS = [MENU_ITEM, MENU_ITEM_PHOTO, MENU_ITEM_BASE];
+const MENU_ITEM_LEVELS = [MENU_ITEM, MENU_ITEM_OPTIONS, MENU_ITEM_PHOTO, MENU_ITEM_BASE];
+
+/** A shop server from before drafts does not say: every dish it has is for sale. */
+function withDraft(item: MenuItem): MenuItem {
+  return { ...item, draft: item.draft ?? false };
+}
 const ADDON = "id nameEn nameZh scope kind value auto required channels";
 const APPLIED_ADDON = "id nameEn nameZh kind value amountPence";
 const PRINTER = "id name host port paper stations copies enabled";
@@ -245,7 +252,7 @@ export class GraphQLDanClient implements DanClient {
     const data = await this.withPhotos<{ catalog: MenuPayload }>(
       (fields) => `query Catalog { catalog { categories { id nameEn nameZh sort } items { ${fields} } } }`,
     );
-    return data.catalog;
+    return { ...data.catalog, items: data.catalog.items.map(withDraft) };
   }
 
   // ------------------------------------------------------------ printers (the shop server's)
@@ -453,7 +460,7 @@ export class GraphQLDanClient implements DanClient {
       (fields) => `mutation UpdateItem($id: ID!, $patch: ItemPatch!) { updateItem(id: $id, patch: $patch) { ${fields} } }`,
       { id, patch },
     );
-    return data.updateItem;
+    return withDraft(data.updateItem);
   }
 
   async getOrders(): Promise<{ orders: Order[] }> {

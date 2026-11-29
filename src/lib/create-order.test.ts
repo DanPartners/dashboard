@@ -17,6 +17,7 @@ const dish = (number: number, categoryId: string, nameEn: string, nameZh = nameE
   station: "",
   allergens: [],
   soldOut: false,
+  draft: false,
   kind: "item",
   includes: [],
 });
