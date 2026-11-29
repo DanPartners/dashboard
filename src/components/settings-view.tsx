@@ -10,6 +10,7 @@ import { useIsOwner, useShop } from "@/lib/shop-context";
 import { useSetupPending } from "@/lib/use-setup";
 import { usePaymentsStatus } from "./payments-view";
 import { ShopDetailsSection } from "./shop-settings-section";
+import { WordsSection } from "./words-section";
 import { ThemeButton, ThemeDialog } from "./theme-dialog";
 import { PageTitle } from "./ui";
 
@@ -140,6 +141,7 @@ export function SettingsFrame({ section, sub, children }: { section: SettingsSec
 export function ShopSettings() {
   const { t } = useI18n();
   const [themeOpen, setThemeOpen] = useState(false);
+  const readOnly = useSettingsReadOnly() !== null;
   return (
     <div className="max-w-3xl">
       <section aria-labelledby="theme-title" className="no-print" data-testid="theme-section">
@@ -152,6 +154,7 @@ export function ShopSettings() {
         <ThemeDialog open={themeOpen} onClose={() => setThemeOpen(false)} />
       </section>
       <ShopDetailsSection />
+      <WordsSection readOnly={readOnly} />
     </div>
   );
 }

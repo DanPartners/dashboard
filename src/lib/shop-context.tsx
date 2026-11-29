@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { demoMutate, enterDemo, resetDemo } from "./demo-runtime";
 import { DanError, isDanError } from "./errors";
@@ -14,6 +14,7 @@ import { shrinkPhoto } from "./photos";
 import { expectMine, noteBoard, seeOrder } from "./arrivals";
 import { normalizeTriggers, onlyOn, type Triggers } from "./triggers";
 import { backStep, columnOf, DEFAULT_BOARD, nextAfter, normalizeBoard, statusAfter, type Board, type BoardPreview } from "./board";
+import { normalizeWords, setWordsInUse, type Words, type WordsInput } from "./words";
 import { normalizeSetup, type BankDetails, type OrderingSettings, type OrderingSetup } from "./ordering";
 import { live } from "./live";
 import { endpointFor, settingsAccess, settingsEndpointFor, useServerHealth, type Endpoint, type Servers, type SettingsAccess } from "./server-health";
@@ -94,6 +95,10 @@ type ShopContextValue = {
   saveStations: (stations: Station[]) => Promise<Station[]>;
   /** Owner only: the shop's add-ons, the whole list in order. */
   saveAddons: (addons: Addon[]) => Promise<Addon[]>;
+  /** Owner only: the words the shop shows. A word left out is unchanged, an empty one goes back to the business type's. */
+  saveWords: (input: WordsInput) => Promise<Words>;
+  /** Owner only: back to the business type's words and allergen check. */
+  resetWords: () => Promise<Words>;
   enterDemo: () => void;
   logout: () => void;
   resetDemo: () => void;
@@ -158,6 +163,11 @@ function useReady() {
   );
 }
 
+/** The demo's words: the restaurant's, with what the owner changed. */
+function demoWords(changes: Partial<Omit<Words, "custom">> | undefined): Words {
+  return { ...normalizeWords(changes), custom: Object.keys(changes ?? {}).length > 0 };
+}
+
 function snapshotFromPersisted(persisted: Persisted): ShopSnapshot | null {
   if (persisted.session?.mode !== "demo" || !persisted.demoState) return null;
   const state = persisted.demoState;
@@ -171,6 +181,7 @@ function snapshotFromPersisted(persisted: Persisted): ShopSnapshot | null {
     board: normalizeBoard(state.board),
     stations: normalizeStations(state.stations, DEFAULT_STATIONS),
     addons: normalizeAddons(state.addons),
+    words: demoWords(state.words),
     views: normalizeViews(state.views, normalizeBoard(state.board)),
     // Sounds only where they can still play, as the server returns them.
     triggers: onlyOn(normalizeTriggers(state.triggers), normalizeViews(state.views, normalizeBoard(state.board)).map((view) => view.id)),
@@ -179,7 +190,7 @@ function snapshotFromPersisted(persisted: Persisted): ShopSnapshot | null {
 
 async function pullRemote(baseUrl: string, token: string): Promise<Omit<ShopSnapshot, "shop"> & { theme: ThemeChoice }> {
   const client = new GraphQLDanClient(baseUrl, token);
-  const [menu, orders, customers, theme, ordering, board, triggers, stations, addons] = await Promise.all([
+  const [menu, orders, customers, theme, ordering, board, triggers, stations, addons, words] = await Promise.all([
     client.getMenu(),
     client.getOrders(),
     client.getCustomers(),
@@ -189,6 +200,7 @@ async function pullRemote(baseUrl: string, token: string): Promise<Omit<ShopSnap
     client.getTriggers(),
     client.getStations(),
     client.getAddons(),
+    client.getWords(),
   ]);
   // After the board: a server from before views has the kitchen and the pass on it.
   const views = await client.getViews(board);
@@ -202,6 +214,7 @@ async function pullRemote(baseUrl: string, token: string): Promise<Omit<ShopSnap
     triggers,
     stations,
     addons,
+    words,
     views,
     theme,
   };
@@ -210,7 +223,7 @@ async function pullRemote(baseUrl: string, token: string): Promise<Omit<ShopSnap
 /** The shop's settings and menu alone, without its orders or customers. */
 async function pullSettings(baseUrl: string, token: string) {
   const client = new GraphQLDanClient(baseUrl, token);
-  const [menu, theme, ordering, board, triggers, stations, addons] = await Promise.all([
+  const [menu, theme, ordering, board, triggers, stations, addons, words] = await Promise.all([
     client.getMenu(),
     client.getTheme(),
     client.getOrderingSettings(),
@@ -218,9 +231,10 @@ async function pullSettings(baseUrl: string, token: string) {
     client.getTriggers(),
     client.getStations(),
     client.getAddons(),
+    client.getWords(),
   ]);
   const views = await client.getViews(board);
-  return { categories: menu.categories, items: menu.items, ordering, board, triggers, stations, addons, views, theme };
+  return { categories: menu.categories, items: menu.items, ordering, board, triggers, stations, addons, words, views, theme };
 }
 
 /** What the shop server's live channel sends. */
@@ -299,7 +313,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     writePersisted({ session: next });
     adoptShopTheme(theme);
     const authed = new GraphQLDanClient(next.serverUrl, next.token);
-    const [menu, orders, customers, ordering, board, triggers, stations, addons] = await Promise.all([
+    const [menu, orders, customers, ordering, board, triggers, stations, addons, words] = await Promise.all([
       authed.getMenu(),
       authed.getOrders(),
       authed.getCustomers(),
@@ -308,6 +322,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       authed.getTriggers(),
       authed.getStations(),
       authed.getAddons(),
+      authed.getWords(),
     ]);
     const views = await authed.getViews(board);
     boardNow = board;
@@ -323,6 +338,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       triggers,
       stations,
       addons,
+      words,
       views,
     });
     setRemoteError(null);
@@ -470,6 +486,11 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             .getTriggers()
             .then((triggers) => setRemote((current) => (current ? { ...current, triggers } : current)))
             .catch(() => undefined);
+          // The shop's words are settings too: the owner's change reads the same on every tablet.
+          void client
+            .getWords()
+            .then((words) => setRemote((current) => (current ? { ...current, words } : current)))
+            .catch(() => undefined);
           // Stations and views are settings too: every tablet follows the owner's change at once.
           void client
             .getStations()
@@ -563,6 +584,16 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     }
     for (const order of demoOrders) seeOrder(order, demoBoard);
   }, [demoOrders, demoBoard]);
+
+  /*
+   * The words the copy is filled from (`t` in ./i18n reads them outside this
+   * context). Set before the screen paints so a shop never flashes the restaurant's
+   * words; with no shop loaded (signed out, the sign-in screen) it is the restaurant's.
+   */
+  const wordsKey = snapshot ? JSON.stringify(snapshot.words) : null;
+  useLayoutEffect(() => {
+    setWordsInUse(wordsKey ? (JSON.parse(wordsKey) as Words) : null);
+  }, [wordsKey]);
 
   const value = useMemo<ShopContextValue>(() => {
     return {
@@ -659,6 +690,22 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         if (!end) throw new Error("Sign in first.");
         const saved = await new GraphQLDanClient(end.url, end.token).updateAddons(addons);
         setRemote((current) => (current ? { ...current, addons: saved } : current));
+        return saved;
+      },
+      async saveWords(input) {
+        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.updateWords(input));
+        const end = settingsEndpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        const saved = await new GraphQLDanClient(end.url, end.token).updateWords(input);
+        setRemote((current) => (current ? { ...current, words: saved } : current));
+        return saved;
+      },
+      async resetWords() {
+        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.resetWords());
+        const end = settingsEndpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        const saved = await new GraphQLDanClient(end.url, end.token).resetWords();
+        setRemote((current) => (current ? { ...current, words: saved } : current));
         return saved;
       },
       async saveShop(patch) {

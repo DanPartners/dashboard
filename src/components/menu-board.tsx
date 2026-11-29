@@ -56,7 +56,7 @@ export function MenuBoard() {
 
   return (
     <div>
-      <PageTitle title={t("menuTitle")} gloss={locale === "zh-Hant" ? "Menu" : "餐牌"} />
+      <PageTitle title={t("menuTitle")} gloss={t("navMenuZh")} />
       {drafts > 0 ? (
         <p className="mb-4 max-w-xl border border-accent-ink px-3 py-2 text-sm text-accent-ink" role="status" data-testid="menu-drafts-notice">
           {withCount(t(drafts === 1 ? "menuDraftsNoticeOne" : "menuDraftsNotice"), drafts)}

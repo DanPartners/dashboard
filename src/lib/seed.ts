@@ -1,5 +1,6 @@
 import type { OrderEdit } from "./order-edit";
 import type { View } from "./views";
+import type { Words } from "./words";
 import type { Triggers } from "./triggers";
 import type { Board } from "./board";
 import type { OrderingSetup } from "./ordering";
@@ -704,6 +705,8 @@ export type DemoState = {
   orderEdits?: OrderEdit[];
   /** The demo shop's add-ons. Kept in this browser; none when missing. */
   addons?: Addon[];
+  /** What the owner changed in the demo shop's words (DAN-56). Kept in this browser; the restaurant's own when missing. */
+  words?: Partial<Omit<Words, "custom">>;
   /** The demo shop's staff (DAN-44), with their PINs: it is only a demo. Amy and Ben when missing. */
   team?: DemoMember[];
   /** What was done in the demo, newest last (DAN-44). Kept in this browser. */

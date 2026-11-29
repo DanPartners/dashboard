@@ -1,4 +1,5 @@
 import type { View } from "./views";
+import type { Words, WordsInput } from "./words";
 import type { OrderHistoryFilter, OrderPage } from "./history";
 import type { OrderEdit, OrderEditInput } from "./order-edit";
 import type { Triggers } from "./triggers";
@@ -482,6 +483,12 @@ export interface DanClient {
   getStations(): Promise<Station[]>;
   /** Owner only: the whole list. Refused (`station_in_use`) while a station that would go is still on dishes. */
   updateStations(stations: Station[]): Promise<Station[]>;
+  /** The words the shop shows (DAN-56). A shop server from before them uses its business type's. */
+  getWords(): Promise<Words>;
+  /** Owner only: a word left out is unchanged, an empty one goes back to the business type's. */
+  updateWords(input: WordsInput): Promise<Words>;
+  /** Owner only: back to the business type's words and allergen check. */
+  resetWords(): Promise<Words>;
   /** The shop's add-ons, in the owner's order. */
   getAddons(): Promise<Addon[]>;
   /** Owner only: the whole list. Orders already taken keep the add-ons they were placed with. */
@@ -553,6 +560,8 @@ export type ShopSnapshot = {
   views: View[];
   /** The shop's add-ons, in the owner's order. May be empty. */
   addons: Addon[];
+  /** The words the shop shows for what it sells (DAN-56). */
+  words: Words;
   categories: Category[];
   items: MenuItem[];
   orders: Order[];

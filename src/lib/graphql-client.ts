@@ -38,6 +38,8 @@ import { DEFAULT_TRIGGERS, TRIGGER_FIELDS, type Triggers } from "./triggers";
 import { kitchenAndPass, VIEW_FIELDS, type View } from "./views";
 import { HISTORY_PAGE, historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
 import { orderEditFields, type OrderEdit, type OrderEditInput } from "./order-edit";
+import { normalizeWords, wordsForTemplate, type Words, type WordsInput } from "./words";
+import type { ShopTemplate } from "./cloud";
 import { DEFAULT_UBER, UBER_FIELDS, type UberKeys, type UberOptions, type UberOptionsInput } from "./uber";
 
 /**
@@ -69,6 +71,7 @@ const MENU_ITEM_LEVELS = [MENU_ITEM, MENU_ITEM_OPTIONS, MENU_ITEM_PHOTO, MENU_IT
 function withDraft(item: MenuItem): MenuItem {
   return { ...item, draft: item.draft ?? false };
 }
+const WORDS = "catalogEn catalogZh itemEn itemZh itemsEn itemsZh preparingEn preparingZh allergenCheck custom";
 const ADDON = "id nameEn nameZh scope kind value auto required channels";
 const APPLIED_ADDON = "id nameEn nameZh kind value amountPence";
 const PRINTER = "id name host port paper stations copies enabled";
@@ -405,6 +408,47 @@ export class GraphQLDanClient implements DanClient {
       { stations: stations.map(({ id, nameEn, nameZh }) => ({ id, nameEn, nameZh })) },
     );
     return data.updateStations;
+  }
+
+  /**
+   * The words the shop shows (DAN-56). A shop server from before them does
+   * not know the field and says so without a code, so its business type's own
+   * words are used: the restaurant's for a `restaurant`, the online shop's for an
+   * `online_shop`, and the restaurant's when the server cannot say which it is.
+   */
+  async getWords(): Promise<Words> {
+    try {
+      const data = await this.run<{ words: Words }>(`query Words { words { ${WORDS} } }`);
+      return normalizeWords(data.words);
+    } catch (error) {
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      return wordsForTemplate(await this.shopTemplate());
+    }
+  }
+
+  /** The business type, where the server knows it; null when it does not say. */
+  private async shopTemplate(): Promise<ShopTemplate | null> {
+    try {
+      return (await this.run<{ shopTemplate: ShopTemplate }>("query ShopTemplate { shopTemplate }")).shopTemplate;
+    } catch (error) {
+      if (error instanceof DanError && error.code === "bad_response") return null;
+      throw error;
+    }
+  }
+
+  /** Owner only. A word left out is unchanged; an empty one goes back to the business type's. */
+  async updateWords(input: WordsInput): Promise<Words> {
+    const data = await this.run<{ updateWords: Words }>(
+      `mutation UpdateWords($i: WordsInput!) { updateWords(input: $i) { ${WORDS} } }`,
+      { i: input },
+    );
+    return normalizeWords(data.updateWords);
+  }
+
+  /** Owner only. Back to the business type's words and allergen check. */
+  async resetWords(): Promise<Words> {
+    const data = await this.run<{ resetWords: Words }>(`mutation ResetWords { resetWords { ${WORDS} } }`);
+    return normalizeWords(data.resetWords);
   }
 
   /** The shop's add-ons. A server from before add-ons has none. */

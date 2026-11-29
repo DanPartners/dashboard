@@ -215,18 +215,19 @@ test("an online shop in the cloud starts with three columns and no views, and ca
   await expect(dialog.locator("button[data-testid^='focus-']")).toHaveCount(2);
   await page.keyboard.press("Escape");
 
+  // The online shop says Shop and Product where a restaurant says Menu and Dish.
   // An order goes New, Ready, Completed: two taps.
-  await page.getByRole("link", { name: /^Menu/ }).click();
+  await page.getByRole("link", { name: /^Shop/ }).click();
   await page.getByTestId("menu-tools").getByRole("button", { name: "Add category" }).click();
   await page.getByTestId("category-new").getByLabel("Name", { exact: true }).fill("Candles");
   await page.getByTestId("category-new").getByRole("button", { name: "Add category" }).click();
   await expect(page.getByTestId("category-row")).toHaveCount(1);
   await page.getByRole("button", { name: "Done" }).click();
-  await page.getByRole("button", { name: "Add dish" }).click();
+  await page.getByRole("button", { name: "Add product" }).click();
   const dish = page.getByTestId("dish-form");
   await dish.locator('input[name="dish-name"]').fill("Beeswax candle");
   await dish.locator('input[name="dish-price"]').fill("6");
-  await dish.getByRole("button", { name: "Add to menu" }).click();
+  await dish.getByRole("button", { name: "Add to shop" }).click();
   await expect(page.getByTestId("menu-notice")).toHaveText("Added.");
   await openTill(page);
   await page.getByRole("button", { name: "1", exact: true }).click();

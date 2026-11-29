@@ -45,6 +45,7 @@ import type {
 } from "./types";
 import { ALLERGENS, DEFAULT_STATIONS, FULFILMENTS, ORDER_SOURCES, ORDER_STATUSES } from "./types";
 import { checkRemovals, checkStations, normalizeStations } from "./stations";
+import { MAX_WORD, normalizeWords, RESTAURANT_WORDS, WORD_FIELDS, type Words, type WordsInput } from "./words";
 import { normalizeTheme, type ThemeChoice } from "./theme";
 
 const NEXT_STATUS: Record<OrderStatus, OrderStatus | null> = {
@@ -302,6 +303,40 @@ export class MockDanServer implements DanClient {
     } catch (error) {
       return Promise.reject(error);
     }
+  }
+
+  /** The restaurant's words with what the owner changed. */
+  private words(): Words {
+    const changes = this.state.words ?? {};
+    return { ...normalizeWords({ ...RESTAURANT_WORDS, ...changes }), custom: Object.keys(changes).length > 0 };
+  }
+
+  getWords(): Promise<Words> {
+    return Promise.resolve(clone(this.words()));
+  }
+
+  /** A word left out is unchanged; an empty one goes back to the restaurant's. */
+  updateWords(input: WordsInput): Promise<Words> {
+    const changes: NonNullable<DemoState["words"]> = { ...(this.state.words ?? {}) };
+    for (const field of WORD_FIELDS) {
+      const value = input[field];
+      if (value === undefined) continue;
+      const word = value.trim().replace(/\s+/g, " ");
+      if ([...word].length > MAX_WORD) return Promise.reject(new DanError("word_too_long", `A word is at most ${MAX_WORD} characters.`));
+      if (!word || word === RESTAURANT_WORDS[field]) delete changes[field];
+      else changes[field] = word;
+    }
+    if (typeof input.allergenCheck === "boolean") {
+      if (input.allergenCheck === RESTAURANT_WORDS.allergenCheck) delete changes.allergenCheck;
+      else changes.allergenCheck = input.allergenCheck;
+    }
+    this.state.words = changes;
+    return Promise.resolve(clone(this.words()));
+  }
+
+  resetWords(): Promise<Words> {
+    this.state.words = {};
+    return Promise.resolve(clone(this.words()));
   }
 
   private addons(): Addon[] {
