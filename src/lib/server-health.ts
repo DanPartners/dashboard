@@ -131,7 +131,10 @@ export function useServerHealth(session: Session | null): Servers {
 
     const check = async () => {
       const [shopUp, cloudChecked] = await Promise.all([
-        pingServer(serverUrl).then(
+        // On the cloud's one address a call without the shop's token is
+        // nobody's, and nobody's schema has no ping: a shop that lives in the
+        // cloud is asked with its token (a shop's own machine answers anyone).
+        pingServer(serverUrl, fetch, cloudHome ? token : null).then(
           () => true,
           () => false,
         ),
