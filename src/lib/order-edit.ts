@@ -122,11 +122,11 @@ export function newLines(order: Order, wanted: CreateOrderLine[], menu: MenuItem
       const fresh = lineFromMenu(line.number, line.qty, line.options ?? [], menu);
       const onDish = line.addons
         ? line.addons.map((id) => {
-            const addon = all.find((entry) => entry.id === id && entry.scope === "dish");
+            const addon = all.find((entry) => entry.id === id && entry.scope === "item");
             if (!addon) throw noSuchAddon(id);
             return asApplied(addon);
           })
-        : chosen(all, "dish", channel).map(asApplied);
+        : chosen(all, "item", channel).map(asApplied);
       next = withAddons(fresh, onDish);
     }
     const signature = lineSignature(next);

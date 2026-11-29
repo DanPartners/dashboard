@@ -223,7 +223,7 @@ function OrderEditor({ order, justSaved, onSaved }: { order: Order; justSaved: b
   };
   const allAddons = useMemo(() => shop.snapshot?.addons ?? [], [shop.snapshot?.addons]);
   // The owner may put any add-on on, whatever kind of order it is offered for.
-  const dishAddons = useMemo(() => allAddons.filter((addon) => addon.scope === "dish"), [allAddons]);
+  const dishAddons = useMemo(() => allAddons.filter((addon) => addon.scope === "item"), [allAddons]);
   const [choosing, setChoosing] = useState<MenuItem | null>(null);
   const explicit =
     allAddons.length > 0 ||
@@ -249,7 +249,7 @@ function OrderEditor({ order, justSaved, onSaved }: { order: Order; justSaved: b
   /** What a new line starts with: the first of each "choose one", and the add-ons ticked by default for this kind of order. */
   const startFor = (item: MenuItem): DishChoice => ({
     options: optionsFor(item, []).map((option) => option.choiceId),
-    addons: chosen(allAddons, "dish", order.source === "online" ? "online" : "local").map((addon) => addon.id),
+    addons: chosen(allAddons, "item", order.source === "online" ? "online" : "local").map((addon) => addon.id),
     qty: 1,
   });
 

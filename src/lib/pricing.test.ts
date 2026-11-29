@@ -94,7 +94,7 @@ describe("what an order comes to, by the server's rule", () => {
   });
 
   it("charges an add-on on a dish for each of the dish, or as a share of the line", () => {
-    const all = [addon("box", "dish", "fixed", 10), addon("half", "dish", "percent", -5_000)];
+    const all = [addon("box", "item", "fixed", 10), addon("half", "item", "percent", -5_000)];
     const priced = price([wanted(81, 3, ["large"], ["box", "half"])], undefined, menu(), all, "local");
     const sold = priced.lines[0];
     // Three large rice at £5.40: a box each (30p), and half off the dishes (£8.10).
@@ -122,7 +122,7 @@ describe("what an order comes to, by the server's rule", () => {
   });
 
   it("never takes a bill, or a dish, below nothing", () => {
-    const all = [addon("five-off", "bill", "fixed", -500), addon("all-off", "bill", "percent", -10_000), addon("bag", "bill", "fixed", 10), addon("free", "dish", "fixed", -1_000)];
+    const all = [addon("five-off", "bill", "fixed", -500), addon("all-off", "bill", "percent", -10_000), addon("bag", "bill", "fixed", 10), addon("free", "item", "fixed", -1_000)];
     // One rice at £3.90: £5 off stops at £3.90 off; 100% off then has nothing left; the bag still costs.
     const priced = price([wanted(81, 1, [], [])], ["five-off", "all-off", "bag"], menu(), all, "local");
     expect(priced.addons.map((applied) => applied.amountPence)).toEqual([-390, 0, 10]);
@@ -215,7 +215,7 @@ describe("the slip staff build, priced before it is sent", () => {
     addon("service", "bill", "percent", 1_000, { nameEn: "Service charge", required: true, auto: true }),
     addon("bag", "bill", "fixed", 10, { nameEn: "Carrier bag" }),
     addon("web", "bill", "percent", -500, { channels: "online", auto: true }),
-    addon("sauce", "dish", "fixed", 50, { nameEn: "Extra sauce" }),
+    addon("sauce", "item", "fixed", 50, { nameEn: "Extra sauce" }),
   ];
 
   it("keeps the same dish taken two ways as two lines, and adds up like the server", () => {
@@ -275,7 +275,7 @@ describe("the demo shop, with options and add-ons", () => {
       addon("service", "bill", "percent", 1_000, { nameEn: "Service charge", required: true }),
       addon("bag", "bill", "fixed", 10, { nameEn: "Carrier bag" }),
       addon("web", "bill", "percent", -500, { nameEn: "Web offer", channels: "online", auto: true }),
-      addon("sauce", "dish", "fixed", 50, { nameEn: "Extra sauce" }),
+      addon("sauce", "item", "fixed", 50, { nameEn: "Extra sauce" }),
     ]);
     return { server, rice };
   }

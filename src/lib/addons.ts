@@ -39,7 +39,8 @@ export function checkAddons(list: Addon[]): Addon[] {
     seen.add(id);
     const named = names(addon.nameEn, addon.nameZh, MAX_ADDON_NAME);
     if (!named) throw new DanError("addons_name", `Each add-on needs a name of up to ${MAX_ADDON_NAME} characters.`);
-    const scope = addon.scope === "dish" ? "dish" : "bill";
+    // "dish" is what a demo saved in this browser before the rename called it.
+    const scope = (addon.scope as string) === "item" || (addon.scope as string) === "dish" ? "item" : "bill";
     const kind = addon.kind === "percent" ? "percent" : "fixed";
     const limit = kind === "fixed" ? MAX_FIXED_PENCE : MAX_PERCENT;
     if (!Number.isInteger(addon.value) || addon.value === 0 || Math.abs(addon.value) > limit) {

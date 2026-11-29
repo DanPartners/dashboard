@@ -189,8 +189,8 @@ export type Addon = {
   id: string;
   nameEn: string;
   nameZh: string;
-  /** `bill`: one line on the bill. `dish`: attached to a dish, and offered on every dish. */
-  scope: "bill" | "dish";
+  /** `bill`: one line on the bill. `item`: attached to a dish, and offered on every dish. */
+  scope: "bill" | "item";
   kind: AmountKind;
   /** Pence for a fixed amount; hundredths of a percent for a percentage (1000 is 10%). A minus takes off. Never 0. */
   value: number;

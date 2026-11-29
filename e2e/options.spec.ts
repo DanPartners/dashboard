@@ -76,7 +76,7 @@ async function giveRiceSizes(page: Page) {
   await expect(page.getByTestId("dish-options").filter({ hasText: "Size" })).toBeVisible();
 }
 
-async function addAddon(section: Locator, set: { name: string; scope?: "dish"; kind?: "percent"; minus?: boolean; amount: string; required?: boolean; auto?: boolean; channels?: "online" | "local" }) {
+async function addAddon(section: Locator, set: { name: string; scope?: "item"; kind?: "percent"; minus?: boolean; amount: string; required?: boolean; auto?: boolean; channels?: "online" | "local" }) {
   await section.getByTestId("addons-add").click();
   const row = section.getByTestId("addon-row").last();
   await row.locator('input[name="addon-name"]').fill(set.name);
@@ -97,7 +97,7 @@ async function setAddons(page: Page) {
   await addAddon(section, { name: "Service charge", kind: "percent", amount: "10", required: true });
   await addAddon(section, { name: "Carrier bag", amount: "0.10" });
   await addAddon(section, { name: "Web offer", kind: "percent", minus: true, amount: "5", auto: true, channels: "online" });
-  await addAddon(section, { name: "Extra sauce", scope: "dish", amount: "0.50" });
+  await addAddon(section, { name: "Extra sauce", scope: "item", amount: "0.50" });
   // The amounts as an order will show them, before anything is saved.
   await expect(section.getByTestId("addon-amount-shown")).toHaveText(["+10%", "+£0.10", "-5%", "+£0.50"]);
   // Required is ticked by default too.

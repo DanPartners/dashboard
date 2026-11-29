@@ -240,7 +240,7 @@ describe("graphql client", () => {
   it("sends each operation's variables as the schema names them", async () => {
     const { fetchImpl, seen } = fake(
       { body: { data: { updateOrder: { id: "o1" } } } },
-      { body: { data: { updateMenuItem: { id: "item-81" } } } },
+      { body: { data: { updateItem: { id: "item-81" } } } },
       { body: { data: { customers: [] } } },
       { body: { data: { createOrder: { id: "o2" } } } },
     );

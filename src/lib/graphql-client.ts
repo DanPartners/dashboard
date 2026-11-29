@@ -242,10 +242,10 @@ export class GraphQLDanClient implements DanClient {
   }
 
   async getMenu(): Promise<MenuPayload> {
-    const data = await this.withPhotos<{ menu: MenuPayload }>(
-      (fields) => `query Menu { menu { categories { id nameEn nameZh sort } items { ${fields} } } }`,
+    const data = await this.withPhotos<{ catalog: MenuPayload }>(
+      (fields) => `query Catalog { catalog { categories { id nameEn nameZh sort } items { ${fields} } } }`,
     );
-    return data.menu;
+    return data.catalog;
   }
 
   // ------------------------------------------------------------ printers (the shop server's)
@@ -297,25 +297,25 @@ export class GraphQLDanClient implements DanClient {
 
   /** Owner only. Takes a dish's photo off (any server). */
   async removeMenuItemPhoto(id: string): Promise<MenuItem> {
-    const data = await this.run<{ removeMenuItemPhoto: MenuItem }>(
-      `mutation RemoveMenuItemPhoto($id: ID!) { removeMenuItemPhoto(id: $id) { ${MENU_ITEM} } }`,
+    const data = await this.run<{ removeItemPhoto: MenuItem }>(
+      `mutation RemoveItemPhoto($id: ID!) { removeItemPhoto(id: $id) { ${MENU_ITEM} } }`,
       { id },
     );
-    return data.removeMenuItemPhoto;
+    return data.removeItemPhoto;
   }
 
   // ------------------------------------------------------------ building the menu (owner only)
 
   async createMenuItem(input: NewMenuItem): Promise<MenuItem> {
-    const data = await this.run<{ createMenuItem: MenuItem }>(
-      `mutation CreateMenuItem($input: NewMenuItem!) { createMenuItem(input: $input) { ${MENU_ITEM} } }`,
+    const data = await this.run<{ createItem: MenuItem }>(
+      `mutation CreateItem($input: NewItem!) { createItem(input: $input) { ${MENU_ITEM} } }`,
       { input },
     );
-    return data.createMenuItem;
+    return data.createItem;
   }
 
   async deleteMenuItem(id: string): Promise<void> {
-    await this.run<{ deleteMenuItem: boolean }>(`mutation DeleteMenuItem($id: ID!) { deleteMenuItem(id: $id) }`, { id });
+    await this.run<{ deleteItem: boolean }>(`mutation DeleteItem($id: ID!) { deleteItem(id: $id) }`, { id });
   }
 
   async createCategory(names: CategoryNames): Promise<Category> {
@@ -449,11 +449,11 @@ export class GraphQLDanClient implements DanClient {
 
   async updateMenuItem(id: string, patch: MenuItemPatch): Promise<MenuItem> {
     // A query the server cannot read is refused before it runs: asking again saves once.
-    const data = await this.withPhotos<{ updateMenuItem: MenuItem }>(
-      (fields) => `mutation UpdateMenuItem($id: ID!, $patch: MenuItemPatch!) { updateMenuItem(id: $id, patch: $patch) { ${fields} } }`,
+    const data = await this.withPhotos<{ updateItem: MenuItem }>(
+      (fields) => `mutation UpdateItem($id: ID!, $patch: ItemPatch!) { updateItem(id: $id, patch: $patch) { ${fields} } }`,
       { id, patch },
     );
-    return data.updateMenuItem;
+    return data.updateItem;
   }
 
   async getOrders(): Promise<{ orders: Order[] }> {

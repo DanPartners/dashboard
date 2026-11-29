@@ -224,7 +224,7 @@ async function pullSettings(baseUrl: string, token: string) {
 }
 
 /** What the shop server's live channel sends. */
-type ShopEvent = { kind: "order" | "menu" | "customers" | "theme" | "settings" | "resync"; order: Order | null };
+type ShopEvent = { kind: "order" | "catalog" | "customers" | "theme" | "settings" | "resync"; order: Order | null };
 
 /** Asked when the live channel opens, with the order fields this server knows. */
 const shopEvents = () => `subscription ShopEvents { shopEvents { kind order { ${orderFields()} } } }`;
@@ -440,7 +440,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             });
           }
           seen.add(order.id);
-        } else if (event.kind === "menu") {
+        } else if (event.kind === "catalog") {
           void client.getMenu().then((menu) => setRemote((current) => (current ? { ...current, ...menu } : current))).catch(() => undefined);
           // Add-ons are told with the menu: every tablet follows the owner's change at once.
           void client

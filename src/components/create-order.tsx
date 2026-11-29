@@ -54,7 +54,7 @@ export function CreateOrder() {
   const [choosing, setChoosing] = useState<Choosing | null>(null);
   const allAddons = useMemo(() => shop.snapshot?.addons ?? [], [shop.snapshot?.addons]);
   // What staff are offered: the add-ons for orders created here, not the online-only ones.
-  const dishAddons = useMemo(() => offered(allAddons, "dish", "local"), [allAddons]);
+  const dishAddons = useMemo(() => offered(allAddons, "item", "local"), [allAddons]);
   const billAddons = useMemo(() => offered(allAddons, "bill", "local"), [allAddons]);
   const [fulfilment, setFulfilment] = useState<"collection" | "delivery">("collection");
   const [source, setSource] = useState<"counter" | "phone">("counter");

@@ -131,9 +131,9 @@ export function AddonsSection() {
                   </label>
                   <label>
                     <span className={label}>{t("addonsScope")}</span>
-                    <select value={row.scope} className={field} name="addon-scope" onChange={(event) => set(index, { scope: event.target.value === "dish" ? "dish" : "bill" })}>
+                    <select value={row.scope} className={field} name="addon-scope" onChange={(event) => set(index, { scope: event.target.value === "item" ? "item" : "bill" })}>
                       <option value="bill">{t("addonsScopeBill")}</option>
-                      <option value="dish">{t("addonsScopeDish")}</option>
+                      <option value="item">{t("addonsScopeDish")}</option>
                     </select>
                   </label>
                   <label>

@@ -14,9 +14,9 @@ describe("a shop server from before dish photos", () => {
         const { query } = JSON.parse(String(init.body)) as { query: string };
         asked.push(query);
         if (query.includes("photo")) {
-          return reply({ data: null, errors: [{ message: 'Unknown field "photo" on type "MenuItem".' }] });
+          return reply({ data: null, errors: [{ message: 'Unknown field "photo" on type "Item".' }] });
         }
-        return reply({ data: { menu: { categories: [], items: [{ id: "item-81", number: 81 }] } } });
+        return reply({ data: { catalog: { categories: [], items: [{ id: "item-81", number: 81 }] } } });
       }),
     );
     const menu = await new GraphQLDanClient("http://shop.test", "token").getMenu();
@@ -35,8 +35,8 @@ describe("a shop server from before dish photos", () => {
       vi.fn(async (_url: string, init: RequestInit) => {
         const { query } = JSON.parse(String(init.body)) as { query: string };
         asked.push(query);
-        if (query.includes("photo")) return reply({ data: null, errors: [{ message: 'Unknown field "photo" on type "MenuItem".' }] });
-        return reply({ data: { updateMenuItem: { id: "item-81", soldOut: true } } });
+        if (query.includes("photo")) return reply({ data: null, errors: [{ message: 'Unknown field "photo" on type "Item".' }] });
+        return reply({ data: { updateItem: { id: "item-81", soldOut: true } } });
       }),
     );
     const saved = await new GraphQLDanClient("http://shop.test", "token").updateMenuItem("item-81", { soldOut: true });
@@ -82,7 +82,7 @@ describe("a shop server from before dish options and add-ons", () => {
         const { query } = JSON.parse(String(init.body)) as { query: string };
         asked.push(query);
         if (before(query)) return reply({ data: null, errors: [{ message: 'Unknown field "addons" on type "Order".' }] });
-        if (query.includes("menu")) return reply({ data: { menu: { categories: [], items: [{ id: "item-81", photo: "images/abc" }] } } });
+        if (query.includes("catalog")) return reply({ data: { catalog: { categories: [], items: [{ id: "item-81", photo: "images/abc" }] } } });
         return reply({ data: { orders: [{ id: "o1", editCount: 2 }] } });
       }),
     );

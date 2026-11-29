@@ -78,7 +78,7 @@ export type Slip = {
  * what was chosen, so the server never has to guess.
  */
 export function priceSlip(drafts: Draft[], billTicked: string[] | null, menu: MenuItem[], all: Addon[]): Slip {
-  const dishAddons = offered(all, "dish", "local");
+  const dishAddons = offered(all, "item", "local");
   const billAddons = offered(all, "bill", "local");
   const rows: SlipRow[] = drafts.map((draft) => {
     const item = menu.find((entry) => entry.number === draft.number);

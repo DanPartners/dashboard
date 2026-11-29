@@ -164,7 +164,7 @@ export function price(lines: CreateOrderLine[], billAddons: string[] | undefined
   if (lines.length === 0) throw new DanError("invalid", "Add a dish before sending.");
   if (lines.length > MAX_LINES) throw new DanError("invalid", "That order has too many lines.");
   const priced = lines.map((wanted) =>
-    withAddons(lineFromMenu(wanted.number, wanted.qty, wanted.options ?? [], menu), chosen(all, "dish", channel, wanted.addons).map(asApplied)),
+    withAddons(lineFromMenu(wanted.number, wanted.qty, wanted.options ?? [], menu), chosen(all, "item", channel, wanted.addons).map(asApplied)),
   );
   return bill(priced, chosen(all, "bill", channel, billAddons).map(asApplied));
 }

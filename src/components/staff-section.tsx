@@ -301,8 +301,25 @@ const ACTIONS: Record<string, CopyKey> = {
   removePrinter: "actPrinterRemoved",
 };
 
+/**
+ * Words for changes the page has no translated copy for, kept as the page has
+ * always shown them. The item names are the API's since the rename; the
+ * dish-menu names are what activity recorded before it is stored under.
+ */
+const ACTION_WORDS: Record<string, string> = {
+  createItem: "Create menu item",
+  updateItem: "Update menu item",
+  deleteItem: "Delete menu item",
+  removeItemPhoto: "Remove menu item photo",
+  createMenuItem: "Create menu item",
+  updateMenuItem: "Update menu item",
+  deleteMenuItem: "Delete menu item",
+  removeMenuItemPhoto: "Remove menu item photo",
+};
+
 /** "updateBoard" as "Update board", for a change with no words of its own. */
 export function actionWords(action: string): string {
+  if (ACTION_WORDS[action]) return ACTION_WORDS[action];
   const spaced = action.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
