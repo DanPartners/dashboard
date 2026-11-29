@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FEATURES } from "@/lib/features";
 import { formatStamp } from "@/lib/format";
@@ -11,6 +11,7 @@ import { useIsOwner, useSessionRedirect, useShop } from "@/lib/shop-context";
 import { viewGloss, viewName, viewRoute } from "@/lib/views";
 import { SETTINGS_ROUTE } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
+import { useSetupGate } from "@/lib/use-setup";
 import { CloudNotice, KeyRefusedNotice, ServerUpdateNotice } from "./cloud-notice";
 import { ConnectionStatus } from "./connection-status";
 import { FocusDialog } from "./focus-dialog";
@@ -46,6 +47,13 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const [confirmReset, setConfirmReset] = useState(false);
   const [focusOpen, setFocusOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  const router = useRouter();
+  // Nothing but the guided setup until it is finished (RK, 29 Nov 2026).
+  const gate = useSetupGate();
+  const toSetup = gate === "pending" && isOwner && pathname !== SETUP_ROUTE;
+  useEffect(() => {
+    if (toSetup) router.replace(SETUP_ROUTE);
+  }, [toSetup, router]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
@@ -58,6 +66,26 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         <Splash />
         <div hidden>{children}</div>
       </>
+    );
+  }
+
+  if (gate === "checking" || toSetup) {
+    return (
+      <>
+        <Splash />
+        <div hidden>{children}</div>
+      </>
+    );
+  }
+  if (gate === "pending" && !isOwner) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-paper px-6 text-center text-ink" data-testid="setup-wait">
+        <DanGlyph />
+        <p className="max-w-md font-display text-2xl">{t("setupStaffWait")}</p>
+        <Button variant="line" onClick={() => shop.logout()} data-testid="sign-out">
+          {t(session.home === "cloud" ? "signOut" : "disconnect")}
+        </Button>
+      </div>
     );
   }
 

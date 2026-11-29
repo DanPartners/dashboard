@@ -23,7 +23,7 @@ import {
   type SetupView,
 } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
-import { useSetupAccess } from "@/lib/use-setup";
+import { markSetupFinished, useSetupAccess } from "@/lib/use-setup";
 import { ItemsStep, OrderingStep, PaymentsStep } from "./setup-steps";
 import { StepFrame, type SetupFlow } from "./setup-frame";
 import { Button, Kicker, PageTitle, TextField } from "./ui";
@@ -158,6 +158,7 @@ export function SetupScreen() {
   const finish = () =>
     run(async () => {
       await saveSetup(access.cloudUrl, access.cloudToken, { done: true, step: "items", skipped });
+      markSetupFinished(access.cloudToken, shop.persisted.session?.token);
       router.push("/shop/orders");
     });
 

@@ -37,3 +37,55 @@ export function useSetupPending(): boolean {
   }, [cloudUrl, cloudToken]);
   return Boolean(cloudUrl && cloudToken) && pending;
 }
+
+/** Setups finished in this tab, by sign-in token: finishing is known at once, with no round trip. */
+const finished = new Set<string>();
+const listeners = new Set<() => void>();
+
+/** The setup screen calls this when the owner finishes, for each token the tab signs in with. */
+export function markSetupFinished(...tokens: (string | null | undefined)[]): void {
+  for (const token of tokens) if (token) finished.add(token);
+  listeners.forEach((listener) => listener());
+}
+
+export type SetupGate = "checking" | "done" | "pending";
+
+/**
+ * Whether this shop's guided setup is finished (RK, 29 Nov 2026): until it is,
+ * the owner can only do the setup and staff are told to wait. Asked for any
+ * sign-in to a shop that lives in the Dan cloud, the owner's or staff's. The
+ * demo, a shop's own machine, or a check that fails count as done, so nobody
+ * is locked out by a passing hiccup.
+ */
+export function useSetupGate(): SetupGate {
+  const shop = useShop();
+  const session = shop.persisted.session;
+  const url = session?.mode === "remote" && session.home === "cloud" ? (session.serverUrl ?? null) : null;
+  const token = url ? (session?.token ?? null) : null;
+  const [state, setState] = useState<{ token: string; gate: SetupGate } | null>(null);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const listener = () => setTick((n) => n + 1);
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
+  useEffect(() => {
+    if (!url || !token) return;
+    let cancelled = false;
+    getSetup(url, token)
+      .then((progress) => {
+        if (!cancelled) setState({ token, gate: progress.done ? "done" : "pending" });
+      })
+      .catch(() => {
+        if (!cancelled) setState({ token, gate: "done" });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [url, token]);
+  if (!url || !token || finished.has(token)) return "done";
+  if (!state || state.token !== token) return "checking";
+  return state.gate;
+}
