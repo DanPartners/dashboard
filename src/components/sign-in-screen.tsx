@@ -7,6 +7,7 @@ import { cloudLogin, joinWaitlist } from "@/lib/cloud";
 import { isDanError } from "@/lib/errors";
 import { pingServer } from "@/lib/graphql-client";
 import { messageForError, useI18n } from "@/lib/i18n";
+import { afterSignInRoute } from "@/lib/setup";
 import { useSessionRedirect, useShop } from "@/lib/shop-context";
 import { SignedOutPage } from "./brand-header";
 import { Button, Kicker, Splash, TextField } from "./ui";
@@ -67,10 +68,12 @@ export function SignInScreen() {
       if (!password) return setError(t("loginPasswordRequired"));
       setBusy(true);
       try {
-        await shop.adoptCloudSession(await cloudLogin(email.trim(), password));
+        const cloud = await cloudLogin(email.trim(), password);
+        await shop.adoptCloudSession(cloud);
         // The page can stay in memory after it is left: the password does not stay with it.
         setPassword("");
-        router.push("/shop/orders");
+        // An owner whose guided setup is not finished goes back to it.
+        router.push(await afterSignInRoute(cloud, "/shop/orders"));
       } catch (caught) {
         fail(caught, "errSignIn");
       } finally {

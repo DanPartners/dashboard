@@ -2,18 +2,17 @@
 
 import { useState } from "react";
 import { isDanError } from "@/lib/errors";
-import { parsePoundsToPence } from "@/lib/format";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
-import { bankIsEmpty, checkedBank, checkOrdering, DEFAULT_SETUP, sortCodeDisplay, type BankDetails, type OrderingSettings } from "@/lib/ordering";
+import { bankIsEmpty, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings } from "@/lib/ordering";
 import { useIsOwner, useShop } from "@/lib/shop-context";
 import Link from "next/link";
 import { settingsRoute } from "@/lib/settings";
 import { Button, TextField } from "./ui";
 import { usePaymentsStatus } from "./payments-view";
 
-type Flag = Exclude<keyof OrderingSettings, "deliveryFeePence" | "deliveryMinimumPence">;
+export type Flag = Exclude<keyof OrderingSettings, "deliveryFeePence" | "deliveryMinimumPence">;
 
-const ORDER_ROWS: { key: Flag; label: CopyKey; hint: CopyKey }[] = [
+export const ORDER_ROWS: { key: Flag; label: CopyKey; hint: CopyKey }[] = [
   { key: "till", label: "methodTill", hint: "methodTillHint" },
   { key: "table", label: "methodTable", hint: "methodTableHint" },
   { key: "collection", label: "methodCollection", hint: "methodCollectionHint" },
@@ -21,14 +20,36 @@ const ORDER_ROWS: { key: Flag; label: CopyKey; hint: CopyKey }[] = [
   { key: "uberDirect", label: "methodUber", hint: "methodUberHint" },
 ];
 
-const PAY_ROWS: { key: Flag; label: CopyKey; hint: CopyKey }[] = [
+export const PAY_ROWS: { key: Flag; label: CopyKey; hint: CopyKey }[] = [
   { key: "payInPerson", label: "payInPerson", hint: "payInPersonHint" },
   { key: "stripe", label: "payStripe", hint: "payStripeHint" },
   { key: "bankTransfer", label: "payBank", hint: "payBankHint" },
 ];
 
-const EMPTY_BANK: BankDetails = { accountName: "", sortCode: "", accountNumber: "", referencePrefix: "" };
-const pounds = (pence: number | null) => (pence === null ? "" : (pence / 100).toFixed(2));
+
+/** The delivery fee and the minimum order, as pounds typed in two fields. */
+export function DeliveryFields({ fee, minimum, disabled = false, onFee, onMinimum }: { fee: string; minimum: string; disabled?: boolean; onFee: (value: string) => void; onMinimum: (value: string) => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <TextField name="delivery-fee" label={t("deliveryFee")} inputMode="decimal" value={fee} disabled={disabled} hint={t("deliveryMoneyHint")} onChange={(event) => onFee(event.target.value)} />
+      <TextField name="delivery-minimum" label={t("deliveryMinimum")} inputMode="decimal" value={minimum} disabled={disabled} onChange={(event) => onMinimum(event.target.value)} />
+    </div>
+  );
+}
+
+/** The shop's bank details, as four fields. */
+export function BankFields({ bank, disabled = false, onChange }: { bank: BankDetails; disabled?: boolean; onChange: (bank: BankDetails) => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <TextField name="bank-name" label={t("bankName")} value={bank.accountName} disabled={disabled} autoComplete="off" onChange={(event) => onChange({ ...bank, accountName: event.target.value })} />
+      <TextField name="bank-prefix" label={t("bankPrefix")} value={bank.referencePrefix} disabled={disabled} autoComplete="off" hint={t("bankPrefixHint")} onChange={(event) => onChange({ ...bank, referencePrefix: event.target.value })} />
+      <TextField name="bank-sort-code" label={t("bankSortCode")} inputMode="numeric" value={bank.sortCode} disabled={disabled} autoComplete="off" placeholder="12-34-56" onChange={(event) => onChange({ ...bank, sortCode: event.target.value })} />
+      <TextField name="bank-account" label={t("bankAccount")} inputMode="numeric" value={bank.accountNumber} disabled={disabled} autoComplete="off" placeholder="12345678" onChange={(event) => onChange({ ...bank, accountNumber: event.target.value })} />
+    </div>
+  );
+}
 
 /**
  * The owner chooses how the shop takes orders and payment. The counter PIN
@@ -40,8 +61,8 @@ export function OrderingView() {
   const isOwner = useIsOwner();
   const setup = shop.snapshot?.ordering ?? DEFAULT_SETUP;
   const [settings, setSettings] = useState<OrderingSettings>(setup.settings);
-  const [fee, setFee] = useState(pounds(setup.settings.deliveryFeePence));
-  const [minimum, setMinimum] = useState(pounds(setup.settings.deliveryMinimumPence));
+  const [fee, setFee] = useState(poundsText(setup.settings.deliveryFeePence));
+  const [minimum, setMinimum] = useState(poundsText(setup.settings.deliveryMinimumPence));
   const [bank, setBank] = useState<BankDetails>(setup.bank ? { ...setup.bank, sortCode: sortCodeDisplay(setup.bank.sortCode) } : EMPTY_BANK);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -52,11 +73,8 @@ export function OrderingView() {
 
   const save = () => {
     setMessage(null);
-    const money = (text: string) => (text.trim() === "" ? null : parsePoundsToPence(text));
-    const next: OrderingSettings = { ...settings, deliveryFeePence: money(fee), deliveryMinimumPence: money(minimum) };
     try {
-      const bankNext = bankIsEmpty(bank) ? null : checkedBank(bank);
-      checkOrdering(next, bankNext, setup.uberReady);
+      const { settings: next, bank: bankNext } = composeOrdering(settings, fee, minimum, bank, setup.uberReady);
       setBusy(true);
       void shop
         .saveOrdering(next, bankNext ?? EMPTY_BANK)
@@ -123,9 +141,8 @@ export function OrderingView() {
         </h2>
         <ul className="mt-2 divide-y divide-rule border-y border-rule">{rows(ORDER_ROWS)}</ul>
         {delivering ? (
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <TextField name="delivery-fee" label={t("deliveryFee")} inputMode="decimal" value={fee} disabled={!isOwner} hint={t("deliveryMoneyHint")} onChange={(event) => setFee(event.target.value)} />
-            <TextField name="delivery-minimum" label={t("deliveryMinimum")} inputMode="decimal" value={minimum} disabled={!isOwner} onChange={(event) => setMinimum(event.target.value)} />
+          <div className="mt-4">
+            <DeliveryFields fee={fee} minimum={minimum} disabled={!isOwner} onFee={setFee} onMinimum={setMinimum} />
           </div>
         ) : null}
       </section>
@@ -143,12 +160,7 @@ export function OrderingView() {
             {t("bankTitle")}
           </h2>
           <p className="mt-1 mb-4 text-sm text-ink-soft">{t("bankHint")}</p>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <TextField name="bank-name" label={t("bankName")} value={bank.accountName} disabled={!isOwner} autoComplete="off" onChange={(event) => setBank({ ...bank, accountName: event.target.value })} />
-            <TextField name="bank-prefix" label={t("bankPrefix")} value={bank.referencePrefix} disabled={!isOwner} autoComplete="off" hint={t("bankPrefixHint")} onChange={(event) => setBank({ ...bank, referencePrefix: event.target.value })} />
-            <TextField name="bank-sort-code" label={t("bankSortCode")} inputMode="numeric" value={bank.sortCode} disabled={!isOwner} autoComplete="off" placeholder="12-34-56" onChange={(event) => setBank({ ...bank, sortCode: event.target.value })} />
-            <TextField name="bank-account" label={t("bankAccount")} inputMode="numeric" value={bank.accountNumber} disabled={!isOwner} autoComplete="off" placeholder="12345678" onChange={(event) => setBank({ ...bank, accountNumber: event.target.value })} />
-          </div>
+          <BankFields bank={bank} disabled={!isOwner} onChange={setBank} />
         </section>
       ) : null}
 

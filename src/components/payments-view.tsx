@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { isDanError } from "@/lib/errors";
 import { acceptTerms, connectPayments, dealSentences, getPayments, sameDeal, type Deal, type PaymentsStatus, type ShopServerStatus } from "@/lib/payments";
@@ -27,6 +27,11 @@ export function usePaymentsStatus() {
   const cloudToken = session?.cloudToken ?? null;
   const [status, setStatus] = useState<PaymentsStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // `t` is a new function on every render: asking again each time it changed would never stop.
+  const copy = useRef(t);
+  useEffect(() => {
+    copy.current = t;
+  });
 
   useEffect(() => {
     if (!isOwner || !cloudUrl || !cloudToken) return;
@@ -36,15 +41,60 @@ export function usePaymentsStatus() {
         if (!cancelled) setStatus(next);
       })
       .catch((error: unknown) => {
-        if (!cancelled) setError(cloudMessage(error, t));
+        if (!cancelled) setError(cloudMessage(error, copy.current));
       });
     return () => {
       cancelled = true;
     };
-  }, [isOwner, cloudUrl, cloudToken, t]);
+  }, [isOwner, cloudUrl, cloudToken]);
 
   const why: CopyKey | null = !isOwner ? "paymentsOwnerOnly" : !cloudUrl ? "paymentsNeedCloud" : !cloudToken ? "paymentsSignInAgain" : null;
   return { status, setStatus, error, setError, why, cloudUrl, cloudToken };
+}
+
+/**
+ * Starts (or finishes) connecting the shop's Stripe account: the owner is sent
+ * to Stripe, which sends them back to `returnTo` (a page of this dashboard).
+ * Shared by Integrations, Stripe and the guided setup.
+ */
+export function StripeConnect({
+  connected,
+  cloudUrl,
+  cloudToken,
+  returnTo,
+  onError,
+}: {
+  connected: boolean;
+  cloudUrl: string;
+  cloudToken: string;
+  returnTo: string;
+  onError: (message: string | null) => void;
+}) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+
+  async function connect() {
+    setBusy(true);
+    onError(null);
+    try {
+      const url = await connectPayments(cloudUrl, cloudToken, `${window.location.origin}${returnTo}`);
+      window.location.assign(url);
+    } catch (error) {
+      onError(cloudMessage(error, t));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <p className="max-w-xl">{connected ? t("paymentsFinish") : t("paymentsIntro")}</p>
+      <Button variant="accent" disabled={busy} onClick={() => void connect()} data-testid="payments-connect">
+        {connected ? t("paymentsFinishButton") : t("paymentsConnect")}
+      </Button>
+      <p className="max-w-xl text-sm text-ink-soft">{t("paymentsHow")}</p>
+      <p className="max-w-xl text-sm text-ink-soft">{t("stripeBankLine")}</p>
+    </div>
+  );
 }
 
 /**
@@ -56,20 +106,6 @@ export function usePaymentsStatus() {
 export function StripeIntegration() {
   const { t } = useI18n();
   const { status, error, setError, why, cloudUrl, cloudToken } = usePaymentsStatus();
-  const [busy, setBusy] = useState(false);
-
-  async function connect() {
-    if (!cloudUrl || !cloudToken) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const url = await connectPayments(cloudUrl, cloudToken, `${window.location.origin}${STRIPE_RETURN}`);
-      window.location.assign(url);
-    } catch (error) {
-      setError(cloudMessage(error, t));
-      setBusy(false);
-    }
-  }
 
   let body: React.ReactNode;
   if (why) {
@@ -117,16 +153,7 @@ export function StripeIntegration() {
       </>
     );
   } else {
-    body = (
-      <div className="space-y-4">
-        <p className="max-w-xl">{status.connected ? t("paymentsFinish") : t("paymentsIntro")}</p>
-        <Button variant="accent" disabled={busy} onClick={() => void connect()} data-testid="payments-connect">
-          {status.connected ? t("paymentsFinishButton") : t("paymentsConnect")}
-        </Button>
-        <p className="max-w-xl text-sm text-ink-soft">{t("paymentsHow")}</p>
-        <p className="max-w-xl text-sm text-ink-soft">{t("stripeBankLine")}</p>
-      </div>
-    );
+    body = cloudUrl && cloudToken ? <StripeConnect connected={status.connected} cloudUrl={cloudUrl} cloudToken={cloudToken} returnTo={STRIPE_RETURN} onError={setError} /> : null;
   }
 
   return (
@@ -198,7 +225,7 @@ function day(iso: string, locale: string): string {
  * customers can pay by card. A new deal or terms are shown here; until the
  * owner accepts, the deal they last accepted applies.
  */
-function DealSection({
+export function DealSection({
   status,
   onAccepted,
   cloudUrl,

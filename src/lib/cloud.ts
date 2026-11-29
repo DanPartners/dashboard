@@ -36,7 +36,6 @@ export type JoinInput = {
   password: string;
   shopName: string;
   addressName: string;
-  template: ShopTemplate;
 };
 
 type Options = { fetchImpl?: typeof fetch; base?: string };

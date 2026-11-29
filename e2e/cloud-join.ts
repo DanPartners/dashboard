@@ -11,8 +11,10 @@ export const cloudSkip = "Needs a running Dan cloud and its command; see e2e/acc
 
 /**
  * Invites a new address with the cloud's command (as Dan does by hand), then
- * joins with the link, choosing the kind of shop. Ends on the new shop's
- * empty menu.
+ * joins with the link. The invite page no longer asks for the kind of shop:
+ * the guided setup opens first and the kind is chosen there (its first step).
+ * The rest of the setup is skipped. Ends on the orders board, with the
+ * starter items the kind comes with (drafts) on the menu.
  */
 export async function joinNewShop(page: Page, kind: "Online shop" | "Restaurant", label: string) {
   const stamp = Date.now().toString(36);
@@ -32,8 +34,22 @@ export async function joinNewShop(page: Page, kind: "Online shop" | "Restaurant"
   await page.getByLabel("Your name").fill("Sam Lee");
   await page.getByLabel("Choose a password").fill("three small words");
   await page.getByLabel("Shop name").fill(`${label} ${stamp}`);
-  await page.getByRole("radio", { name: new RegExp(`^${kind}`) }).check();
   await expect(page.getByTestId("join-address")).toHaveAttribute("data-available", "true");
   await page.getByRole("button", { name: "Create my shop" }).click();
-  await expect(page.getByTestId("menu-empty")).toBeVisible({ timeout: 20_000 });
+  await chooseKindAndSkipSetup(page, kind);
+}
+
+/** The guided setup of a new shop: pick the kind on step 1, skip the rest (card payments are passed over by themselves). */
+export async function chooseKindAndSkipSetup(page: Page, kind: "Online shop" | "Restaurant") {
+  await expect(page.getByTestId("setup-step-type")).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("radio", { name: new RegExp(`^${kind}`) }).check();
+  await page.getByTestId("setup-continue").click();
+  // Business details, then how customers order and pay, then the starter items: each skipped.
+  for (const step of ["details", "ordering", "items"]) {
+    await expect(page.getByTestId(`setup-step-${step}`)).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId("setup-skip").click();
+  }
+  await expect(page.getByTestId("setup-done")).toBeVisible();
+  await page.getByTestId("setup-finish").click();
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible({ timeout: 20_000 });
 }

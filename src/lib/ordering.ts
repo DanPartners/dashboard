@@ -1,4 +1,5 @@
 import { DanError } from "./errors";
+import { parsePoundsToPence } from "./format";
 
 /**
  * How a shop takes orders and payment, set by the owner. The shop server
@@ -77,6 +78,34 @@ export function checkedBank(bank: BankDetails): BankDetails {
 
 export function bankIsEmpty(bank: BankDetails | null): boolean {
   return !bank || (!bank.accountName.trim() && !bank.sortCode.trim() && !bank.accountNumber.trim());
+}
+
+/** Bank details with nothing in them: what a shop without a bank account saves. */
+export const EMPTY_BANK: BankDetails = { accountName: "", sortCode: "", accountNumber: "", referencePrefix: "" };
+
+/** Pence as pounds for a field ("2.50"); empty when not set. */
+export function poundsText(pence: number | null): string {
+  return pence === null ? "" : (pence / 100).toFixed(2);
+}
+
+/**
+ * What the Ordering screen and the guided setup both save: the switches with
+ * the delivery fee and minimum typed as pounds, and the bank details tidied,
+ * all checked as the server checks them (throws the server's codes). The
+ * bank is null while empty.
+ */
+export function composeOrdering(
+  settings: OrderingSettings,
+  feeText: string,
+  minimumText: string,
+  bank: BankDetails,
+  uberReady: boolean,
+): { settings: OrderingSettings; bank: BankDetails | null } {
+  const money = (text: string) => (text.trim() === "" ? null : parsePoundsToPence(text));
+  const next: OrderingSettings = { ...settings, deliveryFeePence: money(feeText), deliveryMinimumPence: money(minimumText) };
+  const checked = bankIsEmpty(bank) ? null : checkedBank(bank);
+  checkOrdering(next, checked, uberReady);
+  return { settings: next, bank: checked };
 }
 
 /** The server's checks on a whole set of settings, with its codes. */

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { expectPinCannotSee, openSettings } from "./settings";
 import { expect, test, type Page } from "@playwright/test";
 import { openTill } from "./create-order";
+import { chooseKindAndSkipSetup } from "./cloud-join";
 
 /**
  * Accounts in the Dan cloud, end to end: the waiting list, an invite link made
@@ -103,7 +104,6 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await expect(page.getByTestId("join-address")).toHaveAttribute("data-available", "false");
   await page.getByLabel("Address name").fill(address);
   await expect(page.getByTestId("join-address")).toHaveAttribute("data-available", "true");
-  await page.getByLabel("Restaurant").check();
   // A weak password is refused by the cloud, and the invite still works.
   await page.getByLabel("Choose a password").fill("password123");
   await page.getByRole("button", { name: "Create my shop" }).click();
@@ -111,9 +111,13 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await page.getByLabel("Choose a password").fill(password);
   await page.getByRole("button", { name: "Create my shop" }).click();
 
-  // A new shop opens on its empty menu, in the cloud.
+  // A new shop opens on the guided setup, in the cloud. The business type is chosen there (not on the invite page).
+  await expect(page.getByLabel("Restaurant")).toHaveCount(0);
+  await chooseKindAndSkipSetup(page, "Restaurant");
+  // The restaurant's starter dishes are drafts on the menu, which the owner can delete.
+  await page.getByRole("link", { name: /^Menu/ }).first().click();
   await expect(page.getByRole("heading", { name: "Menu" })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId("menu-empty")).toContainText("Your menu is empty");
+  await expect(page.getByTestId("draft-badge").first()).toBeVisible();
   await expect(page.getByTestId("connection-status").first()).toHaveAttribute("data-home", "cloud");
   await expect(page.getByTestId("signed-in-as").first()).toContainText("Owner");
   await expect(page.getByText(shopName).first()).toBeVisible();

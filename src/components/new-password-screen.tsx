@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { getReset, resetPassword } from "@/lib/cloud";
 import { isDanError } from "@/lib/errors";
 import { messageForError, useI18n } from "@/lib/i18n";
+import { afterSignInRoute } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
 import { SignedOutPage } from "./brand-header";
 import { LinkNotReady, useLinkToken } from "./join-screen";
@@ -33,11 +34,12 @@ function NewPasswordForm({ token, email }: { token: string; email: string }) {
     setError(null);
     try {
       // Signing in here replaces whoever was signed in on this device.
-      await shop.adoptCloudSession(await resetPassword(token, password));
+      const cloud = await resetPassword(token, password);
+      await shop.adoptCloudSession(cloud);
       // The page can stay in memory after it is left: the password does not stay with it.
       setPassword("");
       setAgain("");
-      router.push("/shop/orders");
+      router.push(await afterSignInRoute(cloud, "/shop/orders"));
     } catch (caught) {
       const code = isDanError(caught) ? caught.code : undefined;
       setError(messageForError(code, t, caught instanceof Error ? caught.message : undefined));

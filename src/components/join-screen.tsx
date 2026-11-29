@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { addressNameFrom, checkAddress, getInvite, joinShop, linkToken, type ShopTemplate } from "@/lib/cloud";
+import { addressNameFrom, checkAddress, getInvite, joinShop, linkToken } from "@/lib/cloud";
 import { DanError, isDanError } from "@/lib/errors";
-import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
+import { messageForError, useI18n } from "@/lib/i18n";
+import { afterSignInRoute } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
 import { SignedOutPage } from "./brand-header";
 import { Button, Kicker, TextField } from "./ui";
@@ -60,11 +61,6 @@ export function LinkNotReady({ state }: { state: Exclude<LinkState, { name: "rea
   );
 }
 
-const TEMPLATES: { value: ShopTemplate; label: CopyKey; hint: CopyKey }[] = [
-  { value: "online_shop", label: "joinTemplateOnline", hint: "joinTemplateOnlineHint" },
-  { value: "restaurant", label: "joinTemplateRestaurant", hint: "joinTemplateRestaurantHint" },
-];
-
 /** Opened from an invite link: the invited person makes their shop. */
 export function JoinScreen() {
   const { t } = useI18n();
@@ -86,7 +82,6 @@ function JoinForm({ token, email }: { token: string; email: string }) {
   const [shopName, setShopName] = useState("");
   const [addressName, setAddressName] = useState("");
   const [addressEdited, setAddressEdited] = useState(false);
-  const [template, setTemplate] = useState<ShopTemplate>("online_shop");
   const [address, setAddress] = useState<{ name: string; available: boolean; address: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -118,12 +113,12 @@ function JoinForm({ token, email }: { token: string; email: string }) {
     setBusy(true);
     setError(null);
     try {
-      const session = await joinShop({ invite: token, ownerName, password, shopName, addressName: wanted, template });
+      const session = await joinShop({ invite: token, ownerName, password, shopName, addressName: wanted });
       await shop.adoptCloudSession(session);
       // The page can stay in memory after it is left: the password does not stay with it.
       setPassword("");
-      // A new shop starts with its menu.
-      router.push("/shop/menu");
+      // A new shop starts with the guided setup (the business type is chosen there).
+      router.push(await afterSignInRoute(session, "/shop/menu"));
     } catch (caught) {
       const code = isDanError(caught) ? caught.code : undefined;
       setError(messageForError(code, t, caught instanceof Error ? caught.message : undefined));
@@ -178,24 +173,6 @@ function JoinForm({ token, email }: { token: string; email: string }) {
             )}
           </p>
         </div>
-        <fieldset>
-          <legend className="font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("joinTemplate")}</legend>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
-            {TEMPLATES.map((option) => (
-              <label
-                key={option.value}
-                className={`flex min-h-16 cursor-pointer flex-col justify-center border px-3 py-2 ${template === option.value ? "border-ink bg-paper-deep" : "border-rule"}`}
-              >
-                <span className="flex items-center gap-2 font-display text-lg leading-tight">
-                  <input type="radio" name="template" value={option.value} checked={template === option.value} onChange={() => setTemplate(option.value)} />
-                  {t(option.label)}
-                </span>
-                <span className="mt-1 text-sm text-ink-soft">{t(option.hint)}</span>
-              </label>
-            ))}
-          </div>
-          <p className="mt-2 text-sm text-ink-soft">{t("joinTemplateNote")}</p>
-        </fieldset>
       </div>
       {error ? (
         <p className="mt-4 border-l-2 border-accent pl-3 text-sm" role="alert" data-testid="join-error">

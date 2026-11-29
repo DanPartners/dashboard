@@ -1,0 +1,129 @@
+"use client";
+
+import { useI18n } from "@/lib/i18n";
+import type { SetupStep } from "@/lib/setup";
+import { Button } from "./ui";
+
+/**
+ * What the screen of the guided setup gives each step: the owner's cloud
+ * sign-in, and the ways to save, move on, skip and go back. A step does its
+ * own saving inside `run`, then calls `leave`.
+ */
+export type SetupFlow = {
+  cloudUrl: string;
+  cloudToken: string;
+  /** Runs a step's work: busy while it runs, any error shown above the buttons. */
+  run: (work: () => Promise<void>) => Promise<void>;
+  /** Saves the progress and moves on (or skips). `stripeOn`: card as just saved, when this step changed it. */
+  leave: (how: "continue" | "skip", stripeOn?: boolean) => Promise<void>;
+  back: () => Promise<void>;
+  busy: boolean;
+  first: boolean;
+  setError: (message: string | null) => void;
+};
+
+/**
+ * One step's page: its title and words, what the owner fills in, and the
+ * buttons at the foot. On a phone the main button comes first and is the
+ * full width; on a tablet the buttons share a row. `form`: Enter continues
+ * (not for a step with buttons of its own inside).
+ */
+export function StepFrame({
+  step,
+  title,
+  lede,
+  flow,
+  children,
+  onContinue,
+  canContinue = true,
+  form = false,
+}: {
+  step: SetupStep;
+  title: string;
+  lede?: string;
+  flow: SetupFlow;
+  children: React.ReactNode;
+  onContinue: () => void;
+  canContinue?: boolean;
+  form?: boolean;
+}) {
+  const { t } = useI18n();
+  const Wrapper = form ? "form" : "div";
+  return (
+    <Wrapper
+      className="space-y-6"
+      data-testid={`setup-step-${step}`}
+      {...(form
+        ? {
+            onSubmit: (event: React.FormEvent) => {
+              event.preventDefault();
+              if (canContinue && !flow.busy) onContinue();
+            },
+          }
+        : {})}
+    >
+      <div>
+        <h2 className="font-display text-3xl leading-tight">{title}</h2>
+        {lede ? <p className="mt-2 max-w-xl text-lg text-ink-soft">{lede}</p> : null}
+      </div>
+      {children}
+      <div className="border-t border-rule pt-6">
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex gap-2">
+            {flow.first ? null : (
+              <Button type="button" variant="line" className="flex-1 sm:flex-none" disabled={flow.busy} onClick={() => void flow.run(flow.back)} data-testid="setup-back">
+                {t("setupBack")}
+              </Button>
+            )}
+            <Button type="button" variant="ghost" className="flex-1 sm:flex-none" disabled={flow.busy} onClick={() => void flow.run(() => flow.leave("skip"))} data-testid="setup-skip">
+              {t("setupSkip")}
+            </Button>
+          </div>
+          <Button
+            type={form ? "submit" : "button"}
+            variant="accent"
+            className="min-h-12 px-8 sm:min-w-48"
+            disabled={flow.busy || !canContinue}
+            onClick={form ? undefined : onContinue}
+            data-testid="setup-continue"
+          >
+            {flow.busy ? t("setupSaving") : t("setupContinue")}
+          </Button>
+        </div>
+        <p className="mt-3 text-sm text-ink-soft">{t("setupSkipNote")}</p>
+      </div>
+    </Wrapper>
+  );
+}
+
+/** A choice the owner ticks: a big touch target with a line saying what it means. */
+export function ChoiceRow({
+  id,
+  checked,
+  onChange,
+  label,
+  hint,
+  type = "checkbox",
+  name,
+}: {
+  id: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+  hint?: string;
+  type?: "checkbox" | "radio";
+  name?: string;
+}) {
+  return (
+    <label
+      htmlFor={id}
+      className={`flex min-h-14 cursor-pointer items-start gap-3 border px-3 py-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${checked ? "border-ink bg-paper-deep" : "border-rule bg-paper-raised"}`}
+    >
+      <input id={id} type={type} name={name} checked={checked} onChange={(event) => onChange(event.target.checked)} className="mt-1 size-5 shrink-0" />
+      <span className="min-w-0">
+        <span className="block font-display text-lg leading-tight">{label}</span>
+        {hint ? <span className="mt-1 block text-sm text-ink-soft">{hint}</span> : null}
+      </span>
+    </label>
+  );
+}

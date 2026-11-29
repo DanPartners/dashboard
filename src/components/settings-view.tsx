@@ -5,7 +5,9 @@ import { useState } from "react";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { SETTINGS_ROUTE, SETTINGS_SECTIONS, sectionsFor, settingsRoute, stripeState, type IntegrationState, type SettingsSection } from "@/lib/settings";
 import type { SettingsAccess } from "@/lib/server-health";
+import { SETUP_ROUTE } from "@/lib/setup";
 import { useIsOwner, useShop } from "@/lib/shop-context";
+import { useSetupPending } from "@/lib/use-setup";
 import { usePaymentsStatus } from "./payments-view";
 import { ShopDetailsSection } from "./shop-settings-section";
 import { ThemeButton, ThemeDialog } from "./theme-dialog";
@@ -47,11 +49,28 @@ export function SettingsIndex() {
   const { t, locale } = useI18n();
   const isOwner = useIsOwner();
   const shown = sectionsFor(isOwner);
+  // Until the guided setup is finished, a way back to it.
+  const setupPending = useSetupPending();
   return (
     <div className="max-w-3xl" data-testid="settings-index">
       <PageTitle title={t("settingsTitle")} gloss={locale === "zh-Hant" ? "Settings" : "設定"} />
       <p className="-mt-2 mb-6 text-ink-soft">{t(isOwner ? "settingsLede" : "settingsPinNote")}</p>
       {isOwner ? <SettingsReadOnlyNote className="mb-6" /> : null}
+      {setupPending ? (
+        <Link
+          href={SETUP_ROUTE}
+          className="mb-6 flex min-h-16 items-center gap-4 border-l-[6px] border-accent bg-paper-raised px-4 py-3 hover:bg-paper-deep"
+          data-testid="finish-setup-link"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block font-display text-xl leading-tight">{t("setupSettingsLink")}</span>
+            <span className="block text-sm text-ink-soft">{t("setupSettingsLinkHint")}</span>
+          </span>
+          <span aria-hidden className="font-display text-2xl text-ink-soft">
+            ›
+          </span>
+        </Link>
+      ) : null}
       <ul className="divide-y divide-rule border-y border-rule">
         {SETTINGS_SECTIONS.filter((section) => shown.includes(section.id)).map((section) => (
           <li key={section.id}>
