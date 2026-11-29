@@ -3,7 +3,7 @@ import { expectPinCannotSee, openSettings, STAFF_NAME } from "./settings";
 
 /**
  * Settings (DAN-33): every setting in one place, a page per section. In the
- * demo (the owner): the seven sections (Staff since DAN-44), each page, the theme, Integrations,
+ * demo (the owner): the eight sections (Staff since DAN-44), each page, the theme, Integrations,
  * Subscription, and the old pages forwarding. With a real shop server
  * (DAN_E2E_SERVER_URL, DAN_E2E_PIN): what staff see.
  */
@@ -96,7 +96,7 @@ test("on a phone, Settings is under More", async ({ page }) => {
   await openDemo(page, 390);
   await page.getByRole("button", { name: /^More/ }).click();
   await page.getByRole("link", { name: /^Settings/ }).filter({ visible: true }).click();
-  await expect(page.getByTestId("settings-section").filter({ visible: true })).toHaveCount(7);
+  await expect(page.getByTestId("settings-section").filter({ visible: true })).toHaveCount(8);
 });
 
 test("staff see Tables & printers only, and still print a table card", async ({ page }) => {

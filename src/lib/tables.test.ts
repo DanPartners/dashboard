@@ -18,10 +18,27 @@ describe("tables as an owner writes them", () => {
 
 describe("the ordering address", () => {
   it("is https and the address alone", () => {
-    expect(normalizeOrderingAddress("order.goldendragon.co.uk/menu")).toBe("https://order.goldendragon.co.uk");
+    expect(normalizeOrderingAddress("order.goldendragon.co.uk")).toBe("https://order.goldendragon.co.uk");
+    expect(normalizeOrderingAddress("https://order.goldendragon.co.uk/")).toBe("https://order.goldendragon.co.uk");
     expect(normalizeOrderingAddress("http://goldendragon.localhost:3001")).toBe("http://goldendragon.localhost:3001");
     expect(() => normalizeOrderingAddress("http://order.example")).toThrow("https://");
     expect(() => normalizeOrderingAddress("javascript:alert(1)")).toThrow();
+  });
+
+  it("keeps the shop's path, and drops a query, a fragment and a trailing slash", () => {
+    expect(normalizeOrderingAddress("https://order.dan.partners/goldendragon/")).toBe("https://order.dan.partners/goldendragon");
+    expect(normalizeOrderingAddress("order.dan.partners/goldendragon?x=1#top")).toBe("https://order.dan.partners/goldendragon");
+  });
+
+  it("builds a table link from a path address without losing the shop", () => {
+    expect(tableLink("https://order.dan.partners/goldendragon", "5")).toBe("https://order.dan.partners/goldendragon?table=5");
+    expect(tableLink("https://order.dan.partners/goldendragon/", "5")).toBe("https://order.dan.partners/goldendragon?table=5");
+    expect(tableLink("https://order.dan.partners/goldendragon", "A 1")).toBe("https://order.dan.partners/goldendragon?table=A%201");
+  });
+
+  it("builds a table link from a host address", () => {
+    expect(tableLink("https://order.goldendragon.co.uk", "5")).toBe("https://order.goldendragon.co.uk/?table=5");
+    expect(tableLink("https://order.goldendragon.co.uk/", "5")).toBe("https://order.goldendragon.co.uk/?table=5");
   });
 
   it("puts the table in the link, safely", () => {

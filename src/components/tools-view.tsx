@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { sameAddress } from "@/lib/domain";
 import { isDanError } from "@/lib/errors";
 import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
@@ -34,6 +35,12 @@ function TableQrCodes() {
   const suggested = session?.mode === "demo" ? DEMO_ORDERING : shopAddressOf(session);
   const [address, setAddress] = useState(() => shop.persisted.orderingAddress ?? suggested);
   const [tables, setTables] = useState("1-12");
+  // The shop's main address changed (Settings, Domain): follow it, unless the owner typed their own.
+  const [seen, setSeen] = useState(suggested);
+  if (seen !== suggested) {
+    setSeen(suggested);
+    if (sameAddress(address, seen)) setAddress(suggested);
+  }
 
   let addressError: string | null = null;
   let origin = "";
@@ -67,7 +74,7 @@ function TableQrCodes() {
             value={address}
             inputMode="url"
             autoComplete="off"
-            placeholder="https://yourshop.dan.partners"
+            placeholder="https://order.dan.partners/yourshop"
             hint={address.trim() ? t("qrAddressHint") : t("qrAddressMissing")}
             error={addressError ?? undefined}
             onChange={(event) => setAddress(event.target.value)}

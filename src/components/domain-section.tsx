@@ -1,0 +1,238 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { getAddresses, followMainAddress, isValidMain, mainAfterSubdomain, mainChoices, saveAddresses, type ShopAddresses } from "@/lib/domain";
+import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
+import { useIsOwner, useShop } from "@/lib/shop-context";
+import { getSnapshot, writePersisted } from "@/lib/storage";
+import { Button } from "./ui";
+
+/** Makes the signed-in session (and the Tables page's address) follow the cloud's main address. */
+function adoptMain(addresses: ShopAddresses) {
+  const patch = followMainAddress(getSnapshot(), addresses);
+  if (patch) writePersisted(patch);
+}
+
+/**
+ * Settings, Domain (owner only, with the Dan cloud): the shop's always-on
+ * address, the free subdomain, the shop's own domains (Dan adds those), and
+ * which address is the main one. QR codes and links use the main address.
+ */
+export function DomainSettings() {
+  const { t } = useI18n();
+  const shop = useShop();
+  const isOwner = useIsOwner();
+  const session = shop.persisted.session;
+  const cloudUrl = session?.cloudUrl ?? null;
+  const cloudToken = session?.cloudToken ?? null;
+  const [addresses, setAddresses] = useState<ShopAddresses | null>(null);
+  const [subdomain, setSubdomain] = useState(false);
+  const [main, setMain] = useState("order");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The latest wording, for a load that fails. Not a reason to load again:
+  // reloading would wipe what the owner has changed but not yet saved.
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
+
+  useEffect(() => {
+    if (!isOwner || !cloudUrl || !cloudToken) return;
+    let cancelled = false;
+    getAddresses(cloudUrl, cloudToken)
+      .then((next) => {
+        if (cancelled) return;
+        setAddresses(next);
+        setSubdomain(next.subdomain);
+        setMain(isValidMain(next.main, mainChoices(next, next.subdomain)) ? next.main : "order");
+        // The cloud is the truth: the counter's links follow it from here on.
+        adoptMain(next);
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) setError(cloudMessage(caught, tRef.current));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOwner, cloudUrl, cloudToken]);
+
+  useEffect(
+    () => () => {
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+    },
+    [],
+  );
+
+  const why: CopyKey | null = !isOwner ? "settingsOwnerOnly" : !cloudUrl ? "domainNeedCloud" : !cloudToken ? "domainSignInAgain" : null;
+  if (why) {
+    return (
+      <div className="max-w-2xl" data-testid="domain-settings">
+        <p className="text-ink-soft">{t(why)}</p>
+      </div>
+    );
+  }
+  if (!addresses) {
+    return (
+      <div className="max-w-2xl space-y-4" data-testid="domain-settings">
+        {error ? (
+          <p className="border-l-2 border-accent pl-3 text-sm" role="alert" data-testid="domain-error">
+            {error}
+          </p>
+        ) : (
+          <p className="text-ink-soft">{t("domainChecking")}</p>
+        )}
+      </div>
+    );
+  }
+
+  const choices = mainChoices(addresses, subdomain);
+
+  function toggleSubdomain() {
+    if (!addresses) return;
+    const next = !subdomain;
+    setSubdomain(next);
+    // Off while it is the main one: the main goes back to the path address, so the request is valid.
+    setMain((current) => mainAfterSubdomain(current, next, mainChoices(addresses, next)));
+    setSaved(null);
+  }
+
+  async function copyPath() {
+    if (!addresses) return;
+    try {
+      await navigator.clipboard.writeText(addresses.pathAddress);
+      setCopied("yes");
+    } catch {
+      setCopied("failed");
+    }
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => setCopied(null), 3000);
+  }
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (!cloudUrl || !cloudToken || !addresses) return;
+    setBusy(true);
+    setError(null);
+    setSaved(null);
+    try {
+      const next = await saveAddresses(cloudUrl, cloudToken, subdomain, mainAfterSubdomain(main, subdomain, choices));
+      setAddresses(next);
+      setSubdomain(next.subdomain);
+      setMain(isValidMain(next.main, mainChoices(next, next.subdomain)) ? next.main : "order");
+      adoptMain(next);
+      setSaved(t("domainSaved").replace("{address}", next.mainAddress));
+    } catch (caught) {
+      setError(cloudMessage(caught, t));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="max-w-2xl space-y-8" data-testid="domain-settings" aria-busy={busy}>
+      <p className="max-w-xl text-ink-soft">{t("domainLede")}</p>
+
+      <section aria-labelledby="domain-always" className="space-y-2">
+        <h2 id="domain-always" className="font-display text-2xl">
+          {t("domainAlwaysTitle")}
+        </h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <code className="min-w-0 break-all text-lg" data-testid="domain-path">
+            {addresses.pathAddress}
+          </code>
+          <Button type="button" variant="line" onClick={() => void copyPath()} disabled={busy} data-testid="domain-copy">
+            {t("domainCopy")}
+          </Button>
+          {copied ? (
+            <span className="text-sm text-ink-soft" role="status" data-testid="domain-copied">
+              {copied === "yes" ? t("domainCopied") : t("domainCopyFailed")}
+            </span>
+          ) : null}
+        </div>
+      </section>
+
+      <section className="flex items-center gap-4">
+        <div className="min-w-0 flex-1">
+          <p id="domain-subdomain-label" className="font-display text-xl leading-tight break-words">
+            {t("domainSubdomainSwitch").replace("{address}", addresses.subdomainAddress)}
+          </p>
+          <p className="text-sm text-ink-soft">{t("domainSubdomainHint")}</p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={subdomain}
+          aria-labelledby="domain-subdomain-label"
+          disabled={busy}
+          data-testid="domain-subdomain"
+          className={`relative h-11 w-20 shrink-0 cursor-pointer border transition-colors active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${subdomain ? "border-ink bg-ink" : "border-rule bg-paper-deep"}`}
+          onClick={toggleSubdomain}
+        >
+          <span className={`absolute top-1 size-8 bg-paper transition-[left] ${subdomain ? "left-[calc(100%-2.25rem)]" : "left-1"}`} aria-hidden />
+        </button>
+      </section>
+
+      {addresses.domains.length > 0 ? (
+        <section aria-labelledby="domain-own" className="space-y-2">
+          <h2 id="domain-own" className="font-display text-2xl">
+            {t("domainOwnTitle")}
+          </h2>
+          <p className="text-ink-soft">{t("domainOwnLede")}</p>
+          <ul className="divide-y divide-rule border-y border-rule" data-testid="domain-own-list">
+            {addresses.domains.map((domain) => (
+              <li key={domain} className="py-3 break-all">
+                {domain}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <fieldset disabled={busy} className="m-0 min-w-0 space-y-2 border-0 p-0" data-testid="domain-main">
+        <legend className="font-display text-2xl">{t("domainMainTitle")}</legend>
+        <p className="text-ink-soft">{t("domainMainLede")}</p>
+        <ul className="divide-y divide-rule border-y border-rule">
+          {choices.map((choice) => (
+            <li key={choice.value}>
+              <label className="flex min-h-12 cursor-pointer items-center gap-3 py-2">
+                <input
+                  type="radio"
+                  name="domain-main"
+                  className="size-5 shrink-0"
+                  value={choice.value}
+                  checked={choice.value.toLowerCase() === main.toLowerCase()}
+                  onChange={() => {
+                    setMain(choice.value);
+                    setSaved(null);
+                  }}
+                  data-testid={`domain-main-${choice.kind}`}
+                />
+                <span className="break-all">{choice.address}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      </fieldset>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" variant="accent" disabled={busy} data-testid="domain-save">
+          {busy ? t("domainSaving") : t("domainSave")}
+        </Button>
+        {saved ? (
+          <p className="text-sm text-ink-soft" role="status" data-testid="domain-saved">
+            {saved}
+          </p>
+        ) : null}
+      </div>
+      {error ? (
+        <p className="border-l-2 border-accent pl-3 text-sm" role="alert" data-testid="domain-error">
+          {error}
+        </p>
+      ) : null}
+    </form>
+  );
+}

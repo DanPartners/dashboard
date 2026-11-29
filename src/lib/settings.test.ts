@@ -3,9 +3,9 @@ import { MOVED_PAGES } from "./old-addresses";
 import { SETTINGS_SECTIONS, sectionsFor, settingsRoute, stripeState } from "./settings";
 
 describe("Settings", () => {
-  it("lists seven sections for the owner, in the owner's order of need", () => {
-    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(["shop", "staff", "ordering", "flow", "tables", "integrations", "subscription"]);
-    expect(sectionsFor(true)).toHaveLength(7);
+  it("lists eight sections for the owner, in the owner's order of need", () => {
+    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(["shop", "domain", "staff", "ordering", "flow", "tables", "integrations", "subscription"]);
+    expect(sectionsFor(true)).toHaveLength(8);
   });
 
   it("shows staff Tables & printers only", () => {
