@@ -10,6 +10,7 @@ import { CREATE_ORDER_ROUTE } from "@/lib/focus";
 import { useIsOwner, useSessionRedirect, useShop } from "@/lib/shop-context";
 import { viewGloss, viewName, viewRoute } from "@/lib/views";
 import { SETTINGS_ROUTE } from "@/lib/settings";
+import { SETUP_ROUTE } from "@/lib/setup";
 import { CloudNotice, KeyRefusedNotice, ServerUpdateNotice } from "./cloud-notice";
 import { ConnectionStatus } from "./connection-status";
 import { FocusDialog } from "./focus-dialog";
@@ -57,6 +58,30 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         <Splash />
         <div hidden>{children}</div>
       </>
+    );
+  }
+
+  // The guided setup takes the whole screen: no navigation to wander off
+  // into, only the shop's name, the language and a way to sign out.
+  if (pathname === SETUP_ROUTE) {
+    return (
+      <div className="min-h-dvh bg-paper text-ink" data-testid="setup-frame">
+        <header className="no-print flex items-center justify-between gap-3 border-b border-rule px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <DanGlyph />
+            <span className="truncate font-display text-lg">{shop.snapshot?.shop.name ?? ""}</span>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="w-36">
+              <LanguageToggle locale={locale} setLocale={setLocale} labelEn={t("langEn")} labelZh={t("langZh")} />
+            </div>
+            <Button variant="line" onClick={() => shop.logout()} data-testid="sign-out">
+              {t(session.home === "cloud" ? "signOut" : "disconnect")}
+            </Button>
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">{children}</main>
+      </div>
     );
   }
 

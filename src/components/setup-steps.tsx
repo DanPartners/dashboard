@@ -89,6 +89,14 @@ export function PaymentsStep({ flow }: { flow: SetupFlow }) {
     body = error ? null : <p className="text-ink-soft">{t("paymentsChecking")}</p>;
   } else if (!status.available) {
     body = <p className="text-ink-soft">{t("paymentsNotAvailable")}</p>;
+  } else if (!status.deal || !status.terms) {
+    // Dan has not finished setting up card payments (no deal or terms to
+    // accept yet): nothing the owner can do here, so say so and point to Skip.
+    body = (
+      <p className="border-l-[6px] border-accent bg-paper-raised px-4 py-3" data-testid="setup-payments-not-ready">
+        {t("setupPaymentsNotReady")}
+      </p>
+    );
   } else {
     // An older cloud does not say whether the account is ready: connected is all it knows.
     const stripeReady = status.cardPayments || (status.accountReady ?? status.connected);
