@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useI18n, type CopyKey } from "@/lib/i18n";
+import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { isDanError } from "@/lib/errors";
 import { acceptTerms, connectPayments, dealSentences, getPayments, sameDeal, type Deal, type PaymentsStatus, type ShopServerStatus } from "@/lib/payments";
 import { settingsRoute } from "@/lib/settings";
@@ -35,8 +35,8 @@ export function usePaymentsStatus() {
       .then((next) => {
         if (!cancelled) setStatus(next);
       })
-      .catch(() => {
-        if (!cancelled) setError(t("paymentsCloudDown"));
+      .catch((error: unknown) => {
+        if (!cancelled) setError(cloudMessage(error, t));
       });
     return () => {
       cancelled = true;
@@ -65,8 +65,8 @@ export function StripeIntegration() {
     try {
       const url = await connectPayments(cloudUrl, cloudToken, `${window.location.origin}${STRIPE_RETURN}`);
       window.location.assign(url);
-    } catch {
-      setError(t("paymentsCloudDown"));
+    } catch (error) {
+      setError(cloudMessage(error, t));
       setBusy(false);
     }
   }
@@ -235,7 +235,7 @@ function DealSection({
         setName("");
         setAgreed(false);
       })
-      .catch((error: unknown) => setMessage(isDanError(error) && error.code === "agreement_changed" ? t("dealChanged") : t("paymentsCloudDown")))
+      .catch((error: unknown) => setMessage(isDanError(error) && error.code === "agreement_changed" ? t("dealChanged") : cloudMessage(error, t)))
       .finally(() => setBusy(false));
   };
 

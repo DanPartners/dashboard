@@ -137,7 +137,7 @@ export async function getPayments(cloudUrl: string, token: string): Promise<Paym
 
 /** A page of Stripe's, which only ever starts https://. */
 function stripeLink(url: string | null | undefined): string {
-  if (!url || !/^https:\/\//.test(url)) throw new DanError("unreachable", "Stripe's link was not as expected.");
+  if (!url || !/^https:\/\//.test(url)) throw new DanError("bad_stripe_link", "Stripe's link was not as expected. Try again.");
   return url;
 }
 

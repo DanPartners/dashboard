@@ -2,6 +2,7 @@
 
 import { getServerSnapshot, getSnapshot, subscribe, writePersisted, type Locale } from "./storage";
 import { useSyncExternalStore } from "react";
+import { isDanError } from "./errors";
 
 const en = {
   skip: "Skip to the counter",
@@ -2126,4 +2127,16 @@ export function messageForError(code: string | undefined, t: (key: CopyKey) => s
   };
   if (code && map[code]) return t(map[code]);
   return fallback || t("errGeneric");
+}
+
+/**
+ * What to tell the owner when a call to the Dan cloud fails (DAN-51). Only a
+ * real network failure or timeout says the cloud could not be reached; when the
+ * cloud answered, its own message is shown (translated where the code is known),
+ * so a refusal never looks like a connection problem.
+ */
+export function cloudMessage(error: unknown, t: (key: CopyKey) => string): string {
+  if (!isDanError(error)) return t("errGeneric");
+  if (error.code === "unreachable" || error.code === "timeout") return t("paymentsCloudDown");
+  return messageForError(error.code, t, error.message);
 }

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { formatPence } from "@/lib/format";
-import { useI18n } from "@/lib/i18n";
+import { cloudMessage, useI18n } from "@/lib/i18n";
 import { buyShopServer, getShopServer, manageShopServer, type ShopServerStatus } from "@/lib/payments";
 import { settingsRoute } from "@/lib/settings";
 import { Button } from "./ui";
@@ -77,7 +77,7 @@ export function ShopServerSection({
       .catch((error: unknown) => {
         setBusy(false);
         const code = isDanError(error) ? error.code : "";
-        setMessage(t(code === "terms_needed" ? "shopServerTermsFirst" : code === "already_bought" ? "shopServerPaid" : "paymentsCloudDown"));
+        setMessage(code === "terms_needed" ? t("shopServerTermsFirst") : code === "already_bought" ? t("shopServerPaid") : cloudMessage(error, t));
       });
   };
   const price = prices
