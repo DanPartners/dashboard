@@ -1,4 +1,5 @@
 import { DanError } from "./errors";
+import type { TermsText } from "./dan-terms";
 import { graphql } from "./graphql-client";
 import type { Shop, Staff } from "./types";
 
@@ -36,6 +37,11 @@ export type JoinInput = {
   password: string;
   shopName: string;
   addressName: string;
+  /**
+   * The version of Dan's terms the owner accepted on the join page (DAN-73).
+   * Left out when the invite gave no terms: nothing was shown to accept.
+   */
+  termsVersion?: string;
 };
 
 type Options = { fetchImpl?: typeof fetch; base?: string };
@@ -85,9 +91,21 @@ export async function joinWaitlist(email: string, options?: Options): Promise<vo
   await ask<{ joinWaitlist: boolean }>("mutation($email: String!) { joinWaitlist(email: $email) }", { email }, options);
 }
 
-/** Whose invite this is, if it can still be used. */
-export async function getInvite(token: string, options?: Options): Promise<{ email: string }> {
-  return (await ask<{ invitation: { email: string } }>("query($token: String!) { invitation(token: $token) { email } }", { token }, options)).invitation;
+/**
+ * Whose invite this is, while it can still be used, and Dan's terms for them
+ * to read and accept as they join (DAN-73): null while Dan has published none.
+ */
+export async function getInvite(token: string, options?: Options): Promise<{ email: string; terms: TermsText | null }> {
+  type Answer = { invitation: { email: string; terms?: TermsText | null } };
+  try {
+    const { invitation } = await ask<Answer>("query($token: String!) { invitation(token: $token) { email terms { version text } } }", { token }, options);
+    return { email: invitation.email, terms: invitation.terms ?? null };
+  } catch (error) {
+    // A Dan cloud from before DAN-73 does not know `terms`: asked again without it, and nothing is shown to accept.
+    if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+    const { invitation } = await ask<Answer>("query($token: String!) { invitation(token: $token) { email } }", { token }, options);
+    return { email: invitation.email, terms: null };
+  }
 }
 
 /** Whether an address name is free, and the address it would give. */

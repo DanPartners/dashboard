@@ -4,20 +4,23 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { addressNameFrom, checkAddress, getInvite, joinShop, linkToken } from "@/lib/cloud";
+import type { TermsText } from "@/lib/dan-terms";
 import { DanError, isDanError } from "@/lib/errors";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { afterSignInRoute } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
 import { SignedOutPage } from "./brand-header";
+import { TermsBox } from "./terms-gate";
 import { Button, Kicker, TextField } from "./ui";
 
-type LinkState = { name: "checking" } | { name: "invalid"; message: string } | { name: "ready"; token: string; email: string };
+/** A link that can be used carries whose it is, and for an invite, Dan's terms to accept on joining (DAN-73). */
+type LinkState = { name: "checking" } | { name: "invalid"; message: string } | { name: "ready"; token: string; email: string; terms: TermsText | null };
 
 /**
  * Reads the token a link carries after its # and takes it out of the address
  * bar, so it is not left in the page's address or history.
  */
-export function useLinkToken(check: (token: string) => Promise<{ email: string }>): LinkState {
+export function useLinkToken(check: (token: string) => Promise<{ email: string; terms?: TermsText | null }>): LinkState {
   const { t } = useI18n();
   const [state, setState] = useState<LinkState>({ name: "checking" });
   const started = useRef(false);
@@ -27,7 +30,7 @@ export function useLinkToken(check: (token: string) => Promise<{ email: string }
     const token = linkToken(window.location.hash);
     window.history.replaceState(null, "", window.location.pathname);
     // A link with no token is answered the same way as one the cloud refuses.
-    const asked = token ? check(token).then(({ email }) => ({ token, email })) : Promise.reject(new DanError("link_invalid", t("linkInvalid")));
+    const asked = token ? check(token).then(({ email, terms }) => ({ token, email, terms: terms ?? null })) : Promise.reject(new DanError("link_invalid", t("linkInvalid")));
     asked
       .then((found) => setState({ name: "ready", ...found }))
       .catch((caught: unknown) => {
@@ -67,13 +70,13 @@ export function JoinScreen() {
   const link = useLinkToken(getInvite);
   return (
     <SignedOutPage>
-      {link.name === "ready" ? <JoinForm token={link.token} email={link.email} /> : <LinkNotReady state={link} />}
+      {link.name === "ready" ? <JoinForm token={link.token} email={link.email} terms={link.terms} /> : <LinkNotReady state={link} />}
       {link.name === "ready" ? null : <span className="sr-only">{t("joinTitle")}</span>}
     </SignedOutPage>
   );
 }
 
-function JoinForm({ token, email }: { token: string; email: string }) {
+function JoinForm({ token, email, terms }: { token: string; email: string; terms: TermsText | null }) {
   const { t } = useI18n();
   const shop = useShop();
   const router = useRouter();
@@ -85,6 +88,8 @@ function JoinForm({ token, email }: { token: string; email: string }) {
   const [address, setAddress] = useState<{ name: string; available: boolean; address: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Dan's terms, read and accepted as the shop is made (DAN-73). With none published there is nothing to tick.
+  const [agreed, setAgreed] = useState(false);
 
   const wanted = addressEdited ? addressName : addressNameFrom(shopName);
 
@@ -110,10 +115,11 @@ function JoinForm({ token, email }: { token: string; email: string }) {
     event.preventDefault();
     if (!ownerName.trim() || !shopName.trim() || wanted.length < 3) return setError(t("joinInvalid"));
     if (password.length < 10) return setError(t("errPasswordWeak"));
+    if (terms && !agreed) return setError(t("joinNeedTerms"));
     setBusy(true);
     setError(null);
     try {
-      const session = await joinShop({ invite: token, ownerName, password, shopName, addressName: wanted });
+      const session = await joinShop({ invite: token, ownerName, password, shopName, addressName: wanted, ...(terms ? { termsVersion: terms.version } : {}) });
       await shop.adoptCloudSession(session);
       // The page can stay in memory after it is left: the password does not stay with it.
       setPassword("");
@@ -174,12 +180,28 @@ function JoinForm({ token, email }: { token: string; email: string }) {
           </p>
         </div>
       </div>
+      {terms ? (
+        <section className="mt-6 space-y-3 border-t border-rule pt-5" aria-labelledby="join-terms-title" data-testid="join-terms">
+          <h2 id="join-terms-title" className="font-display text-xl">
+            {t("dealTermsTitle")}
+          </h2>
+          <p className="text-sm leading-relaxed text-ink-soft">{t("joinTermsLede")}</p>
+          <p className="text-sm text-ink-soft">
+            {t("dealTermsVersion")} <span data-testid="terms-version">{terms.version}</span>
+          </p>
+          <TermsBox text={terms.text} label={t("dealTermsTitle")} />
+          <label className="flex min-h-11 cursor-pointer items-start gap-3">
+            <input type="checkbox" className="mt-1 size-5" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} data-testid="join-agree" />
+            <span>{t("termsAgree")}</span>
+          </label>
+        </section>
+      ) : null}
       {error ? (
         <p className="mt-4 border-l-2 border-accent pl-3 text-sm" role="alert" data-testid="join-error">
           {error}
         </p>
       ) : null}
-      <Button type="submit" variant="accent" className="mt-5 w-full" disabled={busy}>
+      <Button type="submit" variant="accent" className="mt-5 w-full" disabled={busy || Boolean(terms && !agreed)} data-testid="join-submit">
         {busy ? t("joinSubmitting") : t("joinSubmit")}
       </Button>
     </form>

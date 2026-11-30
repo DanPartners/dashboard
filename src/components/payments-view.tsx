@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
+import { getDanTerms, type DanTerms } from "@/lib/dan-terms";
 import { isDanError } from "@/lib/errors";
 import { acceptTerms, connectPayments, dealSentences, getPayments, sameDeal, type Deal, type PaymentsStatus, type ShopServerStatus } from "@/lib/payments";
 import { settingsRoute } from "@/lib/settings";
 import { useIsOwner, useShop } from "@/lib/shop-context";
 import { ShopServerSection } from "./shop-server-section";
+import { TermsBox } from "./terms-gate";
 import { Button } from "./ui";
 
 /** Where Stripe sends the owner back after connecting. The cloud checks only its origin. */
@@ -50,6 +52,54 @@ export function usePaymentsStatus() {
 
   const why: CopyKey | null = !isOwner ? "paymentsOwnerOnly" : !cloudUrl ? "paymentsNeedCloud" : !cloudToken ? "paymentsSignInAgain" : null;
   return { status, setStatus, error, setError, why, cloudUrl, cloudToken };
+}
+
+/**
+ * Dan's terms for shops on Settings, Subscription (DAN-73): which version the
+ * owner accepted, by whom and when, and the terms in force to read again.
+ * Accepting happens as the shop joins, or on the page that asks before the
+ * owner carries on; here it is only on record. Nothing is shown when the
+ * server cannot say (an older Dan cloud).
+ */
+function TermsSection({ cloudUrl, cloudToken }: { cloudUrl: string; cloudToken: string }) {
+  const { t, locale } = useI18n();
+  const [found, setFound] = useState<DanTerms | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getDanTerms(cloudUrl, cloudToken)
+      .then((next) => {
+        if (!cancelled) setFound(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [cloudUrl, cloudToken]);
+  if (!found) return null;
+  const { terms, accepted } = found;
+  return (
+    <section className="space-y-3" aria-labelledby="terms-title" data-testid="dan-terms">
+      <h2 id="terms-title" className="font-display text-2xl">
+        {t("dealTermsTitle")}
+      </h2>
+      <p data-testid="dan-terms-accepted">
+        {accepted
+          ? t("termsAcceptedLine")
+              .replace("{version}", accepted.termsVersion)
+              .replace("{name}", accepted.ownerName)
+              .replace("{date}", new Date(accepted.acceptedAt).toLocaleDateString(locale === "zh-Hant" ? "zh-HK" : "en-GB", { timeZone: "Europe/London" }))
+          : t(terms ? "termsNoneAccepted" : "termsNonePublished")}
+      </p>
+      {terms ? (
+        <details>
+          <summary className="min-h-11 cursor-pointer py-2 text-accent-ink underline">
+            {t("termsRead")} ({t("dealTermsVersion").toLowerCase()} {terms.version})
+          </summary>
+          <TermsBox text={terms.text} label={t("dealTermsTitle")} />
+        </details>
+      ) : null}
+    </section>
+  );
 }
 
 /**
@@ -192,6 +242,7 @@ export function SubscriptionView() {
             </p>
           ) : null}
           {cloudUrl && cloudToken ? <DealSection status={status} onAccepted={setStatus} cloudUrl={cloudUrl} cloudToken={cloudToken} /> : null}
+          {cloudUrl && cloudToken ? <TermsSection cloudUrl={cloudUrl} cloudToken={cloudToken} /> : null}
         </>
       )}
       {paysForServer ? null : (

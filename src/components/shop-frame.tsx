@@ -12,7 +12,9 @@ import { viewGloss, viewName, viewRoute } from "@/lib/views";
 import { SETTINGS_ROUTE } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
 import { useSetupGate } from "@/lib/use-setup";
+import { useTermsGate } from "@/lib/use-terms-gate";
 import { SupportBanner } from "./support-banner";
+import { TermsGateScreen } from "./terms-gate";
 import { CloudNotice, KeyRefusedNotice, ServerUpdateNotice } from "./cloud-notice";
 import { ConnectionStatus } from "./connection-status";
 import { FocusDialog } from "./focus-dialog";
@@ -50,6 +52,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const [focusOpen, setFocusOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const router = useRouter();
+  // The owner accepts Dan's terms before anything else (RK, 30 Nov 2026, DAN-73).
+  const terms = useTermsGate();
   // Nothing but the guided setup until it is finished (RK, 29 Nov 2026).
   const gate = useSetupGate();
   const toSetup = gate === "pending" && isOwner && pathname !== SETUP_ROUTE;
@@ -71,7 +75,24 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (gate === "checking" || toSetup) {
+  if (terms.state === "needed") {
+    return (
+      <>
+        <TermsGateScreen
+          status={terms.status}
+          cloudUrl={terms.cloudUrl}
+          cloudToken={terms.cloudToken}
+          shopName={shop.snapshot?.shop.name ?? session.shop.name}
+          onAccepted={terms.accepted}
+          onSignOut={() => shop.logout()}
+          signOutLabel={t(session.home === "cloud" ? "signOut" : "disconnect")}
+          languageToggle={<LanguageToggle locale={locale} setLocale={setLocale} labelEn={t("langEn")} labelZh={t("langZh")} />}
+        />
+        <div hidden>{children}</div>
+      </>
+    );
+  }
+  if (terms.state === "checking" || gate === "checking" || toSetup) {
     return (
       <>
         <Splash />
