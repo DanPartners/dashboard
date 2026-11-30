@@ -3,14 +3,15 @@
 import { useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
-import { bankIsEmpty, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings } from "@/lib/ordering";
+import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings } from "@/lib/ordering";
 import { useIsOwner, useShop } from "@/lib/shop-context";
 import Link from "next/link";
 import { settingsRoute } from "@/lib/settings";
 import { Button, TextField } from "./ui";
 import { usePaymentsStatus } from "./payments-view";
+import { WayPaymentsFields } from "./way-payments";
 
-export type Flag = Exclude<keyof OrderingSettings, "deliveryFeePence" | "deliveryMinimumPence">;
+export type Flag = Exclude<keyof OrderingSettings, "deliveryFeePence" | "deliveryMinimumPence" | "payments">;
 
 export const ORDER_ROWS: { key: Flag; label: CopyKey; hint: CopyKey }[] = [
   { key: "till", label: "methodTill", hint: "methodTillHint" },
@@ -18,12 +19,6 @@ export const ORDER_ROWS: { key: Flag; label: CopyKey; hint: CopyKey }[] = [
   { key: "collection", label: "methodCollection", hint: "methodCollectionHint" },
   { key: "delivery", label: "methodDelivery", hint: "methodDeliveryHint" },
   { key: "uberDirect", label: "methodUber", hint: "methodUberHint" },
-];
-
-export const PAY_ROWS: { key: Flag; label: CopyKey; hint: CopyKey }[] = [
-  { key: "payInPerson", label: "payInPerson", hint: "payInPersonHint" },
-  { key: "stripe", label: "payStripe", hint: "payStripeHint" },
-  { key: "bankTransfer", label: "payBank", hint: "payBankHint" },
 ];
 
 
@@ -67,9 +62,10 @@ export function OrderingView() {
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const toggle = (key: Flag) => setSettings((current) => ({ ...current, [key]: !current[key] }));
+  // The shop-wide payment switches follow each way's own payments (DAN-63).
+  const toggle = (key: Flag) => setSettings((current) => normalised({ ...current, payments: byWay(current), [key]: !current[key] }));
   const delivering = settings.delivery;
-  const showBank = settings.bankTransfer || !bankIsEmpty(setup.bank);
+  const showBank = normalised(settings).bankTransfer || !bankIsEmpty(setup.bank);
 
   const save = () => {
     setMessage(null);
@@ -94,7 +90,7 @@ export function OrderingView() {
     list.map((row) => {
       const locked = row.key === "uberDirect" && !setup.uberReady && !settings.uberDirect;
       // Greyed with a way to connect while its service is not connected (RK, 27 Nov 2026).
-      const missing = row.key === "uberDirect" ? !setup.uberReady : row.key === "stripe" ? stripeMissing : false;
+      const missing = row.key === "uberDirect" ? !setup.uberReady : false;
       return (
         <li key={row.key} className="flex items-center justify-between gap-4 py-3">
           <div className={`min-w-0 ${missing ? "opacity-70" : ""}`}>
@@ -102,11 +98,11 @@ export function OrderingView() {
             <p className="text-sm text-ink-soft">{t(row.hint)}</p>
             {missing ? (
               <Link
-                href={`${settingsRoute("integrations")}/${row.key === "uberDirect" ? "uber" : "stripe"}`}
+                href={`${settingsRoute("integrations")}/uber`}
                 className="inline-flex min-h-11 items-center text-sm text-accent-ink underline"
                 data-testid={`connect-${row.key}`}
               >
-                {t(row.key === "uberDirect" ? "orderingConnectUber" : "orderingConnectStripe")} ›
+                {t("orderingConnectUber")} ›
               </Link>
             ) : null}
           </div>
@@ -149,9 +145,23 @@ export function OrderingView() {
 
       <section aria-labelledby="ordering-payments" className="mt-8">
         <h2 id="ordering-payments" className="font-display text-2xl">
-          {t("orderingPayments")}
+          {t("waysPayTitle")}
         </h2>
-        <ul className="mt-2 divide-y divide-rule border-y border-rule">{rows(PAY_ROWS)}</ul>
+        <p className="mt-1 mb-3 text-sm text-ink-soft">{t("waysPayLede")}</p>
+        <WayPaymentsFields
+          idPrefix="ordering"
+          settings={settings}
+          disabled={!isOwner}
+          cardReady={!stripeMissing}
+          bankReady={!bankIsEmpty(bank)}
+          onChange={(payments) => setSettings((current) => normalised({ ...current, payments }))}
+        />
+        {/* Card is ticked somewhere but Stripe is not connected: the way to connect it. */}
+        {stripeMissing && normalised(settings).stripe ? (
+          <Link href={`${settingsRoute("integrations")}/stripe`} className="mt-2 inline-flex min-h-11 items-center text-sm text-accent-ink underline" data-testid="connect-stripe">
+            {t("orderingConnectStripe")} ›
+          </Link>
+        ) : null}
       </section>
 
       {showBank ? (

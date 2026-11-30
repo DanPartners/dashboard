@@ -6,6 +6,23 @@ import { parsePoundsToPence } from "./format";
  * holds it and refuses what is off; this mirrors its checks for the demo and
  * so the screen can say what is wrong before saving.
  */
+/** What one way of ordering takes as payment (DAN-63). */
+export type WayPayments = {
+  /** Paid in person after the order is sent: at the counter or table, on collection, or cash to the shop's driver. */
+  inPerson: boolean;
+  /** Paid by card online before the shop sees the order. */
+  card: boolean;
+  /** Paid by bank transfer: held until staff see it arrive. */
+  bankTransfer: boolean;
+};
+
+/** The ways a customer orders, each with its own payments. Delivery covers the shop's driver and Uber Direct. */
+export const WAYS = ["table", "collection", "delivery"] as const;
+export type Way = (typeof WAYS)[number];
+export type PaymentsByWay = Record<Way, WayPayments>;
+export const PAY_KINDS = ["inPerson", "card", "bankTransfer"] as const;
+export type PayKind = (typeof PAY_KINDS)[number];
+
 export type OrderingSettings = {
   till: boolean;
   table: boolean;
@@ -18,6 +35,12 @@ export type OrderingSettings = {
   /** The shop's own delivery fee and minimum order, in pence. */
   deliveryFeePence: number | null;
   deliveryMinimumPence: number | null;
+  /**
+   * The payments of each way of ordering (DAN-63). The three switches above
+   * follow it: each says whether any way that is on takes that payment. A
+   * shop server from before sends none: every way takes what the switches say.
+   */
+  payments?: PaymentsByWay | null;
 };
 
 export type BankDetails = {
@@ -58,6 +81,49 @@ export const PAYMENT_METHODS = ["payInPerson", "stripe", "bankTransfer"] as cons
 
 export function online(settings: OrderingSettings): boolean {
   return settings.table || settings.collection || settings.delivery || settings.uberDirect;
+}
+
+/** Whether a way of ordering is switched on. Delivery is the shop's driver or Uber Direct. */
+export function wayOn(settings: OrderingSettings, way: Way): boolean {
+  return way === "delivery" ? settings.delivery || settings.uberDirect : settings[way];
+}
+
+export function takesAny(way: WayPayments): boolean {
+  return way.inPerson || way.card || way.bankTransfer;
+}
+
+/** The payments of each way: as saved, or what the shop-wide switches say for every way (settings from before DAN-63). */
+export function byWay(settings: OrderingSettings): PaymentsByWay {
+  if (settings.payments) return settings.payments;
+  const all: WayPayments = { inPerson: settings.payInPerson, card: settings.stripe, bankTransfer: settings.bankTransfer };
+  return { table: { ...all }, collection: { ...all }, delivery: { ...all } };
+}
+
+/**
+ * The settings with their two halves agreeing, as the shop server keeps them:
+ * `payments` always there, and the shop-wide switches saying whether any way
+ * that is on takes each payment. With no online way on, the switches stay.
+ */
+export function normalised(settings: OrderingSettings): OrderingSettings {
+  const payments = byWay(settings);
+  const on = WAYS.filter((way) => wayOn(settings, way)).map((way) => payments[way]);
+  if (on.length === 0) return { ...settings, payments };
+  return {
+    ...settings,
+    payments,
+    payInPerson: on.some((way) => way.inPerson),
+    stripe: on.some((way) => way.card),
+    bankTransfer: on.some((way) => way.bankTransfer),
+  };
+}
+
+/**
+ * What of a way's payments customers can use now: card needs card payments
+ * connected, bank transfer the shop's bank details. A way with none of its
+ * payments usable is not offered to customers until one is.
+ */
+export function usableNow(way: WayPayments, cardReady: boolean, bankReady: boolean): WayPayments {
+  return { inPerson: way.inPerson, card: way.card && cardReady, bankTransfer: way.bankTransfer && bankReady };
 }
 
 /** Tidies and checks bank details, or says what is wrong (the server's codes). */
@@ -102,7 +168,7 @@ export function composeOrdering(
   uberReady: boolean,
 ): { settings: OrderingSettings; bank: BankDetails | null } {
   const money = (text: string) => (text.trim() === "" ? null : parsePoundsToPence(text));
-  const next: OrderingSettings = { ...settings, deliveryFeePence: money(feeText), deliveryMinimumPence: money(minimumText) };
+  const next: OrderingSettings = normalised({ ...settings, deliveryFeePence: money(feeText), deliveryMinimumPence: money(minimumText) });
   const checked = bankIsEmpty(bank) ? null : checkedBank(bank);
   checkOrdering(next, checked, uberReady);
   return { settings: next, bank: checked };
@@ -111,8 +177,11 @@ export function composeOrdering(
 /** The server's checks on a whole set of settings, with its codes. */
 export function checkOrdering(settings: OrderingSettings, bank: BankDetails | null, uberReady: boolean) {
   if (!(settings.till || online(settings))) throw new DanError("no_order_method", "Keep at least one way to order switched on.");
-  if (!(settings.payInPerson || settings.stripe || settings.bankTransfer)) {
-    throw new DanError("no_payment_method", "Keep at least one way to pay switched on.");
+  // Each way a customer orders takes at least one payment (DAN-63).
+  const payments = byWay(settings);
+  const names: Record<Way, string> = { table: "table orders", collection: "collection", delivery: "delivery" };
+  for (const way of WAYS) {
+    if (wayOn(settings, way) && !takesAny(payments[way])) throw new DanError("no_payment_method", `Choose at least one way to pay for ${names[way]}.`);
   }
   for (const pence of [settings.deliveryFeePence, settings.deliveryMinimumPence]) {
     if (pence !== null && (pence < 0 || pence > MAX_DELIVERY_PENCE || !Number.isInteger(pence))) {
@@ -137,7 +206,16 @@ export function normalizeSetup(value: unknown): OrderingSetup {
   const raw = (record.settings ?? {}) as Partial<OrderingSettings>;
   const flag = (key: keyof OrderingSettings) => (typeof raw[key] === "boolean" ? (raw[key] as boolean) : (DEFAULT_ORDERING[key] as boolean));
   const pence = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= MAX_DELIVERY_PENCE ? v : null);
-  const settings: OrderingSettings = {
+  const pay = (way: unknown): WayPayments | null => {
+    if (!way || typeof way !== "object") return null;
+    const found = way as Partial<WayPayments>;
+    return { inPerson: found.inPerson === true, card: found.card === true, bankTransfer: found.bankTransfer === true };
+  };
+  const saved = raw.payments && typeof raw.payments === "object" ? raw.payments : null;
+  const [table, collection, delivery] = [pay(saved?.table), pay(saved?.collection), pay(saved?.delivery)];
+  const settings: OrderingSettings = normalised({
+    // Kept only when whole; otherwise every way takes what the switches say.
+    payments: table && collection && delivery ? { table, collection, delivery } : null,
     till: flag("till"),
     table: flag("table"),
     collection: flag("collection"),
@@ -148,7 +226,7 @@ export function normalizeSetup(value: unknown): OrderingSetup {
     bankTransfer: flag("bankTransfer"),
     deliveryFeePence: pence(raw.deliveryFeePence),
     deliveryMinimumPence: pence(raw.deliveryMinimumPence),
-  };
+  });
   let bank: BankDetails | null = null;
   try {
     bank = record.bank ? checkedBank(record.bank as BankDetails) : null;

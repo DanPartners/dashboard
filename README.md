@@ -76,6 +76,10 @@ DAN_E2E_ACCOUNTS=1 DAN_E2E_CLOUD=http://localhost:2290 DAN_E2E_CLOUD_BIN=../clou
 
 The cloud limits how often one caller may use these pages (5 waiting-list entries an hour), so many reruns in a row are refused, plainly.
 
+### Templates and payment per way of ordering
+
+The setup's first step is one list of templates (DAN-63), in two groups, each saying who it is for and how each way of ordering is paid (`src/lib/flows.ts`). Picking one starts the shop from it in the cloud (`applyFlow`): its business type and its ordering settings together. Step 3 and Settings, Ordering then show, for every way of ordering that is on, its own payments (`src/components/way-payments.tsx`): in person, card, bank transfer. A way whose only payments cannot be used yet says customers are not offered it until card payments are connected or the bank details are saved. The shop-wide payment switches follow the per-way ticks (`normalised` in `src/lib/ordering.ts`), as the shop server keeps them; a shop server from before is read and saved with the switches only.
+
 ### Support sessions
 
 Dan can open a shop as its owner from the admin app, to help (DAN-62). The admin app makes a one-time link to `/support#<token>`; the page trades it with the cloud for a sign-in that ends by itself after 30 minutes. The session is kept in this browser tab's own storage (`dan.support` in `sessionStorage`, `src/lib/storage.ts`): the sign-in and everything the tab saves while it lasts, so it never replaces a person's sign-in on the same browser, never follows into another tab, and is gone with the tab. A band at the top of every screen (`src/components/support-banner.tsx`) says it is Dan support, how long is left, and ends it; the cloud refuses the owner's own money and legal acts in it (`support_not_allowed`). `/support` with no link says the session has ended.

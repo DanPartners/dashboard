@@ -32,7 +32,7 @@ import type {
 } from "./types";
 import { DAN_PRODUCT, DEFAULT_STATIONS } from "./types";
 import { normalizeTheme, type ThemeChoice } from "./theme";
-import { DEFAULT_SETUP, type BankDetails, type OrderingSettings, type OrderingSetup } from "./ordering";
+import { DEFAULT_SETUP, normalised, type BankDetails, type OrderingSettings, type OrderingSetup } from "./ordering";
 import { DEFAULT_BOARD, type Board, type BoardPreview } from "./board";
 import { DEFAULT_TRIGGERS, TRIGGER_FIELDS, type Triggers } from "./triggers";
 import { kitchenAndPass, VIEW_FIELDS, type View } from "./views";
@@ -75,8 +75,16 @@ const WORDS = "catalogEn catalogZh itemEn itemZh itemsEn itemsZh preparingEn pre
 const ADDON = "id nameEn nameZh scope kind value auto required channels";
 const APPLIED_ADDON = "id nameEn nameZh kind value amountPence";
 const PRINTER = "id name host port paper stations copies enabled";
-const ORDERING =
+/** A shop server from before payment per way (DAN-63): the shop-wide switches only. */
+const ORDERING_BEFORE =
   "settings { till table collection delivery uberDirect payInPerson stripe bankTransfer deliveryFeePence deliveryMinimumPence } bank { accountName sortCode accountNumber referencePrefix } uberReady";
+const WAY_PAY = "inPerson card bankTransfer";
+const ORDERING = ORDERING_BEFORE.replace(
+  "deliveryMinimumPence }",
+  `deliveryMinimumPence payments { table { ${WAY_PAY} } collection { ${WAY_PAY} } delivery { ${WAY_PAY} } } }`,
+);
+/** What the server sent, with each way's payments always there. */
+const withWays = (setup: OrderingSetup): OrderingSetup => ({ ...setup, settings: normalised(setup.settings) });
 /** The order fields a shop server from before delivery and bank transfer knows. */
 const ORDER_HEAD = "id number createdAt source fulfilment status customerName phone address notes table totalPence payment { method status }";
 const LINE_FIELDS = "itemId number nameEn nameZh qty unitPricePence station kind components { number nameEn nameZh qty station }";
@@ -575,7 +583,14 @@ export class GraphQLDanClient implements DanClient {
   async getOrderingSettings(): Promise<OrderingSetup> {
     try {
       const data = await this.run<{ orderingSettings: OrderingSetup }>(`query Ordering { orderingSettings { ${ORDERING} } }`);
-      return data.orderingSettings;
+      return withWays(data.orderingSettings);
+    } catch (error) {
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+    }
+    // A shop server from before payment per way: every way takes what its switches say.
+    try {
+      const data = await this.run<{ orderingSettings: OrderingSetup }>(`query Ordering { orderingSettings { ${ORDERING_BEFORE} } }`);
+      return withWays(data.orderingSettings);
     } catch (error) {
       if (error instanceof DanError && error.code === "bad_response") return DEFAULT_SETUP;
       throw error;
@@ -584,11 +599,20 @@ export class GraphQLDanClient implements DanClient {
 
   /** Owner only. `bank` replaces the bank details (all empty clears them); left out, they stay. */
   async updateOrderingSettings(settings: OrderingSettings, bank?: BankDetails | null): Promise<OrderingSetup> {
-    const data = await this.run<{ updateOrderingSettings: OrderingSetup }>(
-      `mutation SaveOrdering($settings: OrderingSettingsInput!, $bank: BankDetailsInput) { updateOrderingSettings(settings: $settings, bank: $bank) { ${ORDERING} } }`,
-      { settings, bank: bank ?? null },
-    );
-    return data.updateOrderingSettings;
+    const save = (fields: string, sent: OrderingSettings) =>
+      this.run<{ updateOrderingSettings: OrderingSetup }>(
+        `mutation SaveOrdering($settings: OrderingSettingsInput!, $bank: BankDetailsInput) { updateOrderingSettings(settings: $settings, bank: $bank) { ${fields} } }`,
+        { settings: sent, bank: bank ?? null },
+      );
+    try {
+      return withWays((await save(ORDERING, settings)).updateOrderingSettings);
+    } catch (error) {
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+    }
+    // A shop server from before payment per way takes the shop-wide switches only.
+    const before = { ...settings };
+    delete before.payments;
+    return withWays((await save(ORDERING_BEFORE, before)).updateOrderingSettings);
   }
 
   /** The ticket sounds. A shop server from before them: the kitchen 叮. */

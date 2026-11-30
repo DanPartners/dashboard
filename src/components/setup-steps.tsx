@@ -5,17 +5,19 @@ import { useState } from "react";
 import { cloudMessage, useI18n } from "@/lib/i18n";
 import { formatPence, primaryName, secondaryName } from "@/lib/format";
 import { countDrafts, publishPatch, withCount } from "@/lib/drafts";
-import { composeOrdering, DEFAULT_SETUP, EMPTY_BANK, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings } from "@/lib/ordering";
+import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings } from "@/lib/ordering";
 import { cardStepReady, SETUP_ROUTE } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
-import { BankFields, DeliveryFields, ORDER_ROWS, PAY_ROWS, type Flag } from "./ordering-view";
+import { BankFields, DeliveryFields, ORDER_ROWS, type Flag } from "./ordering-view";
 import { DealSection, StripeConnect, usePaymentsStatus } from "./payments-view";
 import { ChoiceRow, StepFrame, type SetupFlow } from "./setup-frame";
 import { Button } from "./ui";
+import { WayPaymentsFields } from "./way-payments";
 
 /**
- * Step 3: how customers order and pay, on one screen of ticks. It saves the
- * same ordering settings as Settings, Ordering (same checks, same method).
+ * Step 3: how customers order and how each way is paid, as the template
+ * picked in step 1 set it, for the owner to change. It saves the same
+ * ordering settings as Settings, Ordering (same checks, same method).
  */
 export function OrderingStep({ flow }: { flow: SetupFlow }) {
   const { t } = useI18n();
@@ -26,7 +28,11 @@ export function OrderingStep({ flow }: { flow: SetupFlow }) {
   const [minimum, setMinimum] = useState(poundsText(setup.settings.deliveryMinimumPence));
   const [bank, setBank] = useState<BankDetails>(setup.bank ? { ...setup.bank, sortCode: sortCodeDisplay(setup.bank.sortCode) } : EMPTY_BANK);
 
-  const set = (key: Flag, on: boolean) => setSettings((current) => ({ ...current, [key]: on }));
+  // The shop-wide payment switches follow each way's own payments (DAN-63).
+  const set = (key: Flag, on: boolean) => setSettings((current) => normalised({ ...current, payments: byWay(current), [key]: on }));
+  // Card payments are connected in the next step; until then a card-only way says it is waiting.
+  const cards = usePaymentsStatus();
+  const takesBank = normalised(settings).bankTransfer;
 
   const save = () =>
     flow.run(async () => {
@@ -58,16 +64,23 @@ export function OrderingStep({ flow }: { flow: SetupFlow }) {
           </div>
         ) : null}
       </fieldset>
-      <fieldset className="space-y-2">
-        <legend className="mb-2 font-display text-2xl">{t("orderingPayments")}</legend>
-        {rows(PAY_ROWS)}
-        {settings.bankTransfer ? (
+      <section className="space-y-2">
+        <h3 className="font-display text-2xl">{t("waysPayTitle")}</h3>
+        <p className="text-sm text-ink-soft">{t("waysPayLede")}</p>
+        <WayPaymentsFields
+          idPrefix="setup"
+          settings={settings}
+          cardReady={cards.status?.cardPayments ?? false}
+          bankReady={!bankIsEmpty(bank)}
+          onChange={(payments) => setSettings((current) => normalised({ ...current, payments }))}
+        />
+        {takesBank ? (
           <div className="space-y-3 pt-2" data-testid="setup-bank">
             <p className="text-sm text-ink-soft">{t("bankHint")}</p>
             <BankFields bank={bank} onChange={setBank} />
           </div>
         ) : null}
-      </fieldset>
+      </section>
     </StepFrame>
   );
 }
