@@ -315,6 +315,78 @@ dialog.sheet::backdrop {
   }
 }
 
+/* A step of the guided setup, and each thing on its last screen, arrives
+   from just below (DAN-68). A delay set on the element holds it until its turn. */
+.step-arrive {
+  animation: dan-step 0.26s cubic-bezier(0.25, 0.8, 0.25, 1) backwards;
+}
+
+@keyframes dan-step {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* The setup is finished: the mark lands, its tick draws itself, a ring
+   leaves it once, and the words arrive beside it. */
+.done-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3.75rem;
+  height: 3.75rem;
+  flex: none;
+  border-radius: 9999px;
+  background: var(--dan-accent);
+  color: var(--dan-on-accent);
+  animation: dan-land 0.36s cubic-bezier(0.25, 0.8, 0.25, 1) backwards;
+}
+
+.done-mark::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid var(--dan-accent);
+  opacity: 0;
+  animation: dan-ring 0.7s ease-out 0.18s;
+}
+
+.done-tick {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: dan-draw 0.34s cubic-bezier(0.45, 0, 0.1, 1) 0.22s backwards;
+}
+
+.done-words {
+  animation: dan-step 0.28s cubic-bezier(0.25, 0.8, 0.25, 1) 0.16s backwards;
+}
+
+@keyframes dan-land {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes dan-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes dan-ring {
+  from {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+
 /* The hold-to-unlock ring fills over 3 seconds. */
 @keyframes dan-hold {
   from {

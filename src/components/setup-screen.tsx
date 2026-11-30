@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { applyFlow, FLOW_GROUPS, getShopFlow, type OrderFlow } from "@/lib/flows";
+import { bankIsEmpty } from "@/lib/ordering";
+import { nextSteps } from "@/lib/setup-next";
+import { shopAddressOf } from "@/lib/tables";
 import { isDanError } from "@/lib/errors";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { settingsRoute } from "@/lib/settings";
@@ -22,6 +25,7 @@ import {
 } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
 import { markSetupFinished, useSetupAccess } from "@/lib/use-setup";
+import { usePaymentsStatus } from "./payments-view";
 import { ItemsStep, OrderingStep, PaymentsStep } from "./setup-steps";
 import { StepFrame, type SetupFlow } from "./setup-frame";
 import { Button, Kicker, PageTitle, TextField } from "./ui";
@@ -84,6 +88,11 @@ export function SetupScreen() {
   const stripeOn = shop.snapshot ? shop.snapshot.ordering.settings.stripe : null;
   const skipped = moved?.skipped ?? progress?.skipped ?? [];
   const view: SetupView | null = moved?.view ?? (progress && stripeOn !== null ? resumeStep(progress.step, cardChosen(stripeOn, progress.skipped)) : null);
+
+  // Each step starts from its top: the last one may have been left scrolled to its buttons.
+  useEffect(() => {
+    if (view) window.scrollTo({ top: 0 });
+  }, [view]);
 
   if (!access) return null;
 
@@ -184,7 +193,8 @@ export function SetupScreen() {
           </ol>
         </div>
       )}
-      <div key={view}>
+      {/* Keyed by the step, so each one arrives: nothing is swapped in one frame (DAN-68). */}
+      <div key={view} className={view === "done" ? undefined : "step-arrive"}>
         {view === "type" ? <TypeStep flow={flow} /> : null}
         {view === "details" ? <DetailsStep flow={flow} /> : null}
         {view === "ordering" ? <OrderingStep flow={flow} /> : null}
@@ -351,20 +361,116 @@ function DetailsStep({ flow }: { flow: SetupFlow }) {
   );
 }
 
-/** Done: finish (the setup does not open again), then the orders screen. Skipped steps are listed with where to do them. */
+/**
+ * Done: the shop is set up. A success moment, then what happens next, chosen
+ * from the shop as it stands (DAN-68): what is still between it and its first
+ * customer, the link customers order from, and what works from today. Each
+ * arrives after the one before, so it reads as a short walk through how the
+ * shop works. Steps skipped in the setup stay listed. Finishing closes the
+ * setup for good and opens the orders screen.
+ */
 function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: SetupStep[]; onFinish: () => void }) {
   const { t } = useI18n();
+  const shop = useShop();
+  const cards = usePaymentsStatus();
+  const [copied, setCopied] = useState(false);
+  const snapshot = shop.snapshot;
+  const address = shopAddressOf(shop.persisted.session);
+  const steps = snapshot
+    ? nextSteps({
+        settings: snapshot.ordering.settings,
+        cardReady: cards.status?.cardPayments ?? false,
+        bankReady: !bankIsEmpty(snapshot.ordering.bank),
+        published: snapshot.items.filter((item) => !item.draft).length,
+        items: snapshot.items.length,
+        address,
+      })
+    : [];
+  // A skipped step that "what happens next" already covers is not listed twice.
+  const covered = new Set<SetupStep>([...(steps.some((step) => step.id === "connect_card") ? (["payments"] as const) : []), ...(steps.some((step) => step.id === "publish") ? (["items"] as const) : [])]);
+  const later = skipped.filter((step) => !covered.has(step));
+  // After the heading has landed, one at a time.
+  const delay = (index: number) => ({ animationDelay: `${380 + index * 90}ms` });
+
+  const copy = () => {
+    void navigator.clipboard
+      ?.writeText(address)
+      .then(() => {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 2000);
+      })
+      .catch(() => undefined);
+  };
+
   return (
     <div className="space-y-6" data-testid="setup-done">
-      <div>
-        <h2 className="font-display text-3xl leading-tight">{t("setupDoneTitle")}</h2>
-        <p className="mt-2 max-w-xl text-lg text-ink-soft">{t("setupDoneLede")}</p>
+      <div className="flex items-center gap-4">
+        <span className="done-mark" aria-hidden>
+          <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+            <path className="done-tick" d="M14 25l7 7 13-15" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" pathLength="1" />
+          </svg>
+        </span>
+        <div className="done-words">
+          <h2 className="font-display text-3xl leading-tight">{t("setupDoneNow")}</h2>
+          <p className="mt-1 max-w-xl text-lg text-ink-soft">{t("setupDoneLede")}</p>
+        </div>
       </div>
-      {skipped.length > 0 ? (
-        <div data-testid="setup-later">
+
+      {steps.length > 0 ? (
+        <section aria-labelledby="setup-next" data-testid="setup-next">
+          <h3 id="setup-next" className="step-arrive font-display text-sm tracking-[0.16em] text-ink-soft uppercase" style={delay(0)}>
+            {t("setupDoneNext")}
+          </h3>
+          <ol className="mt-2 space-y-2">
+            {steps.map((step, index) => (
+              <li key={step.id} className="step-arrive border border-rule bg-paper-raised p-4" style={delay(index + 1)} data-testid={`next-${step.id}`} data-state={step.state}>
+                <div className="flex items-start gap-3">
+                  {/* A tick for what works now; a ring for what is still to do. */}
+                  <span
+                    className={`mt-1 grid size-6 shrink-0 place-items-center rounded-full border-2 text-xs ${step.state === "ready" ? "border-ink bg-ink text-paper" : "border-accent text-accent"}`}
+                    aria-hidden
+                  >
+                    {step.state === "ready" ? "✓" : ""}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-display text-xl leading-tight">{t(step.title)}</p>
+                    <p className="mt-1 text-ink-soft">{t(step.body)}</p>
+                    {step.id === "link" ? (
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <span className="min-w-0 flex-1 basis-full border border-rule bg-paper px-3 py-2 font-mono text-sm break-all select-all sm:basis-0" data-testid="next-link-address">
+                          {address.replace(/^https?:\/\//, "")}
+                        </span>
+                        <a
+                          href={address}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`inline-flex min-h-11 items-center px-4 font-display ${step.state === "ready" ? "bg-accent text-on-accent" : "border border-rule"}`}
+                          data-testid="next-link-open"
+                        >
+                          {t("nextOpen")}
+                        </a>
+                        <Button type="button" variant="line" onClick={copy} data-testid="next-link-copy">
+                          {t(copied ? "nextCopied" : "nextCopy")}
+                        </Button>
+                      </div>
+                    ) : step.href ? (
+                      <Link href={step.href} className="mt-2 inline-flex min-h-11 items-center font-display text-accent-ink underline" data-testid={`next-${step.id}-go`}>
+                        {t(step.title)} ›
+                      </Link>
+                    ) : null}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+
+      {later.length > 0 ? (
+        <div className="step-arrive" style={delay(steps.length + 1)} data-testid="setup-later">
           <p className="font-display text-lg">{t("setupDoneLater")}</p>
           <ul className="mt-2 divide-y divide-rule border-y border-rule">
-            {skipped.map((step) => (
+            {later.map((step) => (
               <li key={step}>
                 <Link href={LATER[step].href} className="flex min-h-12 items-center justify-between gap-3 py-2 text-accent-ink underline">
                   <span>{t(LATER[step].label)}</span>
