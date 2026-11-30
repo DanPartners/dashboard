@@ -21,15 +21,19 @@ describe("a shop server from before dish photos", () => {
     );
     const menu = await new GraphQLDanClient("http://shop.test", "token").getMenu();
     expect(menu.items[0].id).toBe("item-81");
-    // Asked with drafts, then with options, then with photos, then with none of them.
-    expect(asked).toHaveLength(4);
-    expect(asked[0]).toContain("draft");
-    expect(asked[1]).toContain("options");
-    expect(asked[1]).not.toContain("draft");
-    expect(asked[2]).not.toContain("options");
-    expect(asked[3]).not.toContain("photo");
+    // Asked with constraints, then with drafts, then with options, then with photos, then with none of them.
+    expect(asked).toHaveLength(5);
+    expect(asked[0]).toContain("constraints");
+    expect(asked[1]).toContain("draft");
+    expect(asked[1]).not.toContain("constraints");
+    expect(asked[2]).toContain("options");
+    expect(asked[2]).not.toContain("draft");
+    expect(asked[3]).not.toContain("options");
+    expect(asked[4]).not.toContain("photo");
     // A server that does not say counts every dish as for sale.
     expect(menu.items[0].draft).toBe(false);
+    // And a dish from before constraints carries its allergens, here none.
+    expect(menu.items[0].constraints).toEqual([]);
   });
 
   it("still saves a dish, once", async () => {
@@ -216,5 +220,48 @@ describe("a shop server from before named staff", () => {
     expect(asked).toHaveLength(2);
     expect(asked[1]).toContain("paidPence");
     expect(asked[1]).not.toContain("takenBy");
+  });
+});
+
+describe("a shop server from before constraints", () => {
+  it("is sent the dish's allergens alone, and saves it once", async () => {
+    const sent: { query: string; patch: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const { query, variables } = JSON.parse(String(init.body)) as { query: string; variables: { patch: Record<string, unknown> } };
+        sent.push({ query, patch: variables.patch });
+        if (query.includes("constraints")) {
+          return reply({ data: null, errors: [{ message: 'Unknown field "constraints" on type "Item".' }] });
+        }
+        return reply({ data: { updateItem: { id: "item-81", number: 81, allergens: ["soya"] } } });
+      }),
+    );
+    const saved = await new GraphQLDanClient("http://shop.test", "token").updateMenuItem("item-81", {
+      constraints: ["allergens/soya", "g-legal/e-18"],
+      options: [{ id: "size", nameEn: "Size", nameZh: "Size", kind: "one", choices: [{ id: "large", nameEn: "Large", nameZh: "Large", pricePence: 100, allergens: [], constraints: ["allergens/eggs"] }] }],
+    });
+    expect(sent).toHaveLength(2);
+    // First as it is now: everything in the one field, each choice with its allergens in step.
+    expect(sent[0].patch.constraints).toEqual(["allergens/soya", "g-legal/e-18"]);
+    // Then as a server from before takes it: allergens only, on the dish and on each choice.
+    expect(sent[1].patch).toEqual({
+      allergens: ["soya"],
+      options: [{ id: "size", nameEn: "Size", nameZh: "Size", kind: "one", choices: [{ id: "large", nameEn: "Large", nameZh: "Large", pricePence: 100, allergens: ["eggs"] }] }],
+    });
+    expect(saved.constraints).toEqual(["allergens/soya"]);
+  });
+
+  it("has the allergens group alone, asked while its allergen check is on", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const { query } = JSON.parse(String(init.body)) as { query: string };
+        if (query.includes("constraintGroups")) return reply({ data: null, errors: [{ message: 'Unknown field "constraintGroups" on type "Query".' }] });
+        return reply({ data: { words: { allergenCheck: false } } });
+      }),
+    );
+    const groups = await new GraphQLDanClient("http://shop.test", "token").getConstraintGroups();
+    expect(groups.map((group) => [group.id, group.on, group.locked])).toEqual([["allergens", false, true]]);
   });
 });

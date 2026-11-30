@@ -1,3 +1,4 @@
+import { ALLERGENS_GROUP, allergensGroup, allergensOf, carried, checkGroups, known, normalizeGroups, type ConstraintGroup, type GroupDraft } from "./constraints";
 import { applyEdit, cancelPlan, courierBooked, type Applied, type OrderEdit, type OrderEditInput } from "./order-edit";
 import { historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
 import { checkPlaces, checkTriggers, DEFAULT_TRIGGERS, normalizeTriggers, onlyOn, type Triggers } from "./triggers";
@@ -160,6 +161,14 @@ export class MockDanServer implements DanClient {
     if (next.allergens.some((allergen) => !ALLERGENS.includes(allergen))) {
       return Promise.reject(new DanError("invalid", "Unknown allergen."));
     }
+    // What it carries (DAN-69), by the shop server's rule: `constraints` sets
+    // everything; `allergens` alone leaves what it carries from other groups.
+    const wanted = patch.constraints ?? (patch.allergens ? [...carried({ allergens: patch.allergens }), ...carried(current).filter((ref) => !ref.startsWith(`${ALLERGENS_GROUP}/`))] : carried(current));
+    if (patch.constraints && known(wanted, this.constraintGroups()).length !== wanted.length) {
+      return Promise.reject(new DanError("unknown_constraint", "That is not one of the shop's constraints."));
+    }
+    next.constraints = [...new Set(wanted)];
+    next.allergens = allergensOf(next.constraints);
 
     next.descriptionEn = next.descriptionEn.trim();
     try {
@@ -186,6 +195,7 @@ export class MockDanServer implements DanClient {
       pricePence: input.pricePence,
       station: input.station?.trim() ?? (this.stations().some((station) => station.id === "counter") ? "counter" : ""),
       allergens: [...new Set(input.allergens ?? [])],
+      constraints: [...new Set(input.constraints ?? carried({ allergens: input.allergens ?? [] }))],
       soldOut: false,
       draft: input.draft ?? false,
       kind: "item",
@@ -207,6 +217,10 @@ export class MockDanServer implements DanClient {
     if (!this.state.categories.some((category) => category.id === item.categoryId)) {
       return Promise.reject(new DanError("invalid", "Choose a category."));
     }
+    if (known(item.constraints ?? [], this.constraintGroups()).length !== (item.constraints ?? []).length) {
+      return Promise.reject(new DanError("unknown_constraint", "That is not one of the shop's constraints."));
+    }
+    item.allergens = allergensOf(item.constraints ?? []);
     try {
       item.options = checkOptions(item, input.options ?? []);
     } catch (error) {
@@ -341,6 +355,44 @@ export class MockDanServer implements DanClient {
 
   private addons(): Addon[] {
     return normalizeAddons(this.state.addons);
+  }
+
+  /** The shop's groups of constraints (DAN-69): allergens, asked while the allergen check is on, then its own. */
+  private constraintGroups(): ConstraintGroup[] {
+    const kept = this.state.constraints;
+    return [allergensGroup(this.words().allergenCheck, kept?.allergensAsk), ...normalizeGroups(kept?.groups, true).filter((group) => !group.locked)];
+  }
+
+  getConstraintGroups(): Promise<ConstraintGroup[]> {
+    return Promise.resolve(clone(this.constraintGroups()));
+  }
+
+  /** The whole list of the shop's own groups. A group or entry left out is gone from every dish and choice. */
+  saveConstraintGroups(drafts: GroupDraft[]): Promise<ConstraintGroup[]> {
+    try {
+      const before = this.constraintGroups();
+      const { own, allergens } = checkGroups(drafts, before);
+      this.state.constraints = { groups: own, allergensAsk: allergens?.ask ?? before[0].ask };
+      if (allergens && allergens.on !== before[0].on) {
+        const changes = { ...(this.state.words ?? {}) };
+        if (allergens.on === RESTAURANT_WORDS.allergenCheck) delete changes.allergenCheck;
+        else changes.allergenCheck = allergens.on;
+        this.state.words = changes;
+      }
+      const now = this.constraintGroups();
+      const keep = <T extends { constraints?: string[]; allergens: MenuItem["allergens"] }>(thing: T): T => {
+        const constraints = known(carried(thing), now);
+        return { ...thing, constraints, allergens: allergensOf(constraints) };
+      };
+      this.state.items = this.state.items.map((item) => ({
+        ...keep(item),
+        ...(item.options ? { options: item.options.map((group) => ({ ...group, choices: group.choices.map(keep) })) } : {}),
+      }));
+      this.log("settings_changed", null, "constraints");
+      return Promise.resolve(clone(now));
+    } catch (error) {
+      return Promise.reject(error);
+    }
   }
 
   getAddons(): Promise<Addon[]> {

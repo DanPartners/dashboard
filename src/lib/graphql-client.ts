@@ -1,3 +1,4 @@
+import { allergensGroup, allergensOf, carried, groupsInput, normalizeGroups, type ConstraintGroup, type GroupDraft } from "./constraints";
 import { asDanError, DanError } from "./errors";
 import { normalizeServerUrl } from "./url";
 import type {
@@ -64,12 +65,46 @@ const MENU_ITEM_PHOTO = `${MENU_ITEM_BASE} photo`;
 const MENU_ITEM_OPTIONS = `${MENU_ITEM_PHOTO} options { id nameEn nameZh kind choices { id nameEn nameZh pricePence allergens } }`;
 /** With whether the dish is a draft. */
 const MENU_ITEM = `${MENU_ITEM_OPTIONS} draft`;
+/** With what the dish and each choice carry from the shop's groups of constraints (DAN-69). */
+const MENU_ITEM_CONSTRAINTS = MENU_ITEM.replace("station allergens", "station allergens constraints").replace("pricePence allergens }", "pricePence allergens constraints }");
 /** What a shop server may know of a dish, newest first: asked in turn until one is read. */
-const MENU_ITEM_LEVELS = [MENU_ITEM, MENU_ITEM_OPTIONS, MENU_ITEM_PHOTO, MENU_ITEM_BASE];
+const MENU_ITEM_LEVELS = [MENU_ITEM_CONSTRAINTS, MENU_ITEM, MENU_ITEM_OPTIONS, MENU_ITEM_PHOTO, MENU_ITEM_BASE];
+const CONSTRAINT_GROUP = "id nameEn nameZh entries { id nameEn nameZh } confirmEn confirmZh ask on locked";
 
-/** A shop server from before drafts does not say: every dish it has is for sale. */
+/**
+ * A shop server from before drafts does not say: every dish it has is for
+ * sale. One from before constraints sends allergens only: they are what the
+ * dish carries.
+ */
 function withDraft(item: MenuItem): MenuItem {
-  return { ...item, draft: item.draft ?? false };
+  return {
+    ...item,
+    draft: item.draft ?? false,
+    constraints: carried(item),
+    ...(item.options ? { options: item.options.map((group) => ({ ...group, choices: group.choices.map((choice) => ({ ...choice, constraints: carried(choice) })) })) } : {}),
+  };
+}
+
+/** A dish as a shop server from before constraints takes it: its allergens, and nothing from other groups. */
+function beforeConstraints<T extends { allergens?: MenuItem["allergens"]; constraints?: string[]; options?: MenuItem["options"] }>(sent: T): T {
+  const next = { ...sent };
+  if (next.constraints) {
+    next.allergens = allergensOf(next.constraints);
+    delete next.constraints;
+  }
+  if (next.options) {
+    next.options = next.options.map((group) => ({
+      ...group,
+      choices: group.choices.map(({ constraints, ...choice }) => ({ ...choice, allergens: constraints ? allergensOf(constraints) : choice.allergens })),
+    }));
+  }
+  return next;
+}
+
+/** A dish as it is sent now: each choice says what it carries in the one field, so an old list of allergens cannot bring one back. */
+function withConstraints<T extends { options?: MenuItem["options"] }>(sent: T): T {
+  if (!sent.options) return sent;
+  return { ...sent, options: sent.options.map((group) => ({ ...group, choices: group.choices.map((choice) => (choice.constraints ? { ...choice, allergens: allergensOf(choice.constraints) } : choice)) })) };
 }
 const WORDS = "catalogEn catalogZh itemEn itemZh itemsEn itemsZh preparingEn preparingZh allergenCheck custom";
 const ADDON = "id nameEn nameZh scope kind value auto required channels";
@@ -248,8 +283,8 @@ export class GraphQLDanClient implements DanClient {
    * does not know the field and says so without a code (a query it cannot
    * read), so the query is asked once more without it.
    */
-  private async withPhotos<T>(query: (fields: string) => string, variables: Record<string, unknown> = {}): Promise<T> {
-    for (const fields of MENU_ITEM_LEVELS.slice(0, -1)) {
+  private async withPhotos<T>(query: (fields: string) => string, variables: Record<string, unknown> = {}, from = 0): Promise<T> {
+    for (const fields of MENU_ITEM_LEVELS.slice(from, -1)) {
       try {
         return await this.run<T>(query(fields), variables);
       } catch (error) {
@@ -319,17 +354,21 @@ export class GraphQLDanClient implements DanClient {
       `mutation RemoveItemPhoto($id: ID!) { removeItemPhoto(id: $id) { ${MENU_ITEM} } }`,
       { id },
     );
-    return data.removeItemPhoto;
+    return withDraft(data.removeItemPhoto);
   }
 
   // ------------------------------------------------------------ building the menu (owner only)
 
   async createMenuItem(input: NewMenuItem): Promise<MenuItem> {
-    const data = await this.run<{ createItem: MenuItem }>(
-      `mutation CreateItem($input: NewItem!) { createItem(input: $input) { ${MENU_ITEM} } }`,
-      { input },
-    );
-    return data.createItem;
+    const create = (fields: string, sent: NewMenuItem) =>
+      this.run<{ createItem: MenuItem }>(`mutation CreateItem($input: NewItem!) { createItem(input: $input) { ${fields} } }`, { input: sent });
+    try {
+      return withDraft((await create(MENU_ITEM_CONSTRAINTS, withConstraints(input))).createItem);
+    } catch (error) {
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+    }
+    // A shop server from before constraints: refused before anything was saved, so asking again saves once.
+    return withDraft((await create(MENU_ITEM, beforeConstraints(input))).createItem);
   }
 
   async deleteMenuItem(id: string): Promise<void> {
@@ -460,6 +499,29 @@ export class GraphQLDanClient implements DanClient {
   }
 
   /** The shop's add-ons. A server from before add-ons has none. */
+  /**
+   * The shop's groups of constraints (DAN-69). A shop server from before them
+   * does not know the field: it has the allergens alone, asked when its
+   * allergen check is on.
+   */
+  async getConstraintGroups(): Promise<ConstraintGroup[]> {
+    try {
+      const data = await this.run<{ constraintGroups: ConstraintGroup[] }>(`query ConstraintGroups { constraintGroups { ${CONSTRAINT_GROUP} } }`);
+      return normalizeGroups(data.constraintGroups, true);
+    } catch (error) {
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      return [allergensGroup((await this.getWords()).allergenCheck)];
+    }
+  }
+
+  async saveConstraintGroups(groups: GroupDraft[]): Promise<ConstraintGroup[]> {
+    const data = await this.run<{ saveConstraintGroups: ConstraintGroup[] }>(
+      `mutation SaveConstraintGroups($groups: [ConstraintGroupInput!]!) { saveConstraintGroups(groups: $groups) { ${CONSTRAINT_GROUP} } }`,
+      { groups: groupsInput(groups) },
+    );
+    return normalizeGroups(data.saveConstraintGroups, true);
+  }
+
   async getAddons(): Promise<Addon[]> {
     try {
       const data = await this.run<{ addons: Addon[] }>(`query Addons { addons { ${ADDON} } }`);
@@ -507,11 +569,15 @@ export class GraphQLDanClient implements DanClient {
   }
 
   async updateMenuItem(id: string, patch: MenuItemPatch): Promise<MenuItem> {
+    const update = (fields: string) => `mutation UpdateItem($id: ID!, $patch: ItemPatch!) { updateItem(id: $id, patch: $patch) { ${fields} } }`;
+    try {
+      return withDraft((await this.run<{ updateItem: MenuItem }>(update(MENU_ITEM_CONSTRAINTS), { id, patch: withConstraints(patch) })).updateItem);
+    } catch (error) {
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+    }
     // A query the server cannot read is refused before it runs: asking again saves once.
-    const data = await this.withPhotos<{ updateItem: MenuItem }>(
-      (fields) => `mutation UpdateItem($id: ID!, $patch: ItemPatch!) { updateItem(id: $id, patch: $patch) { ${fields} } }`,
-      { id, patch },
-    );
+    // A shop server from before constraints takes the allergens alone.
+    const data = await this.withPhotos<{ updateItem: MenuItem }>(update, { id, patch: beforeConstraints(patch) }, 1);
     return withDraft(data.updateItem);
   }
 

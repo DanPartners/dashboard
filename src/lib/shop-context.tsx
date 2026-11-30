@@ -52,6 +52,7 @@ import type {
 import { DEFAULT_STATIONS } from "./types";
 import { normalizeStations } from "./stations";
 import { normalizeAddons } from "./addons";
+import { allergensGroup, normalizeGroups, type ConstraintGroup, type GroupDraft } from "./constraints";
 import { afterFetch, newLiveOrders, tellOrder } from "./live-orders";
 import { normalizeViews, type View } from "./views";
 import { cloudLogin, cloudPinLogin, type CloudSession } from "./cloud";
@@ -98,6 +99,8 @@ type ShopContextValue = {
   saveStations: (stations: Station[]) => Promise<Station[]>;
   /** Owner only: the shop's add-ons, the whole list in order. */
   saveAddons: (addons: Addon[]) => Promise<Addon[]>;
+  /** Owner only: the shop's groups of constraints (DAN-69), the whole list of its own, and whether and when allergens are asked. */
+  saveConstraintGroups: (groups: GroupDraft[]) => Promise<ConstraintGroup[]>;
   /** Owner only: the words the shop shows. A word left out is unchanged, an empty one goes back to the business type's. */
   saveWords: (input: WordsInput) => Promise<Words>;
   /** Owner only: back to the business type's words and allergen check. */
@@ -185,6 +188,10 @@ function snapshotFromPersisted(persisted: Persisted): ShopSnapshot | null {
     stations: normalizeStations(state.stations, DEFAULT_STATIONS),
     addons: normalizeAddons(state.addons),
     words: demoWords(state.words),
+    constraints: [
+      allergensGroup(demoWords(state.words).allergenCheck, state.constraints?.allergensAsk),
+      ...normalizeGroups(state.constraints?.groups, true).filter((group) => !group.locked),
+    ],
     views: normalizeViews(state.views, normalizeBoard(state.board)),
     // Sounds only where they can still play, as the server returns them.
     triggers: onlyOn(normalizeTriggers(state.triggers), normalizeViews(state.views, normalizeBoard(state.board)).map((view) => view.id)),
@@ -193,7 +200,7 @@ function snapshotFromPersisted(persisted: Persisted): ShopSnapshot | null {
 
 async function pullRemote(baseUrl: string, token: string): Promise<Omit<ShopSnapshot, "shop"> & { theme: ThemeChoice }> {
   const client = new GraphQLDanClient(baseUrl, token);
-  const [menu, orders, customers, theme, ordering, board, triggers, stations, addons, words] = await Promise.all([
+  const [menu, orders, customers, theme, ordering, board, triggers, stations, addons, words, constraints] = await Promise.all([
     client.getMenu(),
     client.getOrders(),
     client.getCustomers(),
@@ -204,6 +211,7 @@ async function pullRemote(baseUrl: string, token: string): Promise<Omit<ShopSnap
     client.getStations(),
     client.getAddons(),
     client.getWords(),
+    client.getConstraintGroups(),
   ]);
   // After the board: a server from before views has the kitchen and the pass on it.
   const views = await client.getViews(board);
@@ -218,6 +226,7 @@ async function pullRemote(baseUrl: string, token: string): Promise<Omit<ShopSnap
     stations,
     addons,
     words,
+    constraints,
     views,
     theme,
   };
@@ -226,7 +235,7 @@ async function pullRemote(baseUrl: string, token: string): Promise<Omit<ShopSnap
 /** The shop's settings and menu alone, without its orders or customers. */
 async function pullSettings(baseUrl: string, token: string) {
   const client = new GraphQLDanClient(baseUrl, token);
-  const [menu, theme, ordering, board, triggers, stations, addons, words] = await Promise.all([
+  const [menu, theme, ordering, board, triggers, stations, addons, words, constraints] = await Promise.all([
     client.getMenu(),
     client.getTheme(),
     client.getOrderingSettings(),
@@ -235,9 +244,10 @@ async function pullSettings(baseUrl: string, token: string) {
     client.getStations(),
     client.getAddons(),
     client.getWords(),
+    client.getConstraintGroups(),
   ]);
   const views = await client.getViews(board);
-  return { categories: menu.categories, items: menu.items, ordering, board, triggers, stations, addons, words, views, theme };
+  return { categories: menu.categories, items: menu.items, ordering, board, triggers, stations, addons, words, constraints, views, theme };
 }
 
 /** What the shop server's live channel sends. */
@@ -316,7 +326,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     writePersisted({ session: next });
     adoptShopTheme(theme);
     const authed = new GraphQLDanClient(next.serverUrl, next.token);
-    const [menu, orders, customers, ordering, board, triggers, stations, addons, words] = await Promise.all([
+    const [menu, orders, customers, ordering, board, triggers, stations, addons, words, constraints] = await Promise.all([
       authed.getMenu(),
       authed.getOrders(),
       authed.getCustomers(),
@@ -326,6 +336,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       authed.getStations(),
       authed.getAddons(),
       authed.getWords(),
+      authed.getConstraintGroups(),
     ]);
     const views = await authed.getViews(board);
     boardNow = board;
@@ -342,6 +353,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       stations,
       addons,
       words,
+      constraints,
       views,
     });
     setRemoteError(null);
@@ -493,6 +505,11 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           void client
             .getWords()
             .then((words) => setRemote((current) => (current ? { ...current, words } : current)))
+            .catch(() => undefined);
+          // And its groups of constraints: what a dish can carry, and what customers confirm.
+          void client
+            .getConstraintGroups()
+            .then((constraints) => setRemote((current) => (current ? { ...current, constraints } : current)))
             .catch(() => undefined);
           // Stations and views are settings too: every tablet follows the owner's change at once.
           void client
@@ -701,20 +718,36 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         setRemote((current) => (current ? { ...current, addons: saved } : current));
         return saved;
       },
+      async saveConstraintGroups(groups) {
+        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.saveConstraintGroups(groups));
+        const end = settingsEndpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        const client = new GraphQLDanClient(end.url, end.token);
+        const saved = await client.saveConstraintGroups(groups);
+        // A group or entry that went is off every dish, and the allergens switch is one of the shop's words.
+        const [menu, words] = await Promise.all([client.getMenu(), client.getWords()]);
+        setRemote((current) => (current ? { ...current, constraints: saved, items: menu.items, categories: menu.categories, words } : current));
+        return saved;
+      },
       async saveWords(input) {
         if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.updateWords(input));
         const end = settingsEndpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const saved = await new GraphQLDanClient(end.url, end.token).updateWords(input);
-        setRemote((current) => (current ? { ...current, words: saved } : current));
+        const client = new GraphQLDanClient(end.url, end.token);
+        const saved = await client.updateWords(input);
+        // The allergen check is also whether the allergens group is asked.
+        const constraints = await client.getConstraintGroups().catch(() => null);
+        setRemote((current) => (current ? { ...current, words: saved, ...(constraints ? { constraints } : {}) } : current));
         return saved;
       },
       async resetWords() {
         if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.resetWords());
         const end = settingsEndpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const saved = await new GraphQLDanClient(end.url, end.token).resetWords();
-        setRemote((current) => (current ? { ...current, words: saved } : current));
+        const client = new GraphQLDanClient(end.url, end.token);
+        const saved = await client.resetWords();
+        const constraints = await client.getConstraintGroups().catch(() => null);
+        setRemote((current) => (current ? { ...current, words: saved, ...(constraints ? { constraints } : {}) } : current));
         return saved;
       },
       async saveShop(patch) {

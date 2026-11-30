@@ -1,3 +1,4 @@
+import type { AskWhen, ConstraintGroup } from "./constraints";
 import type { OrderEdit } from "./order-edit";
 import type { View } from "./views";
 import type { Words } from "./words";
@@ -705,6 +706,8 @@ export type DemoState = {
   orderEdits?: OrderEdit[];
   /** The demo shop's add-ons. Kept in this browser; none when missing. */
   addons?: Addon[];
+  /** The demo shop's own groups of constraints, and when allergens are asked (DAN-69). Kept in this browser; allergens alone when missing. */
+  constraints?: { groups: ConstraintGroup[]; allergensAsk?: AskWhen };
   /** What the owner changed in the demo shop's words (DAN-56). Kept in this browser; the restaurant's own when missing. */
   words?: Partial<Omit<Words, "custom">>;
   /** The demo shop's staff (DAN-44), with their PINs: it is only a demo. Amy and Ben when missing. */

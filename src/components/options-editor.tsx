@@ -2,12 +2,14 @@
 
 import { MAX_OPTION_CHOICES, MAX_OPTION_GROUPS, MAX_OPTION_NAME, newId } from "@/lib/addons";
 import { parsePoundsToPence } from "@/lib/format";
-import { useI18n, type CopyKey } from "@/lib/i18n";
-import { ALLERGENS, type Allergen, type OptionGroup, type OptionKind } from "@/lib/types";
+import { allergensOf, carried, labels, type ConstraintGroup } from "@/lib/constraints";
+import { useI18n } from "@/lib/i18n";
+import type { OptionGroup, OptionKind } from "@/lib/types";
+import { ConstraintPicker } from "./constraint-picker";
 import { Button } from "./ui";
 
 /** A choice being edited. A new one has no id until the dish is saved; its price change is typed as people write it. */
-export type ChoiceRow = { id: string | null; nameEn: string; nameZh: string; price: string; allergens: Allergen[] };
+export type ChoiceRow = { id: string | null; nameEn: string; nameZh: string; price: string; constraints: string[] };
 export type GroupRow = { id: string | null; nameEn: string; nameZh: string; kind: OptionKind; choices: ChoiceRow[] };
 
 const priceText = (pence: number) => (pence === 0 ? "" : `${pence < 0 ? "-" : ""}${(Math.abs(pence) / 100).toFixed(2)}`);
@@ -23,7 +25,8 @@ export const toOptionRows = (groups: OptionGroup[]): GroupRow[] =>
       nameEn: choice.nameEn,
       nameZh: choice.nameZh === choice.nameEn ? "" : choice.nameZh,
       price: priceText(choice.pricePence),
-      allergens: choice.allergens,
+      // Everything it brings, from any of the shop's groups (DAN-69): its allergens too.
+      constraints: carried(choice),
     })),
   }));
 
@@ -60,7 +63,7 @@ export function fromOptionRows(rows: GroupRow[]): OptionGroup[] | null {
         choiceId = newId(choice.nameEn || choice.nameZh, choiceIds, "choice");
         choiceIds.push(choiceId);
       }
-      choices.push({ id: choiceId, nameEn: choice.nameEn, nameZh: choice.nameZh, pricePence, allergens: choice.allergens });
+      choices.push({ id: choiceId, nameEn: choice.nameEn, nameZh: choice.nameZh, pricePence, allergens: allergensOf(choice.constraints), constraints: choice.constraints });
     }
     groups.push({ id, nameEn: row.nameEn, nameZh: row.nameZh, kind: row.kind, choices });
   }
@@ -70,10 +73,11 @@ export function fromOptionRows(rows: GroupRow[]): OptionGroup[] | null {
 /**
  * A dish's options, inside the dish form: groups of choices ("Size",
  * "Extras"), each "choose one" or "choose any". A choice can change the
- * price and can bring allergens of its own.
+ * price and can bring allergens of its own, or an entry of any of the shop's
+ * groups of constraints.
  */
-export function OptionsEditor({ rows, onChange, allergenKey }: { rows: GroupRow[]; onChange: (rows: GroupRow[]) => void; allergenKey: Record<Allergen, CopyKey> }) {
-  const { t } = useI18n();
+export function OptionsEditor({ rows, onChange, groups }: { rows: GroupRow[]; onChange: (rows: GroupRow[]) => void; groups: ConstraintGroup[] }) {
+  const { t, locale } = useI18n();
   const setGroup = (at: number, change: Partial<GroupRow>) => onChange(rows.map((row, index) => (index === at ? { ...row, ...change } : row)));
   const setChoice = (at: number, choiceAt: number, change: Partial<ChoiceRow>) =>
     setGroup(at, { choices: rows[at].choices.map((choice, index) => (index === choiceAt ? { ...choice, ...change } : choice)) });
@@ -124,20 +128,11 @@ export function OptionsEditor({ rows, onChange, allergenKey }: { rows: GroupRow[
                 </div>
                 <details className="mt-2">
                   <summary className="min-h-11 cursor-pointer py-2 text-sm text-ink-soft">
-                    {t("optionsChoiceAllergens")}
-                    {choice.allergens.length > 0 ? `: ${choice.allergens.map((allergen) => t(allergenKey[allergen])).join(", ")}` : ""}
+                    {t("optionsChoiceConstraints")}
+                    {choice.constraints.length > 0 ? `: ${labels(choice.constraints, groups, locale).join(", ")}` : ""}
                   </summary>
-                  <div className="grid grid-cols-2 gap-x-2">
-                    {ALLERGENS.map((allergen) => (
-                      <label key={allergen} className="flex min-h-11 items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={choice.allergens.includes(allergen)}
-                          onChange={() => setChoice(at, choiceAt, { allergens: choice.allergens.includes(allergen) ? choice.allergens.filter((entry) => entry !== allergen) : [...choice.allergens, allergen] })}
-                        />
-                        {t(allergenKey[allergen])}
-                      </label>
-                    ))}
+                  <div className="space-y-2">
+                    <ConstraintPicker groups={groups} value={choice.constraints} onChange={(constraints) => setChoice(at, choiceAt, { constraints })} legendClass={label} idPrefix="choice-constraints" />
                   </div>
                 </details>
                 <button
@@ -156,7 +151,7 @@ export function OptionsEditor({ rows, onChange, allergenKey }: { rows: GroupRow[
               type="button"
               className={small}
               disabled={group.choices.length >= MAX_OPTION_CHOICES}
-              onClick={() => setGroup(at, { choices: [...group.choices, { id: null, nameEn: "", nameZh: "", price: "", allergens: [] }] })}
+              onClick={() => setGroup(at, { choices: [...group.choices, { id: null, nameEn: "", nameZh: "", price: "", constraints: [] }] })}
               data-testid="option-add-choice"
             >
               {t("optionsAddChoice")}
@@ -172,7 +167,7 @@ export function OptionsEditor({ rows, onChange, allergenKey }: { rows: GroupRow[
         variant="line"
         className="mt-3"
         disabled={rows.length >= MAX_OPTION_GROUPS}
-        onClick={() => onChange([...rows, { id: null, nameEn: "", nameZh: "", kind: "one", choices: [{ id: null, nameEn: "", nameZh: "", price: "", allergens: [] }] }])}
+        onClick={() => onChange([...rows, { id: null, nameEn: "", nameZh: "", kind: "one", choices: [{ id: null, nameEn: "", nameZh: "", price: "", constraints: [] }] }])}
         data-testid="option-add-group"
       >
         {t("optionsAddGroup")}

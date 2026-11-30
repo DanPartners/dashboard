@@ -4,33 +4,18 @@ import { useMemo, useRef, useState } from "react";
 import { countDrafts, publishPatch, withCount } from "@/lib/drafts";
 import { isDanError } from "@/lib/errors";
 import { formatPence, parsePoundsToPence, primaryName, secondaryName } from "@/lib/format";
-import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
+import { carried, labels } from "@/lib/constraints";
+import { messageForError, useI18n } from "@/lib/i18n";
 import { useIsOwner, useShop } from "@/lib/shop-context";
 import { defaultStation, stationGloss, stationName } from "@/lib/stations";
-import { ALLERGENS, type Allergen, type Category, type DanClient, type MenuItem } from "@/lib/types";
+import type { Category, DanClient, MenuItem } from "@/lib/types";
 import { checkOptions } from "@/lib/addons";
 import { AddonsSection } from "./addons-section";
+import { ConstraintPicker } from "./constraint-picker";
 import { DishPhoto } from "./dish-photo";
 import { fromOptionRows, OptionsEditor, toOptionRows, type GroupRow } from "./options-editor";
 import { Button, Dialog, PageTitle } from "./ui";
 import { SettingsReadOnlyNote, useSettingsReadOnly } from "./settings-view";
-
-const ALLERGEN_KEY: Record<Allergen, CopyKey> = {
-  celery: "allergenCelery",
-  gluten: "allergenGluten",
-  crustaceans: "allergenCrustaceans",
-  eggs: "allergenEggs",
-  fish: "allergenFish",
-  lupin: "allergenLupin",
-  milk: "allergenMilk",
-  molluscs: "allergenMolluscs",
-  mustard: "allergenMustard",
-  nuts: "allergenNuts",
-  peanuts: "allergenPeanuts",
-  sesame: "allergenSesame",
-  soya: "allergenSoya",
-  sulphites: "allergenSulphites",
-};
 
 export function MenuBoard() {
   const { t, locale } = useI18n();
@@ -41,6 +26,9 @@ export function MenuBoard() {
   const canEdit = isOwner && !readOnly;
   const categories = shop.snapshot?.categories ?? [];
   const items = shop.snapshot?.items ?? [];
+  // What a dish carries, named from the shop's groups of constraints (DAN-69): allergens first.
+  const groups = shop.snapshot?.constraints ?? [];
+  const carriedNames = (item: MenuItem) => labels(carried(item), groups, locale);
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
   const [editing, setEditing] = useState<MenuItem | null>(null);
   const [adding, setAdding] = useState(false);
@@ -138,9 +126,9 @@ export function MenuBoard() {
                         {t("menuDraftNote")}
                       </span>
                     ) : null}
-                    {item.allergens.length > 0 ? (
-                      <span className="mt-1 block pl-[3.25rem] text-xs tracking-wide text-ink-soft uppercase">
-                        {item.allergens.map((allergen) => t(ALLERGEN_KEY[allergen])).join(" · ")}
+                    {carriedNames(item).length > 0 ? (
+                      <span className="mt-1 block pl-[3.25rem] text-xs tracking-wide text-ink-soft uppercase" data-testid="dish-constraints">
+                        {carriedNames(item).join(" · ")}
                       </span>
                     ) : null}
                     {(item.options?.length ?? 0) > 0 ? (
@@ -256,7 +244,9 @@ function DishForm({
   const stations = shop.snapshot?.stations ?? [];
   const [station, setStation] = useState<string>(item ? item.station : defaultStation(stations));
   const [descriptionEn, setDescriptionEn] = useState(item?.descriptionEn ?? "");
-  const [allergens, setAllergens] = useState<Allergen[]>(item?.allergens ?? []);
+  // Everything it carries, from any of the shop's groups of constraints (DAN-69): its allergens too.
+  const groups = shop.snapshot?.constraints ?? [];
+  const [constraints, setConstraints] = useState<string[]>(() => (item ? carried(item) : []));
   const [soldOut, setSoldOut] = useState(item?.soldOut ?? false);
   const [optionRows, setOptionRows] = useState<GroupRow[]>(() => toOptionRows(item?.options ?? []));
   const [error, setError] = useState<string | null>(null);
@@ -297,11 +287,11 @@ function DishForm({
     setError(null);
     try {
       if (item) {
-        await shop.updateItem(item.id, { number: parsedNumber, nameEn, nameZh, pricePence, categoryId, station, descriptionEn, allergens, soldOut, ...withOptions });
+        await shop.updateItem(item.id, { number: parsedNumber, nameEn, nameZh, pricePence, categoryId, station, descriptionEn, constraints, soldOut, ...withOptions });
         onDone(t("menuSaved"));
       } else {
         await shop.editMenu((client) =>
-          client.createMenuItem({ number: parsedNumber, nameEn, nameZh, pricePence, categoryId, station, descriptionEn, allergens, ...withOptions }),
+          client.createMenuItem({ number: parsedNumber, nameEn, nameZh, pricePence, categoryId, station, descriptionEn, constraints, ...withOptions }),
         );
         onDone(t("menuAdded"), categoryId);
       }
@@ -380,27 +370,10 @@ function DishForm({
           <span className={FIELD_LABEL}>{t("menuNote")}</span>
           <input value={descriptionEn} onChange={(event) => setDescriptionEn(event.target.value)} className={FIELD_INPUT} />
         </label>
-        <fieldset>
-          <legend className={FIELD_LABEL}>{t("menuAllergens")}</legend>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            {ALLERGENS.map((allergen) => (
-              <label key={allergen} className="flex min-h-11 items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={allergens.includes(allergen)}
-                  onChange={() =>
-                    setAllergens((current) =>
-                      current.includes(allergen) ? current.filter((entry) => entry !== allergen) : [...current, allergen],
-                    )
-                  }
-                />
-                {t(ALLERGEN_KEY[allergen])}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <ConstraintPicker groups={groups} value={constraints} onChange={setConstraints} legendClass={FIELD_LABEL} idPrefix="item-constraints" />
+        <p className="text-sm text-ink-soft">{t("menuConstraintsHint")}</p>
         {/* A set meal has no options: its dishes are fixed. */}
-        {item?.kind === "set" ? null : <OptionsEditor rows={optionRows} onChange={setOptionRows} allergenKey={ALLERGEN_KEY} />}
+        {item?.kind === "set" ? null : <OptionsEditor rows={optionRows} onChange={setOptionRows} groups={groups} />}
         {item ? (
           <label className="flex min-h-11 items-center gap-2">
             <input type="checkbox" checked={soldOut} onChange={(event) => setSoldOut(event.target.checked)} />

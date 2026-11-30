@@ -11,6 +11,7 @@ import { useSetupPending } from "@/lib/use-setup";
 import { usePaymentsStatus } from "./payments-view";
 import { ShopDetailsSection } from "./shop-settings-section";
 import { WordsSection } from "./words-section";
+import { ConstraintsSection } from "./constraints-section";
 import { ThemeButton, ThemeDialog } from "./theme-dialog";
 import { PageTitle } from "./ui";
 
@@ -155,6 +156,7 @@ export function ShopSettings() {
       </section>
       <ShopDetailsSection />
       <WordsSection readOnly={readOnly} />
+      <ConstraintsSection readOnly={readOnly} />
     </div>
   );
 }

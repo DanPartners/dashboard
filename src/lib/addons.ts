@@ -1,3 +1,4 @@
+import { allergensOf } from "./constraints";
 import { DanError } from "./errors";
 import { formatPence } from "./format";
 import { ALLERGENS, type Addon, type AppliedAddon, type MenuItem, type OptionGroup } from "./types";
@@ -87,9 +88,11 @@ export function checkOptions(item: Pick<MenuItem, "kind" | "pricePence">, groups
       const choiceNamed = names(choice.nameEn, choice.nameZh, MAX_OPTION_NAME);
       if (!choiceNamed) throw bad("Each choice needs a name of up to 40 characters.");
       if (!Number.isInteger(choice.pricePence) || Math.abs(choice.pricePence) > 100_000) throw bad("Check the price of each choice.");
-      const allergens = [...new Set(choice.allergens ?? [])];
+      // What it carries from the shop's groups of constraints (DAN-69) says its allergens too.
+      const constraints = choice.constraints ? [...new Set(choice.constraints)] : null;
+      const allergens = constraints ? allergensOf(constraints) : [...new Set(choice.allergens ?? [])];
       if (allergens.some((allergen) => !ALLERGENS.includes(allergen))) throw bad("Unknown allergen.");
-      return { id: choiceId, nameEn: choiceNamed[0], nameZh: choiceNamed[1], pricePence: choice.pricePence, allergens };
+      return { id: choiceId, nameEn: choiceNamed[0], nameZh: choiceNamed[1], pricePence: choice.pricePence, allergens, ...(constraints ? { constraints } : {}) };
     });
     const prices = choices.map((choice) => choice.pricePence);
     // One must be chosen: the cheapest of them. Any may be chosen: every one that takes money off.

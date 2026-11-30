@@ -3,30 +3,15 @@
 import { useMemo, useState } from "react";
 import { amountLabel, plusPence } from "@/lib/addons";
 import { formatPence, primaryName, secondaryName } from "@/lib/format";
-import { useI18n, type CopyKey } from "@/lib/i18n";
+import { carried, labels } from "@/lib/constraints";
+import { useI18n } from "@/lib/i18n";
+import { useShop } from "@/lib/shop-context";
 import { asApplied, lineFromMenu, lineTotal, optionsFor, withAddons } from "@/lib/pricing";
-import type { Addon, Allergen, MenuItem } from "@/lib/types";
+import type { Addon, MenuItem } from "@/lib/types";
 import { Button, Dialog } from "./ui";
 
 /** What was chosen for a dish: the ids of its option choices and of the add-ons on it, and how many. */
 export type DishChoice = { options: string[]; addons: string[]; qty: number };
-
-const ALLERGEN_KEY: Record<Allergen, CopyKey> = {
-  celery: "allergenCelery",
-  gluten: "allergenGluten",
-  crustaceans: "allergenCrustaceans",
-  eggs: "allergenEggs",
-  fish: "allergenFish",
-  lupin: "allergenLupin",
-  milk: "allergenMilk",
-  molluscs: "allergenMolluscs",
-  mustard: "allergenMustard",
-  nuts: "allergenNuts",
-  peanuts: "allergenPeanuts",
-  sesame: "allergenSesame",
-  soya: "allergenSoya",
-  sulphites: "allergenSulphites",
-};
 
 /** The choices a dish starts with: the first of each "choose one" group, and the add-ons ticked by default or required. */
 export function defaultChoice(item: MenuItem, dishAddons: Addon[]): Omit<DishChoice, "qty"> {
@@ -64,6 +49,8 @@ export function DishChooser({
   onClose: () => void;
 }) {
   const { t, locale } = useI18n();
+  // What a choice brings is named from the shop's groups of constraints (DAN-69).
+  const constraintGroups = useShop().snapshot?.constraints ?? [];
   const initial = useMemo(() => start ?? { ...defaultChoice(item, dishAddons), qty: 1 }, [start, item, dishAddons]);
   const [options, setOptions] = useState<string[]>(initial.options);
   const [addons, setAddons] = useState<string[]>(initial.addons);
@@ -121,8 +108,8 @@ export function DishChooser({
                   <span className="min-w-0 flex-1">
                     {primaryName(choice.nameEn, choice.nameZh, locale)}
                     <span className="ml-2 font-zh text-sm text-ink-soft">{secondaryName(choice.nameEn, choice.nameZh, locale)}</span>
-                    {choice.allergens.length > 0 ? (
-                      <span className="block text-xs tracking-wide text-ink-soft uppercase">{choice.allergens.map((allergen) => t(ALLERGEN_KEY[allergen])).join(" · ")}</span>
+                    {labels(carried(choice), constraintGroups, locale).length > 0 ? (
+                      <span className="block text-xs tracking-wide text-ink-soft uppercase">{labels(carried(choice), constraintGroups, locale).join(" · ")}</span>
                     ) : null}
                   </span>
                   <span className="font-display">{plusPence(choice.pricePence)}</span>

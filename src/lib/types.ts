@@ -1,3 +1,4 @@
+import type { ConstraintGroup, GroupDraft } from "./constraints";
 import type { View } from "./views";
 import type { Words, WordsInput } from "./words";
 import type { OrderHistoryFilter, OrderPage } from "./history";
@@ -157,6 +158,8 @@ export type OptionChoice = {
   pricePence: number;
   /** Allergens this choice brings that the dish itself may not have. */
   allergens: Allergen[];
+  /** Everything it brings, from any of the shop's groups of constraints (DAN-69), as `group/entry`. Missing from a server from before them. */
+  constraints?: string[];
 };
 
 /** A group of a dish's options: "Size", "Extras". */
@@ -226,6 +229,8 @@ export type MenuItem = {
   /** The id of the station it is made at; "" for none. */
   station: string;
   allergens: Allergen[];
+  /** Everything it carries, from any of the shop's groups of constraints (DAN-69), as `group/entry`: its allergens too. Missing from a server from before them. */
+  constraints?: string[];
   soldOut: boolean;
   /** A draft is on the owner's menu only: customers never see it and no order can take it. */
   draft: boolean;
@@ -247,6 +252,8 @@ export type NewMenuItem = {
   pricePence: number;
   station?: string;
   allergens?: Allergen[];
+  /** Everything it carries, from every group. Sent, `allergens` is not read. */
+  constraints?: string[];
   options?: OptionGroup[];
   /** Starts as a draft when true. Left out, the dish is for sale. */
   draft?: boolean;
@@ -269,6 +276,7 @@ export type MenuItemPatch = Partial<
     | "pricePence"
     | "station"
     | "allergens"
+    | "constraints"
     | "soldOut"
     | "draft"
     | "options"
@@ -489,6 +497,10 @@ export interface DanClient {
   updateWords(input: WordsInput): Promise<Words>;
   /** Owner only: back to the business type's words and allergen check. */
   resetWords(): Promise<Words>;
+  /** The shop's groups of constraints (DAN-69): allergens first, then its own. A shop server from before them has the allergens alone. */
+  getConstraintGroups(): Promise<ConstraintGroup[]>;
+  /** Owner only: the whole list of the shop's own groups, and whether and when allergens are asked. A group or entry left out is gone from every item. */
+  saveConstraintGroups(groups: GroupDraft[]): Promise<ConstraintGroup[]>;
   /** The shop's add-ons, in the owner's order. */
   getAddons(): Promise<Addon[]>;
   /** Owner only: the whole list. Orders already taken keep the add-ons they were placed with. */
@@ -568,6 +580,8 @@ export type ShopSnapshot = {
   addons: Addon[];
   /** The words the shop shows for what it sells (DAN-56). */
   words: Words;
+  /** The shop's groups of constraints (DAN-69): allergens first, then its own. */
+  constraints: ConstraintGroup[];
   categories: Category[];
   items: MenuItem[];
   orders: Order[];
