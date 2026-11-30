@@ -2,7 +2,7 @@
 
 import { TicketSounds } from "./ticket-sounds";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { FEATURES } from "@/lib/features";
 import { ago, formatPence, fulfilmentLabel, paymentLabel, orderLabel, phoneDigits, primaryName, secondaryName } from "@/lib/format";
@@ -10,6 +10,8 @@ import { useI18n, type CopyKey } from "@/lib/i18n";
 import { useIsOwner, useShop } from "@/lib/shop-context";
 import { useTapGuard, type TapGuard } from "@/lib/tap-guard";
 import { useBoardColour } from "@/lib/use-board-colour";
+import { useBoardTravel } from "@/lib/use-board-travel";
+import { Roll } from "@/stageshow/kit/motion/Roll";
 import { backStep, columnGloss, columnName, columnOf, DEFAULT_BOARD, nextStep, type Board, type NextStep } from "@/lib/board";
 import type { Order } from "@/lib/types";
 import { lineDetails } from "@/lib/ticket";
@@ -50,7 +52,7 @@ export function OrdersScreen() {
                 key={choice}
                 type="button"
                 aria-pressed={layout === choice}
-                className={`min-h-11 min-w-20 cursor-pointer border px-4 font-display active:scale-[0.97] ${layout === choice ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft hover:bg-paper-deep"}`}
+                className={`min-h-11 min-w-20 cursor-pointer border px-4 font-display transition-colors duration-150 active:scale-[0.97] ${layout === choice ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft hover:bg-paper-deep"}`}
                 onClick={() => writePersisted({ ordersLayout: choice })}
                 data-testid={`orders-layout-${choice}`}
               >
@@ -90,6 +92,9 @@ function OrdersBoard() {
   const [now, setNow] = useState(() => Date.now());
   const [cardError, setCardError] = useState<string | null>(null);
   const guard = useTapGuard();
+  // Tickets travel between columns, arrive and leave: nothing pops (DAN-57).
+  const columnsRef = useRef<HTMLDivElement>(null);
+  useBoardTravel(columnsRef);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -115,17 +120,20 @@ function OrdersBoard() {
             key={column.id}
             type="button"
             aria-pressed={focus === column.id}
-            className={`min-h-11 min-w-[4.75rem] flex-1 cursor-pointer border px-1 py-1 text-center font-display text-sm leading-tight ${focus === column.id ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft"}`}
+            className={`min-h-11 min-w-[4.75rem] flex-1 cursor-pointer border px-2 py-1 text-center font-display text-sm leading-tight transition-colors duration-150 ${focus === column.id ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft"}`}
             onClick={() => setFocus(column.id)}
           >
             {columnName(column, locale)}
-            <span className="mt-0.5 block">{inColumn(column.id).length}</span>
+            <span className="mt-0.5 block tabular-nums">
+              <Roll>{String(inColumn(column.id).length)}</Roll>
+            </span>
           </button>
         ))}
       </div>
 
       <div
-        className="gap-6 md:grid md:overflow-x-auto"
+        ref={columnsRef}
+        className="relative gap-6 md:grid md:overflow-x-auto"
         style={{ gridTemplateColumns: `repeat(${board.columns.length}, minmax(${board.columns.length > 4 ? "12.5rem" : "0"}, 1fr))` }}
       >
         {board.columns.map((column) => {
@@ -137,10 +145,12 @@ function OrdersBoard() {
                   {columnName(column, locale)}
                   {columnGloss(column, locale) ? <span className="ml-2 font-zh text-sm text-ink-soft">{columnGloss(column, locale)}</span> : null}
                 </h2>
-                <span className="font-display text-ink-soft">{list.length}</span>
+                <span className="font-display tabular-nums text-ink-soft" data-testid="column-count">
+                  <Roll>{String(list.length)}</Roll>
+                </span>
               </div>
               <div className="space-y-3">
-                {list.length === 0 ? <p className="text-sm text-ink-soft">{t("emptyColumn")}</p> : null}
+                {list.length === 0 ? <p className="arrive-late text-sm text-ink-soft">{t("emptyColumn")}</p> : null}
                 {list.map((order) => (
                   <Docket
                     key={order.id}
@@ -201,7 +211,7 @@ export function Docket({
   const problem = Boolean(order.courier?.problem);
 
   return (
-    <div className="torn-wrap">
+    <div className="torn-wrap relative" data-travel={order.id}>
       <article
         className={`torn border border-b-0 border-t-[3px] border-rule bg-paper-raised px-3 py-3 ${problem ? "border-t-accent" : ""}`}
         style={problem ? undefined : { borderTopColor: colour }}
@@ -226,7 +236,7 @@ export function Docket({
               </span>
             ) : null}
           </h3>
-          <p className="text-sm text-ink-soft">{ago(order.createdAt, now, locale, t("justNow"))}</p>
+          <p className="shrink-0 text-sm tabular-nums text-ink-soft">{ago(order.createdAt, now, locale, t("justNow"))}</p>
         </div>
         <p className="mt-2 font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase">
           {t(order.source === "online" ? "sourceOnline" : order.source === "phone" ? "sourcePhone" : "sourceCounter")}
@@ -245,16 +255,17 @@ export function Docket({
             {paymentLabel(order, t)?.text}
           </p>
         ) : null}
-        <ul className="mt-3 space-y-1">
+        {/* Every line shares one grid: number, name, quantity, each in its own track. */}
+        <ul className="mt-3 space-y-1.5">
           {order.lines.map((line) => (
-            <li key={lineSignature(line)} className="flex gap-2 text-sm">
-              <span className="font-display text-accent-ink">{line.number}</span>
-              <span className="min-w-0 flex-1">
+            <li key={lineSignature(line)} className="grid grid-cols-[1.75rem_minmax(0,1fr)_1.5rem] gap-x-1.5 text-sm leading-snug">
+              <span className="font-display tabular-nums text-accent-ink">{line.number}</span>
+              <span className="min-w-0">
                 {primaryName(line.nameEn, line.nameZh, locale)}
                 <span className="ml-2 font-zh text-ink-soft">{secondaryName(line.nameEn, line.nameZh, locale)}</span>
                 <LineDetails details={lineDetails(line)} className="text-ink-soft" />
               </span>
-              <span>×{line.qty}</span>
+              <span className="text-right tabular-nums">×{line.qty}</span>
             </li>
           ))}
         </ul>
@@ -266,7 +277,8 @@ export function Docket({
         ) : null}
         {order.address ? <p className="text-sm text-ink-soft">{order.address}</p> : null}
         {order.notes ? <p className="mt-1 text-sm italic text-ink-soft">{order.notes}</p> : null}
-        <p className="mt-3 font-display text-xl">
+        {/* The order's number is the one big figure; the total is plain to read, not a second headline. */}
+        <p className="mt-3 font-display text-lg tabular-nums" data-testid="docket-total">
           {formatPence(order.totalPence)}
           {order.deliveryFeePence ? (
             <span className="ml-2 font-body text-sm text-ink-soft">
@@ -277,7 +289,8 @@ export function Docket({
         <PaidDifference order={order} className="mt-2" />
         <RefundNote order={order} className="mt-2" />
         <CourierPanel order={order} uberReady={shop.snapshot?.ordering.uberReady ?? false} guard={guard} onError={onError} />
-        <div className="mt-3 flex flex-wrap gap-2">
+        {/* What staff do to the order, then the quiet ways to look at it: two rows, so nothing wraps by chance. */}
+        <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
           {next ? (
             <Button
               variant="accent"
@@ -312,16 +325,6 @@ export function Docket({
             </Button>
           ) : null}
           <ReprintButton orderId={order.id} />
-          {isOwner && editLink && !locked && order.status !== "cancelled" ? (
-            <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-11 items-center px-2 font-display text-ink-soft" data-testid="docket-edit">
-              {t("editLink")}
-            </Link>
-          ) : null}
-          {locked || !ticketLink ? null : (
-            <Link href={`/shop/ticket?order=${order.id}`} className="inline-flex min-h-11 items-center px-2 font-display text-ink-soft">
-              {t("viewTicket")}
-            </Link>
-          )}
           {FEATURES.stamps && order.phone ? (
             rewardReady ? (
               <Link href="/shop/loyalty" className="inline-flex min-h-11 items-center px-2 font-display text-accent-ink">
@@ -343,6 +346,18 @@ export function Docket({
               </Button>
             )
           ) : null}
+        </div>
+        <div className="-mb-1 -ml-2 flex flex-wrap items-center empty:hidden">
+          {isOwner && editLink && !locked && order.status !== "cancelled" ? (
+            <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-11 items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline" data-testid="docket-edit">
+              {t("editLink")}
+            </Link>
+          ) : null}
+          {locked || !ticketLink ? null : (
+            <Link href={`/shop/ticket?order=${order.id}`} className="inline-flex min-h-11 items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline">
+              {t("viewTicket")}
+            </Link>
+          )}
         </div>
       </article>
     </div>

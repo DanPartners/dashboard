@@ -20,6 +20,7 @@ import { DanGlyph, DanMark } from "./mark";
 import { PrintStrip } from "./print-strip";
 import { ServerSwitchNotice } from "./server-switch-notice";
 import { Button, Dialog, Splash } from "./ui";
+import { Collapse } from "@/stageshow/kit/motion/Collapse";
 
 type NavLink = { href: string; label: CopyKey; gloss: CopyKey; ownerOnly?: boolean; cloudOnly?: boolean };
 
@@ -209,19 +210,22 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        {shop.notice ? (
-          <Link
-            href={shop.notice.href ?? "/shop/orders"}
-            className="no-print flex items-baseline justify-between gap-4 border-b border-rule bg-accent px-4 py-3 text-on-accent md:px-8"
-            onClick={() => shop.dismissNotice()}
-          >
-            <span className="font-display text-sm tracking-[0.16em] uppercase">{t("noticeOnline")}</span>
-            <span className="font-display text-xl">
-              {shop.notice.title}
-              <span className="ml-3 font-body text-base">{shop.notice.detail}</span>
-            </span>
-          </Link>
-        ) : null}
+        {/* A new online order: the band opens and closes its own height, so the page below glides rather than jumps (DAN-57). */}
+        <Collapse open={Boolean(shop.notice)} solid className="no-print">
+          {shop.notice ? (
+            <Link
+              href={shop.notice.href ?? "/shop/orders"}
+              className="flex items-baseline justify-between gap-4 border-b border-rule bg-accent px-4 py-3 text-on-accent md:px-8"
+              onClick={() => shop.dismissNotice()}
+            >
+              <span className="font-display text-sm tracking-[0.16em] uppercase">{t("noticeOnline")}</span>
+              <span className="font-display text-xl tabular-nums">
+                {shop.notice.title}
+                <span className="ml-3 font-body text-base">{shop.notice.detail}</span>
+              </span>
+            </Link>
+          ) : null}
+        </Collapse>
 
         <ServerSwitchNotice />
         <PrintStrip />

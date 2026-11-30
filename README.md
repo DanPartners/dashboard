@@ -278,6 +278,10 @@ node scripts/render-icons.mjs
 
 The brand masters (app icon, Instagram square and circle) and the design language live in the [wiki](https://github.com/DanPartners/wiki), under `Attachments/` and `02-Engineering/Design-System/`.
 
+## Motion
+
+Nothing on the orders board pops (DAN-57, after the website's hero demo). `src/lib/use-board-travel.ts` follows every ticket from one render to the next: a ticket that changes column travels there as one object while its neighbours close up and make room, a new order drops in from just above, a ticket that leaves fades where it stood, and a column shown for the first time brings its tickets in a short step apart. Trips take 220 to 350ms. Counts roll and the new-order band opens its own height with the [StageShow](https://benji.org/stageshow) kit parts `Roll` and `Collapse`, vendored unchanged in `src/stageshow/kit` (MIT, see `src/stageshow/LICENSE`; ESLint skips that folder). With reduced motion every change is simply there.
+
 ## Fonts
 
 A typeface is picked in the Theme dialog and works with any colours.

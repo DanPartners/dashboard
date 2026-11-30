@@ -303,6 +303,18 @@ dialog.sheet::backdrop {
   }
 }
 
+/* Something that appears once its cause has moved on (an empty column's note,
+   after the last ticket has left): it waits, then fades in. */
+.arrive-late {
+  animation: dan-arrive 0.2s ease-out 0.18s both;
+}
+
+@keyframes dan-arrive {
+  from {
+    opacity: 0;
+  }
+}
+
 /* The hold-to-unlock ring fills over 3 seconds. */
 @keyframes dan-hold {
   from {
