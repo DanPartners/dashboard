@@ -544,6 +544,12 @@ export type Session = {
   shopAddress?: string | null;
   shop: Shop;
   staff: Staff;
+  /**
+   * A support session Dan opened from the admin app (DAN-62): the shop's owner
+   * in everything but the owner's own money and legal acts, until `endsAt`.
+   * Kept for this browser tab only; never a person's own sign-in.
+   */
+  support?: { endsAt: string } | null;
 };
 
 export type ShopSnapshot = {

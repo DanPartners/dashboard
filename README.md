@@ -76,6 +76,10 @@ DAN_E2E_ACCOUNTS=1 DAN_E2E_CLOUD=http://localhost:2290 DAN_E2E_CLOUD_BIN=../clou
 
 The cloud limits how often one caller may use these pages (5 waiting-list entries an hour), so many reruns in a row are refused, plainly.
 
+### Support sessions
+
+Dan can open a shop as its owner from the admin app, to help (DAN-62). The admin app makes a one-time link to `/support#<token>`; the page trades it with the cloud for a sign-in that ends by itself after 30 minutes. The session is kept in this browser tab's own storage (`dan.support` in `sessionStorage`, `src/lib/storage.ts`): the sign-in and everything the tab saves while it lasts, so it never replaces a person's sign-in on the same browser, never follows into another tab, and is gone with the tab. A band at the top of every screen (`src/components/support-banner.tsx`) says it is Dan support, how long is left, and ends it; the cloud refuses the owner's own money and legal acts in it (`support_not_allowed`). `/support` with no link says the session has ended.
+
 ## The shop server
 
 A shop that takes the shop server (a paid extra, DAN-34) runs [DanPartners/server](https://github.com/DanPartners/server) on a machine in the shop: a Rust server with a local MongoDB, started from the shop's key and run with Docker Compose. It serves this dashboard on the shop's network. The dashboard talks to it over **GraphQL** at `<server>/graphql`. The wire contract is the server's [`schema.graphql`](https://github.com/DanPartners/server/blob/main/schema.graphql); this repo's side is [`src/lib/graphql-client.ts`](src/lib/graphql-client.ts), which implements `DanClient` from [`src/lib/types.ts`](src/lib/types.ts). Screens only see `DanClient`, so the browser demo and a real server look the same to them.

@@ -27,6 +27,7 @@ import {
   getServerSnapshot,
   getSnapshot,
   rememberServer,
+  startSupport,
   subscribe,
   writePersisted,
   type Persisted,
@@ -76,6 +77,8 @@ type ShopContextValue = {
   loginRemote: (baseUrl: string, input: LoginInput, ping: ServerPing, cloudUrl?: string | null) => Promise<void>;
   /** Opens a sign-in the Dan cloud gave (email and password, an invite, a reset link). */
   adoptCloudSession: (cloud: CloudSession) => Promise<void>;
+  /** Opens a support session Dan started from the admin app, in this tab only (DAN-62). */
+  adoptSupportSession: (cloud: CloudSession, endsAt: string) => Promise<void>;
   /** A staff member's name and PIN at a shop that lives in the cloud, by its address name (DAN-44). */
   loginCloudPin: (addressName: string, name: string, pin: string) => Promise<void>;
   /** Owner only: adds, removes and arranges dishes and categories. */
@@ -637,6 +640,12 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         );
       },
       async adoptCloudSession(cloud) {
+        await openCloudSession(cloud);
+      },
+      async adoptSupportSession(cloud, endsAt) {
+        // From here this tab saves to itself: the device's own sign-in is untouched.
+        startSupport(cloudHome(cloud), endsAt);
+        setRemote(null);
         await openCloudSession(cloud);
       },
       async loginCloudPin(addressName, name, pin) {

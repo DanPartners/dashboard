@@ -12,6 +12,7 @@ import { viewGloss, viewName, viewRoute } from "@/lib/views";
 import { SETTINGS_ROUTE } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
 import { useSetupGate } from "@/lib/use-setup";
+import { SupportBanner } from "./support-banner";
 import { CloudNotice, KeyRefusedNotice, ServerUpdateNotice } from "./cloud-notice";
 import { ConnectionStatus } from "./connection-status";
 import { FocusDialog } from "./focus-dialog";
@@ -95,6 +96,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   if (pathname === SETUP_ROUTE) {
     return (
       <div className="min-h-dvh bg-paper text-ink" data-testid="setup-frame">
+        <SupportBanner session={session} />
         <header className="no-print flex items-center justify-between gap-3 border-b border-rule px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <DanGlyph />
@@ -156,7 +158,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           <p className="mt-2 text-sm text-ink-soft" data-testid="signed-in-as">
             {t("signedInAs")}{" "}
             {/* Staff by their own name (DAN-44); the owner as the owner. */}
-            <span className="font-display text-ink">{session.staff.role === "owner" ? t("roleOwner") : session.staff.name || t("roleCounter")}</span>
+            <span className="font-display text-ink">{session.support ? session.staff.name : session.staff.role === "owner" ? t("roleOwner") : session.staff.name || t("roleCounter")}</span>
           </p>
         </div>
         <nav className="flex flex-col px-2 pt-3" aria-label="Dan">
@@ -190,25 +192,29 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="min-w-0">
-        <header className="chrome-sm no-print sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-rule bg-paper/95 px-4 py-3 text-ink backdrop-blur md:px-8">
-          <div className="flex min-w-0 items-center gap-3 md:hidden">
-            <DanMark size={32} />
-            <div className="min-w-0">
-              <p className="font-wordmark text-2xl leading-none">Dan</p>
-              <p className="truncate text-sm text-ink-soft">
-                {session.shop.nameZh ? `${session.shop.name} · ${session.shop.nameZh}` : session.shop.name}
-              </p>
+        {/* The support band (DAN-62) and the header stay at the top together. */}
+        <div className="no-print sticky top-0 z-20">
+          <SupportBanner session={session} />
+          <header className="chrome-sm no-print flex items-center justify-between gap-3 border-b border-rule bg-paper/95 px-4 py-3 text-ink backdrop-blur md:px-8">
+            <div className="flex min-w-0 items-center gap-3 md:hidden">
+              <DanMark size={32} />
+              <div className="min-w-0">
+                <p className="font-wordmark text-2xl leading-none">Dan</p>
+                <p className="truncate text-sm text-ink-soft">
+                  {session.shop.nameZh ? `${session.shop.name} · ${session.shop.nameZh}` : session.shop.name}
+                </p>
+              </div>
             </div>
-          </div>
-          <p className="hidden font-display text-lg md:block">
-            {session.shop.name}
-            <span className="ml-3 font-zh text-base text-accent-ink">{session.shop.nameZh}</span>
-          </p>
-          <div className="flex shrink-0 items-center gap-5">
-            <ConnectionStatus session={session} />
-            <p className="hidden font-display text-sm tracking-[0.14em] text-ink-soft uppercase sm:block">{formatStamp(now)}</p>
-          </div>
-        </header>
+            <p className="hidden font-display text-lg md:block">
+              {session.shop.name}
+              <span className="ml-3 font-zh text-base text-accent-ink">{session.shop.nameZh}</span>
+            </p>
+            <div className="flex shrink-0 items-center gap-5">
+              <ConnectionStatus session={session} />
+              <p className="hidden font-display text-sm tracking-[0.14em] text-ink-soft uppercase sm:block">{formatStamp(now)}</p>
+            </div>
+          </header>
+        </div>
 
         {/* A new online order: the band opens and closes its own height, so the page below glides rather than jumps (DAN-57). */}
         <Collapse open={Boolean(shop.notice)} solid className="no-print">

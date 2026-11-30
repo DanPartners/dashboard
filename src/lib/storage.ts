@@ -36,6 +36,13 @@ export type Persisted = {
 };
 
 export const STORAGE_KEY = "dan.v1";
+/**
+ * A support session (DAN-62) lives here, in this tab's own storage: the
+ * sign-in and everything the tab saves while it lasts. Nothing of it reaches
+ * the device's own storage, so it never replaces a person's sign-in on the
+ * same browser, never follows into another tab, and is gone with the tab.
+ */
+export const SUPPORT_KEY = "dan.support";
 
 export const EMPTY_PERSISTED: Persisted = {
   version: 1,
@@ -57,7 +64,54 @@ export const EMPTY_PERSISTED: Persisted = {
 };
 
 const listeners = new Set<() => void>();
+/** What the device has saved. */
 let cache: Persisted | null = null;
+/** This tab's support session and what it has saved, when it is in one. */
+type SupportTab = { session: Session; saved: Partial<Persisted> };
+let support: SupportTab | null | undefined;
+/** What the app sees: the device's, or the support tab's on top of it. */
+let view: Persisted | null = null;
+
+function readSupport(): SupportTab | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(SUPPORT_KEY);
+    if (!raw) return null;
+    const found = JSON.parse(raw) as Partial<SupportTab> | null;
+    if (!found?.session?.shop || !found.session.staff || !found.session.support?.endsAt) return null;
+    return { session: found.session, saved: found.saved && typeof found.saved === "object" ? found.saved : {} };
+  } catch {
+    return null;
+  }
+}
+
+function writeSupport(next: SupportTab | null) {
+  support = next;
+  view = null;
+  if (typeof window === "undefined") return;
+  try {
+    if (next) window.sessionStorage.setItem(SUPPORT_KEY, JSON.stringify(next));
+    else window.sessionStorage.removeItem(SUPPORT_KEY);
+  } catch {
+    // Without tab storage the session lasts until the page is reloaded.
+  }
+}
+
+function supportNow(): SupportTab | null {
+  if (support === undefined) support = readSupport();
+  return support;
+}
+
+/** This tab is in a support session. */
+export function inSupport(): boolean {
+  return supportNow() !== null;
+}
+
+/** Starts a support session in this tab. The device's own sign-in is untouched. */
+export function startSupport(session: Session, endsAt: string) {
+  writeSupport({ session: { ...session, support: { endsAt } }, saved: {} });
+  emit();
+}
 
 function isLocale(value: unknown): value is Locale {
   return value === "en" || value === "zh-Hant";
@@ -106,7 +160,12 @@ function read(): Persisted {
 export function getSnapshot(): Persisted {
   if (typeof window === "undefined") return EMPTY_PERSISTED;
   if (!cache) cache = read();
-  return cache;
+  const tab = supportNow();
+  if (!tab) return cache;
+  // The same object until something changes, as useSyncExternalStore needs.
+  // A support tab is never locked to one position, whatever the device is.
+  if (!view) view = { ...cache, focus: null, ...tab.saved, version: 1, session: tab.session };
+  return view;
 }
 
 export function getServerSnapshot(): Persisted {
@@ -123,6 +182,7 @@ export function subscribe(listener: () => void): () => void {
     window.addEventListener("storage", (event) => {
       if (event.key !== STORAGE_KEY) return;
       cache = read();
+      view = null;
       emit();
     });
   }
@@ -134,6 +194,18 @@ function emit() {
 }
 
 export function writePersisted(patch: Partial<Persisted>) {
+  const tab = supportNow();
+  if (tab) {
+    // A support tab saves to itself. Signing out ends the session, and the tab is the device's again.
+    if ("session" in patch && !patch.session) {
+      writeSupport(null);
+    } else {
+      const { session, ...rest } = patch;
+      writeSupport({ session: session ? { ...session, support: tab.session.support } : tab.session, saved: { ...tab.saved, ...rest } });
+    }
+    emit();
+    return;
+  }
   const next: Persisted = { ...getSnapshot(), ...patch, version: 1 };
   cache = next;
   if (typeof window !== "undefined") {

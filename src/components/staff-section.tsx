@@ -273,6 +273,7 @@ function StaffRow({
 /** What an entry says was done, in the page's language; a change without words of its own by its name. */
 const ACTIONS: Record<string, CopyKey> = {
   signed_in: "actSignedIn",
+  support_opened: "actSupportOpened",
   logout: "actSignedOut",
   order_taken: "actOrderTaken",
   order_placed_online: "actOrderOnline",

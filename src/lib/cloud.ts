@@ -125,6 +125,20 @@ export async function cloudPinLogin(addressName: string, name: string, pin: stri
   return session(data.signInStaff, options);
 }
 
+/**
+ * A support session from the admin app's one-time link (DAN-62): the shop's
+ * owner in everything but the owner's own money and legal acts, until `endsAt`.
+ */
+export async function supportSignIn(token: string, options?: Options): Promise<{ cloud: CloudSession; endsAt: string }> {
+  const data = await ask<{ supportSignIn: { endsAt?: string; session?: SessionAnswer } }>(
+    `mutation($token: String!) { supportSignIn(token: $token) { endsAt session { ${SESSION} } } }`,
+    { token },
+    options,
+  );
+  if (!data.supportSignIn?.endsAt) throw new DanError("bad_response", "The Dan cloud gave an answer this page could not read.");
+  return { cloud: session(data.supportSignIn.session, options), endsAt: data.supportSignIn.endsAt };
+}
+
 /** Whose password a reset link is for, if it can still be used. */
 export async function getReset(token: string, options?: Options): Promise<{ email: string }> {
   return (await ask<{ passwordReset: { email: string } }>("query($token: String!) { passwordReset(token: $token) { email } }", { token }, options)).passwordReset;
