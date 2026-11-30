@@ -242,7 +242,18 @@ export function DealSection({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const deal = status.deal;
-  if (!deal || !status.terms) return null;
+  if (!deal || !status.terms) {
+    // Dan has published no terms yet, or the fee cannot be read (DAN-70):
+    // there is nothing to accept, so say so instead of showing nothing.
+    return (
+      <section className="space-y-4" aria-labelledby="deal-title" data-testid="deal-not-ready">
+        <h2 id="deal-title" className="font-display text-2xl">
+          {t("dealTitle")}
+        </h2>
+        <p className="border-l-[6px] border-accent bg-paper-raised px-4 py-3">{t("dealNotReady")}</p>
+      </section>
+    );
+  }
   const used = Math.min(status.cardOrdersPaid ?? 0, deal.freeCardOrders);
   const offer = status.offer ?? null;
   const offerEnds = offer ? day(offer.endsAt, locale) : null;

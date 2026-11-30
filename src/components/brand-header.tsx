@@ -33,12 +33,27 @@ export function BrandHeader() {
   );
 }
 
+/**
+ * Who Dan is, at the foot of every signed-out page (DAN-71): the registered
+ * name, where it is registered, its number and its registered office, as UK
+ * company law asks a company to show on its website.
+ */
+function CompanyLine() {
+  const { t } = useI18n();
+  return (
+    <footer className="mt-10 border-t border-rule pt-4 text-xs leading-relaxed text-ink-soft" data-testid="company-line">
+      {t("companyLine")}
+    </footer>
+  );
+}
+
 /** The page frame signed-out pages share: one narrow column, centred. */
 export function SignedOutPage({ children }: { children: React.ReactNode }) {
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-0.375rem)] w-full max-w-md flex-col justify-center px-5 py-12">
       <BrandHeader />
       {children}
+      <CompanyLine />
     </div>
   );
 }
