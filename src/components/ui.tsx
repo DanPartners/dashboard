@@ -32,9 +32,10 @@ export function PageTitle({
   return (
     <header className={`border-b-[3px] border-ink pb-3 ${className}`}>
       {kicker ? <Kicker>{kicker}</Kicker> : null}
-      <div className="mt-1 flex items-baseline gap-3">
-        <h1 className="font-display text-4xl leading-none md:text-5xl">{title}</h1>
-        {gloss ? <p className="font-zh text-lg text-accent-ink">{gloss}</p> : null}
+      {/* Clear of the corner tools, where the page has them (--corner, DAN-78). */}
+      <div className="mt-1 flex min-h-10 items-center gap-3 pr-[var(--corner,0px)] md:items-baseline">
+        <h1 className="font-display text-2xl leading-none md:text-4xl">{title}</h1>
+        {gloss ? <p className="font-zh text-base text-accent-ink md:text-lg">{gloss}</p> : null}
       </div>
     </header>
   );
@@ -54,7 +55,7 @@ export function Button({
   return (
     <button
       {...props}
-      className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 px-4 text-center font-display text-lg leading-none transition-transform duration-75 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 ${styles} ${className}`}
+      className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 px-3.5 text-center font-display text-base leading-none transition-transform duration-75 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 ${styles} ${className}`}
     />
   );
 }
@@ -77,7 +78,7 @@ export function TextField({
         id={fieldId}
         aria-describedby={describedBy}
         {...props}
-        className="mt-2 w-full min-h-12 border border-rule bg-paper-raised px-3 font-body text-lg text-ink outline-none placeholder:text-ink-soft/70"
+        className="mt-2 w-full min-h-11 border border-rule bg-paper-raised px-3 font-body text-base text-ink outline-none placeholder:text-ink-soft/70"
       />
       {error ? (
         <p id={`${fieldId}-error`} className="mt-2 text-sm text-accent-ink" role="alert">

@@ -15,12 +15,28 @@ export function hasKitchen(views: Pick<View, "look">[]): boolean {
 export type OrderStep = "items" | "details" | "pay";
 
 /**
- * Whether a new order asks for the customer's details. A walk-in at the
- * counter does not: it is Items, then Pay. A delivery needs an address, a
- * phone order a name and number, and eating in a table.
+ * Whether a shop serves at tables: one with a kitchen, or one that takes
+ * orders from its tables. Staff there take an order as Eat in or Takeaway
+ * and nothing else (RK, 1 Dec 2026, DAN-78).
+ */
+export function servesTables(kitchen: boolean, tableOrdering: boolean): boolean {
+  return kitchen || tableOrdering;
+}
+
+/** The kinds of order staff can take, first the one a new order starts on. */
+export function orderKinds(tables: boolean): ("collection" | "delivery" | "eat_in")[] {
+  return tables ? ["eat_in", "collection"] : ["collection", "delivery"];
+}
+
+/**
+ * Whether a new order has a page for the customer's details. Only where the
+ * order cannot be done without them: a delivery needs an address, a phone
+ * order a name and number. Eating in and taking away do not: the table is
+ * asked with the items, and a name or number can be added on the bill, or
+ * skipped (RK, 1 Dec 2026, DAN-78).
  */
 export function needsDetails(source: "counter" | "phone", fulfilment: "collection" | "delivery" | "eat_in"): boolean {
-  return source === "phone" || fulfilment !== "collection";
+  return source === "phone" || fulfilment === "delivery";
 }
 
 /** The steps a new order goes through, in order. */

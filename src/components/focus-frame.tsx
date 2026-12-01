@@ -1,12 +1,13 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { allStations, enterFullscreen, exitFullscreen, fullscreenAvailable, focusRoute, pickedStations, type Focus } from "@/lib/focus";
 import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { stationName } from "@/lib/stations";
 import { writePersisted } from "@/lib/storage";
+import { useIsFullscreen } from "@/lib/use-fullscreen";
 import { viewName } from "@/lib/views";
 import type { Session } from "@/lib/types";
 import { ConnectionStatus } from "./connection-status";
@@ -16,23 +17,6 @@ import { Button } from "./ui";
 
 /** How long the lock must be held to leave focus mode. */
 export const HOLD_MS = 3000;
-
-function subscribeFullscreen(listener: () => void) {
-  document.addEventListener("fullscreenchange", listener);
-  document.addEventListener("webkitfullscreenchange", listener);
-  return () => {
-    document.removeEventListener("fullscreenchange", listener);
-    document.removeEventListener("webkitfullscreenchange", listener);
-  };
-}
-
-function useIsFullscreen() {
-  return useSyncExternalStore(
-    subscribeFullscreen,
-    () => Boolean(document.fullscreenElement ?? (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement),
-    () => false,
-  );
-}
 
 /**
  * The screen of a tablet locked to one place (a view, the till or the orders

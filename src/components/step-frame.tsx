@@ -41,7 +41,8 @@ export function StepFrame({
 
   return (
     <section className={`mx-auto w-full ${className}`} data-testid="step" data-step={step}>
-      <div className="flex min-h-11 items-center justify-between gap-3">
+      {/* Clear of the corner tools, where the page has them (--corner, DAN-78). */}
+      <div className="flex min-h-11 items-center justify-between gap-3 pr-[var(--corner,0px)]">
         {onBack ? (
           <button type="button" className="min-h-11 cursor-pointer font-display text-ink-soft underline active:text-ink" onClick={onBack} data-testid="step-back">
             ← {backLabel ?? t("stepBack")}
@@ -55,11 +56,11 @@ export function StepFrame({
           </span>
         ) : null}
       </div>
-      <h1 ref={heading} tabIndex={-1} className="mt-2 border-b-[3px] border-ink pb-3 font-display text-3xl leading-tight outline-none sm:text-4xl">
+      <h1 ref={heading} tabIndex={-1} className="mt-1 border-b-[3px] border-ink pb-2 font-display text-2xl leading-tight outline-none md:mt-2 md:pb-3 md:text-4xl">
         {title}
       </h1>
       {lede ? <p className="mt-3 text-lg leading-relaxed text-ink-soft">{lede}</p> : null}
-      <div className="mt-5">{children}</div>
+      <div className="mt-4 md:mt-5">{children}</div>
     </section>
   );
 }

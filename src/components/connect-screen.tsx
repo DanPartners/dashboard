@@ -303,7 +303,7 @@ export function ConnectScreen() {
         <button
           type="button"
           data-testid="demo-button"
-          className="mt-4 flex min-h-16 w-full cursor-pointer flex-col items-center justify-center bg-accent px-4 py-3 text-on-accent hover:bg-accent-deep"
+          className="mt-4 flex min-h-11 w-full cursor-pointer flex-col items-center justify-center bg-accent px-4 py-3 text-on-accent hover:bg-accent-deep"
           onClick={() => {
             shop.enterDemo();
             router.push("/shop/orders");

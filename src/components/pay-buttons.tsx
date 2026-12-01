@@ -18,7 +18,7 @@ export function paidWithLabel(paidWith: PaidWith): "payCash" | "payCardMachine" 
  * person (RK, 30 Nov 2026, DAN-75): one tap marks it as paid, and Sales can
  * tell the two apart. The card machine is the shop's own.
  */
-export function PayButtons({ order, onPaid, onError, size = "large" }: { order: Order; onPaid?: (order: Order) => void; onError: (message: string | null) => void; size?: "large" | "small" }) {
+export function PayButtons({ order, onPaid, onError }: { order: Order; onPaid?: (order: Order) => void; onError: (message: string | null) => void }) {
   const { t } = useI18n();
   const shop = useShop();
   const [busy, setBusy] = useState(false);
@@ -34,7 +34,7 @@ export function PayButtons({ order, onPaid, onError, size = "large" }: { order: 
   return (
     <div className="grid gap-2 sm:grid-cols-2" data-testid="pay-buttons">
       {PAID_WITH.map((paidWith) => (
-        <Button key={paidWith} variant={paidWith === "cash" ? "ink" : "line"} className={size === "large" ? "min-h-14 text-xl" : "min-h-12"} disabled={busy} onClick={() => pay(paidWith)} data-testid={`pay-${paidWith}`}>
+        <Button key={paidWith} variant={paidWith === "cash" ? "ink" : "line"} className="min-h-11" disabled={busy} onClick={() => pay(paidWith)} data-testid={`pay-${paidWith}`}>
           {t(paidWithLabel(paidWith))}
         </Button>
       ))}

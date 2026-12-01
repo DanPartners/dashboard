@@ -472,7 +472,7 @@ function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: Setup
           <ul className="mt-2 divide-y divide-rule border-y border-rule">
             {later.map((step) => (
               <li key={step}>
-                <Link href={LATER[step].href} className="flex min-h-12 items-center justify-between gap-3 py-2 text-accent-ink underline">
+                <Link href={LATER[step].href} className="flex min-h-11 items-center justify-between gap-3 py-2 text-accent-ink underline">
                   <span>{t(LATER[step].label)}</span>
                   <span aria-hidden>›</span>
                 </Link>
@@ -485,7 +485,7 @@ function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: Setup
         <Button type="button" variant="line" disabled={flow.busy} onClick={() => void flow.run(flow.back)} data-testid="setup-back">
           {t("setupBack")}
         </Button>
-        <Button type="button" variant="accent" className="min-h-12 px-8 sm:min-w-48" disabled={flow.busy} onClick={onFinish} data-testid="setup-finish">
+        <Button type="button" variant="accent" className="min-h-11 px-4 sm:min-w-48" disabled={flow.busy} onClick={onFinish} data-testid="setup-finish">
           {flow.busy ? t("setupFinishing") : t("setupDoneButton")}
         </Button>
       </div>

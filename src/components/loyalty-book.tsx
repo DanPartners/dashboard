@@ -65,7 +65,7 @@ export function LoyaltyBook() {
               setSelected(null);
             }}
             inputMode="tel"
-            className="mt-1 w-full min-h-12 border border-rule bg-paper-raised px-3 text-lg"
+            className="mt-1 w-full min-h-11 border border-rule bg-paper-raised px-3 text-lg"
           />
         </label>
         <Button type="submit" className="sm:self-end">
@@ -111,7 +111,7 @@ export function LoyaltyBook() {
             <li key={customer.id}>
               <button
                 type="button"
-                className="flex min-h-14 w-full cursor-pointer items-baseline justify-between gap-3 py-2 text-left"
+                className="flex min-h-11 w-full cursor-pointer items-baseline justify-between gap-3 py-2 text-left"
                 onClick={() => {
                   setSelected(customer.id);
                   setQuery(customer.phone);

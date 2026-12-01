@@ -16,10 +16,10 @@ import { useTermsGate } from "@/lib/use-terms-gate";
 import { SupportBanner } from "./support-banner";
 import { TermsGateScreen } from "./terms-gate";
 import { CloudNotice, KeyRefusedNotice, ServerUpdateNotice } from "./cloud-notice";
-import { ConnectionStatus } from "./connection-status";
+import { CornerTools } from "./corner-tools";
 import { FocusDialog } from "./focus-dialog";
 import { FocusFrame } from "./focus-frame";
-import { DanGlyph, DanMark } from "./mark";
+import { DanGlyph } from "./mark";
 import { PrintStrip } from "./print-strip";
 import { ServerSwitchNotice } from "./server-switch-notice";
 import { Button, Dialog, Splash } from "./ui";
@@ -163,7 +163,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const inMore = (href: string) => href.startsWith("/shop/view/") || ["/shop/ticket", "/shop/sales", SETTINGS_ROUTE].includes(href);
 
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-[13.75rem_minmax(0,1fr)]">
+    // --corner: the room the corner tools take, so a page's title does not run under them (DAN-78).
+    <div className="min-h-dvh [--corner:7.5rem] md:grid md:grid-cols-[13.75rem_minmax(0,1fr)] md:[--corner:13rem]">
       <aside className="chrome no-print hidden border-r border-rule bg-paper text-ink md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-y-auto">
         {/* The seal: white on vermilion, as on the icon, in every theme. */}
         <Link href="/shop/orders" className="flex items-center gap-3 bg-seal px-4 py-4 text-on-seal">
@@ -182,6 +183,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
             {/* Staff by their own name (DAN-44); the owner as the owner. */}
             <span className="font-display text-ink">{session.support ? session.staff.name : session.staff.role === "owner" ? t("roleOwner") : session.staff.name || t("roleCounter")}</span>
           </p>
+          {/* The clock, where the header had it: a screen that is full has no other. */}
+          <p className="mt-2 font-display text-sm tracking-[0.14em] text-ink-soft uppercase">{formatStamp(now)}</p>
         </div>
         <nav className="flex flex-col px-2 pt-3" aria-label="Dan">
           {links.map((link) => {
@@ -201,7 +204,6 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           })}
         </nav>
         <div className="mt-auto space-y-2 px-4 pt-8 pb-5">
-          <FocusButton label={t("focusButton")} gloss={t("focusButtonZh")} onClick={() => setFocusOpen(true)} />
           <LanguageToggle locale={locale} setLocale={setLocale} labelEn={t("langEn")} labelZh={t("langZh")} />
           {session.mode === "demo" ? (
             <Button variant="ghost" className="w-full" onClick={() => setConfirmReset(true)}>
@@ -215,28 +217,20 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="min-w-0">
-        {/* The support band (DAN-62) and the header stay at the top together. */}
+        {/*
+          No header (RK, 1 Dec 2026, DAN-78): a phone taking orders needs the
+          row. What it held is in the corner (connection, focus mode, full
+          screen), in the side menu (the shop, the clock) and under More on a
+          phone. The support band (DAN-62) still stays at the top, and the
+          corner hangs beneath it.
+        */}
         <div className="no-print sticky top-0 z-20">
           <SupportBanner session={session} />
-          <header className="chrome-sm no-print flex items-center justify-between gap-3 border-b border-rule bg-paper/95 px-4 py-3 text-ink backdrop-blur md:px-8">
-            <div className="flex min-w-0 items-center gap-3 md:hidden">
-              <DanMark size={32} />
-              <div className="min-w-0">
-                <p className="font-wordmark text-2xl leading-none">Dan</p>
-                <p className="truncate text-sm text-ink-soft">
-                  {session.shop.nameZh ? `${session.shop.name} · ${session.shop.nameZh}` : session.shop.name}
-                </p>
-              </div>
+          <div className="relative h-0">
+            <div className="absolute top-1.5 right-1.5 md:top-3 md:right-4">
+              <CornerTools session={session} onFocus={() => setFocusOpen(true)} />
             </div>
-            <p className="hidden font-display text-lg md:block">
-              {session.shop.name}
-              <span className="ml-3 font-zh text-base text-accent-ink">{session.shop.nameZh}</span>
-            </p>
-            <div className="flex shrink-0 items-center gap-5">
-              <ConnectionStatus session={session} />
-              <p className="hidden font-display text-sm tracking-[0.14em] text-ink-soft uppercase sm:block">{formatStamp(now)}</p>
-            </div>
-          </header>
+          </div>
         </div>
 
         {/* A new online order: the band opens and closes its own height, so the page below glides rather than jumps (DAN-57). */}
@@ -244,7 +238,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           {shop.notice ? (
             <Link
               href={shop.notice.href ?? "/shop/orders"}
-              className="flex items-baseline justify-between gap-4 border-b border-rule bg-accent px-4 py-3 text-on-accent md:px-8"
+              className="flex items-baseline justify-between gap-4 border-b border-rule bg-accent py-3 pr-[calc(var(--corner)+0.75rem)] pl-3 text-on-accent md:pl-8"
               onClick={() => shop.dismissNotice()}
             >
               <span className="font-display text-sm tracking-[0.16em] uppercase">{t("noticeOnline")}</span>
@@ -261,7 +255,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
 
         {/* While the cloud stands in, the strip above says so; no alarm as well. */}
         {shop.remoteError && shop.servers.inUse === "shop" ? (
-          <div className="no-print flex items-center justify-between gap-4 border-b border-rule px-4 py-3 md:px-8" role="alert">
+          <div className="no-print flex items-center justify-between gap-4 border-b border-rule py-2 pr-[calc(var(--corner)+0.75rem)] pl-3 md:pl-8" role="alert">
             <p>{t("serverDown")}</p>
             <Button variant="line" onClick={() => void shop.retryRemote()}>
               {t("retry")}
@@ -273,7 +267,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         <CloudNotice session={session} />
         <ServerUpdateNotice session={session} />
 
-        <main id="main" className="px-4 py-6 pb-28 md:px-8 md:py-8 md:pb-10">
+        <main id="main" className="px-3 pt-2.5 pb-24 md:px-8 md:pt-5 md:pb-10">
           {children}
         </main>
 
@@ -289,7 +283,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                 key={link.href}
                 href={link.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-14 flex-col items-center justify-center border-t-[3px] ${active ? "border-accent text-accent-ink" : "border-transparent text-ink-soft"}`}
+                className={`flex min-h-12 flex-col items-center justify-center border-t-[3px] ${active ? "border-accent text-accent-ink" : "border-transparent text-ink-soft"}`}
               >
                 <span className="font-display text-sm leading-none">{link.name}</span>
                 <span className="font-zh text-[10px]">{link.gloss}</span>
@@ -298,7 +292,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           })}
           <button
             type="button"
-            className="flex min-h-14 cursor-pointer flex-col items-center justify-center border-t-[3px] border-transparent text-ink-soft"
+            className="flex min-h-12 cursor-pointer flex-col items-center justify-center border-t-[3px] border-transparent text-ink-soft"
             onClick={() => setMore(true)}
           >
             <span className="font-display text-sm leading-none">{t("navMore")}</span>
@@ -309,6 +303,14 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
 
       <Dialog open={more} title={t("moreTitle")} onClose={() => setMore(false)}>
         <div className="flex flex-col">
+          {/* Whose counter this is: on a phone the side menu that says so is not there. */}
+          <p className="border-b-[3px] border-ink pb-3" data-testid="more-shop">
+            <span className="block font-display text-xl leading-tight">{session.shop.name}</span>
+            {session.shop.nameZh ? <span className="block font-zh text-accent-ink">{session.shop.nameZh}</span> : null}
+            <span className="mt-1 block text-sm text-ink-soft">
+              {t("signedInAs")} {session.support ? session.staff.name : session.staff.role === "owner" ? t("roleOwner") : session.staff.name || t("roleCounter")}
+            </span>
+          </p>
           {/* The views first, under the name of what they are views of. */}
           {viewLinks.length > 0 ? <p className="pt-1 font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("navOrders")}</p> : null}
           {links.filter((link) => inMore(link.href)).map((link) => (
@@ -316,22 +318,14 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
               key={link.href}
               href={link.href}
               data-testid={link.sub ? "nav-view" : undefined}
-              className={`flex min-h-12 items-baseline justify-between border-b border-rule ${link.sub ? "pl-4" : ""}`}
+              className={`flex min-h-11 items-center justify-between border-b border-rule ${link.sub ? "pl-4" : ""}`}
               onClick={() => setMore(false)}
             >
-              <span className={`font-display ${link.sub ? "text-xl" : "text-2xl"}`}>{link.name}</span>
+              <span className={`font-display ${link.sub ? "text-lg" : "text-xl"}`}>{link.name}</span>
               <span className="font-zh text-accent-ink">{link.gloss}</span>
             </Link>
           ))}
-          <div className="mt-4 space-y-2">
-            <FocusButton
-              label={t("focusButton")}
-              gloss={t("focusButtonZh")}
-              onClick={() => {
-                setMore(false);
-                setFocusOpen(true);
-              }}
-            />
+          <div className="mt-4">
             <LanguageToggle locale={locale} setLocale={setLocale} labelEn={t("langEn")} labelZh={t("langZh")} />
           </div>
           {session.mode === "demo" ? (
@@ -413,19 +407,5 @@ function LanguageToggle({
         {labelZh}
       </button>
     </div>
-  );
-}
-
-function FocusButton({ label, gloss, onClick }: { label: string; gloss: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      data-testid="focus-button"
-      className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 border border-ink bg-ink px-3 text-paper hover:bg-ink/90"
-      onClick={onClick}
-    >
-      <span className="font-display text-lg leading-none">{label}</span>
-      <span className="font-zh text-xs">{gloss}</span>
-    </button>
   );
 }

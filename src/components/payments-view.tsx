@@ -369,13 +369,13 @@ export function DealSection({
           </div>
           <label className="block">
             <span className="font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("dealYourName")}</span>
-            <input className="mt-1 min-h-12 w-full max-w-sm border border-rule bg-paper-raised px-3 text-lg" value={name} maxLength={80} autoComplete="name" onChange={(event) => setName(event.target.value)} />
+            <input className="mt-1 min-h-11 w-full max-w-sm border border-rule bg-paper-raised px-3 text-lg" value={name} maxLength={80} autoComplete="name" onChange={(event) => setName(event.target.value)} />
           </label>
           <label className="flex min-h-11 cursor-pointer items-start gap-3">
             <input type="checkbox" className="mt-1 size-5" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} data-testid="deal-agree" />
             <span>{t("dealAgree")}</span>
           </label>
-          <Button variant="accent" className="min-h-12 px-6" disabled={busy} onClick={accept} data-testid="deal-accept-button">
+          <Button variant="accent" className="min-h-11 px-4" disabled={busy} onClick={accept} data-testid="deal-accept-button">
             {t("dealAccept")}
           </Button>
           {message ? (

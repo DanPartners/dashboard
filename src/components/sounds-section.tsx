@@ -177,7 +177,7 @@ export function SoundsSection() {
           <Button variant="line" disabled={list.length >= MAX_TRIGGERS} onClick={add}>
             {t("soundsAdd")}
           </Button>
-          <Button variant="accent" className="min-h-12 px-8" disabled={busy} onClick={save}>
+          <Button variant="accent" className="min-h-11 px-4" disabled={busy} onClick={save}>
             {t("soundsSave")}
           </Button>
           <Button variant="line" disabled={busy} onClick={reset} data-testid="sounds-reset">

@@ -169,6 +169,13 @@ export function exitFullscreen() {
   else if (doc.webkitFullscreenElement) doc.webkitExitFullscreen?.();
 }
 
+/** Opened from the home screen, as an app: it fills the screen already, with no browser bar to hide. */
+export function installedAsApp(): boolean {
+  if (typeof window === "undefined") return false;
+  const nav = window.navigator as Navigator & { standalone?: boolean };
+  return Boolean(nav.standalone) || Boolean(window.matchMedia?.("(display-mode: standalone)").matches) || Boolean(window.matchMedia?.("(display-mode: fullscreen)").matches);
+}
+
 export function fullscreenAvailable(): boolean {
   if (typeof document === "undefined") return false;
   const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: unknown };

@@ -71,8 +71,9 @@ export function TicketSounds({ place }: { place: SoundPlace }) {
   if (!wanted) {
     return (
       <div className="mb-4 flex flex-wrap items-center gap-3 border-l-4 border-accent bg-accent/10 px-3 py-2" data-testid="sounds-off">
-        <p className="min-w-0 flex-1">{t("soundsOffHere")}</p>
-        <button type="button" className="min-h-12 cursor-pointer bg-accent px-5 font-display text-lg text-on-accent active:scale-[0.97]" onClick={turnOn} data-testid="sounds-enable">
+        {/* The words keep a readable width; on a phone the button goes beneath them. */}
+        <p className="min-w-0 flex-[1_1_14rem]">{t("soundsOffHere")}</p>
+        <button type="button" className="min-h-11 cursor-pointer bg-accent px-4 font-display text-base text-on-accent active:scale-[0.97]" onClick={turnOn} data-testid="sounds-enable">
           {t("soundsEnable")} <span className="font-zh">{t("soundsEnableGloss")}</span>
         </button>
       </div>

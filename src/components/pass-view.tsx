@@ -104,7 +104,7 @@ function PassCard({ order, now, guard, onError }: { order: Order; now: number; g
       {order.notes ? <p className="mt-2 border-l-4 border-accent pl-2">{order.notes}</p> : null}
       <Button
         variant="ink"
-        className="mt-4 min-h-14 w-full text-2xl"
+        className="mt-4 min-h-11 w-full text-lg"
         disabled={busy}
         onClick={() => {
           const done = guard.run(() => shop.advanceOrder(order));

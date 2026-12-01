@@ -202,7 +202,7 @@ function KitchenCard({
       {next ? (
         <Button
           variant={forPicked ? "accent" : "line"}
-          className={`mt-4 w-full ${forPicked ? "min-h-14 text-2xl" : ""}`}
+          className={`mt-4 w-full ${forPicked ? "min-h-11 text-lg" : ""}`}
           disabled={busy}
           onClick={() => {
             const done = guard.run(() => shop.advanceOrder(order));

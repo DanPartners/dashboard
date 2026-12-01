@@ -82,7 +82,7 @@ export function StepFrame({
           <Button
             type={form ? "submit" : "button"}
             variant="accent"
-            className="min-h-12 px-8 sm:min-w-48"
+            className="min-h-11 px-4 sm:min-w-48"
             disabled={flow.busy || !canContinue}
             onClick={form ? undefined : onContinue}
             data-testid="setup-continue"
@@ -117,7 +117,7 @@ export function ChoiceRow({
   return (
     <label
       htmlFor={id}
-      className={`flex min-h-14 cursor-pointer items-start gap-3 border px-3 py-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${checked ? "border-ink bg-paper-deep" : "border-rule bg-paper-raised"}`}
+      className={`flex min-h-11 cursor-pointer items-start gap-3 border px-3 py-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${checked ? "border-ink bg-paper-deep" : "border-rule bg-paper-raised"}`}
     >
       <input id={id} type={type} name={name} checked={checked} onChange={(event) => onChange(event.target.checked)} className="mt-1 size-5 shrink-0" />
       <span className="min-w-0">

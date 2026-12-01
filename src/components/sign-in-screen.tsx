@@ -20,7 +20,7 @@ import { Button, Kicker, Splash, TextField } from "./ui";
  */
 const SCREENS = ["signin", "waitlist"] as const;
 /** One of the other ways in: a line to tap, with where it leads. */
-const WAY_ROW = "flex min-h-14 w-full cursor-pointer items-center justify-between gap-4 py-3 text-left active:bg-paper-deep";
+const WAY_ROW = "flex min-h-11 w-full cursor-pointer items-center justify-between gap-4 py-3 text-left active:bg-paper-deep";
 
 export function SignInScreen() {
   const { t } = useI18n();

@@ -282,7 +282,7 @@ export function OrderScreen({ id }: { id: string }) {
                     <li key={action.section}>
                       <button
                         type="button"
-                        className="flex min-h-16 w-full cursor-pointer items-center justify-between gap-4 px-1 py-3 text-left active:bg-paper-deep"
+                        className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-4 px-1 py-3 text-left active:bg-paper-deep"
                         onClick={() => open(action.section)}
                         data-testid={`order-open-${action.section}`}
                       >

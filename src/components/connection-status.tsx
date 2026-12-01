@@ -24,16 +24,20 @@ const LIGHT: Record<Link, string> = {
   not_set: "bg-transparent border border-ink-soft",
 };
 
-function Light({ link }: { link: Link }) {
-  return <span aria-hidden className={`inline-block size-2.5 shrink-0 rounded-full ${LIGHT[link]}`} />;
+/** `ringed`: on a phone, where the corner shows no words, the server in use is the light with a ring. */
+function Light({ link, ringed = false }: { link: Link; ringed?: boolean }) {
+  return <span aria-hidden className={`inline-block size-2.5 shrink-0 rounded-full ${LIGHT[link]} ${ringed ? "max-md:ring-2 max-md:ring-ink max-md:ring-offset-2 max-md:ring-offset-paper" : ""}`} />;
 }
 
 /**
  * The top right of every screen: is the shop server there, is the cloud there,
  * which one the counter is using, and whether changes have reached the cloud.
  * Tap for the addresses and the last sync.
+ *
+ * `mini` is the corner's form (DAN-78): on a phone the lights alone, with the
+ * words for a screen reader and in the details a tap opens.
  */
-export function ConnectionStatus({ session, compact = false }: { session: Session; compact?: boolean }) {
+export function ConnectionStatus({ session, compact = false, mini = false }: { session: Session; compact?: boolean; mini?: boolean }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const { servers } = useShop();
@@ -42,7 +46,9 @@ export function ConnectionStatus({ session, compact = false }: { session: Sessio
   if (session.mode === "demo") {
     return (
       <p className="font-display text-sm tracking-[0.14em] text-ink-soft uppercase" data-testid="connection-status">
-        {compact ? (
+        {mini ? (
+          t("statusDemoShort")
+        ) : compact ? (
           <>
             <span className="sm:hidden">{t("statusDemoShort")}</span>
             <span className="hidden sm:inline">{t("statusDemo")}</span>
@@ -68,7 +74,7 @@ export function ConnectionStatus({ session, compact = false }: { session: Sessio
         title={session.serverUrl ?? undefined}
       >
         <Light link={shop} />
-        {compact ? t("statusCloud") : t("statusCloudHome")}
+        {mini ? <span className="hidden md:inline">{t("statusCloud")}</span> : compact ? t("statusCloud") : t("statusCloudHome")}
       </p>
     );
   }
@@ -89,7 +95,7 @@ export function ConnectionStatus({ session, compact = false }: { session: Sessio
     <>
       <button
         type="button"
-        className="flex cursor-pointer flex-col items-end gap-0.5 text-right"
+        className={`flex cursor-pointer flex-col items-end gap-0.5 text-right ${mini ? "min-h-11 justify-center" : ""}`}
         onClick={() => setOpen(true)}
         aria-label={`${t("statusTitle")}: ${t("statusShop")} ${t(LINK_WORDS[shop])}, ${t("statusCloud")} ${t(LINK_WORDS[cloud])}. ${syncLine}`}
         data-testid="connection-status"
@@ -99,15 +105,15 @@ export function ConnectionStatus({ session, compact = false }: { session: Sessio
       >
         <span className="flex items-center gap-3 font-display text-sm tracking-[0.12em] uppercase">
           <span className={`flex items-center gap-1.5 ${inUse === "shop" ? "text-ink underline decoration-2 underline-offset-4" : "text-ink-soft"}`}>
-            <Light link={shop} />
-            {t("statusShop")}
+            <Light link={shop} ringed={mini && inUse === "shop"} />
+            <span className={mini ? "hidden md:inline" : ""}>{t("statusShop")}</span>
           </span>
           <span className={`flex items-center gap-1.5 ${inUse === "cloud" ? "text-ink underline decoration-2 underline-offset-4" : "text-ink-soft"}`}>
-            <Light link={cloud} />
-            {t("statusCloud")}
+            <Light link={cloud} ringed={mini && inUse === "cloud"} />
+            <span className={mini ? "hidden md:inline" : ""}>{t("statusCloud")}</span>
           </span>
         </span>
-        <span className={`text-xs text-ink-soft ${compact ? "hidden sm:block" : ""}`} data-testid="sync-line">
+        <span className={`text-xs text-ink-soft ${mini ? "hidden" : compact ? "hidden sm:block" : ""}`} data-testid="sync-line">
           {syncLine}
         </span>
       </button>

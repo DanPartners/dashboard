@@ -61,7 +61,7 @@ export function SettingsIndex() {
       {setupPending ? (
         <Link
           href={SETUP_ROUTE}
-          className="mb-6 flex min-h-16 items-center gap-4 border-l-[6px] border-accent bg-paper-raised px-4 py-3 hover:bg-paper-deep"
+          className="mb-6 flex min-h-11 items-center gap-4 border-l-[6px] border-accent bg-paper-raised px-4 py-3 hover:bg-paper-deep"
           data-testid="finish-setup-link"
         >
           <span className="min-w-0 flex-1">
@@ -78,7 +78,7 @@ export function SettingsIndex() {
           <li key={section.id}>
             <Link
               href={settingsRoute(section.id)}
-              className="flex min-h-16 items-center gap-4 px-1 py-3 hover:bg-paper-deep active:bg-paper-deep"
+              className="flex min-h-11 items-center gap-4 px-1 py-3 hover:bg-paper-deep active:bg-paper-deep"
               data-testid="settings-section"
               data-section={section.id}
             >
@@ -191,7 +191,7 @@ export function IntegrationsList() {
           <li key={row.id}>
             <Link
               href={`${settingsRoute("integrations")}/${row.id}`}
-              className="flex min-h-16 items-center gap-4 px-1 py-3 hover:bg-paper-deep active:bg-paper-deep"
+              className="flex min-h-11 items-center gap-4 px-1 py-3 hover:bg-paper-deep active:bg-paper-deep"
               data-testid="integration"
               data-integration={row.id}
               data-state={row.state}

@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useReducer, useState } from "react";
 import { amountLabel, signedPence } from "@/lib/addons";
 import { isDanError } from "@/lib/errors";
 import { formatPence, orderLabel, paymentLabel, primaryName, secondaryName } from "@/lib/format";
-import { messageForError, useI18n } from "@/lib/i18n";
-import { dishesFor, draftKey, hasKitchen, mergeDraft, needsDetails, orderSteps, priceSlip, type Draft, type OrderStep } from "@/lib/create-order";
+import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
+import { dishesFor, draftKey, hasKitchen, mergeDraft, needsDetails, orderKinds, orderSteps, priceSlip, servesTables, type Draft, type OrderStep } from "@/lib/create-order";
 import { DEFAULT_ORDERING } from "@/lib/ordering";
 import { mayPayLater, PAID_WITH, type StaffPay } from "@/lib/paying";
 import { lineTotal, offered } from "@/lib/pricing";
@@ -44,11 +45,15 @@ function entryReducer(state: Entry, action: "digit" | "back" | "clear" | "times"
 }
 
 /**
- * Create order: staff take an order at the counter or on the phone, one
- * section a page (RK, 30 Nov 2026, DAN-77). A walk-in is two pages: the
- * items, then the bill and how it is paid. The customer's details have a
- * page of their own only when the order needs them: a delivery, a phone
- * order, or a table.
+ * Create order: staff take an order, one section a page (RK, 30 Nov 2026,
+ * DAN-77). It is two pages: the items, then the bill and how it is paid.
+ *
+ * A shop that serves tables takes an order as Eat in or Takeaway, and
+ * nothing else; the table is asked with the items and can be left empty.
+ * A name, a number or a note can be added on the bill, or skipped (RK,
+ * 1 Dec 2026, DAN-78). Any other shop takes Collection or Delivery, at the
+ * counter or on the phone, and only a delivery or a phone order has a page
+ * for the customer's details.
  *
  * Two ways to add items, chosen per device: picking from the menu (by
  * category, or searched by name or number), or the till's keypad, keyed by
@@ -60,6 +65,7 @@ function entryReducer(state: Entry, action: "digit" | "back" | "clear" | "times"
 export function CreateOrder() {
   const { t, locale } = useI18n();
   const shop = useShop();
+  const router = useRouter();
   // Drafts are not for sale: the server refuses them, so the till never offers one.
   const items = useMemo(() => sellable(shop.snapshot?.items ?? []), [shop.snapshot?.items]);
   const [entry, dispatch] = useReducer(entryReducer, { phase: "dish", qty: 1, digits: "" });
@@ -71,14 +77,16 @@ export function CreateOrder() {
   // What staff are offered: the add-ons for orders created here, not the online-only ones.
   const dishAddons = useMemo(() => offered(allAddons, "item", "local"), [allAddons]);
   const billAddons = useMemo(() => offered(allAddons, "bill", "local"), [allAddons]);
-  const [fulfilment, setFulfilment] = useState<"collection" | "delivery" | "eat_in">("collection");
-  const [source, setSource] = useState<"counter" | "phone">("counter");
+  // Null: nobody has chosen, so the kind a new order starts on.
+  const [pickedKind, setFulfilment] = useState<"collection" | "delivery" | "eat_in" | null>(null);
+  const [pickedSource, setSource] = useState<"counter" | "phone">("counter");
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [table, setTable] = useState("");
   const [notes, setNotes] = useState("");
-  const [noteOpen, setNoteOpen] = useState(false);
+  // The note, name and number on the bill: out of the way until wanted.
+  const [extraOpen, setExtraOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<{ id: string; number: number; totalPence: number; fulfilment: string; payment: OrderPayment | null } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -88,8 +96,12 @@ export function CreateOrder() {
   // A shop with no kitchen (no "make" view) places an order; it does not send one to a kitchen.
   const kitchen = hasKitchen(views);
   const ordering = shop.snapshot?.ordering.settings ?? DEFAULT_ORDERING;
-  // Eating in is for a shop that serves tables: one with a kitchen, or that takes orders from its tables.
-  const eatIn = kitchen || ordering.table;
+  // A shop that serves tables takes Eat in or Takeaway, always at the counter (DAN-78).
+  const tables = servesTables(kitchen, ordering.table);
+  const kinds = orderKinds(tables);
+  const fulfilment = pickedKind && kinds.includes(pickedKind) ? pickedKind : kinds[0];
+  const source = tables ? "counter" : pickedSource;
+  const detailed = needsDetails(source, fulfilment);
   const steps = orderSteps(source, fulfilment);
   const [step, go] = useSteps<OrderStep>(steps);
   const place = stepPlace(steps, step);
@@ -184,13 +196,12 @@ export function CreateOrder() {
     setBusy(true);
     setError(null);
     try {
-      const detailed = needsDetails(source, fulfilment);
       const order = await shop.placeOrder({
         source,
         fulfilment,
-        // What a walk-in was never asked is not sent, whatever an earlier order left typed.
-        phone: detailed ? phone : "",
-        customerName: detailed ? name : "",
+        // Whatever is typed is on the bill's page to be seen, so it is what is sent.
+        phone,
+        customerName: name,
         address: fulfilment === "delivery" ? address : "",
         table: fulfilment === "eat_in" && table.trim() ? table : null,
         notes,
@@ -201,7 +212,7 @@ export function CreateOrder() {
       setLines([]);
       setBillTicked(null);
       setNotes("");
-      setNoteOpen(false);
+      setExtraOpen(false);
       setPhone("");
       setName("");
       setAddress("");
@@ -252,13 +263,31 @@ export function CreateOrder() {
   ) : null;
   const back = stepBefore(steps, step);
   const next = stepAfter(steps, step);
+  // Menu or keypad, chosen per device. It sits beside the search, not on a row of its own (DAN-78).
+  const modeToggle = locked ? null : (
+    <div className="flex shrink-0" role="group" aria-label={t("createMode")}>
+      {(["menu", "till"] as const).map((choice) => (
+        <button
+          key={choice}
+          type="button"
+          aria-pressed={mode === choice}
+          className={`min-h-11 cursor-pointer border px-3 font-display active:scale-[0.97] ${mode === choice ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft hover:bg-paper-deep"}`}
+          onClick={() => writePersisted({ createMode: choice })}
+          data-testid={`create-mode-${choice}`}
+        >
+          {t(choice === "menu" ? "createModeMenu" : "createModeTill")}
+        </button>
+      ))}
+    </div>
+  );
 
   // Placed: one page that says so, and one thing to do next.
   if (sent) {
     const paid = paymentLabel({ payment: sent.payment, fulfilment: sent.fulfilment, totalPence: sent.totalPence }, t);
     return (
       <div data-create-mode={mode} data-testid="create-order">
-        <section className="mx-auto w-full max-w-xl py-6 text-center" data-testid="order-sent" role="status">
+        {/* Room at the top on a phone: the words are centred, and the corner tools are there. */}
+        <section className="mx-auto w-full max-w-xl pt-14 pb-6 text-center md:pt-6" data-testid="order-sent" role="status">
           <p className="font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t(kitchen ? "tillSent" : "createPlaced")}</p>
           <h1 className="mt-2 font-display text-6xl leading-none">{orderLabel(sent.number, t("numberWaiting"))}</h1>
           <p className="mt-4 font-display text-3xl">{formatPence(sent.totalPence)}</p>
@@ -268,7 +297,7 @@ export function CreateOrder() {
             </p>
           ) : null}
           <div className="mt-8 grid gap-2">
-            <Button variant="ink" className="min-h-14 w-full text-xl" onClick={another} data-testid="create-another">
+            <Button variant="ink" className="min-h-11 w-full" onClick={another} data-testid="create-another">
               {t("newOrderAnother")}
             </Button>
             {locked ? null : (
@@ -284,38 +313,48 @@ export function CreateOrder() {
 
   return (
     <div data-create-mode={mode} data-testid="create-order">
-      {step === "items" ? title : null}
-
       {step === "items" ? (
-        <StepFrame step="items" n={place.n} total={place.total} title={t("newOrderItems")} className={mode === "till" ? "max-w-md" : "max-w-3xl"}>
-          {/* What kind of order: it decides whether the customer's details are asked. */}
-          <div className="flex flex-wrap gap-2" role="group" aria-label={t("newOrderKind")} data-testid="order-kind">
-            <Toggle pressed={source === "counter"} onClick={() => setSource("counter")} label={t("tillCounter")} />
-            <Toggle pressed={source === "phone"} onClick={() => setSource("phone")} label={t("tillPhoneOrder")} />
-            <span className="mx-1 w-px self-stretch bg-rule" aria-hidden />
-            {eatIn ? <Toggle pressed={fulfilment === "eat_in"} onClick={() => setFulfilment("eat_in")} label={t("fulfilEatIn")} /> : null}
-            <Toggle pressed={fulfilment === "collection"} onClick={() => setFulfilment("collection")} label={t("fulfilCollection")} />
-            <Toggle pressed={fulfilment === "delivery"} onClick={() => setFulfilment("delivery")} label={t("fulfilDelivery")} />
+        // One title, not two: the step's own, with the way back to the orders where a step has its way back (DAN-78).
+        <StepFrame
+          step="items"
+          n={place.n}
+          total={place.total}
+          title={t("newOrderItems")}
+          onBack={locked ? undefined : () => router.push("/shop/orders")}
+          backLabel={t("createBack")}
+          className={mode === "till" ? "max-w-md" : "max-w-3xl"}
+        >
+          {/* What kind of order. Eating in, the table goes here too, and can be left empty. */}
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("newOrderKind")} data-testid="order-kind" data-kind={fulfilment}>
+            {tables ? null : (
+              <>
+                <Toggle pressed={source === "counter"} onClick={() => setSource("counter")} label={t("tillCounter")} />
+                <Toggle pressed={source === "phone"} onClick={() => setSource("phone")} label={t("tillPhoneOrder")} />
+                <span className="mx-1 w-px self-stretch bg-rule" aria-hidden />
+              </>
+            )}
+            {kinds.map((kind) => (
+              <Toggle key={kind} pressed={fulfilment === kind} onClick={() => setFulfilment(kind)} label={t(kindLabel(kind, tables))} testId={`kind-${kind}`} />
+            ))}
+            {fulfilment === "eat_in" ? (
+              <label className="flex min-w-0 flex-1 items-center gap-2">
+                <span className="shrink-0 font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase">{t("newOrderTable")}</span>
+                <input
+                  value={table}
+                  maxLength={10}
+                  enterKeyHint="done"
+                  placeholder={t("newOrderTableSkip")}
+                  onChange={(event) => setTable(event.target.value.slice(0, 10))}
+                  className="min-h-11 w-full min-w-16 max-w-40 border border-rule bg-paper-raised px-3 text-base placeholder:text-ink-soft/70"
+                  data-testid="order-table"
+                />
+              </label>
+            ) : null}
           </div>
-          {locked ? null : (
-            <div className="mt-4 flex gap-0" role="group" aria-label={t("createMode")}>
-              {(["menu", "till"] as const).map((choice) => (
-                <button
-                  key={choice}
-                  type="button"
-                  aria-pressed={mode === choice}
-                  className={`min-h-11 min-w-24 cursor-pointer border px-4 font-display active:scale-[0.97] ${mode === choice ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft hover:bg-paper-deep"}`}
-                  onClick={() => writePersisted({ createMode: choice })}
-                  data-testid={`create-mode-${choice}`}
-                >
-                  {t(choice === "menu" ? "createModeMenu" : "createModeTill")}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="mt-4">
+          <div className="mt-3">
             {mode === "till" ? (
               <section data-testid="till-keypad">
+                {modeToggle ? <div className="mb-3 flex justify-end">{modeToggle}</div> : null}
                 <div className="relative border border-rule bg-paper-raised px-4 py-3" aria-live="polite">
                   {/* The dish being keyed, so the right one is added. */}
                   <DishPhoto photo={exact?.photo} size="thumb" className="absolute top-3 right-3 size-20" alt="" />
@@ -329,7 +368,7 @@ export function CreateOrder() {
                     <button
                       key={key}
                       type="button"
-                      className="min-h-14 cursor-pointer border border-rule bg-paper-raised font-display text-2xl active:bg-paper-deep"
+                      className="min-h-11 cursor-pointer border border-rule bg-paper-raised font-display text-xl active:bg-paper-deep"
                       onClick={() => dispatch(key === "times" ? "times" : key === "back" ? "back" : key)}
                       aria-label={key === "times" ? t("tillTimes") : key === "back" ? t("tillBackspace") : key}
                     >
@@ -349,13 +388,13 @@ export function CreateOrder() {
             ) : (
               <>
                 {problem}
-                <MenuPicker items={items} lines={lines} onPick={(item) => pick(item, 1)} />
+                <MenuPicker items={items} lines={lines} onPick={(item) => pick(item, 1)} aside={modeToggle} />
               </>
             )}
           </div>
           {/* What is on the order so far, and the way on: always in reach, above the menu bar on a phone. */}
-          <div className="sticky bottom-[4.25rem] z-10 mt-4 md:bottom-3" data-testid="order-bar">
-            <Button variant="ink" className="flex min-h-14 w-full items-center justify-between gap-3 px-4 text-lg" disabled={lines.length === 0} onClick={() => next && go(next)} data-testid="step-next">
+          <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 mt-4 bg-paper md:bottom-3" data-testid="order-bar">
+            <Button variant="ink" className="flex min-h-11 w-full items-center justify-between gap-3 px-3" disabled={lines.length === 0} onClick={() => next && go(next)} data-testid="step-next">
               <span>
                 {t("newOrderBar")} · ×{count}
               </span>
@@ -377,12 +416,11 @@ export function CreateOrder() {
               if (next) go(next);
             }}
           >
-            {fulfilment === "eat_in" ? <Field label={t("newOrderTable")} value={table} onChange={(value) => setTable(value.slice(0, 10))} testId="order-table" /> : null}
             <Field label={t("tillName")} value={name} onChange={setName} testId="order-name" />
             <Field label={t("tillPhone")} value={phone} onChange={setPhone} inputMode="tel" testId="order-phone" />
             {fulfilment === "delivery" ? <Field label={t("tillAddress")} value={address} onChange={setAddress} testId="order-address" /> : null}
             <Field label={t(kitchen ? "tillNotes" : "createNotes")} value={notes} onChange={setNotes} testId="order-notes" />
-            <Button type="submit" variant="ink" className="min-h-14 w-full text-lg" data-testid="step-next">
+            <Button type="submit" variant="ink" className="min-h-11 w-full" data-testid="step-next">
               {t("newOrderToBill")} →
             </Button>
           </form>
@@ -468,14 +506,18 @@ export function CreateOrder() {
               </div>
             </section>
           </div>
-          {/* A walk-in was not asked for details: a note for the order is one tap away, and out of the way until wanted. */}
-          {needsDetails(source, fulfilment) ? null : noteOpen || notes ? (
-            <div className="mt-4">
+          {/* Nobody was asked for a note, a name or a number: they are one tap away, and out of the way until wanted. */}
+          {detailed ? null : extraOpen || notes || name || phone ? (
+            <div className="mt-4 space-y-3" data-testid="order-extra">
               <Field label={t(kitchen ? "tillNotes" : "createNotes")} value={notes} onChange={setNotes} testId="order-notes" />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={t("tillName")} value={name} onChange={setName} testId="order-name" />
+                <Field label={t("tillPhone")} value={phone} onChange={setPhone} inputMode="tel" testId="order-phone" />
+              </div>
             </div>
           ) : (
-            <button type="button" className="mt-3 min-h-11 cursor-pointer font-display text-ink-soft underline active:text-ink" onClick={() => setNoteOpen(true)} data-testid="order-add-note">
-              + {t("newOrderAddNote")}
+            <button type="button" className="mt-3 min-h-11 cursor-pointer font-display text-ink-soft underline active:text-ink" onClick={() => setExtraOpen(true)} data-testid="order-add-note">
+              + {t("newOrderAddExtra")}
             </button>
           )}
           {problem}
@@ -487,12 +529,12 @@ export function CreateOrder() {
             <p className="mt-1 text-sm text-ink-soft">{t(later ? "newOrderPayLaterHint" : "newOrderPayFirst")}</p>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               {PAID_WITH.map((paidWith) => (
-                <Button key={paidWith} variant={paidWith === "cash" ? "ink" : "line"} className="min-h-14 text-xl" disabled={busy || lines.length === 0} onClick={() => void send(paidWith)} data-testid={`pay-${paidWith}`}>
+                <Button key={paidWith} variant={paidWith === "cash" ? "ink" : "line"} className="min-h-11" disabled={busy || lines.length === 0} onClick={() => void send(paidWith)} data-testid={`pay-${paidWith}`}>
                   {t(paidWithLabel(paidWith))}
                 </Button>
               ))}
               {later ? (
-                <Button variant="line" className="min-h-14 text-xl sm:col-span-2" disabled={busy || lines.length === 0} onClick={() => void send("later")} data-testid="pay-later">
+                <Button variant="line" className="min-h-11 sm:col-span-2" disabled={busy || lines.length === 0} onClick={() => void send("later")} data-testid="pay-later">
                   {t("payLater")}
                 </Button>
               ) : null}
@@ -531,7 +573,7 @@ export function CreateOrder() {
 }
 
 /** The menu to pick from: a search by name or number, the categories, and the dishes. A tap adds one. */
-function MenuPicker({ items, lines, onPick }: { items: MenuItem[]; lines: Draft[]; onPick: (item: MenuItem) => void }) {
+function MenuPicker({ items, lines, onPick, aside }: { items: MenuItem[]; lines: Draft[]; onPick: (item: MenuItem) => void; aside?: React.ReactNode }) {
   const { t, locale } = useI18n();
   const shop = useShop();
   const categories = useMemo(() => [...(shop.snapshot?.categories ?? [])].sort((a, b) => a.sort - b.sort), [shop.snapshot?.categories]);
@@ -542,17 +584,20 @@ function MenuPicker({ items, lines, onPick }: { items: MenuItem[]; lines: Draft[
 
   return (
     <section className="min-w-0" data-testid="menu-picker">
-      <label className="block">
-        <span className="font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase">{t("createSearch")}</span>
+      {/* The search says what it is inside the box: a label above it cost a phone a row. */}
+      <div className="flex gap-2">
         <input
           type="search"
           value={search}
           maxLength={40}
+          aria-label={t("createSearch")}
+          placeholder={t("createSearch")}
           onChange={(event) => setSearch(event.target.value)}
-          className="mt-1 min-h-11 w-full border border-rule bg-paper-raised px-3"
+          className="min-h-11 w-full min-w-0 flex-1 border border-rule bg-paper-raised px-3 text-base placeholder:text-ink-soft/70"
           data-testid="menu-picker-search"
         />
-      </label>
+        {aside}
+      </div>
       {categories.length > 1 ? (
         <div className={`-mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1 ${searching ? "opacity-50" : ""}`}>
           <CategoryChip pressed={categoryId === null} onClick={() => setCategoryId(null)} name={t("createAll")} gloss="" />
@@ -580,7 +625,7 @@ function MenuPicker({ items, lines, onPick }: { items: MenuItem[]; lines: Draft[
                 type="button"
                 disabled={item.soldOut}
                 onClick={() => onPick(item)}
-                className="flex min-h-14 w-full cursor-pointer items-center gap-3 px-1 py-2 text-left active:bg-paper-deep disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex min-h-11 w-full cursor-pointer items-center gap-3 px-1 py-2 text-left active:bg-paper-deep disabled:cursor-not-allowed disabled:opacity-50"
                 data-testid="menu-picker-dish"
                 data-number={item.number}
               >
@@ -626,12 +671,20 @@ function previewText(item: MenuItem | undefined, locale: string) {
   return other ? `${name} · ${other}` : name;
 }
 
-function Toggle({ pressed, onClick, label }: { pressed: boolean; onClick: () => void; label: string }) {
+/** What staff call a kind of order: a shop that serves tables says Takeaway, any other Collection. */
+function kindLabel(kind: "collection" | "delivery" | "eat_in", tables: boolean): CopyKey {
+  if (kind === "eat_in") return "fulfilEatIn";
+  if (kind === "delivery") return "fulfilDelivery";
+  return tables ? "fulfilTakeaway" : "fulfilCollection";
+}
+
+function Toggle({ pressed, onClick, label, testId }: { pressed: boolean; onClick: () => void; label: string; testId?: string }) {
   return (
     <button
       type="button"
       aria-pressed={pressed}
       onClick={onClick}
+      data-testid={testId}
       className={`min-h-11 cursor-pointer border px-3 font-display active:scale-[0.97] ${pressed ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft active:bg-paper-deep"}`}
     >
       {label}
@@ -659,7 +712,7 @@ function Field({
         value={value}
         inputMode={inputMode}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-1 w-full min-h-12 border border-rule bg-paper-raised px-3 text-lg"
+        className="mt-1 w-full min-h-11 border border-rule bg-paper-raised px-3 text-base"
         data-testid={testId}
       />
     </label>

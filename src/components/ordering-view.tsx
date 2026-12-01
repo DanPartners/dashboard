@@ -180,7 +180,7 @@ export function OrderingView() {
         </p>
       ) : null}
       {isOwner ? (
-        <Button variant="accent" className="mt-6 min-h-12 px-8" disabled={busy} onClick={save}>
+        <Button variant="accent" className="mt-6 min-h-11 px-4" disabled={busy} onClick={save}>
           {t("orderingSave")}
         </Button>
       ) : null}

@@ -98,11 +98,12 @@ export function MenuBoard() {
           <ul className={visible.length > 0 ? "divide-y divide-rule border-y border-rule" : undefined}>
             {visible.map((item) => (
               <li key={item.id} className={item.soldOut ? "opacity-70" : undefined}>
-                <div className="flex items-start gap-3 py-3">
+                {/* On a phone the name and price take the row, and the switches sit beneath them (DAN-78). */}
+                <div className="flex flex-wrap items-start gap-x-3 gap-y-1 py-3 sm:flex-nowrap">
                   {/* Only the owner edits a dish. With the PIN the row is read-only, and the sold-out switch still works. */}
                   <button
                     type="button"
-                    className={`min-w-0 flex-1 text-left ${canEdit ? "cursor-pointer" : "cursor-default"}`}
+                    className={`min-w-0 basis-full text-left sm:flex-1 sm:basis-0 ${canEdit ? "cursor-pointer" : "cursor-default"}`}
                     disabled={!canEdit}
                     onClick={() => setEditing(item)}
                   >
@@ -137,6 +138,7 @@ export function MenuBoard() {
                       </span>
                     ) : null}
                   </button>
+                  <div className="flex shrink-0 items-start gap-2 max-sm:pl-[3.25rem] sm:gap-3">
                   <DishPhoto photo={item.photo} size="thumb" className="mt-1 size-11 shrink-0 border border-rule" />
                   {/* Publishing is the owner's: staff with the PIN only mark dishes sold out. */}
                   {canEdit ? (
@@ -170,6 +172,7 @@ export function MenuBoard() {
                   >
                     {item.soldOut ? t("menuSoldOut") : t("menuOnMenu")}
                   </button>
+                  </div>
                 </div>
               </li>
             ))}
@@ -328,13 +331,13 @@ function DishForm({
   return (
     <Dialog open full title={item ? t("menuEdit") : t("menuNew")} onClose={onClose}>
       {/* The sections of the item: one on the page, any of them a tap away. */}
-      <div className="mb-5 flex flex-wrap gap-0" role="group" aria-label={item ? t("menuEdit") : t("menuNew")} data-testid="dish-sections">
+      <div className="mb-5 flex gap-0 overflow-x-auto" role="group" aria-label={item ? t("menuEdit") : t("menuNew")} data-testid="dish-sections">
         {sections.map((entry) => (
           <button
             key={entry}
             type="button"
             aria-pressed={section === entry}
-            className={`min-h-11 cursor-pointer border px-4 font-display active:scale-[0.97] ${section === entry ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft hover:bg-paper-deep"}`}
+            className={`min-h-11 shrink-0 cursor-pointer border px-3 font-display whitespace-nowrap active:scale-[0.97] sm:px-4 ${section === entry ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft hover:bg-paper-deep"}`}
             onClick={() => setSection(entry)}
             data-testid={`dish-section-${entry}`}
           >

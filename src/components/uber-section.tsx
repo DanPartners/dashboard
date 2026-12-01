@@ -179,7 +179,7 @@ export function UberSection({ onChanged }: { onChanged: () => void }) {
                 </code>
               </p>
             ) : null}
-            <Button variant="accent" className="mt-4 min-h-12 px-6" disabled={busy} onClick={connect}>
+            <Button variant="accent" className="mt-4 min-h-11 px-4" disabled={busy} onClick={connect}>
               {t("uberConnect")}
             </Button>
           </div>
@@ -213,11 +213,11 @@ export function UberSection({ onChanged }: { onChanged: () => void }) {
           {options.minimumPence !== null && !editable ? <p className="mt-2 text-sm text-ink-soft">{formatPence(options.minimumPence)}</p> : null}
           {editable ? (
             <div className="mt-4 flex flex-wrap gap-3">
-              <Button variant="accent" className="min-h-12 px-6" disabled={busy} onClick={save}>
+              <Button variant="accent" className="min-h-11 px-4" disabled={busy} onClick={save}>
                 {t("uberSave")}
               </Button>
               {cloud ? (
-                <Button variant="line" className="min-h-12 px-6" disabled={busy} onClick={disconnect}>
+                <Button variant="line" className="min-h-11 px-4" disabled={busy} onClick={disconnect}>
                   {t("uberDisconnect")}
                 </Button>
               ) : null}

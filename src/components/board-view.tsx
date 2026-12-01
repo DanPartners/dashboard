@@ -214,7 +214,7 @@ export function BoardView({ children }: { children?: React.ReactNode }) {
             <Button variant="line" disabled={board.columns.length >= MAX_COLUMNS} onClick={addColumn}>
               {t("boardAdd")}
             </Button>
-            <Button variant="accent" className="min-h-12 px-8" disabled={busy} onClick={() => save(false)}>
+            <Button variant="accent" className="min-h-11 px-4" disabled={busy} onClick={() => save(false)}>
               {t("boardSave")}
             </Button>
             <Button variant="line" disabled={busy} onClick={reset} data-testid="board-reset">
