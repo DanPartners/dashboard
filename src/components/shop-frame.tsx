@@ -166,7 +166,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
 
   return (
     // --corner: the room the corner tools take, so a page's title does not run under them (DAN-78).
-    <div className={`min-h-dvh [--corner:7.5rem] md:[--corner:13rem] ${whole ? "" : "md:grid md:grid-cols-[13.75rem_minmax(0,1fr)]"}`} data-whole={whole ? "true" : undefined}>
+    // On a phone it is their widest form: the two lights of a shop with a shop server, or the demo's word.
+    <div className={`min-h-dvh [--corner:9.5rem] md:[--corner:13rem] ${whole ? "" : "md:grid md:grid-cols-[13.75rem_minmax(0,1fr)]"}`} data-whole={whole ? "true" : undefined}>
       <aside className={`chrome no-print hidden border-r border-rule bg-paper text-ink ${whole ? "" : "md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-y-auto"}`}>
         {/* The seal: white on vermilion, as on the icon, in every theme. */}
         <Link href="/shop/orders" className="flex items-center gap-3 bg-seal px-4 py-4 text-on-seal">

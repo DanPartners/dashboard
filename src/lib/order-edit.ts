@@ -225,11 +225,13 @@ export function applyEdit(order: Order, input: OrderEditInput, menu: MenuItem[],
     if (order.fulfilment !== "eat_in") {
       if (input.table.trim()) throw new DanError("invalid", "Only an eat-in order has a table.");
     } else {
-      if (!input.table.trim()) throw new DanError("bad_table", "An eat-in order needs its table.");
-      const value = tableName(input.table);
+      // An eat-in order may have no table (RK, 1 Dec 2026, DAN-78), so an empty
+      // one is "none", not a mistake: an order placed without a table can still
+      // be changed, and a table can be taken off. As the shop server has it.
+      const value = input.table.trim() ? tableName(input.table) : "";
       if (value !== current) {
         note("table", current, value);
-        next.table = value;
+        next.table = value || null;
       }
     }
   }

@@ -196,7 +196,6 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           hint={t("joinPasswordHint")}
-          minLength={10}
         />
       </div>
       <div className={step === "shop" ? "mt-5 space-y-4" : "hidden"}>

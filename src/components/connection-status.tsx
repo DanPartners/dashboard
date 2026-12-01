@@ -45,7 +45,7 @@ export function ConnectionStatus({ session, compact = false, mini = false }: { s
 
   if (session.mode === "demo") {
     return (
-      <p className="font-display text-sm tracking-[0.14em] text-ink-soft uppercase" data-testid="connection-status">
+      <p className={`font-display text-ink-soft uppercase ${mini ? "text-xs tracking-[0.08em] md:text-sm md:tracking-[0.14em]" : "text-sm tracking-[0.14em]"}`} data-testid="connection-status">
         {mini ? (
           t("statusDemoShort")
         ) : compact ? (

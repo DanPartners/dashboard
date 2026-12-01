@@ -126,7 +126,14 @@ describe("the owner's change to an order, by the server's rules", () => {
   it("gives only an eat-in order a table, and keeps one", () => {
     const eatIn = placed([[81, 1]], { fulfilment: "eat_in", table: "7" });
     expect(applyEdit(eatIn, { table: " Patio  2 " }, menu, [], false).order.table).toBe("Patio 2");
-    expect(code(() => applyEdit(eatIn, { table: "" }, menu, [], false))).toBe("bad_table");
+    // The table can be left empty (DAN-78): taking it off is a change like any other.
+    const cleared = applyEdit(eatIn, { table: "" }, menu, [], false);
+    expect(cleared.order.table).toBeNull();
+    expect(cleared.changes[0].field).toBe("table");
+    // An order placed with no table can still have its other details changed.
+    const unseated = placed([[81, 1]], { fulfilment: "eat_in", table: null });
+    expect(applyEdit(unseated, { table: "", notes: "By the window" }, menu, [], false).order.notes).toBe("By the window");
+    expect(applyEdit(unseated, { table: "" }, menu, [], false).order.table ?? null).toBeNull();
     expect(code(() => applyEdit(eatIn, { table: "<script>" }, menu, [], false))).toBe("bad_table");
     expect(code(() => applyEdit(placed([[81, 1]]), { table: "3" }, menu, [], false))).toBe("invalid");
   });

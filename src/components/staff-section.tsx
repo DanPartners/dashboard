@@ -108,7 +108,8 @@ export function StaffSettings() {
       setStaff((current) => [...(current ?? []), added]);
       setName("");
       setPin("");
-      setNote({ text: t("staffAdded").replace("{name}", added.name), failed: false });
+      // In a shop with no shop server a PIN does not work yet (DAN-79): do not say it does.
+      setNote({ text: t(pins === "needs_server" ? "staffAddedNoServer" : "staffAdded").replace("{name}", added.name), failed: false });
     } catch (caught) {
       setNote(failure(caught));
     } finally {

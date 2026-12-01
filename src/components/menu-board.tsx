@@ -76,7 +76,7 @@ export function MenuBoard() {
         </div>
       ) : (
         <>
-          <div className="mb-5 flex gap-2 overflow-x-auto pb-1">
+          <div className="mb-5 flex gap-2 overflow-x-auto pb-1" data-testid="menu-categories">
             {categories.map((category) => (
               <button
                 key={category.id}
@@ -106,6 +106,7 @@ export function MenuBoard() {
                     className={`min-w-0 basis-full text-left sm:flex-1 sm:basis-0 ${canEdit ? "cursor-pointer" : "cursor-default"}`}
                     disabled={!canEdit}
                     onClick={() => setEditing(item)}
+                    data-testid="menu-row-open"
                   >
                     <span className="flex items-baseline gap-3">
                       <span className="w-10 shrink-0 font-display text-xl text-accent-ink">{item.number}</span>
