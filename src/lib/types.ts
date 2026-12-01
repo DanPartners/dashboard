@@ -184,18 +184,24 @@ export type ChosenOption = {
 };
 
 export type AmountKind = "fixed" | "percent";
+export type AddonLevel = "bill" | "category" | "item";
 
 /**
- * One of the shop's add-ons: a named amount for the whole bill or for one
- * dish, plus or minus (a service charge, a carrier bag, a promotion).
+ * One of the shop's add-ons: a named amount, plus or minus. The dashboard
+ * calls one on items or categories an "extra", and one on the whole bill a
+ * "charge" or a "discount" (DAN-86).
  */
 export type Addon = {
   /** Stable: a-z, 0-9, - and _. Orders name add-ons by it. */
   id: string;
   nameEn: string;
   nameZh: string;
-  /** `bill`: one line on the bill. `item`: attached to a dish, and offered on every dish. */
+  /** `bill`, or `item` for anything on items. What a client older than `level` reads; `level` decides. */
   scope: "bill" | "item";
+  /** What it is on: the whole bill, every item in the categories named, or the items named. */
+  level: AddonLevel;
+  /** The ids of the categories (level `category`; none means every category) or the items (level `item`; at least one). */
+  targets: string[];
   kind: AmountKind;
   /** Pence for a fixed amount; hundredths of a percent for a percentage (1000 is 10%). A minus takes off. Never 0. */
   value: number;

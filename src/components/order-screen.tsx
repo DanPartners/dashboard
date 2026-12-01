@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { columnName, columnOf, DEFAULT_BOARD } from "@/lib/board";
-import { amountLabel, signedPence } from "@/lib/addons";
+import { amountLabel, isOn, signedPence } from "@/lib/addons";
 import { dishesFor, draftKey } from "@/lib/create-order";
 import { sellable } from "@/lib/drafts";
 import { isDanError } from "@/lib/errors";
@@ -330,9 +330,10 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
     setDraft((current) => ({ ...current, ...change }));
   };
   const allAddons = useMemo(() => shop.snapshot?.addons ?? [], [shop.snapshot?.addons]);
-  // The owner may put any add-on on, whatever kind of order it is offered for.
-  const dishAddons = useMemo(() => allAddons.filter((addon) => addon.scope === "item"), [allAddons]);
   const [choosing, setChoosing] = useState<MenuItem | null>(null);
+  // The owner may put on any extra the item has, whatever kind of order it is offered for.
+  const extrasFor = (item: MenuItem) => allAddons.filter((addon) => isOn(addon, item));
+  const choosingExtras = useMemo(() => (choosing ? allAddons.filter((addon) => isOn(addon, choosing)) : []), [allAddons, choosing]);
   const explicit =
     allAddons.length > 0 ||
     items.some((item) => (item.options?.length ?? 0) > 0) ||
@@ -351,13 +352,13 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
   const addDish = (item: MenuItem) => {
     setSearch("");
     // A dish with options, or a shop with add-ons for a dish: the owner says how it is taken.
-    if ((item.options?.length ?? 0) > 0 || dishAddons.length > 0) return setChoosing(item);
+    if ((item.options?.length ?? 0) > 0 || extrasFor(item).length > 0) return setChoosing(item);
     addLine(item, { options: [], addons: [], qty: 1 });
   };
   /** What a new line starts with: the first of each "choose one", and the add-ons ticked by default for this kind of order. */
   const startFor = (item: MenuItem): DishChoice => ({
     options: optionsFor(item, []).map((option) => option.choiceId),
-    addons: chosen(allAddons, "item", order.source === "online" ? "online" : "local").map((addon) => addon.id),
+    addons: chosen(allAddons, item, order.source === "online" ? "online" : "local").map((addon) => addon.id),
     qty: 1,
   });
 
@@ -391,7 +392,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
   const onBill = order.addons ?? [];
   const billChoices: { id: string; nameEn: string; nameZh: string; kind: Addon["kind"]; value: number; sold: boolean }[] = [
     ...onBill.map((addon) => ({ ...addon, sold: true })),
-    ...allAddons.filter((addon) => addon.scope === "bill" && !onBill.some((sold) => sold.id === addon.id)).map((addon) => ({ ...addon, sold: false })),
+    ...allAddons.filter((addon) => addon.level === "bill" && !onBill.some((sold) => sold.id === addon.id)).map((addon) => ({ ...addon, sold: false })),
   ];
   const billNow = preview.applied?.order.addons ?? onBill;
 
@@ -583,7 +584,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
           key={choosing.id}
           item={choosing}
           menu={items}
-          dishAddons={dishAddons}
+          dishAddons={choosingExtras}
           lockRequired={false}
           start={startFor(choosing)}
           confirmLabel={t("chooseAdd")}

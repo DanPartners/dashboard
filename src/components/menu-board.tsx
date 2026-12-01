@@ -9,8 +9,8 @@ import { messageForError, useI18n } from "@/lib/i18n";
 import { useIsOwner, useShop } from "@/lib/shop-context";
 import { defaultStation, stationGloss, stationName } from "@/lib/stations";
 import type { Category, DanClient, MenuItem } from "@/lib/types";
-import { checkOptions } from "@/lib/addons";
-import { AddonsSection } from "./addons-section";
+import { categoryExtras, checkOptions } from "@/lib/addons";
+import { AddonsSection, CategoryExtras, ItemExtras } from "./addons-section";
 import { ConstraintPicker } from "./constraint-picker";
 import { DishPhoto } from "./dish-photo";
 import { fromOptionRows, OptionsEditor, toOptionRows, type GroupRow } from "./options-editor";
@@ -220,9 +220,9 @@ const FIELD_INPUT = "mt-1 field";
 
 /** Adds a dish (`item` null) or edits one. The owner can also remove a dish here. */
 /** The sections of an item's editor, one on the page at a time (DAN-77). */
-const ITEM_SECTIONS = ["basics", "options", "carries", "photo"] as const;
+const ITEM_SECTIONS = ["basics", "options", "extras", "carries", "photo"] as const;
 type ItemSection = (typeof ITEM_SECTIONS)[number];
-const ITEM_SECTION_NAME = { basics: "itemBasics", options: "itemOptions", carries: "itemCarries", photo: "menuPhoto" } as const;
+const ITEM_SECTION_NAME = { basics: "itemBasics", options: "itemOptions", extras: "extrasTitle", carries: "itemCarries", photo: "menuPhoto" } as const;
 
 function DishForm({
   item,
@@ -335,6 +335,10 @@ function DishForm({
         ))}
       </div>
       {item && section === "photo" ? <PhotoPicker itemId={item.id} /> : null}
+      {/* The item's own extras (DAN-86). Like the photo they save at once, apart from the form below; they stay on the page so nothing typed is lost between sections. */}
+      <div className={section === "extras" ? "mb-section" : "hidden"}>
+        {item ? <ItemExtras item={item} /> : <p className="notice type-hint" data-testid="extras-save-first">{t("extrasSaveFirst")}</p>}
+      </div>
       <form onSubmit={save} className="space-y-stack" data-testid="dish-form" data-section={section}>
         <div className={section === "basics" ? "space-y-stack" : "hidden"}>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -560,6 +564,10 @@ function CategoryRow({
   onRemove: () => void;
 }) {
   const { t } = useI18n();
+  const shop = useShop();
+  // The extras every item in it gets (DAN-86): set up here, on the category.
+  const extras = categoryExtras(shop.snapshot?.addons ?? [], category.id).length;
+  const [extrasOpen, setExtrasOpen] = useState(false);
   const oneName = category.nameEn === category.nameZh;
   const [nameEn, setNameEn] = useState(category.nameEn);
   const [nameZh, setNameZh] = useState(oneName ? "" : category.nameZh);
@@ -582,12 +590,17 @@ function CategoryRow({
           {t("menuCategoryRemove")}
         </Button>
         <span className="type-hint text-ink-soft">{dishes}</span>
+        <Toggle pressed={extrasOpen} onClick={() => setExtrasOpen((open) => !open)} aria-expanded={extrasOpen} data-testid="category-extras-toggle">
+          {t("extrasTitle")}
+          {extras > 0 ? ` (${extras})` : ""}
+        </Toggle>
         {changed ? (
           <Button type="button" variant="ink" className="ml-auto" disabled={busy || (!nameEn.trim() && !nameZh.trim())} onClick={() => onRename({ nameEn, nameZh })}>
             {t("menuSave")}
           </Button>
         ) : null}
       </div>
+      {extrasOpen ? <CategoryExtras category={category} /> : null}
     </li>
   );
 }

@@ -6,7 +6,7 @@ import { checkPlaces, checkTriggers, DEFAULT_TRIGGERS, normalizeTriggers, onlyOn
 import { checkViews, followBoard, normalizeViews, restaurantViews, type View } from "./views";
 import { checkBoard, columnOf, DEFAULT_BOARD, nextAfter, normalizeBoard, planMoves, roleOf, startFor, statusAfter, statusOf, summarise, type Board, type BoardPreview, type PlannedMove } from "./board";
 import { bankIsEmpty, checkedBank, checkOrdering, normalizeSetup, type BankDetails, type OrderingSettings, type OrderingSetup } from "./ordering";
-import { checkAddons, checkOptions, normalizeAddons } from "./addons";
+import { checkAddons, checkOptions, checkTargets, normalizeAddons, pruneAddons } from "./addons";
 import { DanError } from "./errors";
 import { phoneDigits } from "./format";
 import { price } from "./pricing";
@@ -241,6 +241,8 @@ export class MockDanServer implements DanClient {
       );
     }
     this.state.items = this.state.items.filter((entry) => entry.id !== id);
+    // Its extras go with it.
+    this.state.addons = pruneAddons(this.addons(), this.state.categories, this.state.items);
     return Promise.resolve();
   }
 
@@ -275,6 +277,7 @@ export class MockDanServer implements DanClient {
     const holds = this.state.items.filter((item) => item.categoryId === id).length;
     if (holds > 0) return Promise.reject(new DanError("category_not_empty", `Move or remove its ${holds} dishes first.`));
     this.state.categories = this.state.categories.filter((entry) => entry.id !== id);
+    this.state.addons = pruneAddons(this.addons(), this.state.categories, this.state.items);
     return Promise.resolve();
   }
 
@@ -404,6 +407,7 @@ export class MockDanServer implements DanClient {
   updateAddons(addons: Addon[]): Promise<Addon[]> {
     try {
       const next = checkAddons(addons);
+      checkTargets(next, this.state.categories, this.state.items);
       this.state.addons = next;
       return Promise.resolve(clone(next));
     } catch (error) {

@@ -1,7 +1,7 @@
 import { allergensOf } from "./constraints";
 import { DanError } from "./errors";
 import { formatPence } from "./format";
-import { ALLERGENS, type Addon, type AppliedAddon, type MenuItem, type OptionGroup } from "./types";
+import { ALLERGENS, type Addon, type AddonLevel, type AppliedAddon, type Category, type MenuItem, type OptionGroup } from "./types";
 
 /**
  * The shop's add-ons and a dish's options: the server's checks, with its
@@ -9,7 +9,10 @@ import { ALLERGENS, type Addon, type AppliedAddon, type MenuItem, type OptionGro
  * How they turn into money is in ./pricing.ts.
  */
 
-export const MAX_ADDONS = 20;
+/** Extras on single items count too, so there is room for many. */
+export const MAX_ADDONS = 100;
+/** The most items or categories one add-on may name. */
+export const MAX_ADDON_TARGETS = 100;
 export const MAX_ADDON_NAME = 40;
 /** The largest fixed amount, either way: £1,000. */
 export const MAX_FIXED_PENCE = 100_000;
@@ -42,6 +45,12 @@ export function checkAddons(list: Addon[]): Addon[] {
     if (!named) throw new DanError("addons_name", `Each add-on needs a name of up to ${MAX_ADDON_NAME} characters.`);
     // "dish" is what a demo saved in this browser before the rename called it.
     const scope = (addon.scope as string) === "item" || (addon.scope as string) === "dish" ? "item" : "bill";
+    // Saved before levels, or by a server older than them: `item` meant every item.
+    const level: AddonLevel = addon.level === "item" || addon.level === "category" ? addon.level : scope === "item" ? "category" : "bill";
+    const targets = level === "bill" ? [] : [...new Set((addon.targets ?? []).map((target) => target.trim()).filter(Boolean))];
+    if (targets.length > MAX_ADDON_TARGETS || (level === "item" && targets.length === 0)) {
+      throw new DanError("addons_targets", `An extra on items needs its item, and up to ${MAX_ADDON_TARGETS} of them.`);
+    }
     const kind = addon.kind === "percent" ? "percent" : "fixed";
     const limit = kind === "fixed" ? MAX_FIXED_PENCE : MAX_PERCENT;
     if (!Number.isInteger(addon.value) || addon.value === 0 || Math.abs(addon.value) > limit) {
@@ -50,7 +59,68 @@ export function checkAddons(list: Addon[]): Addon[] {
     const required = Boolean(addon.required);
     const channels = addon.channels === "online" || addon.channels === "local" ? addon.channels : "both";
     // A required add-on is always on, so it is ticked by default too.
-    return { id, nameEn: named[0], nameZh: named[1], scope, kind, value: addon.value, auto: Boolean(addon.auto) || required, required, channels };
+    return {
+      id,
+      nameEn: named[0],
+      nameZh: named[1],
+      scope: level === "bill" ? "bill" : "item",
+      level,
+      targets,
+      kind,
+      value: addon.value,
+      auto: Boolean(addon.auto) || required,
+      required,
+      channels,
+    } satisfies Addon;
+  });
+}
+
+/** What an order asks add-ons for: the bill, or one item. */
+export type AddonOn = "bill" | Pick<MenuItem, "id" | "categoryId">;
+
+/** Whether an add-on is on the bill, or on this item. */
+export function isOn(addon: Addon, on: AddonOn): boolean {
+  if (on === "bill") return addon.level === "bill";
+  if (addon.level === "category") return addon.targets.length === 0 || addon.targets.includes(on.categoryId);
+  return addon.level === "item" && addon.targets.includes(on.id);
+}
+
+/** The extras an item has of its own. */
+export function itemExtras(all: Addon[], itemId: string): Addon[] {
+  return all.filter((addon) => addon.level === "item" && addon.targets.includes(itemId));
+}
+
+/** The extras a category gives every item in it: its own, then the ones on every category. */
+export function categoryExtras(all: Addon[], categoryId: string): Addon[] {
+  return all.filter((addon) => addon.level === "category" && (addon.targets.length === 0 || addon.targets.includes(categoryId)));
+}
+
+/** The charges and discounts on the whole bill. */
+export function billCharges(all: Addon[]): Addon[] {
+  return all.filter((addon) => addon.level === "bill");
+}
+
+/** Refuses an add-on that names a category or an item the shop does not have. */
+export function checkTargets(list: Addon[], categories: Pick<Category, "id">[], items: Pick<MenuItem, "id">[]): void {
+  for (const addon of list) {
+    const known = addon.level === "category" ? categories : addon.level === "item" ? items : [];
+    if (!addon.targets.every((id) => known.some((entry) => entry.id === id))) {
+      throw new DanError("addons_targets", `${addon.nameEn} is for an item or a category that is not in the catalog.`);
+    }
+  }
+}
+
+/**
+ * Without the items and categories that are gone. An add-on left with none
+ * of the ones it named goes too: it must not turn into an extra on every
+ * category.
+ */
+export function pruneAddons(list: Addon[], categories: Pick<Category, "id">[], items: Pick<MenuItem, "id">[]): Addon[] {
+  return list.flatMap((addon) => {
+    if (addon.targets.length === 0) return [addon];
+    const known = addon.level === "category" ? categories : addon.level === "item" ? items : [];
+    const targets = addon.targets.filter((id) => known.some((entry) => entry.id === id));
+    return targets.length === 0 ? [] : [{ ...addon, targets }];
   });
 }
 

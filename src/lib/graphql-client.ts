@@ -1,4 +1,5 @@
 import { allergensGroup, allergensOf, carried, groupsInput, normalizeGroups, type ConstraintGroup, type GroupDraft } from "./constraints";
+import { normalizeAddons } from "./addons";
 import { asDanError, DanError } from "./errors";
 import { normalizeServerUrl } from "./url";
 import type {
@@ -108,7 +109,9 @@ function withConstraints<T extends { options?: MenuItem["options"] }>(sent: T): 
   return { ...sent, options: sent.options.map((group) => ({ ...group, choices: group.choices.map((choice) => (choice.constraints ? { ...choice, allergens: allergensOf(choice.constraints) } : choice)) })) };
 }
 const WORDS = "catalogEn catalogZh itemEn itemZh itemsEn itemsZh preparingEn preparingZh allergenCheck custom";
-const ADDON = "id nameEn nameZh scope kind value auto required channels";
+const ADDON_BEFORE_LEVELS = "id nameEn nameZh scope kind value auto required channels";
+// What each is on, and which items or categories (DAN-86).
+const ADDON = `${ADDON_BEFORE_LEVELS} level targets`;
 const APPLIED_ADDON = "id nameEn nameZh kind value amountPence";
 const PRINTER = "id name host port paper stations copies enabled";
 /** A shop server from before payment per way (DAN-63): the shop-wide switches only. */
@@ -533,6 +536,13 @@ export class GraphQLDanClient implements DanClient {
       const data = await this.run<{ addons: Addon[] }>(`query Addons { addons { ${ADDON} } }`);
       return data.addons;
     } catch (error) {
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+    }
+    // A shop server from before levels: an add-on on items is on every one of them.
+    try {
+      const data = await this.run<{ addons: Addon[] }>(`query Addons { addons { ${ADDON_BEFORE_LEVELS} } }`);
+      return normalizeAddons(data.addons);
+    } catch (error) {
       if (error instanceof DanError && error.code === "bad_response") return [];
       throw error;
     }
@@ -540,10 +550,22 @@ export class GraphQLDanClient implements DanClient {
 
   /** Owner only. */
   async updateAddons(addons: Addon[]): Promise<Addon[]> {
-    const data = await this.run<{ updateAddons: Addon[] }>(`mutation UpdateAddons($addons: [AddonInput!]!) { updateAddons(addons: $addons) { ${ADDON} } }`, {
+    try {
+      const data = await this.run<{ updateAddons: Addon[] }>(`mutation UpdateAddons($addons: [AddonInput!]!) { updateAddons(addons: $addons) { ${ADDON} } }`, {
+        addons: addons.map(({ id, nameEn, nameZh, scope, level, targets, kind, value, auto, required, channels }) => ({ id, nameEn, nameZh, scope, level, targets, kind, value, auto, required, channels })),
+      });
+      return data.updateAddons;
+    } catch (error) {
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+    }
+    // A shop server from before levels knows the bill and every item, and nothing between.
+    if (addons.some((addon) => addon.level === "item" || (addon.level === "category" && addon.targets.length > 0))) {
+      throw new DanError("server_too_old", "This shop's server is older than extras for one item or one category. Update it, then save again.");
+    }
+    const data = await this.run<{ updateAddons: Addon[] }>(`mutation UpdateAddons($addons: [AddonInput!]!) { updateAddons(addons: $addons) { ${ADDON_BEFORE_LEVELS} } }`, {
       addons: addons.map(({ id, nameEn, nameZh, scope, kind, value, auto, required, channels }) => ({ id, nameEn, nameZh, scope, kind, value, auto, required, channels })),
     });
-    return data.updateAddons;
+    return normalizeAddons(data.updateAddons);
   }
 
   async getStaff(): Promise<StaffMember[]> {

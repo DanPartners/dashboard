@@ -81,8 +81,9 @@ export function CreateOrder() {
   const [billTicked, setBillTicked] = useState<string[] | null>(null);
   const [choosing, setChoosing] = useState<Choosing | null>(null);
   const allAddons = useMemo(() => shop.snapshot?.addons ?? [], [shop.snapshot?.addons]);
-  // What staff are offered: the add-ons for orders created here, not the online-only ones.
-  const dishAddons = useMemo(() => offered(allAddons, "item", "local"), [allAddons]);
+  // What staff are offered on an item: its own extras and its category's, for orders created here, not the online-only ones.
+  const extrasFor = (item: MenuItem) => offered(allAddons, item, "local");
+  const choosingExtras = useMemo(() => (choosing ? offered(allAddons, choosing.item, "local") : []), [allAddons, choosing]);
   const billAddons = useMemo(() => offered(allAddons, "bill", "local"), [allAddons]);
   // Null: nobody has chosen, so the kind a new order starts on.
   const [pickedKind, setFulfilment] = useState<"collection" | "delivery" | "eat_in" | null>(null);
@@ -152,16 +153,21 @@ export function CreateOrder() {
       setError(`${item.number} ${primaryName(item.nameEn, item.nameZh, locale)} · ${t("tillSoldOut")}`);
       return;
     }
-    const taken = choice ?? defaultChoice(item, dishAddons);
+    const taken = choice ?? defaultChoice(item, extrasFor(item));
     setLines((current) => mergeDraft(current, { number: item.number, qty, options: taken.options, addons: taken.addons }));
     setSent(null);
   }
 
-  /** A dish with options is chosen first; any other goes straight on the slip. */
+  /**
+   * A dish with options, or with extras of its own or of its category, is
+   * chosen first; any other goes straight on the slip. An extra on every
+   * category does not stop the till: it is one tap away on the slip.
+   */
   function pick(item: MenuItem, qty: number) {
-    if (!item.soldOut && (item.options?.length ?? 0) > 0) {
+    const ownExtras = extrasFor(item).some((addon) => addon.targets.length > 0 && !addon.required);
+    if (!item.soldOut && ((item.options?.length ?? 0) > 0 || ownExtras)) {
       setError(null);
-      setChoosing({ item, editing: null, start: { ...defaultChoice(item, dishAddons), qty } });
+      setChoosing({ item, editing: null, start: { ...defaultChoice(item, extrasFor(item)), qty } });
       return;
     }
     add(item, qty);
@@ -427,7 +433,7 @@ export function CreateOrder() {
                 {line ? formatPence(lineTotal(line)) : "—"}
               </span>
               {/* How the dish is taken can be changed where it has options, or where the shop has add-ons for a dish. */}
-              {item && !wrong && ((item.options?.length ?? 0) > 0 || dishAddons.length > 0) ? (
+              {item && !wrong && ((item.options?.length ?? 0) > 0 || extrasFor(item).length > 0) ? (
                 <LinkButton
                   className="min-w-control px-1 text-sm"
                   onClick={() => setChoosing({ item, editing: key, start: { options: draft.options, addons: draft.addons, qty: draft.qty } })}
@@ -579,7 +585,7 @@ export function CreateOrder() {
         key={`${choosing.item.id}:${choosing.editing ?? "new"}`}
         item={choosing.item}
         menu={items}
-        dishAddons={dishAddons}
+        dishAddons={choosingExtras}
         lockRequired
         start={choosing.start}
         confirmLabel={t(choosing.editing === null ? "chooseAdd" : "chooseUpdate")}

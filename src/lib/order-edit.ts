@@ -1,3 +1,4 @@
+import { isOn } from "./addons";
 import { DanError } from "./errors";
 import { asApplied, bill, chosen, lineDetail, lineFromMenu, lineSignature, lineTotal, MAX_LINES, MAX_QTY, withAddons } from "./pricing";
 import type { Addon, AppliedAddon, CreateOrderLine, MenuItem, Order, OrderLine } from "./types";
@@ -120,13 +121,17 @@ export function newLines(order: Order, wanted: CreateOrderLine[], menu: MenuItem
       next = scaled(order.lines[at], line.qty);
     } else {
       const fresh = lineFromMenu(line.number, line.qty, line.options ?? [], menu);
+      // The owner may put on any extra the item has, whoever it is offered to; one for another item is refused.
+      const item = menu.find((entry) => entry.number === line.number);
       const onDish = line.addons
         ? line.addons.map((id) => {
-            const addon = all.find((entry) => entry.id === id && entry.scope === "item");
+            const addon = all.find((entry) => entry.id === id && item !== undefined && isOn(entry, item));
             if (!addon) throw noSuchAddon(id);
             return asApplied(addon);
           })
-        : chosen(all, "item", channel).map(asApplied);
+        : item
+          ? chosen(all, item, channel).map(asApplied)
+          : [];
       next = withAddons(fresh, onDish);
     }
     const signature = lineSignature(next);
@@ -146,12 +151,12 @@ function newBillAddons(order: Order, wanted: string[], all: Addon[]): AppliedAdd
   const sold = order.addons ?? [];
   for (const id of ids) {
     if (sold.some((addon) => addon.id === id)) continue;
-    if (!all.some((addon) => addon.id === id && addon.scope === "bill")) throw noSuchAddon(id);
+    if (!all.some((addon) => addon.id === id && addon.level === "bill")) throw noSuchAddon(id);
   }
   // Those already on the bill first, in their order; then the new ones, in the shop's order.
   return [
     ...sold.filter((addon) => ids.includes(addon.id)),
-    ...all.filter((addon) => addon.scope === "bill" && ids.includes(addon.id) && !sold.some((entry) => entry.id === addon.id)).map(asApplied),
+    ...all.filter((addon) => addon.level === "bill" && ids.includes(addon.id) && !sold.some((entry) => entry.id === addon.id)).map(asApplied),
   ];
 }
 

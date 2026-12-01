@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkAddons, checkOptions, amountLabel, percentText, plusPence, signedPence } from "./addons";
+import { amountLabel, billCharges, categoryExtras, checkAddons, checkOptions, checkTargets, itemExtras, percentText, plusPence, pruneAddons, signedPence } from "./addons";
 import { draftKey, mergeDraft, priceSlip } from "./create-order";
 import { MockDanServer } from "./mock-server";
 import { applyEdit, lineChanges } from "./order-edit";
@@ -28,6 +28,8 @@ const addon = (id: string, scope: Addon["scope"], kind: Addon["kind"], value: nu
   nameEn: id,
   nameZh: id,
   scope,
+  level: scope === "bill" ? "bill" : "category",
+  targets: [],
   kind,
   value,
   auto: false,
@@ -182,7 +184,7 @@ describe("the owner's add-ons and a dish's options, checked as the server checks
     expect(refused([addon("a", "bill", "fixed", 10), addon("a", "bill", "fixed", 20)])).toBe("addons_ids");
     expect(refused([addon("a", "bill", "fixed", 10, { nameEn: " ", nameZh: "" })])).toBe("addons_name");
     expect(refused([addon("a", "bill", "fixed", 10, { nameEn: "x".repeat(41) })])).toBe("addons_name");
-    expect(refused(Array.from({ length: 21 }, (_, n) => addon(`a${n}`, "bill", "fixed", 10)))).toBe("addons_size");
+    expect(refused(Array.from({ length: 101 }, (_, n) => addon(`a${n}`, "bill", "fixed", 10)))).toBe("addons_size");
   });
 
   it("refuses options that could take a dish below nothing, and any on a set meal", () => {
@@ -207,6 +209,79 @@ describe("the owner's add-ons and a dish's options, checked as the server checks
     expect(percentText(1_250)).toBe("12.5%");
     expect(amountLabel({ kind: "percent", value: -1_000 })).toBe("-10%");
     expect(amountLabel({ kind: "fixed", value: 10 })).toBe("+£0.10");
+  });
+});
+
+describe("an add-on on the bill, on a category, or on an item (DAN-86)", () => {
+  const items = menu();
+  const rice = items.find((item) => item.number === 81)!;
+  const duck = items.find((item) => item.number === 1)!;
+  const all = checkAddons([
+    addon("egg", "item", "fixed", 100, { level: "item", targets: [rice.id] }),
+    addon("dip", "item", "fixed", 50, { level: "category", targets: [duck.categoryId], auto: true }),
+    addon("box", "item", "fixed", 10, { auto: true }),
+    addon("bag", "bill", "fixed", 10),
+  ]);
+
+  it("offers an item its own extras and its category's, and no other item's", () => {
+    expect(rice.categoryId).not.toBe(duck.categoryId);
+    const priced = price([wanted(81, 1, []), wanted(1, 2, [])], undefined, items, all, "online");
+    expect(priced.lines.map((line) => line.addons?.map((entry) => [entry.id, entry.amountPence]))).toEqual([
+      [["box", 10]],
+      [
+        ["dip", 100],
+        ["box", 20],
+      ],
+    ]);
+    expect(price([wanted(81, 1, [], ["egg", "box"])], undefined, items, all, "online").lines[0].addons?.map((entry) => entry.id)).toEqual(["egg", "box"]);
+    expect(code(() => price([wanted(1, 1, [], ["egg"])], undefined, items, all, "online"))).toBe("bad_addon");
+    expect(code(() => price([wanted(81, 1, [], ["dip"])], undefined, items, all, "online"))).toBe("bad_addon");
+  });
+
+  it("sorts them by what they belong to", () => {
+    expect(itemExtras(all, rice.id).map((entry) => entry.id)).toEqual(["egg"]);
+    expect(itemExtras(all, duck.id)).toEqual([]);
+    expect(categoryExtras(all, duck.categoryId).map((entry) => entry.id)).toEqual(["dip", "box"]);
+    expect(categoryExtras(all, rice.categoryId).map((entry) => entry.id)).toEqual(["box"]);
+    expect(billCharges(all).map((entry) => entry.id)).toEqual(["bag"]);
+  });
+
+  it("reads one saved before levels as an extra on every category, and the level decides the scope", () => {
+    const old = checkAddons([{ ...addon("sauce", "item", "fixed", 50), level: undefined, targets: undefined } as unknown as Addon]);
+    expect([old[0].level, old[0].targets]).toEqual(["category", []]);
+    const tidy = checkAddons([addon("egg", "bill", "fixed", 100, { level: "item", targets: [" i-1 ", "i-1", "", "i-2"] }), addon("bag", "bill", "fixed", 10, { targets: ["c-1"] })]);
+    expect([tidy[0].scope, tidy[0].targets]).toEqual(["item", ["i-1", "i-2"]]);
+    expect(tidy[1].targets).toEqual([]);
+    expect(code(() => checkAddons([addon("egg", "item", "fixed", 100, { level: "item" })]))).toBe("addons_targets");
+  });
+
+  it("refuses what is not in the catalog, and lets an extra go with the last thing it named", () => {
+    const categories = [...new Set(items.map((item) => item.categoryId))].map((id) => ({ id }));
+    expect(() => checkTargets(all, categories, items)).not.toThrow();
+    expect(code(() => checkTargets(checkAddons([addon("x", "item", "fixed", 10, { level: "item", targets: [rice.categoryId] })]), categories, items))).toBe("addons_targets");
+    expect(code(() => checkTargets(checkAddons([addon("x", "item", "fixed", 10, { level: "category", targets: ["nowhere"] })]), categories, items))).toBe("addons_targets");
+    expect(pruneAddons(all, categories, items)).toEqual(all);
+    const left = pruneAddons(
+      all,
+      categories.filter((category) => category.id !== duck.categoryId),
+      items.filter((item) => item.id !== rice.id),
+    );
+    // The egg went with the rice, the dip with its category; the box is still on every category.
+    expect(left.map((entry) => [entry.id, entry.targets])).toEqual([
+      ["box", []],
+      ["bag", []],
+    ]);
+  });
+
+  it("is the same in the demo shop: saved, priced, and gone with its item", async () => {
+    const server = new MockDanServer();
+    const menuNow = await server.getMenu();
+    const one = menuNow.items.find((item) => item.number === 81)!;
+    await expect(server.updateAddons([addon("x", "item", "fixed", 10, { level: "item", targets: ["nothing"] })])).rejects.toMatchObject({ code: "addons_targets" });
+    await server.updateAddons([addon("egg", "item", "fixed", 100, { level: "item", targets: [one.id] }), addon("bag", "bill", "fixed", 10)]);
+    const placed = await server.createOrder({ source: "phone", fulfilment: "collection", lines: [wanted(81, 1, [], ["egg"])] });
+    expect(placed.lines[0].addons?.map((entry) => entry.id)).toEqual(["egg"]);
+    await expect(server.createOrder({ source: "phone", fulfilment: "collection", lines: [wanted(1, 1, [], ["egg"])] })).rejects.toMatchObject({ code: "bad_addon" });
   });
 });
 

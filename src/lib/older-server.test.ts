@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GraphQLDanClient } from "./graphql-client";
+import type { Addon } from "./types";
 
 const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 
@@ -144,6 +145,46 @@ describe("a shop server from before dish options and add-ons", () => {
     const record = await client.getOrderEdits("o1");
     expect(record[0].lines[0].afterQty).toBe(2);
     expect(asked.at(-1)).not.toContain("detail");
+  });
+});
+
+describe("a shop server from before add-on levels (DAN-86)", () => {
+  const old = { id: "sauce", nameEn: "Sauce", nameZh: "Sauce", scope: "item", kind: "fixed", value: 50, auto: false, required: false, channels: "both" };
+  function server() {
+    const asked: { query: string; variables: { addons?: Record<string, unknown>[] } }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as { query: string; variables: { addons?: Record<string, unknown>[] } };
+        asked.push(body);
+        if (/\blevel\b/.test(body.query)) return reply({ data: null, errors: [{ message: 'Unknown field "level" on type "Addon".' }] });
+        return reply({ data: body.query.includes("updateAddons") ? { updateAddons: body.variables.addons } : { addons: [old] } });
+      }),
+    );
+    return asked;
+  }
+
+  it("reads an add-on on items as an extra on every category", async () => {
+    const asked = server();
+    const client = new GraphQLDanClient("http://shop.test", "token");
+    const addons = await client.getAddons();
+    expect(addons).toHaveLength(1);
+    expect([addons[0].scope, addons[0].level, addons[0].targets]).toEqual(["item", "category", []]);
+    expect(asked).toHaveLength(2);
+    expect(asked[1].query).not.toContain("level");
+  });
+
+  it("saves what that server understands, and says so for an extra on one item", async () => {
+    const asked = server();
+    const client = new GraphQLDanClient("http://shop.test", "token");
+    const every = { ...old, level: "category", targets: [] } as unknown as Addon;
+    const saved = await client.updateAddons([every]);
+    expect(saved[0].level).toBe("category");
+    expect(asked.at(-1)!.variables.addons![0]).not.toHaveProperty("level");
+    const before = asked.length;
+    await expect(client.updateAddons([{ ...every, level: "item", targets: ["item-81"] }])).rejects.toMatchObject({ code: "server_too_old" });
+    // Asked once the new way, and not again.
+    expect(asked.length).toBe(before + 1);
   });
 });
 

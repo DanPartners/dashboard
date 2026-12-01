@@ -111,13 +111,13 @@ export type Slip = {
  * what was chosen, so the server never has to guess.
  */
 export function priceSlip(drafts: Draft[], billTicked: string[] | null, menu: MenuItem[], all: Addon[]): Slip {
-  const dishAddons = offered(all, "item", "local");
   const billAddons = offered(all, "bill", "local");
   const rows: SlipRow[] = drafts.map((draft) => {
     const item = menu.find((entry) => entry.number === draft.number);
     try {
       const fresh = lineFromMenu(draft.number, draft.qty, draft.options, menu);
-      const onDish = dishAddons.filter((addon) => addon.required || draft.addons.includes(addon.id));
+      // The extras this item has: its own, and its category's.
+      const onDish = (item ? offered(all, item, "local") : []).filter((addon) => addon.required || draft.addons.includes(addon.id));
       return { key: draftKey(draft), draft, item, line: withAddons(fresh, onDish.map(asApplied)), problem: null };
     } catch (error) {
       return { key: draftKey(draft), draft, item, line: null, problem: { code: error instanceof DanError ? error.code : undefined, message: error instanceof Error ? error.message : "" } };

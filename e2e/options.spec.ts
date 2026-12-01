@@ -79,11 +79,11 @@ async function giveRiceSizes(page: Page) {
   await expect(page.getByTestId("dish-options").filter({ hasText: "Size" })).toBeVisible();
 }
 
-async function addAddon(section: Locator, set: { name: string; scope?: "item"; kind?: "percent"; minus?: boolean; amount: string; required?: boolean; auto?: boolean; channels?: "online" | "local" }) {
+async function addAddon(section: Locator, set: { name: string; kind?: "percent"; minus?: boolean; amount: string; required?: boolean; auto?: boolean; channels?: "online" | "local"; where?: "every" }) {
   await section.getByTestId("addons-add").click();
   const row = section.getByTestId("addon-row").last();
   await row.locator('input[name="addon-name"]').fill(set.name);
-  if (set.scope) await row.locator('select[name="addon-scope"]').selectOption(set.scope);
+  if (set.where) await row.locator('select[name="addon-where"]').selectOption(set.where);
   if (set.kind) await row.locator('select[name="addon-kind"]').selectOption(set.kind);
   if (set.minus) await row.locator('select[name="addon-direction"]').selectOption("minus");
   await row.locator('input[name="addon-amount"]').fill(set.amount);
@@ -92,17 +92,36 @@ async function addAddon(section: Locator, set: { name: string; scope?: "item"; k
   if (set.channels) await row.locator('select[name="addon-channels"]').selectOption(set.channels);
 }
 
-/** The shop's add-ons, from nothing: a required service charge, a bag to tick, an online-only offer, and a sauce for a dish. */
+/** Opens the egg fried rice (81) on its Extras: the extras of its own, saved at once, apart from the item's form (DAN-86). */
+async function openRiceExtras(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: /^Rice/ }).click();
+  await page.getByRole("button", { name: /Egg fried rice/ }).first().click();
+  await page.getByTestId("dish-section-extras").click();
+  const extras = page.getByTestId("item-extras");
+  await expect(extras).toBeVisible();
+  return extras;
+}
+
+/**
+ * The shop's charges and discounts, from nothing: a required service charge,
+ * a bag to tick and an online-only offer on the bill. Then an extra of the
+ * rice's own: a sauce.
+ */
 async function setAddons(page: Page) {
+  const extras = await openRiceExtras(page);
+  while ((await extras.getByTestId("addon-row").count()) > 0) await extras.getByRole("button", { name: /^Remove:/ }).first().click();
+  await addAddon(extras, { name: "Extra sauce", amount: "0.50" });
+  await extras.getByTestId("addons-save").click();
+  await expect(extras.getByTestId("addons-status")).toHaveText("Saved.");
+  await page.getByTestId("dish-form").getByRole("button", { name: "Cancel" }).click();
   const section = page.getByTestId("addons-section").filter({ visible: true });
   await section.scrollIntoViewIfNeeded();
   while ((await section.getByTestId("addon-row").count()) > 0) await section.getByRole("button", { name: /^Remove:/ }).first().click();
   await addAddon(section, { name: "Service charge", kind: "percent", amount: "10", required: true });
   await addAddon(section, { name: "Carrier bag", amount: "0.10" });
   await addAddon(section, { name: "Web offer", kind: "percent", minus: true, amount: "5", auto: true, channels: "online" });
-  await addAddon(section, { name: "Extra sauce", scope: "item", amount: "0.50" });
   // The amounts as an order will show them, before anything is saved.
-  await expect(section.getByTestId("addon-amount-shown")).toHaveText(["+10%", "+£0.10", "-5%", "+£0.50"]);
+  await expect(section.getByTestId("addon-amount-shown")).toHaveText(["+10%", "+£0.10", "-5%"]);
   // Required is ticked by default too.
   await expect(section.getByTestId("addon-row").first().locator('input[name="addon-auto"]')).toBeChecked();
   await section.getByTestId("addons-save").click();
@@ -220,7 +239,7 @@ test("options and add-ons: set up by the owner, chosen at the counter, shown on 
   await screen.getByTestId("order-back").click();
   await screen.getByTestId("order-open-record").click();
   const record = screen.getByTestId("order-record").getByTestId("record-entry").first();
-  await expect(record).toContainText("Add-ons on the bill: Service charge, Carrier bag → Carrier bag");
+  await expect(record).toContainText("Charges and discounts on the bill: Service charge, Carrier bag → Carrier bag");
   await expect(record.getByTestId("record-detail")).toHaveText("(Regular)");
   await expect(record).toContainText("£26.06 → £27.60");
 });
@@ -269,6 +288,64 @@ test("the till's keypad asks how a dish with options is taken, and the slip lets
   await expect(order.getByTestId("slip-total")).toHaveText("£17.27");
 });
 
+test("an extra is set on an item or on a category, and is offered there and nowhere else", async ({ page }) => {
+  await openDemo(page);
+  await nav(page, /^Menu/);
+  await expect(page.getByRole("heading", { name: "Menu", exact: true })).toBeVisible();
+
+  // The rice's own extra.
+  const own = await openRiceExtras(page);
+  await expect(own.getByTestId("addons-none")).toHaveText("No extras yet.");
+  await addAddon(own, { name: "Fried egg", amount: "0.80" });
+  await own.getByTestId("addons-save").click();
+  await expect(own.getByTestId("addons-status")).toHaveText("Saved.");
+  await page.getByTestId("dish-form").getByRole("button", { name: "Cancel" }).click();
+
+  // The first category's extras: a dip for its own items, and a box for every category.
+  await page.getByRole("button", { name: "Edit categories" }).click();
+  const starters = page.getByTestId("category-row").first();
+  await starters.getByTestId("category-extras-toggle").click();
+  const onCategory = starters.getByTestId("category-extras");
+  await addAddon(onCategory, { name: "Sweet chilli dip", amount: "0.50" });
+  await addAddon(onCategory, { name: "Takeaway box", amount: "0.10", where: "every" });
+  await onCategory.getByTestId("addons-save").click();
+  await expect(onCategory.getByTestId("addons-status")).toHaveText("Saved.");
+  await expect(starters.getByTestId("category-extras-toggle")).toHaveText("Extras (2)");
+  // The box shows on every other category too, where it can be changed.
+  await expect(page.getByTestId("category-row").nth(1).getByTestId("category-extras-toggle")).toHaveText("Extras (1)");
+  await page.getByRole("button", { name: "Done" }).click();
+
+  // The rice says what it gets from its category, apart from its own.
+  const again = await openRiceExtras(page);
+  await expect(again.getByTestId("addon-row")).toHaveCount(1);
+  await expect(again.getByTestId("extra-inherited")).toHaveText(["Takeaway box+£0.10"]);
+  await page.getByTestId("dish-form").getByRole("button", { name: "Cancel" }).click();
+  // None of them is a charge on the bill.
+  await expect(page.getByTestId("addons-section").filter({ visible: true }).getByTestId("addon-row")).toHaveCount(0);
+
+  // At the till: the duck (a starter) has the dip and the box; the rice has its egg and the box.
+  await nav(page, /^Orders/);
+  await page.getByTestId("create-order").filter({ visible: true }).click();
+  await page.getByTestId("create-mode-menu").filter({ visible: true }).click();
+  const picker = page.getByTestId("menu-picker").filter({ visible: true });
+  const chooser = page.getByTestId("dish-chooser");
+  const offered = () => chooser.locator("[data-addon]").evaluateAll((boxes) => boxes.map((box) => box.getAttribute("data-addon")));
+  await picker.locator('[data-testid="menu-picker-dish"][data-number="1"]').click();
+  await expect(chooser).toBeVisible();
+  expect(await offered()).toEqual(["sweet-chilli-dip", "takeaway-box"]);
+  await chooser.getByRole("button", { name: "Cancel" }).click();
+  await picker.getByTestId("menu-picker-search").fill("81");
+  await picker.locator('[data-testid="menu-picker-dish"][data-number="81"]').click();
+  await expect(chooser).toBeVisible();
+  expect(await offered()).toEqual(["fried-egg", "takeaway-box"]);
+  await chooser.locator('[data-addon="fried-egg"]').check();
+  await chooser.getByTestId("chooser-confirm").click();
+  const order = page.getByTestId("till-order").filter({ visible: true });
+  // 3.90 and 0.80.
+  await expect(order.getByTestId("slip-total")).toHaveText("£4.70");
+  await expect(order.getByTestId("line-details")).toHaveText("+ Fried egg");
+});
+
 test("on a real shop server: the bill the counter saw is the bill the server made", async ({ page }) => {
   test.skip(!server || !ownerEmail || !pin, "needs DAN_E2E_SERVER_URL, the owner's sign-in and DAN_E2E_PIN");
   // Three sign-ins and every save goes to the server.
@@ -282,7 +359,7 @@ test("on a real shop server: the bill the counter saw is the bill the server mad
   await nav(page, /^Menu/);
   const section = page.getByTestId("addons-section").filter({ visible: true });
   await expect(section.getByTestId("addons-owner-only")).toBeVisible();
-  await expect(section.getByTestId("addon-row")).toHaveCount(4);
+  await expect(section.getByTestId("addon-row")).toHaveCount(3);
   await expect(section.getByTestId("addons-save")).toHaveCount(0);
   await expect(section.locator('input[name="addon-name"]').first()).toBeDisabled();
 
@@ -299,12 +376,14 @@ test("on a real shop server: the bill the counter saw is the bill the server mad
   await signIn(page, server!, "owner");
   await nav(page, /^Menu/);
   const owners = page.getByTestId("addons-section").filter({ visible: true });
-  await expect(owners.getByTestId("addon-row")).toHaveCount(4);
+  await expect(owners.getByTestId("addon-row")).toHaveCount(3);
   while ((await owners.getByTestId("addon-row").count()) > 0) await owners.getByRole("button", { name: /^Remove:/ }).first().click();
   await owners.getByTestId("addons-save").click();
   await expect(owners.getByTestId("addons-status")).toHaveText("Saved.");
-  await page.getByRole("button", { name: /^Rice/ }).click();
-  await page.getByRole("button", { name: /Egg fried rice/ }).first().click();
+  const extras = await openRiceExtras(page);
+  await extras.getByRole("button", { name: /^Remove:/ }).first().click();
+  await extras.getByTestId("addons-save").click();
+  await expect(extras.getByTestId("addons-status")).toHaveText("Saved.");
   const form = page.getByTestId("dish-form");
   // The item's options are a section of its editor (DAN-77).
   await page.getByTestId("dish-section-options").click();

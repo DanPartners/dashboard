@@ -1,3 +1,4 @@
+import { isOn, type AddonOn } from "./addons";
 import { DanError } from "./errors";
 import type { Addon, AppliedAddon, ChosenOption, CreateOrderLine, MenuItem, OrderLine, TicketComponent } from "./types";
 
@@ -53,18 +54,18 @@ export function asApplied(addon: Addon): AppliedAddon {
 
 const covers = (addon: Addon, channel: Channel) => addon.channels === "both" || addon.channels === channel;
 
-/** The add-ons offered for one scope where an order is being created. */
-export function offered(all: Addon[], scope: Addon["scope"], channel: Channel): Addon[] {
-  return all.filter((addon) => addon.scope === scope && covers(addon, channel));
+/** The add-ons offered on the bill, or on one item, where an order is being created. */
+export function offered(all: Addon[], on: AddonOn, channel: Channel): Addon[] {
+  return all.filter((addon) => isOn(addon, on) && covers(addon, channel));
 }
 
 /**
- * The add-ons that apply, of one scope. `ticked`: the ids named by whoever
- * creates the order; undefined when they named none at all, which means the
- * ones ticked by default. A required one always applies.
+ * The add-ons that apply, on the bill or on one item. `ticked`: the ids
+ * named by whoever creates the order; undefined when they named none at
+ * all, which means the ones ticked by default. A required one always applies.
  */
-export function chosen(all: Addon[], scope: Addon["scope"], channel: Channel, ticked?: string[]): Addon[] {
-  const open = offered(all, scope, channel);
+export function chosen(all: Addon[], on: AddonOn, channel: Channel, ticked?: string[]): Addon[] {
+  const open = offered(all, on, channel);
   const unknown = ticked?.find((id) => !open.some((addon) => addon.id === id));
   if (unknown !== undefined) throw new DanError("bad_addon", `The add-on ${unknown} is not offered on this order.`);
   return open.filter((addon) => addon.required || (ticked ? ticked.includes(addon.id) : addon.auto));
@@ -164,8 +165,11 @@ export function bill(lines: OrderLine[], addons: AppliedAddon[]): Priced {
 export function price(lines: CreateOrderLine[], billAddons: string[] | undefined, menu: MenuItem[], all: Addon[], channel: Channel): Priced {
   if (lines.length === 0) throw new DanError("invalid", "Add a dish before sending.");
   if (lines.length > MAX_LINES) throw new DanError("invalid", "That order has too many lines.");
-  const priced = lines.map((wanted) =>
-    withAddons(lineFromMenu(wanted.number, wanted.qty, wanted.options ?? [], menu), chosen(all, "item", channel, wanted.addons).map(asApplied)),
-  );
+  const priced = lines.map((wanted) => {
+    const line = lineFromMenu(wanted.number, wanted.qty, wanted.options ?? [], menu);
+    // `lineFromMenu` found it, so it is there.
+    const item = menu.find((entry) => entry.number === wanted.number);
+    return withAddons(line, item ? chosen(all, item, channel, wanted.addons).map(asApplied) : []);
+  });
   return bill(priced, chosen(all, "bill", channel, billAddons).map(asApplied));
 }
