@@ -147,6 +147,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   }
 
   const tillOn = shop.snapshot?.ordering.settings.till ?? true;
+  // New order is a till screen, and takes the whole of a tablet or desktop: no side menu (RK, 1 Dec 2026, DAN-82).
+  const whole = pathname === CREATE_ORDER_ROUTE;
   // What a link shows: its name, and the name in the other language.
   // `sub`: one of the owner's views, which sit under Orders (RK, 30 Nov 2026, DAN-77).
   type Shown = { href: string; name: string; gloss: string; sub?: boolean };
@@ -164,8 +166,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
 
   return (
     // --corner: the room the corner tools take, so a page's title does not run under them (DAN-78).
-    <div className="min-h-dvh [--corner:7.5rem] md:grid md:grid-cols-[13.75rem_minmax(0,1fr)] md:[--corner:13rem]">
-      <aside className="chrome no-print hidden border-r border-rule bg-paper text-ink md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-y-auto">
+    <div className={`min-h-dvh [--corner:7.5rem] md:[--corner:13rem] ${whole ? "" : "md:grid md:grid-cols-[13.75rem_minmax(0,1fr)]"}`} data-whole={whole ? "true" : undefined}>
+      <aside className={`chrome no-print hidden border-r border-rule bg-paper text-ink ${whole ? "" : "md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-y-auto"}`}>
         {/* The seal: white on vermilion, as on the icon, in every theme. */}
         <Link href="/shop/orders" className="flex items-center gap-3 bg-seal px-4 py-4 text-on-seal">
           <DanGlyph height={44} />
@@ -267,7 +269,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         <CloudNotice session={session} />
         <ServerUpdateNotice session={session} />
 
-        <main id="main" className="px-3 pt-2.5 pb-24 md:px-8 md:pt-5 md:pb-10">
+        <main id="main" className={`px-3 pt-2.5 pb-24 ${whole ? "md:px-4 md:pt-3 md:pb-4" : "md:px-8 md:pt-5 md:pb-10"}`}>
           {children}
         </main>
 

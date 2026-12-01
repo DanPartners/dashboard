@@ -235,6 +235,12 @@ Controls are 44 pixels high everywhere, with 16 pixel text, so a phone shows mor
 
 On a phone the Orders page starts with one thin row (DAN-80): Board and List as two icons, then the board's columns, each a name and its count on one line. The row scrolls sideways when the columns do not all fit, and the column shown carries its colour as a line under its tab, so the heading beneath is not shown. **Create order** is a round button floating at the bottom right, above the bottom bar. Tablet and desktop keep the words, the button in the row and the column headings.
 
+### New order as a till screen
+
+On a tablet or desktop, new order is one screen and takes the whole of it (RK, 1 Dec 2026, DAN-82): Dan's side menu is not shown on this page, and **Back to orders** leaves it. The menu is on the left as a grid of tiles (number, name in both languages, price, photo when there is one, and how many are on the order), under the search and a strip of categories. The order is on the right and stays in view: quantities, bill add-ons, the total, a note or the customer's details, and the buttons that place it, **Pay later** first where the shop's payment rule offers it. Once placed, the panel says so, and the next tile tapped starts the next order. The till's keypad takes the place of the tiles in till mode.
+
+A phone keeps one section a page: the items as a list, then the bill. Which of the two is shown follows the window's width ([`src/lib/use-wide.ts`](src/lib/use-wide.ts)), so both are the same pieces of [`src/components/create-order.tsx`](src/components/create-order.tsx), placed differently.
+
 ### Focus mode
 
 ![Kitchen locked to the wok station](docs/screenshots/focus-kitchen.png)
