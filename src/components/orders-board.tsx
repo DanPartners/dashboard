@@ -32,6 +32,10 @@ import { writePersisted } from "@/lib/storage";
  * The Orders page: every order, as the board or as a list (kept per device),
  * with Create order beside the choice. A tablet locked to the orders board
  * shows the board, and nothing else.
+ *
+ * On a phone the top is one thin row (RK, 1 Dec 2026, DAN-80): Board and
+ * List as two icons, then the board's columns, one line of text high. Create
+ * order floats at the bottom right, above the bottom bar.
  */
 export function OrdersScreen() {
   const { t, locale } = useI18n();
@@ -41,11 +45,34 @@ export function OrdersScreen() {
   // Create order goes with the till, as the owner set it under Ordering & payments.
   const tillOn = shop.snapshot?.ordering.settings.till ?? true;
 
+  // Board or list on a phone: two icons, so the columns have the rest of the row.
+  const iconToggle = (
+    <div className="flex shrink-0" role="group" aria-label={t("ordersLayout")}>
+      {(["board", "list"] as const).map((choice) => (
+        <button
+          key={choice}
+          type="button"
+          aria-pressed={layout === choice}
+          aria-label={t(choice === "board" ? "ordersBoard" : "ordersList")}
+          title={t(choice === "board" ? "ordersBoard" : "ordersList")}
+          className={`grid size-11 cursor-pointer place-items-center border transition-colors duration-150 active:scale-[0.97] ${layout === choice ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft"}`}
+          onClick={() => writePersisted({ ordersLayout: choice })}
+          data-testid={`orders-layout-icon-${choice}`}
+        >
+          <svg viewBox="0 0 24 24" className="size-5" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            {choice === "board" ? <path d="M5 5v14M12 5v9M19 5v12" /> : <path d="M5 7h14M5 12h14M5 17h14" />}
+          </svg>
+        </button>
+      ))}
+    </div>
+  );
+
   return (
-    <div data-orders-layout={layout}>
+    // Room under the last ticket on a phone, so the floating button does not sit on its buttons.
+    <div className="pb-14 md:pb-0" data-orders-layout={layout}>
       {locked ? null : <PageTitle className="mb-4" title={t("ordersTitle")} gloss={locale === "zh-Hant" ? "Orders" : "訂單"} />}
       {locked ? null : (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-5 hidden flex-wrap items-center justify-between gap-3 md:flex">
           <div className="flex" role="group" aria-label={t("ordersLayout")}>
             {(["board", "list"] as const).map((choice) => (
               <button
@@ -76,12 +103,28 @@ export function OrdersScreen() {
       <AwaitingTransfers />
       {/* Every order, cancelled ones included: that is where a refund fails. */}
       <RefundFailures orders={shop.snapshot?.orders ?? []} />
-      {layout === "list" ? <OrdersList /> : <OrdersBoard />}
+      {/* On a phone the list has the two icons above it; the board takes them into its own row of tabs. */}
+      {layout === "list" && !locked ? <div className="mb-3 flex md:hidden">{iconToggle}</div> : null}
+      {layout === "list" ? <OrdersList /> : <OrdersBoard lead={locked ? null : iconToggle} />}
+      {/* On a phone, Create order floats in the thumb's corner, above the bottom bar. */}
+      {tillOn && !locked ? (
+        <Link
+          href={CREATE_ORDER_ROUTE}
+          aria-label={t("createOrder")}
+          title={t("createOrder")}
+          className="no-print fixed right-3 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-20 grid size-14 place-items-center rounded-full bg-accent text-on-accent shadow-lg shadow-ink/25 transition-transform duration-75 active:scale-[0.94] md:hidden"
+          data-testid="create-order-fab"
+        >
+          <svg viewBox="0 0 24 24" className="size-7" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </Link>
+      ) : null}
     </div>
   );
 }
 
-function OrdersBoard() {
+function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
   const { t, locale } = useI18n();
   const shop = useShop();
   const board = shop.snapshot?.board ?? DEFAULT_BOARD;
@@ -114,17 +157,30 @@ function OrdersBoard() {
         </p>
       ) : null}
 
-      <div className="-mx-1 mb-4 flex gap-2 overflow-x-auto px-1 md:hidden">
+      {/*
+        A phone's one row (DAN-80): Board or List, then the columns, each a
+        name and its count on one line. It scrolls sideways when they do not
+        all fit. The column shown carries its colour as a line beneath, where
+        the heading had it.
+      */}
+      <div className="-mx-1 mb-3 flex gap-1 overflow-x-auto px-1 md:hidden" data-testid="orders-row">
+        {lead}
         {board.columns.map((column) => (
           <button
             key={column.id}
             type="button"
             aria-pressed={focus === column.id}
-            className={`min-h-11 min-w-[4.75rem] flex-1 cursor-pointer border px-2 py-1 text-center font-display text-sm leading-tight transition-colors duration-150 ${focus === column.id ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft"}`}
-            onClick={() => setFocus(column.id)}
+            className={`flex min-h-11 flex-1 shrink-0 cursor-pointer items-center justify-center gap-1 border border-b-[3px] px-2 font-display text-sm leading-none whitespace-nowrap transition-colors duration-150 ${focus === column.id ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft"}`}
+            style={focus === column.id ? { borderBottomColor: shown(column.colour) } : undefined}
+            onClick={(event) => {
+              setFocus(column.id);
+              event.currentTarget.scrollIntoView({ inline: "nearest", block: "nearest" });
+            }}
+            data-testid="column-tab"
+            data-column={column.id}
           >
             {columnName(column, locale)}
-            <span className="mt-0.5 block tabular-nums">
+            <span className="tabular-nums" data-testid="tab-count">
               <Roll>{String(inColumn(column.id).length)}</Roll>
             </span>
           </button>
@@ -140,7 +196,8 @@ function OrdersBoard() {
           const list = inColumn(column.id).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
           return (
             <section key={column.id} className={focus === column.id ? "" : "hidden md:block"} aria-label={columnName(column, locale)} data-column={column.id}>
-              <div className="mb-3 flex items-baseline justify-between border-b-[3px] pb-2" style={{ borderColor: shown(column.colour) }}>
+              {/* Not on a phone: the tab above says the column and its count. */}
+              <div className="mb-3 hidden items-baseline justify-between border-b-[3px] pb-2 md:flex" style={{ borderColor: shown(column.colour) }}>
                 <h2 className="font-display text-2xl leading-none">
                   {columnName(column, locale)}
                   {columnGloss(column, locale) ? <span className="ml-2 font-zh text-sm text-ink-soft">{columnGloss(column, locale)}</span> : null}

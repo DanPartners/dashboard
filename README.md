@@ -233,6 +233,8 @@ There is no header (DAN-78): a phone taking orders needs the row. The top right 
 
 Controls are 44 pixels high everywhere, with 16 pixel text, so a phone shows more of the page. The bar at the bottom of a phone is 48.
 
+On a phone the Orders page starts with one thin row (DAN-80): Board and List as two icons, then the board's columns, each a name and its count on one line. The row scrolls sideways when the columns do not all fit, and the column shown carries its colour as a line under its tab, so the heading beneath is not shown. **Create order** is a round button floating at the bottom right, above the bottom bar. Tablet and desktop keep the words, the button in the row and the column headings.
+
 ### Focus mode
 
 ![Kitchen locked to the wok station](docs/screenshots/focus-kitchen.png)
