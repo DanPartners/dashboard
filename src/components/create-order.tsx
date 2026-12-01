@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { amountLabel, signedPence } from "@/lib/addons";
 import { isDanError } from "@/lib/errors";
 import { formatPence, orderLabel, paymentLabel, primaryName, secondaryName } from "@/lib/format";
@@ -113,6 +113,34 @@ export function CreateOrder() {
   const [step, go] = useSteps<OrderStep>(steps);
   // A tablet or desktop shows the whole order on one till screen; a phone takes it a page at a time (DAN-82).
   const wide = useWide();
+  // The till screen's order panel is as tall as the screen below where it
+  // starts. That is measured, not assumed: the focus line or a notice above
+  // moves it, and the buttons that place the order must stay on screen.
+  const tillRow = useRef<HTMLDivElement>(null);
+  const [panelTop, setPanelTop] = useState<number | null>(null);
+  useEffect(() => {
+    if (!wide || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const row = tillRow.current;
+      if (row) setPanelTop(Math.round(row.getBoundingClientRect().top + window.scrollY));
+    };
+    // The observer calls once when it starts, and again whenever the page above changes height.
+    const observer = new ResizeObserver(measure);
+    observer.observe(document.body);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [wide]);
+  // A new line is added at the foot of the order: the panel follows it, so what was just tapped is seen.
+  const slipScroll = useRef<HTMLDivElement>(null);
+  const lineCount = lines.length;
+  const seenLines = useRef(0);
+  useEffect(() => {
+    if (lineCount > seenLines.current) slipScroll.current?.scrollTo({ top: slipScroll.current.scrollHeight });
+    seenLines.current = lineCount;
+  }, [lineCount]);
   const place = stepPlace(steps, step);
 
   const exact = items.find((item) => String(item.number) === entry.digits);
@@ -368,9 +396,8 @@ export function CreateOrder() {
     );
 
   // The slip: what is on the order, the add-ons on the bill, and what it comes to.
-  const slipBlock = (
-    <div className="torn-wrap">
-      <section className="torn border border-b-0 border-rule bg-paper-raised p-4" data-testid="order-slip">
+  const slipLines = (
+    <>
         <ul className="divide-y divide-rule border-b border-rule">
           {lines.length === 0 ? <li className="py-4 text-ink-soft">{t("tillEmpty")}</li> : null}
           {slip.rows.map(({ key, draft, item, line, problem: wrong }) => (
@@ -438,12 +465,22 @@ export function CreateOrder() {
             })}
           </fieldset>
         ) : null}
-        <div className="mt-4 flex items-baseline justify-between">
-          <span className="font-display text-[0.72rem] tracking-[0.18em] uppercase text-ink-soft">{t("tillTotal")}</span>
-          <span className="font-display text-5xl" data-testid="slip-total">
-            {formatPence(total)}
-          </span>
-        </div>
+    </>
+  );
+  const slipTotal = (
+    <div className={`flex items-baseline justify-between ${wide ? "" : "mt-4"}`}>
+      <span className="font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("tillTotal")}</span>
+      <span className={`font-display ${wide ? "text-4xl" : "text-5xl"}`} data-testid="slip-total">
+        {formatPence(total)}
+      </span>
+    </div>
+  );
+  // A phone's bill: the whole slip, torn at the foot.
+  const slipBlock = (
+    <div className="torn-wrap">
+      <section className="torn border border-b-0 border-rule bg-paper-raised p-4" data-testid="order-slip">
+        {slipLines}
+        {slipTotal}
       </section>
     </div>
   );
@@ -565,24 +602,34 @@ export function CreateOrder() {
           )}
           {kindRow}
         </div>
-        <div className="mt-3 flex items-start gap-4 lg:gap-6">
+        <div ref={tillRow} className="mt-3 flex items-start gap-4 lg:gap-6">
           <div className="min-w-0 flex-1" data-testid="till-menu">
             {menuArea}
           </div>
-          {/* As tall as the screen allows, so the buttons that place the order are always in the same spot. */}
-          <aside className="sticky top-[3.75rem] flex h-[calc(100dvh-5.5rem)] w-80 shrink-0 flex-col lg:w-96" aria-label={t("newOrderBar")} data-testid="till-order">
+          {/*
+            As tall as the screen allows below where it starts, so the total and
+            the buttons that place the order are always in sight and in the same
+            spot, however long the order and whatever is above (DAN-83).
+          */}
+          <aside
+            className="sticky top-[3.75rem] flex h-[calc(100dvh-5.5rem)] w-80 shrink-0 flex-col lg:w-96"
+            style={panelTop === null ? undefined : { height: `calc(100dvh - ${panelTop + 16}px)` }}
+            aria-label={t("newOrderBar")}
+            data-testid="till-order"
+          >
             {sentBlock ?? (
               <>
-                <div className="min-h-0 flex-1 overflow-y-auto">
-                  {slipBlock}
+                <div ref={slipScroll} className="min-h-0 flex-1 overflow-y-auto border border-rule bg-paper-raised px-4 pb-2" data-testid="order-slip">
+                  {slipLines}
                   {detailed ? (
-                    <div className="mt-4 space-y-3" data-testid="order-details">
+                    <div className="mt-4 space-y-3 pb-2" data-testid="order-details">
                       {detailsFields}
                     </div>
                   ) : (
                     extraBlock
                   )}
                 </div>
+                <div className="shrink-0 border-x border-b border-rule bg-paper-raised px-4 py-3">{slipTotal}</div>
                 <div className="shrink-0 pt-3">
                   {mode === "till" ? null : problem}
                   {payBlock}
@@ -780,23 +827,28 @@ function DishTile({ item, inSlip, onPick }: { item: MenuItem; inSlip: number; on
       type="button"
       disabled={item.soldOut}
       onClick={() => onPick(item)}
-      className={`relative flex min-h-24 w-full cursor-pointer flex-col border bg-paper-raised text-left transition-transform duration-75 active:scale-[0.98] active:bg-paper-deep disabled:cursor-not-allowed disabled:opacity-50 ${inSlip > 0 ? "border-ink" : "border-rule"}`}
+      className={`flex min-h-28 w-full cursor-pointer flex-col gap-1 border bg-paper-raised p-2.5 text-left transition-transform duration-75 active:scale-[0.98] active:bg-paper-deep disabled:cursor-not-allowed disabled:opacity-50 ${inSlip > 0 ? "border-ink" : "border-rule"}`}
       data-testid="menu-picker-dish"
       data-number={item.number}
     >
-      <DishPhoto photo={item.photo} size="thumb" className="h-20 w-full" />
-      <span className="flex flex-1 flex-col gap-1 p-2.5">
-        <span className="flex items-baseline justify-between gap-2">
-          <span className="font-display text-xl leading-none text-accent-ink">{item.number}</span>
-          {inSlip > 0 ? (
-            <span className="bg-ink px-1.5 py-0.5 font-display text-sm leading-none text-paper" aria-label={`${t("createInSlip")} ${inSlip}`} data-testid="tile-count">
-              ×{inSlip}
-            </span>
-          ) : null}
-        </span>
-        <span className="line-clamp-2 leading-tight">{primaryName(item.nameEn, item.nameZh, locale)}</span>
-        <span className="line-clamp-1 font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
-        <span className="mt-auto pt-1 font-display">{item.soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
+      {/*
+        The photo is a thumb beside the number, not a band across the tile:
+        more rows fit a screen, and the name keeps the tile's whole width,
+        since the name is what staff read (DAN-83).
+      */}
+      <span className="flex items-start justify-between gap-2">
+        <span className="font-display text-xl leading-none text-accent-ink">{item.number}</span>
+        <DishPhoto photo={item.photo} size="thumb" className="size-10 shrink-0" />
+      </span>
+      <span className="line-clamp-2 leading-tight">{primaryName(item.nameEn, item.nameZh, locale)}</span>
+      <span className="line-clamp-1 font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
+      <span className="mt-auto flex items-baseline justify-between gap-2 pt-1">
+        <span className="font-display">{item.soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
+        {inSlip > 0 ? (
+          <span className="bg-ink px-1.5 py-0.5 font-display text-sm leading-none text-paper" aria-label={`${t("createInSlip")} ${inSlip}`} data-testid="tile-count">
+            ×{inSlip}
+          </span>
+        ) : null}
       </span>
     </button>
   );
