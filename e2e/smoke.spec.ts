@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openTill } from "./create-order";
+import { openTill, placeOrder } from "./create-order";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -11,6 +11,9 @@ test("an unreachable server gets a clear error, then the demo can take an order"
   await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
   // The first page signs in through the Dan cloud; a shop's own server is one link away.
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  // It is the owner's page: staff sign in with their PIN on the tablets in the shop (DAN-79).
+  await expect(page.getByRole("button", { name: "Staff PIN" })).toHaveCount(0);
+  await expect(page.getByTestId("staff-where")).toContainText("tablets in your shop");
   await page.getByTestId("use-shop-server").click();
   await expect(page.getByRole("heading", { name: "Connect" })).toBeVisible();
   await page.getByLabel("Shop server").fill("http://127.0.0.1:9");
@@ -28,7 +31,8 @@ test("an unreachable server gets a clear error, then the demo can take an order"
   await page.getByRole("button", { name: "1", exact: true }).click();
   await expect(page.getByText("Egg fried rice · 蛋炒飯")).toBeVisible();
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("button", { name: "Send to kitchen" }).click();
+  // Saying how it is paid sends it (DAN-75).
+  await placeOrder(page, "cash");
   await expect(page.getByText(/Sent to the kitchen/)).toBeVisible();
   await page.getByRole("link", { name: "View ticket" }).click();
 

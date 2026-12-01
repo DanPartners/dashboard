@@ -1,6 +1,6 @@
 import { FEATURES } from "../src/lib/features";
 import { expect, test } from "@playwright/test";
-import { openTill } from "./create-order";
+import { backToOrders, openTill, placeOrder } from "./create-order";
 import { openSettings } from "./settings";
 
 const out = "docs/screenshots";
@@ -31,6 +31,8 @@ test("capture the connect screen and the counter", async ({ page }) => {
   await page.screenshot({ path: `${out}/orders-list.png` });
   await page.getByTestId("orders-layout-board").click();
   await page.locator("section[data-column='new'] article").first().getByTestId("docket-edit").click();
+  // What is on the order is a section of its own on the order's page (DAN-77).
+  await page.getByTestId("order-open-items").click();
   const editor = page.getByTestId("order-editor");
   await editor.locator('[data-testid="edit-line"][data-number="42"]').getByRole("button", { name: "Remove" }).click();
   await editor.getByTestId("edit-add-search").fill("81");
@@ -42,13 +44,18 @@ test("capture the connect screen and the counter", async ({ page }) => {
   // Create order: picked from the menu, then keyed on the till.
   await page.getByRole("link", { name: /^Orders/ }).first().click();
   await page.getByTestId("create-order").filter({ visible: true }).click();
+  // New order is one till screen: the menu's tiles on the left, the order on the right (DAN-82).
   const picker = page.getByTestId("menu-picker");
   await picker.locator('[data-number="1"]').click();
   await picker.locator('[data-number="3"]').click();
   await picker.locator('[data-number="3"]').click();
+  const order = page.getByTestId("till-order");
+  await expect(order.locator('[data-testid="slip-line"][data-number="3"]').getByTestId("slip-qty")).toHaveText("2");
   await page.screenshot({ path: `${out}/create-order.png` });
   await page.reload();
 
+  // The till screen has no side menu (DAN-82): back to the orders first.
+  await backToOrders(page);
   await openTill(page);
   await page.getByRole("button", { name: "4", exact: true }).click();
   await page.getByRole("button", { name: "2", exact: true }).click();
@@ -58,7 +65,8 @@ test("capture the connect screen and the counter", async ({ page }) => {
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByText("Crispy chilli beef").first()).toBeVisible();
   await page.screenshot({ path: `${out}/till.png` });
-  await page.getByRole("button", { name: "Send to kitchen" }).click();
+  // Saying how it is paid sends it (DAN-75).
+  await placeOrder(page);
   await page.getByRole("link", { name: "View ticket" }).click();
   await expect(page.getByTestId("ticket-slip")).toContainText("GOLDEN DRAGON");
   await page.screenshot({ path: `${out}/ticket.png` });

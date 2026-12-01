@@ -1,6 +1,6 @@
 import { expectPinCannotSee, openSettings, STAFF_NAME } from "./settings";
 import { expect, test, type Page } from "@playwright/test";
-import { openTill } from "./create-order";
+import { openTill, placeOrder } from "./create-order";
 import { hasCloud } from "./settings";
 
 /**
@@ -77,7 +77,8 @@ test("the counter PIN runs service but cannot see sales or edit dishes", async (
   }
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByText("Egg fried rice").first()).toBeVisible();
-  await page.getByRole("button", { name: "Send to kitchen" }).click();
+  // Saying how it is paid sends it (DAN-75).
+  await placeOrder(page);
   await expect(page.getByText(/Sent to the kitchen/)).toBeVisible();
   await page.getByRole("link", { name: "View ticket" }).click();
   const slip = page.getByTestId("ticket-slip");

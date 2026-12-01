@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectPinCannotSee, openSettings, STAFF_NAME } from "./settings";
-import { openTill } from "./create-order";
+import { backToOrders, openTill, placeOrder } from "./create-order";
 import { cloudOn, cloudSkip, joinNewShop } from "./cloud-join";
 
 /**
@@ -64,8 +64,10 @@ test("in the demo, the owner adds a station, moves a dish to it and renames anot
   await openTill(page);
   for (const key of ["8", "1"]) await page.getByRole("button", { name: key, exact: true }).click();
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("button", { name: "Send to kitchen" }).click();
+  // Saying how it is paid sends it (DAN-75).
+  await placeOrder(page);
   await expect(page.getByText(/Sent to the kitchen/)).toBeVisible();
+  await backToOrders(page);
   await page.getByRole("link", { name: /^Kitchen/ }).click();
   const picker = page.getByTestId("station-picker");
   await expect(picker.getByRole("button")).toHaveText(["All stations", "Hot line 鑊", "Fryer 炸爐", "Rice 飯", "Counter 櫃檯", "Bar "]);
@@ -115,7 +117,23 @@ test("a restaurant in the cloud can have no stations at all", async ({ page }) =
   test.setTimeout(120_000);
   await joinNewShop(page, "Restaurant", "stations");
 
-  // Every station goes: there are no dishes on them yet.
+  // A restaurant starts with starter dishes, each on a station, and a station with dishes on it
+  // cannot go. So the starter dishes go first (they are drafts the owner may delete).
+  await page.getByRole("link", { name: /^Menu/ }).click();
+  await expect(page.getByTestId("draft-badge").first()).toBeVisible();
+  for (const tab of await page.getByTestId("menu-categories").getByRole("button").all()) {
+    await tab.click();
+    const dishes = page.getByTestId("menu-row-open");
+    for (let left = await dishes.count(); left > 0; left -= 1) {
+      await dishes.first().click();
+      await page.getByTestId("dish-remove").click();
+      await page.getByTestId("dish-remove-confirm").click();
+      // The row is gone before the next is opened.
+      await expect(dishes).toHaveCount(left - 1);
+    }
+  }
+
+  // Every station goes: there are no dishes on them now.
   await openSettings(page, "flow");
   const section = page.getByTestId("stations-section");
   const rows = section.getByTestId("station-row");
@@ -130,24 +148,28 @@ test("a restaurant in the cloud can have no stations at all", async ({ page }) =
 
   // A dish has no station to choose, and the kitchen screen has nothing to filter by.
   await page.getByRole("link", { name: /^Menu/ }).click();
-  await page.getByTestId("menu-tools").getByRole("button", { name: "Add category" }).click();
+  await page.getByTestId("menu-tools").getByRole("button", { name: /^(Add category|Edit categories)$/ }).click();
+  const had = await page.getByTestId("category-row").count();
   await page.getByTestId("category-new").getByLabel("Name", { exact: true }).fill("Bread");
   await page.getByTestId("category-new").getByRole("button", { name: "Add category" }).click();
-  await expect(page.getByTestId("category-row")).toHaveCount(1);
+  await expect(page.getByTestId("category-row")).toHaveCount(had + 1);
   await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: "Add dish" }).click();
   const dish = page.getByTestId("dish-form");
   await expect(dish.locator('select[name="dish-station"]')).toHaveCount(0);
+  const loaf = await dish.locator('input[name="dish-number"]').inputValue();
   await dish.locator('input[name="dish-name"]').fill("Loaf");
   await dish.locator('input[name="dish-price"]').fill("3");
   await dish.getByRole("button", { name: "Add to menu" }).click();
   await expect(page.getByTestId("menu-notice")).toHaveText("Added.");
 
   await openTill(page);
-  await page.getByRole("button", { name: "1", exact: true }).click();
+  for (const key of loaf) await page.getByRole("button", { name: key, exact: true }).click();
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("button", { name: "Send to kitchen" }).click();
+  // Saying how it is paid sends it (DAN-75).
+  await placeOrder(page);
   await expect(page.getByText(/Sent to the kitchen/)).toBeVisible();
+  await backToOrders(page);
   await page.getByRole("link", { name: /^Kitchen/ }).click();
   await expect(page.getByTestId("station-picker")).toHaveCount(0);
   const ticket = page.getByTestId("kitchen-ticket").first();

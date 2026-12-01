@@ -1,7 +1,7 @@
 import { execSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import { STAFF_NAME } from "./settings";
-import { openTill } from "./create-order";
+import { openTill, placeOrder } from "./create-order";
 
 /**
  * The counter moves to the Dan cloud when the shop server stops, and back when
@@ -64,7 +64,8 @@ test("the counter carries on through the cloud while the shop server is down, th
     await page.getByRole("button", { name: key === "×" ? "Times" : key, exact: true }).click();
   }
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("button", { name: "Send to kitchen" }).click();
+  // Saying how it is paid sends it (DAN-75).
+  await placeOrder(page);
   await expect(page.getByText(/Sent to the kitchen/)).toBeVisible();
 
   // With the shop server away, the cloud numbers it from 9001.

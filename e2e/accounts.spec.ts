@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { expectPinCannotSee, openSettings } from "./settings";
 import { expect, test, type Page } from "@playwright/test";
-import { openTill } from "./create-order";
-import { chooseKindAndSkipSetup } from "./cloud-join";
+import { backToOrders, openTill, placeOrder } from "./create-order";
+import { chooseKindAndSkipSetup, finishJoining } from "./cloud-join";
 
 /**
  * Accounts in the Dan cloud, end to end: the waiting list, an invite link made
@@ -55,7 +55,7 @@ async function signOut(page: Page) {
 
 test("a business joins from the waiting list, builds its menu, takes an order and signs in again", async ({ page, browser, request }) => {
   test.skip(!on, "Needs a running Dan cloud and its command; see the comment at the top.");
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const stamp = Date.now().toString(36);
   const email = `owner-${stamp}@e2e.example`;
   const shopName = `E2E Bakery ${stamp}`;
@@ -68,6 +68,8 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await ready(page);
+  // The waiting list has a page of its own, one tap from the sign-in (DAN-77).
+  await page.getByTestId("open-waitlist").click();
   const waitlist = page.getByTestId("waitlist");
   await waitlist.getByLabel("Your email").fill("someone@nodot");
   await waitlist.getByRole("button", { name: "Join the waiting list" }).click();
@@ -75,6 +77,7 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await waitlist.getByLabel("Your email").fill(email);
   await waitlist.getByRole("button", { name: "Join the waiting list" }).click();
   await expect(page.getByTestId("waitlist-done")).toContainText("You are on the list");
+  await page.getByTestId("waitlist-back").click();
 
   // Nobody can sign in with it yet.
   await page.getByLabel("Email", { exact: true }).fill(email);
@@ -92,24 +95,30 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await expect(page.getByTestId("join-email")).toHaveText(email);
   // The token is taken out of the address bar.
   expect(new URL(page.url()).hash).toBe("");
+  // Joining is a page a step (DAN-77): who you are, then your shop.
   await page.getByLabel("Your name").fill("Mei Chan");
+  // A password too short to be one is caught here, before the shop is asked about.
+  await page.getByLabel("Choose a password").fill("short");
+  await page.getByTestId("step-next").click();
+  await expect(page.getByTestId("join-error")).toContainText("at least 10 characters");
+  await page.getByLabel("Choose a password").fill(password);
+  await page.getByTestId("step-next").click();
+  await expect(page.getByTestId("join")).toHaveAttribute("data-step", "shop");
   await page.getByLabel("Shop name").fill(shopName);
   await expect(page.getByLabel("Address name")).toHaveValue(address);
   await expect(page.getByTestId("join-address")).toHaveAttribute("data-available", "true");
   await expect(page.getByTestId("join-address")).toContainText("is free.");
-  // A name someone else has, or one Dan keeps, is not available.
-  await page.getByLabel("Address name").fill("goldendragon");
-  await expect(page.getByTestId("join-address")).toHaveAttribute("data-available", "false");
+  // A name Dan keeps is not available. (One another shop has is tried further down, once this shop has its name.)
   await page.getByLabel("Address name").fill("support");
   await expect(page.getByTestId("join-address")).toHaveAttribute("data-available", "false");
   await page.getByLabel("Address name").fill(address);
   await expect(page.getByTestId("join-address")).toHaveAttribute("data-available", "true");
-  // A weak password is refused by the cloud, and the invite still works.
-  await page.getByLabel("Choose a password").fill("password123");
-  await page.getByRole("button", { name: "Create my shop" }).click();
-  await expect(page.getByTestId("join-error")).toContainText("at least 10 characters");
-  await page.getByLabel("Choose a password").fill(password);
-  await page.getByRole("button", { name: "Create my shop" }).click();
+  // Back keeps what was typed.
+  await page.getByTestId("step-back").click();
+  await expect(page.getByLabel("Your name")).toHaveValue("Mei Chan");
+  await page.getByTestId("step-next").click();
+  await expect(page.getByLabel("Shop name")).toHaveValue(shopName);
+  await finishJoining(page);
 
   // A new shop opens on the guided setup, in the cloud. The business type is chosen there (not on the invite page).
   await expect(page.getByLabel("Restaurant")).toHaveCount(0);
@@ -122,44 +131,53 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await expect(page.getByTestId("signed-in-as").first()).toContainText("Owner");
   await expect(page.getByText(shopName).first()).toBeVisible();
 
-  // Categories, then dishes.
-  await page.getByTestId("menu-tools").getByRole("button", { name: "Add category" }).click();
+  // Categories, then dishes. The restaurant's starter menu is already there, so counts are from what it has.
+  await page.getByTestId("menu-tools").getByRole("button", { name: /^(Add category|Edit categories)$/ }).click();
   const newCategory = page.getByTestId("category-new");
+  const categoryRows = page.getByTestId("category-row");
+  const had = await categoryRows.count();
   await newCategory.getByRole("button", { name: "Add category" }).click();
   await expect(page.getByTestId("category-error")).toContainText("needs a name");
   await newCategory.getByLabel("Name", { exact: true }).fill("Bread");
   await newCategory.getByRole("button", { name: "Add category" }).click();
-  await expect(page.getByTestId("category-row")).toHaveCount(1);
+  await expect(categoryRows).toHaveCount(had + 1);
   await newCategory.getByLabel("Name", { exact: true }).fill("Drinks");
   await newCategory.getByLabel("Chinese name (optional)").fill("飲品");
   await newCategory.getByRole("button", { name: "Add category" }).click();
-  await expect(page.getByTestId("category-row")).toHaveCount(2);
-  // Drinks moves first, then goes: it is empty.
+  await expect(categoryRows).toHaveCount(had + 2);
+  // Drinks moves above Bread, then goes: it is empty.
   await page.getByRole("button", { name: "Move up: Drinks" }).click();
-  await expect(page.getByTestId("category-row").first()).toHaveAttribute("data-category", "Drinks");
-  await page.getByTestId("category-row").first().getByRole("button", { name: "Remove" }).click();
-  await expect(page.getByTestId("category-row")).toHaveCount(1);
+  await expect(categoryRows.nth(had)).toHaveAttribute("data-category", "Drinks");
+  await expect(categoryRows.nth(had + 1)).toHaveAttribute("data-category", "Bread");
+  await categoryRows.nth(had).getByRole("button", { name: "Remove" }).click();
+  await expect(categoryRows).toHaveCount(had + 1);
   await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: /^Bread/ }).filter({ visible: true }).click();
   await expect(page.getByTestId("category-empty")).toBeVisible();
 
   await page.getByRole("button", { name: "Add dish" }).click();
   const dish = page.getByTestId("dish-form");
-  await expect(dish.locator('input[name="dish-number"]')).toHaveValue("1");
+  // The form offers the next free number, after the starter dishes.
+  const loaf = Number(await dish.locator('input[name="dish-number"]').inputValue());
+  expect(loaf).toBeGreaterThan(0);
   await dish.getByRole("button", { name: "Add to menu" }).click();
   await expect(page.getByTestId("dish-error")).toContainText("Check the number, names and price");
   await dish.locator('input[name="dish-name"]').fill("Sourdough loaf");
   await dish.locator('input[name="dish-price"]').fill("4.50");
+  // Allergens are their own section of the item editor; Add works from any of them (DAN-77).
+  await page.getByTestId("dish-section-carries").click();
   await dish.getByLabel("Gluten").check();
   await dish.getByRole("button", { name: "Add to menu" }).click();
   await expect(page.getByTestId("menu-notice")).toHaveText("Added.");
-  await expect(page.getByRole("button", { name: /Sourdough loaf/ })).toContainText("£4.50");
+  // (A row has more than one button named after its dish: the row itself comes first.)
+  await expect(page.getByRole("button", { name: /Sourdough loaf/ }).first()).toContainText("£4.50");
   // A second dish, then it is removed for good.
   await page.getByRole("button", { name: "Add dish" }).click();
-  await expect(dish.locator('input[name="dish-number"]')).toHaveValue("2");
+  await expect(dish.locator('input[name="dish-number"]')).toHaveValue(String(loaf + 1));
   await dish.locator('input[name="dish-name"]').fill("Stale loaf");
   await dish.locator('input[name="dish-price"]').fill("1");
   await dish.getByRole("button", { name: "Add to menu" }).click();
-  await page.getByRole("button", { name: /Stale loaf/ }).click();
+  await page.getByRole("button", { name: /Stale loaf/ }).first().click();
   await page.getByTestId("dish-remove").click();
   await page.getByTestId("dish-remove-confirm").click();
   await expect(page.getByTestId("menu-notice")).toHaveText("Removed.");
@@ -178,13 +196,16 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   // Staff, each with their own name and PIN (DAN-44). There is no shared PIN.
   await openSettings(page, "staff");
   const staff = page.getByTestId("staff-settings").filter({ visible: true });
-  await expect(staff.getByTestId("address-name")).toHaveText(address);
+  // A PIN works only in a shop that has the shop server (DAN-79). This shop has none:
+  // the page says so, with the way to buy it, and staff can still be added ready for then.
+  await expect(staff.getByTestId("staff-needs-server")).toContainText("Staff PINs need the shop server");
+  await expect(staff.getByTestId("staff-to-subscription")).toBeVisible();
   await expect(staff.getByTestId("staff-empty")).toBeVisible();
   page.once("dialog", (dialog) => void dialog.accept());
   await staff.getByLabel("Name", { exact: true }).fill("Kit Chan");
   await staff.getByLabel("Their PIN").fill("2468");
   await staff.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.getByTestId("staff-status")).toContainText("Kit Chan can sign in now");
+  await expect(page.getByTestId("staff-status")).toContainText("Kit Chan is added. They can sign in once your shop has the shop server.");
   await expect(staff.getByTestId("staff-name")).toHaveText(["Kit Chan"]);
   page.once("dialog", (dialog) => void dialog.accept());
   await staff.getByLabel("Name", { exact: true }).fill("kit chan");
@@ -194,12 +215,13 @@ test("a business joins from the waiting list, builds its menu, takes an order an
 
   // An order at the till: with no shop machine, the cloud numbers it at once, from 1.
   await openTill(page);
-  await page.getByRole("button", { name: "1", exact: true }).click();
+  for (const key of String(loaf)) await page.getByRole("button", { name: key, exact: true }).click();
   await expect(page.getByText("Sourdough loaf").first()).toBeVisible();
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("button", { name: "Send to kitchen" }).click();
+  // Saying how it is paid sends it (DAN-75).
+  await placeOrder(page);
   await expect(page.getByText(/Sent to the kitchen/)).toBeVisible();
-  await page.getByRole("link", { name: /^Orders/ }).first().click();
+  await backToOrders(page);
   await expect(page.getByTestId("docket-number").first()).toContainText("1");
 
   // The shop answers customers already: the cloud's one address, naming the shop (DAN-45).
@@ -223,41 +245,41 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
   await expect(page.getByTestId("docket-number").first()).toContainText("1");
 
-  // A staff member's own name and PIN, with the shop's address name remembered on this device.
+  // Staff do not sign in here (RK, 1 Dec 2026, DAN-79): a PIN is for a shop that has the
+  // shop server, and staff use it on the tablets in the shop. The page says so.
   await signOut(page);
-  await signIn.getByRole("button", { name: "Staff PIN" }).click();
-  await expect(signIn.getByLabel("Shop address name")).toHaveValue(address);
-  await signIn.getByLabel("Your name").fill("KIT CHAN");
-  await signIn.getByLabel("PIN", { exact: true }).fill("0000");
-  await signIn.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByTestId("sign-in-error")).toContainText("not recognised");
-  await signIn.getByLabel("Shop address name").fill("no-such-shop-anywhere");
-  await signIn.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByTestId("sign-in-error")).toContainText("No shop has that address name");
-  await signIn.getByLabel("Shop address name").fill(address);
-  await signIn.getByLabel("PIN", { exact: true }).fill("2468");
-  await signIn.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-  await expect(page.getByTestId("signed-in-as").first()).toContainText("Kit Chan");
-  await page.getByRole("link", { name: /^Menu/ }).click();
-  await expect(page.getByTestId("menu-counter-note")).toBeVisible();
-  await expect(page.getByTestId("menu-tools")).toHaveCount(0);
-  await expectPinCannotSee(page, "shop");
-  await expect(page.getByTestId("shop-details")).toHaveCount(0);
-  await expectPinCannotSee(page, "staff");
-  await expect(page.getByTestId("staff-settings")).toHaveCount(0);
-  // Staff never see who took an order.
-  await page.goto("/shop/orders");
-  await expect(page.getByTestId("docket-number").first()).toBeVisible();
-  await expect(page.getByTestId("order-taken-by")).toHaveCount(0);
+  await expect(signIn.getByRole("button", { name: "Staff PIN" })).toHaveCount(0);
+  await expect(signIn.getByLabel("Shop address name")).toHaveCount(0);
+  await expect(page.getByTestId("staff-where").filter({ visible: true })).toContainText("tablets in your shop");
+  const staffIn = async (pin: string) => {
+    const answer = await request.post(`${cloud}/graphql`, {
+      headers: { origin: "http://localhost:3000" },
+      data: {
+        query: "mutation($s: String!, $n: String!, $p: String!) { signInStaff(shop: $s, name: $n, pin: $p) { staff { name role } } }",
+        variables: { s: address, n: "KIT CHAN", p: pin },
+      },
+    });
+    return (await answer.json()) as { data?: { signInStaff?: { staff: { name: string; role: string } } } | null; errors?: { extensions?: { code?: string } }[] };
+  };
+  // With no shop server the cloud refuses the right PIN, and says why.
+  expect((await staffIn("2468")).errors?.[0]?.extensions?.code).toBe("shop_server_needed");
+  // Dan switches the shop server on: the PIN is taken, so a tablet at the shop's machine can
+  // carry on through the cloud. A wrong PIN is still refused, and a name is any capitals.
+  danCloud("shop", "activate", address, "--without-payment");
+  expect((await staffIn("0000")).errors?.[0]?.extensions?.code).toBe("unauthorized");
+  expect((await staffIn("2468")).data?.signInStaff?.staff).toEqual({ name: "Kit Chan", role: "counter" });
+  // What staff can and cannot do once signed in is checked where they sign in, at a shop's
+  // machine: e2e/real-server.spec.ts and e2e/settings.spec.ts.
 
   // The owner sees who did what: the activity log, and who took each order.
-  await signOut(page);
-  await signIn.getByRole("button", { name: "Owner", exact: true }).click();
   await signIn.getByLabel("Email", { exact: true }).fill(email);
   await signIn.getByLabel("Password").fill(password);
   await signIn.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  // With the shop server on, Settings, Staff no longer says one is needed.
+  await openSettings(page, "staff");
+  await expect(page.getByTestId("staff-settings").filter({ visible: true }).getByTestId("staff-where")).toBeVisible();
+  await expect(page.getByTestId("staff-needs-server")).toHaveCount(0);
   await openSettings(page, "staff");
   await page.getByTestId("activity-link").filter({ visible: true }).click();
   const log = page.getByTestId("activity").filter({ visible: true });
@@ -270,6 +292,16 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   const stranger = await (await browser.newContext()).newPage();
   await stranger.goto(invite);
   await expect(stranger.getByTestId("link-invalid")).toContainText("has been used or has run out");
+  // Someone else, invited after, cannot take this shop's address name.
+  const second = await (await browser.newContext()).newPage();
+  await second.goto(linkIn(danCloud("waitlist", "invite", `second-${stamp}@e2e.example`), "join"));
+  await second.getByLabel("Your name").fill("Jo Park");
+  await second.getByLabel("Choose a password").fill(password);
+  await second.getByTestId("step-next").click();
+  await second.getByLabel("Shop name").fill("Another Bakery");
+  await second.getByLabel("Address name").fill(address);
+  await expect(second.getByTestId("join-address")).toHaveAttribute("data-available", "false");
+  await second.close();
   await stranger.goto("/join");
   await expect(stranger.getByTestId("link-invalid")).toBeVisible();
 
@@ -293,5 +325,6 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await stranger.goto(reset);
   await expect(stranger.getByTestId("link-invalid")).toBeVisible();
 
-  expect(danCloud("shop", "list")).toMatch(new RegExp(`${shopName}\\s+${address}\\s+cloud\\s+${email}`));
+  // Its shop server was switched on above, so the list says both.
+  expect(danCloud("shop", "list")).toMatch(new RegExp(`${shopName}\\s+${address}\\s+cloud \\+ shop server\\s+${email}`));
 });

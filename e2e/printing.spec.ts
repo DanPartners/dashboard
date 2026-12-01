@@ -2,7 +2,7 @@ import { execSync } from "node:child_process";
 import { openSettings, STAFF_NAME } from "./settings";
 import fs from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { openTill } from "./create-order";
+import { openTill, placeOrder } from "./create-order";
 
 /**
  * Printing on the shop's network printers, end to end: the owner adds a
@@ -61,7 +61,8 @@ async function sell(page: Page) {
   await openTill(page);
   for (const key of ["8", "1"]) await page.getByRole("button", { name: key, exact: true }).click();
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("button", { name: "Send to kitchen" }).click();
+  // Saying how it is paid sends it (DAN-75).
+  await placeOrder(page);
   await expect(page.getByText(/Sent to the kitchen/)).toBeVisible();
 }
 

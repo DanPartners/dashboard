@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectPinCannotSee, openSettings, STAFF_NAME } from "./settings";
-import { openTill } from "./create-order";
+import { backToOrders, openTill, placeOrder } from "./create-order";
 import { cloudOn, cloudSkip, joinNewShop } from "./cloud-join";
 
 /**
@@ -48,7 +48,8 @@ test("in the demo, the owner adds a view, locks a tablet to it, gives it a sound
   await openSettings(page, "flow");
   const section = page.getByTestId("views-section");
   const rows = section.getByTestId("view-row");
-  await expect(rows).toHaveCount(2);
+  // A restaurant starts with three: Kitchen, Pass and Checkout (DAN-75).
+  await expect(rows).toHaveCount(3);
   const kitchen = section.locator('[data-view="kitchen"]');
   await expect(kitchen.getByLabel("Name: Kitchen")).toHaveValue("Kitchen");
   await expect(kitchen.getByLabel("Make: Kitchen")).toBeChecked();
@@ -58,15 +59,18 @@ test("in the demo, the owner adds a view, locks a tablet to it, gives it a sound
   await expect(pass.getByLabel("Hand over: Pass")).toBeChecked();
   await expect(pass.getByLabel("Ready: Pass")).toBeChecked();
   await expect(pass.getByLabel("Preparing: Pass")).not.toBeChecked();
+  // Checkout lists the bills still to pay: the orders that are completed.
+  const checkout = section.locator('[data-view="checkout"]');
+  await expect(checkout.getByLabel("Checkout: Checkout")).toBeChecked();
   await expect(section.getByRole("button", { name: "Save views" })).toBeDisabled();
 
   // A new view needs a name. Packing shows what is being prepared, nothing else.
   await section.getByRole("button", { name: "Add view" }).click();
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(4);
   await section.getByRole("button", { name: "Save views" }).click();
   await expect(section.getByTestId("views-status")).toContainText("needs a name");
-  await rows.nth(2).getByPlaceholder("Name", { exact: true }).fill("Packing");
-  await rows.nth(2).getByLabel("Preparing: Packing").check();
+  await rows.nth(3).getByPlaceholder("Name", { exact: true }).fill("Packing");
+  await rows.nth(3).getByLabel("Preparing: Packing").check();
   await section.getByRole("button", { name: "Save views" }).click();
   await expect(section.getByTestId("views-status")).toHaveText("Saved.");
   await expect(section.locator('[data-view="packing"]')).toBeVisible();
@@ -138,7 +142,7 @@ test("in the demo, the owner adds a view, locks a tablet to it, gives it a sound
 
   // Packing goes: out of the menu, and its sound with it. A tablet on it is told.
   await section.getByRole("button", { name: "Remove: Packing" }).click();
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(3);
   await section.getByRole("button", { name: "Save views" }).click();
   await expect(section.getByTestId("views-status")).toHaveText("Saved.");
   await expect(page.getByRole("link", { name: /^Packing/ })).toHaveCount(0);
@@ -162,6 +166,9 @@ test("in the demo, the owner adds a view, locks a tablet to it, gives it a sound
   await expect(section.getByTestId("views-status")).toHaveText("Views reset.");
   await expect(kitchen.getByLabel("Name: Kitchen")).toHaveValue("Kitchen");
   await expect(kitchen.getByLabel("New: Kitchen")).toBeChecked();
+  // Reset gives the three a restaurant starts with, Checkout among them (DAN-75).
+  await expect(rows).toHaveCount(3);
+  await expect(section.locator('[data-view="checkout"]')).toBeVisible();
   await expect(kitchen.getByLabel("Boxing: Kitchen")).toBeChecked();
   await expect(page.getByRole("link", { name: /^Kitchen/ })).toBeVisible();
 });
@@ -207,34 +214,47 @@ test("an online shop in the cloud starts with three columns and no views, and ca
   await expect(section.getByTestId("views-none")).toBeVisible();
   await expect(page.getByTestId("stations-section").getByTestId("stations-none")).toBeVisible();
   await expect(page.getByTestId("sounds-section").getByTestId("sound-list")).toContainText("No sounds.");
-  // Focus mode offers the till and the orders board only.
-  await page.getByTestId("focus-button").first().click();
+  // An online shop starts with the till off (DAN-56): focus mode offers the orders board
+  // only. Once the owner switches the till on, it offers the till as well.
   const dialog = page.getByTestId("focus-dialog");
+  await page.getByTestId("focus-button").first().click();
   await expect(dialog.getByTestId("focus-board")).toBeVisible();
+  await expect(dialog.locator("button[data-testid^='focus-']")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await openSettings(page, "ordering");
+  await page.getByTestId("switch-till").filter({ visible: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByTestId("ordering-message").filter({ visible: true })).toHaveAttribute("role", "status");
+  await page.getByTestId("focus-button").first().click();
   await expect(dialog.getByTestId("focus-till")).toBeVisible();
   await expect(dialog.locator("button[data-testid^='focus-']")).toHaveCount(2);
   await page.keyboard.press("Escape");
 
   // The online shop says Shop and Product where a restaurant says Menu and Dish.
   // An order goes New, Ready, Completed: two taps.
+  // The shop's starter products are already there (drafts), so counts are from what it has.
   await page.getByRole("link", { name: /^Shop/ }).click();
-  await page.getByTestId("menu-tools").getByRole("button", { name: "Add category" }).click();
+  await page.getByTestId("menu-tools").getByRole("button", { name: /^(Add category|Edit categories)$/ }).click();
+  const had = await page.getByTestId("category-row").count();
   await page.getByTestId("category-new").getByLabel("Name", { exact: true }).fill("Candles");
   await page.getByTestId("category-new").getByRole("button", { name: "Add category" }).click();
-  await expect(page.getByTestId("category-row")).toHaveCount(1);
+  await expect(page.getByTestId("category-row")).toHaveCount(had + 1);
   await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: "Add product" }).click();
   const dish = page.getByTestId("dish-form");
+  // The form offers the next free number, after the starter products.
+  const candle = await dish.locator('input[name="dish-number"]').inputValue();
   await dish.locator('input[name="dish-name"]').fill("Beeswax candle");
   await dish.locator('input[name="dish-price"]').fill("6");
   await dish.getByRole("button", { name: "Add to shop" }).click();
   await expect(page.getByTestId("menu-notice")).toHaveText("Added.");
   await openTill(page);
-  await page.getByRole("button", { name: "1", exact: true }).click();
+  for (const key of candle) await page.getByRole("button", { name: key, exact: true }).click();
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("button", { name: "Place order" }).click();
+  // Saying how it is paid places it (DAN-75). A shop with no kitchen "places" an order.
+  await placeOrder(page);
   await expect(page.getByText(/Order placed/)).toBeVisible();
-  await page.getByRole("link", { name: /^Orders/ }).first().click();
+  await backToOrders(page);
   const fresh = page.locator("section[data-column='new'] article");
   await expect(fresh).toHaveCount(1);
   await fresh.getByRole("button", { name: "Accept", exact: true }).click();
@@ -268,7 +288,7 @@ test("an online shop in the cloud starts with three columns and no views, and ca
   await expect(page.getByRole("link", { name: /^Packing bench/ })).toHaveCount(0);
 });
 
-test("a restaurant in the cloud starts with Kitchen and Pass", async ({ page }) => {
+test("a restaurant in the cloud starts with Kitchen, Pass and Checkout", async ({ page }) => {
   test.skip(!cloudOn, cloudSkip);
   test.setTimeout(120_000);
   await joinNewShop(page, "Restaurant", "views-restaurant");
@@ -277,7 +297,10 @@ test("a restaurant in the cloud starts with Kitchen and Pass", async ({ page }) 
   await openSettings(page, "flow");
   await expect(page.getByTestId("board-columns").locator("> li")).toHaveCount(4);
   const section = page.getByTestId("views-section");
-  await expect(section.getByTestId("view-row")).toHaveCount(2);
+  // Checkout came with paying in person (DAN-75): the bills still to pay.
+  await expect(page.getByRole("link", { name: /^Checkout/ })).toBeVisible();
+  await expect(section.getByTestId("view-row")).toHaveCount(3);
+  await expect(section.locator('[data-view="checkout"]').getByLabel("Checkout: Checkout")).toBeChecked();
   await expect(section.locator('[data-view="kitchen"]').getByLabel("Preparing: Kitchen")).toBeChecked();
   await expect(section.locator('[data-view="pass"]').getByLabel("Ready: Pass")).toBeChecked();
   await expect(page.getByTestId("stations-section").getByTestId("station-row")).toHaveCount(4);

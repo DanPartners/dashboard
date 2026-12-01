@@ -31,18 +31,37 @@ export async function joinNewShop(page: Page, kind: "Online shop" | "Restaurant"
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
   await page.goto(invite);
+  // Joining is a page a step (DAN-77): who you are, then your shop, then Dan's terms when there are any.
   await page.getByLabel("Your name").fill("Sam Lee");
   await page.getByLabel("Choose a password").fill("three small words");
+  await page.getByTestId("step-next").click();
   await page.getByLabel("Shop name").fill(`${label} ${stamp}`);
   await expect(page.getByTestId("join-address")).toHaveAttribute("data-available", "true");
-  await page.getByRole("button", { name: "Create my shop" }).click();
+  await finishJoining(page);
   await chooseKindAndSkipSetup(page, kind);
+}
+
+/**
+ * From the shop's step of joining to the shop made. A cloud with terms
+ * published asks for them on a last step (DAN-73); one with none does not.
+ */
+export async function finishJoining(page: Page) {
+  const join = page.getByTestId("join");
+  const last = page.getByTestId("join-submit");
+  if ((await last.count()) === 0) {
+    await page.getByTestId("step-next").click();
+    await expect(join).toHaveAttribute("data-step", "terms");
+    await page.getByTestId("join-agree").check();
+  }
+  await last.click();
 }
 
 /** The guided setup of a new shop: pick the kind on step 1, skip the rest (card payments are passed over by themselves). */
 export async function chooseKindAndSkipSetup(page: Page, kind: "Online shop" | "Restaurant") {
   await expect(page.getByTestId("setup-step-type")).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("radio", { name: new RegExp(`^${kind}`) }).check();
+  // The first step asks how the shop works, not what kind it is (DAN-63): a
+  // restaurant here is "Dine in and takeaway", an online shop "Online shop".
+  await page.getByTestId(`setup-flow-${kind === "Restaurant" ? "dine_in_and_takeaway" : "online_shop"}`).getByRole("radio").check();
   await page.getByTestId("setup-continue").click();
   // Business details, then how customers order and pay, then the starter items: each skipped.
   for (const step of ["details", "ordering", "items"]) {

@@ -14,9 +14,15 @@ test("Tools makes a QR card per table, for the shop's ordering address", async (
   await expect(page.getByRole("heading", { name: "Table QR codes" })).toBeVisible();
 
   // The demo's address is filled in; a shop's own domain can replace it, and is kept.
+  // An address is tidied to https, and its path is kept: a shop on Dan's address is a path (order.dan.partners/<shop>).
   const address = page.getByLabel("Ordering address");
   await expect(address).toHaveValue("https://order.dan.partners");
-  await address.fill("order.goldendragon.co.uk/menu");
+  await address.fill("order.dan.partners/goldendragon/");
+  await address.blur();
+  await expect(address).toHaveValue("https://order.dan.partners/goldendragon");
+  await page.getByLabel("Tables").fill("7");
+  await expect(page.getByTestId("qr-card").first().locator("svg")).toHaveAttribute("data-qr", "https://order.dan.partners/goldendragon?table=7");
+  await address.fill("order.goldendragon.co.uk");
   await address.blur();
   await expect(address).toHaveValue("https://order.goldendragon.co.uk");
 

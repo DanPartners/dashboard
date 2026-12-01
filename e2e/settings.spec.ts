@@ -28,6 +28,7 @@ test("the owner finds every setting under Settings, a page per section", async (
   const index = page.getByTestId("settings-index").filter({ visible: true });
   await expect(index.getByTestId("settings-section")).toHaveText([
     /^Shop店舖Name, address and theme/,
+    /^Domain網址/,
     /^Staff員工/,
     /^Ordering點餐/,
     /^Order flow訂單流程/,

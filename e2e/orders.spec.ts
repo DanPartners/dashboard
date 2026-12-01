@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { backToOrders, placeOrder } from "./create-order";
 import { STAFF_NAME } from "./settings";
 
 /**
@@ -143,19 +144,27 @@ test("create order: picked from the menu or keyed on the till; the old Till addr
   await page.getByTestId("create-order").click();
   await expect(page).toHaveURL(/\/shop\/orders\/new$/);
   await expect(page.getByRole("heading", { name: "Create order" })).toBeVisible();
+  // At this width new order is one till screen, the whole screen: the menu on the left, the order on the right (DAN-82).
+  await expect(page.locator('[data-testid="create-order"][data-layout="till"]')).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Dan" }).filter({ visible: true })).toHaveCount(0);
   await expect(page.getByTestId("create-mode-menu")).toHaveAttribute("aria-pressed", "true");
+  // This shop serves tables: an order is Eat in or Takeaway and nothing else, and it starts on Eat in (DAN-78).
+  const kind = page.getByTestId("order-kind");
+  await expect(kind.getByRole("button")).toHaveText(["Eat in", "Takeaway"]);
+  await expect(kind.getByTestId("kind-eat_in")).toHaveAttribute("aria-pressed", "true");
 
   // From the menu: a category, a search by number, a search by name.
-  const picker = page.getByTestId("menu-picker");
+  const picker = page.getByTestId("till-menu").getByTestId("menu-picker");
   const dishes = picker.getByTestId("menu-picker-dish");
   const everything = await dishes.count();
   expect(everything).toBeGreaterThan(20);
-  await picker.getByRole("button", { name: /^Rice/ }).click();
+  await picker.getByTestId("menu-picker-categories").getByRole("button", { name: /^Rice/ }).click();
   await expect(picker.locator('[data-number="81"]')).toBeVisible();
   await expect(picker.locator('[data-number="1"]')).toHaveCount(0);
   await picker.locator('[data-number="81"]').click();
   await picker.locator('[data-number="81"]').click();
-  const slip = page.getByTestId("order-slip");
+  const order = page.getByTestId("till-order");
+  const slip = order.getByTestId("order-slip");
   await expect(slip.getByTestId("slip-line")).toHaveCount(1);
   await expect(slip.getByTestId("slip-qty")).toHaveText("2");
   await expect(picker.locator('[data-number="81"]')).toContainText("×2");
@@ -173,11 +182,25 @@ test("create order: picked from the menu or keyed on the till; the old Till addr
   await page.keyboard.press("8");
   await expect(slip.getByTestId("slip-line")).toHaveCount(2);
 
-  await slip.getByLabel("Name").fill("Picker Test");
-  await slip.getByRole("button", { name: "Send to kitchen" }).click();
-  await expect(page.getByTestId("order-sent")).toContainText("Sent to the kitchen #");
-  const picked = (await page.getByTestId("order-sent").textContent())!.match(/#(\d+)/)![1];
+  // A name is not asked for: it is behind a link in the order's panel (DAN-78).
+  await expect(slip.getByTestId("order-name")).toHaveCount(0);
+  await slip.getByTestId("order-add-note").click();
+  await slip.getByTestId("order-name").fill("Picker Test");
+  // There is no Send to kitchen button: saying how it is paid places the order (DAN-75).
+  await expect(order.getByRole("button", { name: /Send to kitchen|Place order/ })).toHaveCount(0);
+  const total = (await order.getByTestId("slip-total").textContent())!.trim();
+  await placeOrder(page, "cash");
+  const sent = order.getByTestId("order-sent");
+  await expect(sent).toContainText("Sent to the kitchen");
+  await expect(sent).toContainText(total);
+  await expect(sent.getByTestId("order-sent-payment")).toHaveText("Paid · cash");
+  const picked = (await sent.textContent())!.match(/#(\d+)/)![1];
+  // The next order starts on a clean slip, with nothing of the last customer.
+  await sent.getByTestId("create-another").click();
+  await expect(sent).toHaveCount(0);
   await expect(slip.getByTestId("slip-line")).toHaveCount(0);
+  await expect(slip.getByTestId("order-name")).toHaveCount(0);
+  await expect(order.getByTestId("slip-total")).toHaveText("£0.00");
 
   // The till: keyed by dish number, as it always was.
   await page.getByTestId("create-mode-till").click();
@@ -188,9 +211,11 @@ test("create order: picked from the menu or keyed on the till; the old Till addr
   await page.keyboard.press("3");
   await page.keyboard.press("Enter");
   await expect(slip.getByTestId("slip-line")).toHaveCount(2);
-  await page.getByRole("button", { name: "Send to kitchen" }).click();
-  await expect(page.getByTestId("order-sent")).toContainText("Sent to the kitchen #");
-  const keyed = (await page.getByTestId("order-sent").textContent())!.match(/#(\d+)/)![1];
+  // Paid on the shop's card machine this time (DAN-75).
+  await placeOrder(page, "card_machine");
+  await expect(sent).toContainText("Sent to the kitchen");
+  await expect(sent.getByTestId("order-sent-payment")).toHaveText("Paid · card machine");
+  const keyed = (await sent.textContent())!.match(/#(\d+)/)![1];
   expect(Number(keyed)).toBe(Number(picked) + 1);
 
   // The keypad is this device's choice now; the old Till address leads here too.
@@ -201,9 +226,12 @@ test("create order: picked from the menu or keyed on the till; the old Till addr
   await expect(page).toHaveURL(/\/shop\/orders\/new$/);
   await expect(page.getByTestId("till-keypad")).toBeVisible();
 
-  // Both orders are on the board, and in the list by name.
-  await page.getByRole("link", { name: "← Back to orders" }).click();
-  await expect(page.getByTestId("docket-number").filter({ hasText: `#${keyed}` })).toBeVisible();
+  // Both orders are on the board, each saying how it was paid, and in the list by name.
+  // (The till screen has no side menu: Back to orders leaves it, DAN-82.)
+  await backToOrders(page);
+  const docket = (number: string) => page.locator("section[data-column] article").filter({ visible: true }).filter({ has: page.getByTestId("docket-number").filter({ hasText: `#${number}` }) });
+  await expect(docket(keyed).getByTestId("docket-payment")).toHaveText("Paid · card machine");
+  await expect(docket(picked).getByTestId("docket-payment")).toHaveText("Paid · cash");
   await page.getByTestId("orders-layout-list").click();
   await page.getByTestId("list-search").fill("picker test");
   await expect(page.getByTestId("list-row")).toHaveCount(1);
@@ -215,10 +243,12 @@ test("create order: picked from the menu or keyed on the till; the old Till addr
   await expect(page).toHaveURL(/\/shop\/orders\/new$/);
   await page.getByTestId("create-mode-menu").click();
   await page.getByTestId("menu-picker").locator('[data-number="1"]').click();
-  // The slip is under the whole menu: a bar says what is on it and goes there.
-  await expect(page.getByTestId("to-slip")).toContainText("×1");
-  await page.getByTestId("to-slip").click();
-  await expect(page.getByTestId("order-slip").getByRole("button", { name: "Send to kitchen" })).toBeInViewport();
+  // A phone keeps its pages (DAN-77): a bar says what is on the order and goes on to the bill,
+  // where the buttons that place it are.
+  await expect(page.getByTestId("step-next")).toContainText("×1");
+  await page.getByTestId("step-next").click();
+  await expect(page.getByTestId("order-slip").getByTestId("slip-line")).toHaveCount(1);
+  await expect(page.getByTestId("pay-cash")).toBeInViewport();
 });
 
 test("the counter PIN takes an order from the menu and finds it in the shop's order history", async ({ page }) => {
@@ -243,16 +273,22 @@ test("the counter PIN takes an order from the menu and finds it in the shop's or
   await page.getByTestId("create-order").click();
   await page.getByTestId("menu-picker-search").fill("81");
   await page.getByTestId("menu-picker-dish").first().click();
-  const slip = page.getByTestId("order-slip");
-  await slip.getByRole("button", { name: "Phone", exact: true }).click();
-  await slip.getByLabel("Name").fill(name);
-  await slip.getByLabel("Phone number").fill(phone);
-  await slip.getByRole("button", { name: "Send to kitchen" }).click();
-  await expect(page.getByTestId("order-sent")).toContainText("Sent to the kitchen #");
-  const number = (await page.getByTestId("order-sent").textContent())!.match(/#(\d+)/)![1];
+  // A shop with a kitchen takes Eat in or Takeaway and nothing else: there is no Phone order to choose (DAN-78).
+  await page.getByTestId("order-kind").getByTestId("kind-collection").click();
+  // The name and the number are not asked for: they are behind a link in the order's panel.
+  const slip = page.getByTestId("till-order").getByTestId("order-slip");
+  await slip.getByTestId("order-add-note").click();
+  await slip.getByTestId("order-name").fill(name);
+  await slip.getByTestId("order-phone").fill(phone);
+  // There is no Send to kitchen button: saying how it is paid places the order (DAN-75).
+  await placeOrder(page, "cash");
+  const sent = page.getByTestId("order-sent").filter({ visible: true });
+  await expect(sent).toContainText("Sent to the kitchen");
+  const number = (await sent.textContent())!.match(/#(\d+)/)![1];
 
-  await page.getByRole("link", { name: "← Back to orders" }).click();
-  await page.getByTestId("orders-layout-list").click();
+  // The till screen has no side menu: Back to orders leaves it (DAN-82).
+  await backToOrders(page);
+  await page.getByTestId("orders-layout-list").filter({ visible: true }).click();
   const rows = page.getByTestId("list-row");
   // The newest order is the first row.
   await expect(rows.first().getByTestId("list-number")).toHaveText(`#${number}`);
@@ -300,8 +336,23 @@ test("the owner changes an order: details and dishes, what was paid, the record,
   await expect(page.getByRole("heading", { name: `Order ${number}` })).toBeVisible();
   // (Pages visited before can stay in the document, hidden: everything here is looked for on the page in view.)
   const screen = page.getByTestId("order-screen").filter({ visible: true });
+  // The order's page lists what the owner can do; each opens as a page of its own, with the way back to the order (DAN-77).
+  const open = async (section: "items" | "details" | "move" | "cancel" | "record") => {
+    await screen.getByTestId(`order-open-${section}`).click();
+    await expect(screen).toHaveAttribute("data-section", section);
+  };
+  const toOrder = async () => {
+    await screen.getByTestId("order-back").click();
+    await expect(screen).toHaveAttribute("data-section", "order");
+  };
+  await expect(screen.getByTestId("order-actions").getByRole("button")).toHaveCount(5);
+  const record = screen.getByTestId("order-record").getByTestId("record-entry");
+  await open("record");
   await expect(screen.getByTestId("order-record").getByTestId("record-none")).toBeVisible();
+  await toOrder();
 
+  // What is on the order.
+  await open("items");
   const editor = screen.getByTestId("order-editor");
   const save = editor.getByRole("button", { name: "Save changes" });
   const lines = editor.getByTestId("edit-line");
@@ -317,9 +368,9 @@ test("the owner changes an order: details and dishes, what was paid, the record,
   await expect(lines).toHaveCount(3);
   await expect(save).toBeDisabled();
 
-  // The name, one dish off, another egg fried rice on.
-  await editor.locator('input[name="edit-name"]').fill("Tom B.");
-  await editor.locator('[data-testid="edit-line"][data-number="42"]').getByRole("button", { name: "Remove" }).click();
+  // One dish off (taken down to none), another egg fried rice on.
+  await editor.locator('[data-testid="edit-line"][data-number="42"]').getByRole("button", { name: "−" }).click();
+  await expect(editor.locator('[data-testid="edit-line"][data-number="42"]')).toHaveCount(0);
   await editor.getByTestId("edit-add-search").fill("81");
   await editor.getByTestId("edit-add-dish").first().click();
   await expect(editor.locator('[data-testid="edit-line"][data-number="81"]').getByTestId("edit-qty")).toHaveText("2");
@@ -327,41 +378,66 @@ test("the owner changes an order: details and dishes, what was paid, the record,
   await expect(editor.getByTestId("edit-total")).toHaveText(`${billBefore}£12.00`);
   await expect(editor.getByTestId("paid-difference")).toHaveText(`Paid by card: ${billBefore}. Bill is now £12.00. £4.20 to refund.`);
   await save.click();
-  await expect(editor.getByTestId("edit-status")).toHaveText("Saved. The change is in the record below.");
+  await expect(editor.getByTestId("edit-status")).toHaveText("Saved. The change is in the record of changes.");
+  await expect(save).toBeDisabled();
+
+  // The name: the customer's details are a page of their own, saved by itself (DAN-77).
+  await toOrder();
+  await open("details");
+  await expect(save).toBeDisabled();
+  await editor.locator('input[name="edit-name"]').fill("Tom B.");
+  await save.click();
+  await expect(editor.getByTestId("edit-status")).toHaveText("Saved. The change is in the record of changes.");
   await expect(save).toBeDisabled();
 
   // The docket says it was changed, and what was taken; the record says who, when and what.
+  await toOrder();
   const docket = screen.locator("article").first();
   await expect(docket.getByTestId("docket-changed")).toHaveText("Changed");
   await expect(docket.getByTestId("paid-difference")).toContainText("£4.20 to refund");
   await expect(docket).toContainText("Tom B.");
-  const record = screen.getByTestId("order-record").getByTestId("record-entry");
-  await expect(record).toHaveCount(1);
+  // Two pages saved, so two entries, the newest first.
+  await open("record");
+  await expect(record).toHaveCount(2);
   await expect(record.first()).toContainText("Mei");
   await expect(record.first()).toContainText("Name: Tom Bradley → Tom B.");
-  await expect(record.first()).toContainText("−1 × 42 Crispy chilli beef (none now)");
-  await expect(record.first()).toContainText("+1 × 81 Egg fried rice (now 2)");
-  await expect(record.first()).toContainText(`Bill: ${billBefore} → £12.00`);
+  await expect(record.last()).toContainText("Mei");
+  await expect(record.last()).toContainText("−1 × 42 Crispy chilli beef (none now)");
+  await expect(record.last()).toContainText("+1 × 81 Egg fried rice (now 2)");
+  await expect(record.last()).toContainText(`Bill: ${billBefore} → £12.00`);
+  await toOrder();
 
   // Back to what was paid: nothing to collect or refund.
+  await open("items");
   await editor.getByTestId("edit-add-search").fill("spring");
   await editor.getByTestId("edit-add-dish").first().click();
   await expect(editor.getByTestId("edit-total")).toContainText(billBefore);
   await expect(editor.getByTestId("paid-difference")).toHaveCount(0);
   await editor.getByRole("button", { name: "Undo" }).click();
+  await toOrder();
 
   // The owner finishes it from here, then takes it back to Ready.
+  await open("move");
   const move = screen.getByTestId("order-move");
   await expect(move.getByRole("button", { name: "Move", exact: true })).toBeDisabled();
   await move.getByTestId("move-column").selectOption("completed");
   await move.getByRole("button", { name: "Move", exact: true }).click();
-  await expect(move.getByTestId("move-status")).toHaveText("Moved. It is in the record below.");
-  await expect(record).toHaveCount(2);
+  await expect(move.getByTestId("move-status")).toHaveText("Moved. It is in the record of changes.");
+  await toOrder();
+  await open("record");
+  await expect(record).toHaveCount(3);
   await expect(record.first()).toHaveText(/Moved: New → Completed/);
+  await toOrder();
+  await open("move");
+  await expect(move.getByTestId("move-column")).toHaveValue("completed");
   await move.getByTestId("move-column").selectOption("ready");
   await move.getByRole("button", { name: "Move", exact: true }).click();
-  await expect(record).toHaveCount(3);
+  await expect(move.getByTestId("move-status")).toHaveText("Moved. It is in the record of changes.");
+  await toOrder();
+  await open("record");
+  await expect(record).toHaveCount(4);
   await expect(record.first()).toHaveText(/Moved: Completed → Ready/);
+  await toOrder();
   await expect(docket.getByRole("button", { name: "Collected", exact: true })).toBeVisible();
 
   // On the board it is in Ready, marked, with the difference; the record is still there after a reload.
@@ -373,11 +449,14 @@ test("the owner changes an order: details and dishes, what was paid, the record,
   await onBoard.getByTestId("docket-edit").click();
   await expect(page).toHaveURL(/\/shop\/orders\/[^/]+$/);
   await page.reload();
-  await expect(record).toHaveCount(3);
+  await open("record");
+  await expect(record).toHaveCount(4);
+  await toOrder();
 
   // A cancelled order is final: its page shows it, and offers no change.
   await screen.getByRole("link", { name: "← Back to orders" }).click();
   await page.locator("section[data-column='preparing'] article").filter({ visible: true }).filter({ hasText: "#1854" }).getByTestId("docket-edit").click();
+  await open("cancel");
   await screen.getByTestId("cancel-start").click();
   await screen.getByTestId("cancel-confirm").click();
   await expect(screen.getByTestId("order-cancelled-note")).toBeVisible();
@@ -391,8 +470,10 @@ test("the owner changes an order: details and dishes, what was paid, the record,
   await expect(cancelled.getByTestId("docket-edit")).toHaveCount(0);
   await page.goto(`/shop/orders/${id}`);
   await expect(screen.getByTestId("order-cancelled-note")).toHaveText("A cancelled order cannot be changed.");
-  await expect(screen.getByTestId("order-editor")).toHaveCount(0);
-  await expect(screen.getByTestId("order-move")).toHaveCount(0);
+  // Its record is all the owner can open (DAN-77).
+  await expect(screen.getByTestId("order-actions").getByRole("button")).toHaveCount(1);
+  await expect(screen.getByTestId("order-open-record")).toBeVisible();
+  for (const section of ["items", "details", "move", "cancel"]) await expect(screen.getByTestId(`order-open-${section}`)).toHaveCount(0);
   // An address that is no order says so.
   await page.goto("/shop/orders/no-such-order");
   await expect(page.getByTestId("order-missing")).toHaveText("That order is not here.");
@@ -402,18 +483,31 @@ test("the owner cancels any order from its page: the refund is said first, a car
   await openDemo(page);
   const screen = page.getByTestId("order-screen").filter({ visible: true });
   const board = (column: string) => page.locator(`section[data-column='${column}'] article`).filter({ visible: true });
+  // Each thing the owner can do with an order is a page of its own, with the way back to the order (DAN-77).
+  const open = async (section: "items" | "cancel" | "record") => {
+    await screen.getByTestId(`order-open-${section}`).click();
+    await expect(screen).toHaveAttribute("data-section", section);
+  };
+  const toOrder = async () => {
+    await screen.getByTestId("order-back").click();
+    await expect(screen).toHaveAttribute("data-section", "order");
+  };
 
   // An online order paid by card. Its bill is changed first, so what was taken and the bill differ.
   const paid = board("new").first();
   const number = (await paid.getByTestId("docket-number").textContent())!.trim();
-  const taken = (await paid.locator("p.font-display.text-xl").first().textContent())!.trim().split(/\s/)[0];
+  await expect(paid.getByTestId("docket-payment")).toHaveText("Paid by card");
+  const taken = (await paid.getByTestId("docket-total").textContent())!.trim().split(/\s/)[0];
   await paid.getByTestId("docket-edit").click();
+  await open("items");
   const editor = screen.getByTestId("order-editor");
   await editor.locator('[data-testid="edit-line"][data-number="42"]').getByRole("button", { name: "Remove" }).click();
   await editor.getByRole("button", { name: "Save changes" }).click();
   await expect(editor.getByTestId("edit-status")).toContainText("Saved.");
+  await toOrder();
 
   // What a cancel will do is said before anything happens: the card gets back what was taken.
+  await open("cancel");
   const cancel = screen.getByTestId("order-cancel");
   await expect(cancel.getByTestId("cancel-plan")).toHaveAttribute("data-refund", "card");
   await expect(cancel.getByTestId("cancel-plan")).toContainText(`${taken} will be refunded to the customer's card, in full.`);
@@ -424,22 +518,26 @@ test("the owner cancels any order from its page: the refund is said first, a car
   // Second thoughts: nothing happened.
   await cancel.getByRole("button", { name: "Keep the order" }).click();
   await expect(cancel.getByTestId("cancel-start")).toBeVisible();
+  await toOrder();
   await expect(screen.getByTestId("order-cancelled-note")).toHaveCount(0);
+  await open("cancel");
   await cancel.getByTestId("cancel-start").click();
   await cancel.getByTestId("cancel-confirm").click();
 
   // Final: no more changes, the refund said (the demo refunds at once), and the cancel on record.
+  // The page goes back to the order by itself; its record is all that is left to open.
+  await expect(screen).toHaveAttribute("data-section", "order");
   await expect(screen.getByTestId("order-cancelled-note")).toHaveText("A cancelled order cannot be changed.");
   await expect(screen.getByTestId("refund-note")).toHaveAttribute("data-refund", "refunded");
   await expect(screen.getByTestId("refund-note")).toHaveText(`${taken} refunded to the card.`);
-  await expect(screen.getByTestId("order-editor")).toHaveCount(0);
-  await expect(screen.getByTestId("order-move")).toHaveCount(0);
-  await expect(screen.getByTestId("order-cancel")).toHaveCount(0);
+  for (const section of ["items", "details", "move", "cancel"]) await expect(screen.getByTestId(`order-open-${section}`)).toHaveCount(0);
+  await open("record");
   const record = screen.getByTestId("order-record").getByTestId("record-entry");
   await expect(record).toHaveCount(2);
   await expect(record.first()).toHaveAttribute("data-kind", "cancel");
   await expect(record.first()).toContainText("Cancelled (it was in New)");
   await expect(record.first()).toContainText(`Card refund asked for: ${taken}`);
+  await toOrder();
 
   // It has left the board. In the list it is there, struck through, with the refund.
   await screen.getByRole("link", { name: "← Back to orders" }).click();
@@ -460,6 +558,7 @@ test("the owner cancels any order from its page: the refund is said first, a car
   const doneNumber = (await done.getByTestId("docket-number").textContent())!.trim();
   await done.getByTestId("docket-edit").click();
   await expect(screen.getByRole("heading", { name: `Order ${doneNumber}` })).toBeVisible();
+  await open("cancel");
   await expect(cancel.getByTestId("cancel-plan")).toHaveAttribute("data-refund", "none");
   await expect(cancel.getByTestId("cancel-plan")).toContainText("Nothing was paid online, so there is nothing to refund.");
   await expect(cancel.getByTestId("cancel-plan")).not.toContainText("CANCELLED");
@@ -468,7 +567,8 @@ test("the owner cancels any order from its page: the refund is said first, a car
   await cancel.getByTestId("cancel-confirm").click();
   await expect(screen.getByTestId("order-cancelled-note")).toBeVisible();
   await expect(screen.getByTestId("refund-note")).toHaveCount(0);
-  await expect(screen.getByTestId("order-record").getByTestId("record-entry").first()).toContainText("Cancelled (it was in Completed)");
+  await open("record");
+  await expect(record.first()).toContainText("Cancelled (it was in Completed)");
 });
 
 test("the owner's change on the shop server reaches the cloud with its record, a move back in the cloud reaches the shop, a cancel reaches everyone, and the PIN changes nothing", async ({ browser }) => {
@@ -479,31 +579,47 @@ test("the owner's change on the shop server reaches the cloud with its record, a
   const counter = await (await browser.newContext()).newPage();
   await signIn(atShop, server!, "owner");
 
-  // A phone order, taken on the shop's own server.
+  // A takeaway order, taken on the shop's own server.
+  // (A shop with a kitchen takes Eat in or Takeaway and nothing else: there is no Phone order to choose, DAN-78.)
   const name = `Edit ${Date.now().toString(36)}`;
   await atShop.getByTestId("create-order").click();
   await atShop.getByTestId("menu-picker-search").fill("81");
   await atShop.getByTestId("menu-picker-dish").first().click();
-  const slip = atShop.getByTestId("order-slip");
-  await slip.getByRole("button", { name: "Phone", exact: true }).click();
-  await slip.getByLabel("Name").fill(name);
-  await slip.getByRole("button", { name: "Send to kitchen" }).click();
-  await expect(atShop.getByTestId("order-sent")).toContainText("Sent to the kitchen #");
-  const number = (await atShop.getByTestId("order-sent").textContent())!.match(/#(\d+)/)![1];
+  await atShop.getByTestId("order-kind").getByTestId("kind-collection").click();
+  // The name is not asked for: it is behind a link in the order's panel.
+  const slip = atShop.getByTestId("till-order").getByTestId("order-slip");
+  await slip.getByTestId("order-add-note").click();
+  await slip.getByTestId("order-name").fill(name);
+  // There is no Send to kitchen button: saying how it is paid places the order (DAN-75).
+  await placeOrder(atShop, "cash");
+  const sent = atShop.getByTestId("order-sent").filter({ visible: true });
+  await expect(sent).toContainText("Sent to the kitchen");
+  const number = (await sent.textContent())!.match(/#(\d+)/)![1];
 
-  // The owner adds a dish and a note.
-  await atShop.getByRole("link", { name: "← Back to orders" }).click();
-  const docket = atShop.locator("article").filter({ hasText: name });
+  // The owner adds a note and a dish. Each is a page of its own on the order's page, saved by itself (DAN-77).
+  // (The till screen has no side menu: Back to orders leaves it, DAN-82.)
+  await backToOrders(atShop);
+  const docket = atShop.locator("article").filter({ visible: true }).filter({ hasText: name });
   await docket.getByTestId("docket-edit").click();
-  const editor = atShop.getByTestId("order-editor");
+  const shopOrder = atShop.getByTestId("order-screen").filter({ visible: true });
+  const editor = shopOrder.getByTestId("order-editor");
+  await shopOrder.getByTestId("order-open-details").click();
   await editor.locator('input[name="edit-notes"]').fill("No onions");
+  await editor.getByRole("button", { name: "Save changes" }).click();
+  await expect(editor.getByTestId("edit-status")).toHaveText("Saved. The change is in the record of changes.");
+  await shopOrder.getByTestId("order-back").click();
+  await shopOrder.getByTestId("order-open-items").click();
   await editor.getByTestId("edit-add-search").fill("prawn toast");
   await editor.getByTestId("edit-add-dish").first().click();
   await editor.getByRole("button", { name: "Save changes" }).click();
-  await expect(editor.getByTestId("edit-status")).toHaveText("Saved. The change is in the record below.");
-  const shopRecord = atShop.getByTestId("order-record").getByTestId("record-entry");
-  await expect(shopRecord).toHaveCount(1);
-  await expect(shopRecord).toContainText("+1 × 3 Prawn toast (now 1)");
+  await expect(editor.getByTestId("edit-status")).toHaveText("Saved. The change is in the record of changes.");
+  await shopOrder.getByTestId("order-back").click();
+  // Two pages saved, so two entries in the record, the newest first.
+  await shopOrder.getByTestId("order-open-record").click();
+  const shopRecord = shopOrder.getByTestId("order-record").getByTestId("record-entry");
+  await expect(shopRecord).toHaveCount(2);
+  await expect(shopRecord.first()).toContainText("+1 × 3 Prawn toast (now 1)");
+  await shopOrder.getByTestId("order-back").click();
   const orderUrl = new URL(atShop.url()).pathname;
 
   // The counter PIN sees that it was changed, and can change nothing.
@@ -513,10 +629,9 @@ test("the owner's change on the shop server reaches the cloud with its record, a
   await expect(theirs.getByTestId("docket-edit")).toHaveCount(0);
   await counter.goto(orderUrl);
   await expect(counter.getByTestId("order-owner-only")).toHaveText("Only the owner can change an order.");
-  await expect(counter.getByTestId("order-editor")).toHaveCount(0);
-  await expect(counter.getByTestId("order-move")).toHaveCount(0);
-  await expect(counter.getByTestId("order-cancel")).toHaveCount(0);
-  await expect(counter.getByTestId("order-record")).toHaveCount(0);
+  // None of the owner's pages is offered: not the changes, the move, the cancel or the record (DAN-77).
+  await expect(counter.getByTestId("order-actions")).toHaveCount(0);
+  for (const section of ["items", "details", "move", "cancel", "record"]) await expect(counter.getByTestId(`order-open-${section}`)).toHaveCount(0);
 
   // In the cloud, a moment later: the order as changed, and its record.
   await signInCloud(inCloud);
@@ -528,32 +643,43 @@ test("the owner's change on the shop server reaches the cloud with its record, a
   await row.getByRole("button").first().click();
   await expect(row.getByTestId("docket-changed")).toBeVisible({ timeout: 15_000 });
   await row.getByTestId("docket-edit").click();
-  const cloudRecord = inCloud.getByTestId("order-record").getByTestId("record-entry");
-  await expect(cloudRecord).toHaveCount(1, { timeout: 15_000 });
-  await expect(cloudRecord).toContainText("Note: (empty) → No onions");
+  const cloudOrder = inCloud.getByTestId("order-screen").filter({ visible: true });
+  await cloudOrder.getByTestId("order-open-record").click();
+  const cloudRecord = cloudOrder.getByTestId("order-record").getByTestId("record-entry");
+  await expect(cloudRecord).toHaveCount(2, { timeout: 15_000 });
+  await expect(cloudRecord.last()).toContainText("Note: (empty) → No onions");
+  await cloudOrder.getByTestId("order-back").click();
 
   // The shop finishes the order; the owner, in the cloud, takes it back to New.
-  await atShop.getByRole("link", { name: "← Back to orders" }).click();
-  const moving = atShop.locator("article").filter({ hasText: name });
+  await cloudOrder.getByTestId("order-open-move").click();
+  await shopOrder.getByRole("link", { name: "← Back to orders" }).click();
+  const moving = atShop.locator("article").filter({ visible: true }).filter({ hasText: name });
   await moving.getByRole("button", { name: "Ready", exact: true }).click();
   await atShop.waitForTimeout(1500);
   await moving.getByRole("button", { name: "Collected", exact: true }).click();
   await expect(atShop.locator("section[data-column='completed'] article").filter({ hasText: name })).toBeVisible();
-  const move = inCloud.getByTestId("order-move");
+  const move = cloudOrder.getByTestId("order-move");
   await expect(move.getByTestId("move-column")).toHaveValue("completed", { timeout: 15_000 });
   await move.getByTestId("move-column").selectOption("new");
   await move.getByRole("button", { name: "Move", exact: true }).click();
-  await expect(move.getByTestId("move-status")).toHaveText("Moved. It is in the record below.");
-  await expect(cloudRecord).toHaveCount(2);
+  await expect(move.getByTestId("move-status")).toHaveText("Moved. It is in the record of changes.");
+  await cloudOrder.getByTestId("order-back").click();
+  await cloudOrder.getByTestId("order-open-record").click();
+  await expect(cloudRecord).toHaveCount(3);
+  // The cloud's page is left on the move, to watch where the ticket is.
+  await cloudOrder.getByTestId("order-back").click();
+  await cloudOrder.getByTestId("order-open-move").click();
 
   // The shop's tablets follow, with no reload; the record is on the shop server too.
   await expect(atShop.locator("section[data-column='new'] article").filter({ hasText: name })).toBeVisible({ timeout: 20_000 });
   await atShop.goto(orderUrl);
-  await expect(shopRecord).toHaveCount(2, { timeout: 15_000 });
+  await shopOrder.getByTestId("order-open-record").click();
+  await expect(shopRecord).toHaveCount(3, { timeout: 15_000 });
   await expect(shopRecord.first()).toHaveText(/Moved: Completed → New/);
+  await shopOrder.getByTestId("order-back").click();
   // And it carries on from there as ever.
-  await atShop.getByTestId("order-screen").locator("article").first().getByRole("button", { name: "Accept", exact: true }).click();
-  await expect(inCloud.getByTestId("order-move").getByTestId("move-column")).toHaveValue("preparing", { timeout: 20_000 });
+  await shopOrder.locator("article").first().getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(move.getByTestId("move-column")).toHaveValue("preparing", { timeout: 20_000 });
 
   // The owner cancels it, on the shop server: it leaves the counter's board with no reload,
   // and in the cloud it is cancelled, with the cancel on record.
@@ -561,15 +687,20 @@ test("the owner's change on the shop server reaches the cloud with its record, a
   await counter.getByRole("link", { name: /^Orders/ }).first().click();
   const onCounter = counter.locator("section[data-column] article").filter({ hasText: name });
   await expect(onCounter).toBeVisible({ timeout: 15_000 });
-  const cancel = atShop.getByTestId("order-cancel");
+  // (It was paid by cash at the till, not online: nothing for a cancel to refund.)
+  await shopOrder.getByTestId("order-open-cancel").click();
+  const cancel = shopOrder.getByTestId("order-cancel");
   await expect(cancel.getByTestId("cancel-plan")).toHaveAttribute("data-refund", "none");
   await cancel.getByTestId("cancel-start").click();
   await cancel.getByTestId("cancel-confirm").click();
-  await expect(atShop.getByTestId("order-cancelled-note")).toBeVisible();
-  await expect(shopRecord).toHaveCount(3);
+  // A cancelled order's page is the order again; its record is all that is left to open (DAN-77).
+  await expect(shopOrder.getByTestId("order-cancelled-note")).toBeVisible();
+  await shopOrder.getByTestId("order-open-record").click();
+  await expect(shopRecord).toHaveCount(4);
   await expect(shopRecord.first()).toContainText("Cancelled (it was in Preparing)");
   await expect(onCounter).toHaveCount(0, { timeout: 15_000 });
-  await expect(inCloud.getByTestId("order-cancelled-note")).toBeVisible({ timeout: 20_000 });
-  await expect(cloudRecord).toHaveCount(3, { timeout: 15_000 });
-  await expect(inCloud.getByTestId("order-cancel")).toHaveCount(0);
+  await expect(cloudOrder.getByTestId("order-cancelled-note")).toBeVisible({ timeout: 20_000 });
+  await expect(cloudOrder.getByTestId("order-open-cancel")).toHaveCount(0);
+  await cloudOrder.getByTestId("order-open-record").click();
+  await expect(cloudRecord).toHaveCount(4, { timeout: 15_000 });
 });

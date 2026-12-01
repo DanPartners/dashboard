@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { placeOrder } from "./create-order";
 import { STAFF_NAME } from "./settings";
 
 /**
@@ -61,6 +62,8 @@ async function giveRiceSizes(page: Page) {
   await page.getByRole("button", { name: /Egg fried rice/ }).first().click();
   const form = page.getByTestId("dish-form");
   await expect(form).toBeVisible();
+  // The item's options are a section of its editor (DAN-77).
+  await page.getByTestId("dish-section-options").click();
   // Start from no options, whatever an earlier run left.
   while ((await form.getByTestId("option-remove-group").count()) > 0) await form.getByTestId("option-remove-group").first().click();
   await form.getByTestId("option-add-group").click();
@@ -118,8 +121,10 @@ async function takeOrder(page: Page): Promise<string> {
   await page.getByTestId("create-order").filter({ visible: true }).click();
   await expect(page.getByRole("heading", { name: "Create order" })).toBeVisible();
   await page.getByTestId("create-mode-menu").filter({ visible: true }).click();
+  // New order is one till screen: the menu's tiles on the left, the order on the right (DAN-82).
   const picker = page.getByTestId("menu-picker").filter({ visible: true });
-  const slip = page.getByTestId("order-slip").filter({ visible: true });
+  const order = page.getByTestId("till-order").filter({ visible: true });
+  const slip = order.getByTestId("order-slip");
   await picker.getByTestId("menu-picker-search").fill("81");
   await picker.locator('[data-testid="menu-picker-dish"][data-number="81"]').click();
   // A dish with options is chosen before it goes on the slip.
@@ -154,14 +159,15 @@ async function takeOrder(page: Page): Promise<string> {
   await expect(addons.locator('[data-addon="service-charge"]')).toBeChecked();
   await expect(addons.locator('[data-addon="service-charge"]')).toBeDisabled();
   await expect(addons.locator('[data-addon="carrier-bag"]')).not.toBeChecked();
-  await expect(slip.getByTestId("slip-total")).toHaveText("£25.96");
+  // The total stays put beneath the lines, in the order's panel (DAN-82).
+  await expect(order.getByTestId("slip-total")).toHaveText("£25.96");
   await addons.locator('[data-addon="carrier-bag"]').check();
   await expect(addons.getByTestId("slip-addon-amount")).toHaveText(["£2.36", "£0.10"]);
-  await expect(slip.getByTestId("slip-total")).toHaveText("£26.06");
+  await expect(order.getByTestId("slip-total")).toHaveText("£26.06");
   await picker.getByTestId("menu-picker-search").fill("");
   await shot(page, "addons-slip");
-  await slip.getByRole("button", { name: /Send to kitchen|Place order/ }).click();
-  await expect(page.getByTestId("order-sent").filter({ visible: true })).toBeVisible();
+  // Saying how it is paid sends it: there is no Send to kitchen or Place order button (DAN-75).
+  await placeOrder(page);
   return "£26.06";
 }
 
@@ -190,7 +196,10 @@ test("options and add-ons: set up by the owner, chosen at the counter, shown on 
 
   // Afterwards only the owner changes the bill's add-ons: the required charge comes off, and it is recorded.
   await page.goto(`/shop/orders/${id}`);
-  const editor = page.getByTestId("order-editor").filter({ visible: true });
+  // What is on the order, and the record of changes, are each a section of the order's page (DAN-77).
+  const screen = page.getByTestId("order-screen").filter({ visible: true });
+  await screen.getByTestId("order-open-items").click();
+  const editor = screen.getByTestId("order-editor");
   await expect(editor.locator('[data-testid="edit-line"][data-number="81"]').getByTestId("line-details")).toHaveText("Large · + Extra sauce");
   const onBill = editor.getByTestId("edit-addons");
   await expect(onBill.locator('[data-addon="service-charge"]')).toBeChecked();
@@ -207,8 +216,10 @@ test("options and add-ons: set up by the owner, chosen at the counter, shown on 
   await expect(editor.getByTestId("edit-line").last().getByTestId("line-details")).toHaveText("Regular");
   await expect(editor.getByTestId("edit-total")).toContainText("£27.60");
   await editor.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByTestId("edit-status").filter({ visible: true })).toContainText("Saved.");
-  const record = page.getByTestId("record-entry").filter({ visible: true }).first();
+  await expect(editor.getByTestId("edit-status")).toContainText("Saved.");
+  await screen.getByTestId("order-back").click();
+  await screen.getByTestId("order-open-record").click();
+  const record = screen.getByTestId("order-record").getByTestId("record-entry").first();
   await expect(record).toContainText("Add-ons on the bill: Service charge, Carrier bag → Carrier bag");
   await expect(record.getByTestId("record-detail")).toHaveText("(Regular)");
   await expect(record).toContainText("£26.06 → £27.60");
@@ -231,8 +242,9 @@ test("the till's keypad asks how a dish with options is taken, and the slip lets
   // While it is open the keys are not the keypad's.
   await page.keyboard.type("9");
   await chooser.getByTestId("chooser-confirm").click();
-  const slip = page.getByTestId("order-slip").filter({ visible: true });
-  const line = slip.getByTestId("slip-line");
+  // The till screen: the order is on the right, its lines in the slip (DAN-82).
+  const order = page.getByTestId("till-order").filter({ visible: true });
+  const line = order.getByTestId("order-slip").getByTestId("slip-line");
   await expect(line).toHaveCount(1);
   await expect(line.getByTestId("slip-qty")).toHaveText("2");
   await expect(line.getByTestId("line-details")).toHaveText("Regular");
@@ -253,8 +265,8 @@ test("the till's keypad asks how a dish with options is taken, and the slip lets
   await page.keyboard.press("Enter");
   await chooser.getByTestId("chooser-confirm").click();
   await expect(line).toHaveCount(2);
-  // 11.80 + 3.90, and 10% service.
-  await expect(slip.getByTestId("slip-total")).toHaveText("£17.27");
+  // 11.80 + 3.90, and 10% service. The total is beneath the lines, in the order's panel (DAN-82).
+  await expect(order.getByTestId("slip-total")).toHaveText("£17.27");
 });
 
 test("on a real shop server: the bill the counter saw is the bill the server made", async ({ page }) => {
@@ -294,6 +306,8 @@ test("on a real shop server: the bill the counter saw is the bill the server mad
   await page.getByRole("button", { name: /^Rice/ }).click();
   await page.getByRole("button", { name: /Egg fried rice/ }).first().click();
   const form = page.getByTestId("dish-form");
+  // The item's options are a section of its editor (DAN-77).
+  await page.getByTestId("dish-section-options").click();
   await form.getByTestId("option-remove-group").click();
   await form.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByTestId("menu-notice")).toHaveText("Saved.");
