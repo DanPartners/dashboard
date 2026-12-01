@@ -220,6 +220,11 @@ const FIELD_LABEL = "font-display text-[0.72rem] tracking-[0.16em] uppercase tex
 const FIELD_INPUT = "mt-1 w-full min-h-11 border border-rule bg-paper-raised px-3";
 
 /** Adds a dish (`item` null) or edits one. The owner can also remove a dish here. */
+/** The sections of an item's editor, one on the page at a time (DAN-77). */
+const ITEM_SECTIONS = ["basics", "options", "carries", "photo"] as const;
+type ItemSection = (typeof ITEM_SECTIONS)[number];
+const ITEM_SECTION_NAME = { basics: "itemBasics", options: "itemOptions", carries: "itemCarries", photo: "menuPhoto" } as const;
+
 function DishForm({
   item,
   categoryId: startCategory,
@@ -252,6 +257,9 @@ function DishForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
+  // One section of the item on the page at a time (RK, 30 Nov 2026, DAN-77). A set meal has no options; a new item no photo yet.
+  const sections = ITEM_SECTIONS.filter((entry) => (entry !== "options" || item?.kind !== "set") && (entry !== "photo" || Boolean(item)));
+  const [section, setSection] = useState<ItemSection>("basics");
 
   const fail = (caught: unknown) => {
     const code = isDanError(caught) ? caught.code : undefined;
@@ -264,12 +272,15 @@ function DishForm({
     const pricePence = parsePoundsToPence(price);
     const parsedNumber = Number(number);
     if ((!nameEn.trim() && !nameZh.trim()) || pricePence === null || !Number.isInteger(parsedNumber)) {
+      // The page that can put it right.
+      setSection("basics");
       setError(t("menuInvalid"));
       return;
     }
     // The options are checked here as the server will check them, so the owner is told at once what is wrong.
     const typed = fromOptionRows(optionRows);
     if (!typed) {
+      setSection("options");
       setError(t("optionsInvalid"));
       return;
     }
@@ -278,6 +289,7 @@ function DishForm({
       options = checkOptions({ kind: item?.kind ?? "item", pricePence }, typed);
     } catch {
       const named = typed.every((group) => (group.nameEn.trim() || group.nameZh.trim()) && group.choices.length > 0 && group.choices.every((choice) => choice.nameEn.trim() || choice.nameZh.trim()));
+      setSection("options");
       setError(t(named ? "errBadOptions" : "optionsInvalid"));
       return;
     }
@@ -314,9 +326,25 @@ function DishForm({
   }
 
   return (
-    <Dialog open title={item ? t("menuEdit") : t("menuNew")} onClose={onClose}>
-      {item ? <PhotoPicker itemId={item.id} /> : null}
-      <form onSubmit={save} className="space-y-4" data-testid="dish-form">
+    <Dialog open full title={item ? t("menuEdit") : t("menuNew")} onClose={onClose}>
+      {/* The sections of the item: one on the page, any of them a tap away. */}
+      <div className="mb-5 flex flex-wrap gap-0" role="group" aria-label={item ? t("menuEdit") : t("menuNew")} data-testid="dish-sections">
+        {sections.map((entry) => (
+          <button
+            key={entry}
+            type="button"
+            aria-pressed={section === entry}
+            className={`min-h-11 cursor-pointer border px-4 font-display active:scale-[0.97] ${section === entry ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft hover:bg-paper-deep"}`}
+            onClick={() => setSection(entry)}
+            data-testid={`dish-section-${entry}`}
+          >
+            {t(ITEM_SECTION_NAME[entry])}
+          </button>
+        ))}
+      </div>
+      {item && section === "photo" ? <PhotoPicker itemId={item.id} /> : null}
+      <form onSubmit={save} className="space-y-4" data-testid="dish-form" data-section={section}>
+        <div className={section === "basics" ? "space-y-4" : "hidden"}>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
             <span className={FIELD_LABEL}>{t("menuNumber")}</span>
@@ -370,16 +398,23 @@ function DishForm({
           <span className={FIELD_LABEL}>{t("menuNote")}</span>
           <input value={descriptionEn} onChange={(event) => setDescriptionEn(event.target.value)} className={FIELD_INPUT} />
         </label>
-        <ConstraintPicker groups={groups} value={constraints} onChange={setConstraints} legendClass={FIELD_LABEL} idPrefix="item-constraints" />
-        <p className="text-sm text-ink-soft">{t("menuConstraintsHint")}</p>
-        {/* A set meal has no options: its dishes are fixed. */}
-        {item?.kind === "set" ? null : <OptionsEditor rows={optionRows} onChange={setOptionRows} groups={groups} />}
         {item ? (
           <label className="flex min-h-11 items-center gap-2">
             <input type="checkbox" checked={soldOut} onChange={(event) => setSoldOut(event.target.checked)} />
             {t("menuSoldOut")}
           </label>
         ) : null}
+        </div>
+        <div className={section === "carries" ? "space-y-4" : "hidden"}>
+          <ConstraintPicker groups={groups} value={constraints} onChange={setConstraints} legendClass={FIELD_LABEL} idPrefix="item-constraints" />
+          <p className="text-sm text-ink-soft">{t("menuConstraintsHint")}</p>
+        </div>
+        {/* A set meal has no options: its dishes are fixed. */}
+        {item?.kind === "set" ? null : (
+          <div className={section === "options" ? "" : "hidden"}>
+            <OptionsEditor rows={optionRows} onChange={setOptionRows} groups={groups} />
+          </div>
+        )}
         {error ? (
           <p role="alert" className="text-sm text-accent-ink" data-testid="dish-error">
             {error}
@@ -393,7 +428,7 @@ function DishForm({
             {item ? t("menuSave") : t("menuAdd")}
           </Button>
         </div>
-        {item ? (
+        {item && section === "basics" ? (
           <div className="border-t border-rule pt-4">
             {/* Two taps: removing a dish cannot be undone. */}
             {removing ? (

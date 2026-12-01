@@ -9,6 +9,7 @@ import { DanError, isDanError } from "@/lib/errors";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { afterSignInRoute } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
+import { stepAfter, stepBefore, stepPlace, useSteps } from "@/lib/steps";
 import { SignedOutPage } from "./brand-header";
 import { TermsBox } from "./terms-gate";
 import { Button, Kicker, TextField } from "./ui";
@@ -76,6 +77,9 @@ export function JoinScreen() {
   );
 }
 
+const JOIN_STEPS = ["you", "shop", "terms"] as const;
+type JoinStep = (typeof JOIN_STEPS)[number];
+
 function JoinForm({ token, email, terms }: { token: string; email: string; terms: TermsText | null }) {
   const { t } = useI18n();
   const shop = useShop();
@@ -90,6 +94,12 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
   const [error, setError] = useState<string | null>(null);
   // Dan's terms, read and accepted as the shop is made (DAN-73). With none published there is nothing to tick.
   const [agreed, setAgreed] = useState(false);
+  // One question a page (RK, 30 Nov 2026, DAN-77): who you are, your shop, then Dan's terms when there are any.
+  const steps: readonly JoinStep[] = terms ? JOIN_STEPS : JOIN_STEPS.filter((entry) => entry !== "terms");
+  const [step, go] = useSteps<JoinStep>(steps);
+  const place = stepPlace(steps, step);
+  const before = stepBefore(steps, step);
+  const after = stepAfter(steps, step);
 
   const wanted = addressEdited ? addressName : addressNameFrom(shopName);
 
@@ -111,11 +121,30 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
   }, [wanted]);
   const checked = address && address.name === wanted ? address : null;
 
+  /**
+   * What this page still needs before the next one, in the page's own words.
+   * The fields carry no `required` of their own: one on a page that is not
+   * showing would stop the browser sending the form, with nothing to point at.
+   */
+  function missing(at: JoinStep): string | null {
+    if (at === "you") return !ownerName.trim() ? t("joinInvalid") : password.length < 10 ? t("errPasswordWeak") : null;
+    if (at === "shop") return !shopName.trim() || wanted.length < 3 ? t("joinInvalid") : null;
+    return terms && !agreed ? t("joinNeedTerms") : null;
+  }
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!ownerName.trim() || !shopName.trim() || wanted.length < 3) return setError(t("joinInvalid"));
-    if (password.length < 10) return setError(t("errPasswordWeak"));
-    if (terms && !agreed) return setError(t("joinNeedTerms"));
+    const wrong = missing(step);
+    if (wrong) return setError(wrong);
+    setError(null);
+    // Not the last page yet: on to the next.
+    if (after) return go(after);
+    // The earliest page with something missing is where the person is taken.
+    const unfinished = steps.find((entry) => missing(entry));
+    if (unfinished) {
+      go(unfinished);
+      return setError(missing(unfinished));
+    }
     setBusy(true);
     setError(null);
     try {
@@ -127,20 +156,36 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
       router.push(await afterSignInRoute(session, "/shop/menu"));
     } catch (caught) {
       const code = isDanError(caught) ? caught.code : undefined;
+      // The page that can put it right: the password, the shop's address, or the terms.
+      const at: JoinStep | null = code === "weak_password" || code === "owner_name" ? "you" : code?.startsWith("address") || code === "slug_taken" ? "shop" : null;
+      if (at && at !== step) go(at);
       setError(messageForError(code, t, caught instanceof Error ? caught.message : undefined));
       setBusy(false);
     }
   }
 
   return (
-    <form className="mt-8 border-t border-rule pt-6" onSubmit={submit} data-testid="join">
-      <Kicker>{t("joinKicker")}</Kicker>
-      <h1 className="mt-1 font-display text-4xl leading-none">{t("joinTitle")}</h1>
-      <p className="mt-3 text-ink-soft">
-        {t("joinFor")} <span className="text-ink" data-testid="join-email">{email}</span>
-      </p>
-      <div className="mt-5 space-y-4">
-        <TextField label={t("joinOwnerName")} id="join-owner-name" name="owner-name" autoComplete="name" value={ownerName} onChange={(event) => setOwnerName(event.target.value)} required />
+    <form className="mt-8 border-t border-rule pt-6" onSubmit={submit} data-testid="join" data-step={step}>
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        {before ? (
+          <button type="button" className="min-h-11 cursor-pointer font-display text-ink-soft underline active:text-ink" onClick={() => go(before)} data-testid="step-back">
+            ← {t("stepBack")}
+          </button>
+        ) : (
+          <Kicker>{t("joinKicker")}</Kicker>
+        )}
+        <span data-testid="step-place">
+          <Kicker>{t("stepOf").replace("{n}", String(place.n)).replace("{total}", String(place.total))}</Kicker>
+        </span>
+      </div>
+      <h1 className="mt-1 font-display text-4xl leading-none">{t(step === "you" ? "joinTitle" : step === "shop" ? "joinShopTitle" : "dealTermsTitle")}</h1>
+      {step === "you" ? (
+        <p className="mt-3 text-ink-soft">
+          {t("joinFor")} <span className="text-ink" data-testid="join-email">{email}</span>
+        </p>
+      ) : null}
+      <div className={step === "you" ? "mt-5 space-y-4" : "hidden"}>
+        <TextField label={t("joinOwnerName")} id="join-owner-name" name="owner-name" autoComplete="name" value={ownerName} onChange={(event) => setOwnerName(event.target.value)} />
         {/* The email goes with the password, for the browser's password manager. */}
         <input type="email" name="email" autoComplete="username" value={email} readOnly hidden />
         <TextField
@@ -152,9 +197,10 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
           onChange={(event) => setPassword(event.target.value)}
           hint={t("joinPasswordHint")}
           minLength={10}
-          required
         />
-        <TextField label={t("joinShopName")} id="join-shop-name" name="shop-name" autoComplete="organization" value={shopName} onChange={(event) => setShopName(event.target.value)} maxLength={80} required />
+      </div>
+      <div className={step === "shop" ? "mt-5 space-y-4" : "hidden"}>
+        <TextField label={t("joinShopName")} id="join-shop-name" name="shop-name" autoComplete="organization" value={shopName} onChange={(event) => setShopName(event.target.value)} maxLength={80} />
         <div>
           <TextField
             label={t("joinAddress")}
@@ -167,7 +213,6 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
-            required
           />
           <p className="mt-2 text-sm leading-relaxed text-ink-soft" role="status" data-testid="join-address" data-available={checked ? String(checked.available) : undefined}>
             {checked ? (
@@ -181,10 +226,7 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
         </div>
       </div>
       {terms ? (
-        <section className="mt-6 space-y-3 border-t border-rule pt-5" aria-labelledby="join-terms-title" data-testid="join-terms">
-          <h2 id="join-terms-title" className="font-display text-xl">
-            {t("dealTermsTitle")}
-          </h2>
+        <section className={step === "terms" ? "mt-4 space-y-3" : "hidden"} data-testid="join-terms">
           <p className="text-sm leading-relaxed text-ink-soft">{t("joinTermsLede")}</p>
           <p className="text-sm text-ink-soft">
             {t("dealTermsVersion")} <span data-testid="terms-version">{terms.version}</span>
@@ -201,8 +243,8 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
           {error}
         </p>
       ) : null}
-      <Button type="submit" variant="accent" className="mt-5 w-full" disabled={busy || Boolean(terms && !agreed)} data-testid="join-submit">
-        {busy ? t("joinSubmitting") : t("joinSubmit")}
+      <Button type="submit" variant="accent" className="mt-5 w-full" disabled={busy || (step === "terms" && !agreed)} data-testid={after ? "step-next" : "join-submit"}>
+        {after ? t("stepContinue") : busy ? t("joinSubmitting") : t("joinSubmit")}
       </Button>
     </form>
   );

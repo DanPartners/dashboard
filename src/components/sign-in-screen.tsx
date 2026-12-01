@@ -9,6 +9,7 @@ import { pingServer } from "@/lib/graphql-client";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { afterSignInRoute } from "@/lib/setup";
 import { useSessionRedirect, useShop } from "@/lib/shop-context";
+import { useSteps } from "@/lib/steps";
 import { SignedOutPage } from "./brand-header";
 import { Button, Kicker, Splash, TextField } from "./ui";
 
@@ -17,12 +18,17 @@ import { Button, Kicker, Splash, TextField } from "./ui";
  * email, the counter with the shop's address name and PIN), join the waiting
  * list, or try the demo. A shop with its own server connects at /connect.
  */
+const SCREENS = ["signin", "waitlist"] as const;
+/** One of the other ways in: a line to tap, with where it leads. */
+const WAY_ROW = "flex min-h-14 w-full cursor-pointer items-center justify-between gap-4 py-3 text-left active:bg-paper-deep";
+
 export function SignInScreen() {
   const { t } = useI18n();
   const { ready, session } = useSessionRedirect("shop");
   const shop = useShop();
   const router = useRouter();
   const [mode, setMode] = useState<"owner" | "pin">("owner");
+  const [screen, show] = useSteps<"signin" | "waitlist">(SCREENS);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [shopName, setShopName] = useState(() => shop.persisted.lastShopName ?? "");
@@ -99,6 +105,20 @@ export function SignInScreen() {
     } finally {
       setBusy(false);
     }
+  }
+
+  // The waiting list has a page of its own (RK, 30 Nov 2026, DAN-77): signing in is the one job of this one.
+  if (screen === "waitlist") {
+    return (
+      <SignedOutPage>
+        <p className="mt-6">
+          <button type="button" className="min-h-11 cursor-pointer font-display text-ink-soft underline active:text-ink" onClick={() => show("signin")} data-testid="waitlist-back">
+            ← {t("backToSignIn")}
+          </button>
+        </p>
+        <Waitlist />
+      </SignedOutPage>
+    );
   }
 
   return (
@@ -207,33 +227,51 @@ export function SignInScreen() {
         </Button>
       </form>
 
-      <Waitlist />
-
-      <div className="mt-8 border-t border-rule pt-6">
-        <p className="text-center font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("connectOr")}</p>
-        <button
-          type="button"
-          data-testid="demo-button"
-          className="mt-4 flex min-h-16 w-full cursor-pointer flex-col items-center justify-center bg-accent px-4 py-3 text-on-accent hover:bg-accent-deep"
-          onClick={() => {
-            shop.enterDemo();
-            router.push("/shop/orders");
-          }}
-        >
-          <span className="font-display text-2xl leading-none">{t("connectDemo")}</span>
-          <span className="mt-1 font-zh text-sm tracking-[0.2em]">{t("connectDemoZh")}</span>
-        </button>
-        <p className="mt-3 text-center text-sm text-ink-soft">{t("connectDemoHint")}</p>
-        <p className="mt-6 text-center">
-          <Link
-            href="/connect"
-            className="inline-flex min-h-11 items-center font-display text-sm tracking-[0.14em] text-accent-ink uppercase"
-            data-testid="use-shop-server"
-          >
-            {t("signInUseServer")}
-          </Link>
-        </p>
-      </div>
+      {/* The other ways in, each one line: none of them crowds the sign-in. */}
+      <nav className="mt-8 border-t border-rule pt-2" aria-label={t("connectOr")} data-testid="other-ways">
+        <ul className="divide-y divide-rule">
+          <li>
+            <button type="button" className={WAY_ROW} onClick={() => show("waitlist")} data-testid="open-waitlist">
+              <span>
+                <span className="block font-display text-lg leading-tight">{t("waitlistTitle")}</span>
+                <span className="block text-sm text-ink-soft">{t("waitlistLede")}</span>
+              </span>
+              <span className="font-display text-2xl text-ink-soft" aria-hidden>
+                →
+              </span>
+            </button>
+          </li>
+          <li>
+            <button
+              type="button"
+              data-testid="demo-button"
+              className={WAY_ROW}
+              onClick={() => {
+                shop.enterDemo();
+                router.push("/shop/orders");
+              }}
+            >
+              <span>
+                <span className="block font-display text-lg leading-tight">
+                  {t("connectDemo")} <span className="ml-1 font-zh text-sm tracking-[0.2em] text-accent-ink">{t("connectDemoZh")}</span>
+                </span>
+                <span className="block text-sm text-ink-soft">{t("connectDemoHint")}</span>
+              </span>
+              <span className="font-display text-2xl text-ink-soft" aria-hidden>
+                →
+              </span>
+            </button>
+          </li>
+          <li>
+            <Link href="/connect" className={WAY_ROW} data-testid="use-shop-server">
+              <span className="font-display text-lg leading-tight">{t("signInUseServer")}</span>
+              <span className="font-display text-2xl text-ink-soft" aria-hidden>
+                →
+              </span>
+            </Link>
+          </li>
+        </ul>
+      </nav>
     </SignedOutPage>
   );
 }
@@ -261,9 +299,9 @@ function Waitlist() {
   }
 
   return (
-    <form className="mt-8 border-t border-rule pt-6" onSubmit={join} data-testid="waitlist">
-      <Kicker>{t("waitlistTitle")}</Kicker>
-      <p className="mt-1 text-ink-soft">{t("waitlistLede")}</p>
+    <form className="mt-2 border-t border-rule pt-6" onSubmit={join} data-testid="waitlist">
+      <h1 className="font-display text-4xl leading-none">{t("waitlistTitle")}</h1>
+      <p className="mt-3 text-lg leading-relaxed text-ink-soft">{t("waitlistLede")}</p>
       {state.done ? (
         <p className="mt-4 border-l-2 border-ink pl-3" role="status" data-testid="waitlist-done">
           {t("waitlistDone")}

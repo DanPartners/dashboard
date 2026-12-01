@@ -11,9 +11,11 @@ import { formatPence, orderLabel, primaryName, secondaryName } from "@/lib/forma
 import { listTime } from "@/lib/history";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { applyEdit, cancelPlan, courierBooked, newLines, paidDifference, type OrderEdit, type OrderEditInput } from "@/lib/order-edit";
+import { isPaidInPerson, isToPay } from "@/lib/paying";
 import { chosen, lineSignature, lineTotal, optionsFor } from "@/lib/pricing";
 import { lineDetails } from "@/lib/ticket";
 import { useIsOwner, useShop } from "@/lib/shop-context";
+import { useSteps } from "@/lib/steps";
 import { useTapGuard } from "@/lib/tap-guard";
 import { useBoardColour } from "@/lib/use-board-colour";
 import type { Addon, MenuItem, Order } from "@/lib/types";
@@ -21,7 +23,23 @@ import { DishChooser, type DishChoice } from "./dish-chooser";
 import { LineDetails } from "./line-details";
 import { Docket } from "./orders-board";
 import { PaidDifference } from "./paid-difference";
+import { PayButtons } from "./pay-buttons";
 import { Button, PageTitle } from "./ui";
+
+/**
+ * The pages of one order (RK, 30 Nov 2026, DAN-77): the order itself first,
+ * and each thing the owner can do with it on a page of its own.
+ */
+const SECTIONS = ["order", "details", "items", "move", "cancel", "record"] as const;
+type Section = (typeof SECTIONS)[number];
+/** What the owner can do, in the order the order's page offers it. */
+const ACTIONS: { section: Exclude<Section, "order">; label: CopyKey; hint: CopyKey; live: boolean }[] = [
+  { section: "items", label: "orderDoItems", hint: "orderDoItemsHint", live: true },
+  { section: "details", label: "orderDoDetails", hint: "orderDoDetailsHint", live: true },
+  { section: "move", label: "moveTitle", hint: "orderDoMoveHint", live: true },
+  { section: "cancel", label: "cancelTitle", hint: "orderDoCancelHint", live: true },
+  { section: "record", label: "recordTitle", hint: "orderDoRecordHint", live: false },
+];
 
 /** A line in the owner's draft: the dish, how many, and how it is taken (the ids of its choices and its add-ons). */
 type DraftLine = { key: string; number: number; qty: number; options: string[]; addons: string[] };
@@ -86,6 +104,9 @@ export function OrderScreen({ id }: { id: string }) {
   const [recordKey, setRecordKey] = useState(0);
   // Which saved state of the order the owner has just made: its editor says so.
   const [savedCount, setSavedCount] = useState<number | null>(null);
+  // One section on the page at a time; the browser's back button returns to the order.
+  const [section, open] = useSteps<Section>(SECTIONS);
+  const [unpaying, setUnpaying] = useState(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -147,9 +168,39 @@ export function OrderScreen({ id }: { id: string }) {
     changed(next);
   };
 
+  // A cancelled order has nothing left to change: its record is all the owner can open.
+  const cancelled = order.status === "cancelled";
+  const actions = ACTIONS.filter((action) => !cancelled || !action.live);
+  const title = `${t("orderTitle")} ${orderLabel(order.number, t("numberWaiting"))}`;
+
+  // One of the owner's sections, as the whole page, with the way back to the order.
+  if (section !== "order" && isOwner && actions.some((action) => action.section === section)) {
+    return (
+      <div data-testid="order-screen" data-order={order.id} data-section={section}>
+        <p className="mb-4">
+          <button type="button" className="min-h-11 cursor-pointer font-display text-ink-soft underline active:text-ink" onClick={() => open("order")} data-testid="order-back">
+            ← {title}
+          </button>
+        </p>
+        <div className="max-w-2xl">
+          {section === "details" || section === "items" ? (
+            // A new editor for each saved state of the order, so the form always starts from what is saved.
+            <OrderEditor key={`${order.id}:${order.editCount ?? 0}:${section}`} part={section} order={order} justSaved={savedCount === (order.editCount ?? 0)} onSaved={saved} />
+          ) : section === "move" ? (
+            <MoveTicket order={order} onMoved={changed} />
+          ) : section === "cancel" ? (
+            <CancelOrder order={order} onCancelled={changed} />
+          ) : (
+            <Record orderId={order.id} recordKey={`${recordKey}:${order.editCount ?? 0}:${order.column ?? ""}:${order.status}`} now={now} />
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div data-testid="order-screen" data-order={order.id}>
-      <PageTitle className="mb-4" title={`${t("orderTitle")} ${orderLabel(order.number, t("numberWaiting"))}`} gloss={locale === "zh-Hant" ? "Order" : "訂單"} />
+    <div data-testid="order-screen" data-order={order.id} data-section="order">
+      <PageTitle className="mb-4" title={title} gloss={locale === "zh-Hant" ? "Order" : "訂單"} />
       {back}
       {cardError ? (
         <p className="mb-4 border-l-2 border-accent pl-3 text-sm" role="alert">
@@ -171,7 +222,41 @@ export function OrderScreen({ id }: { id: string }) {
             editLink={false}
           />
         </div>
-        <div className="min-w-0 space-y-10">
+        <div className="min-w-0 space-y-6">
+          {/* To pay in person: anyone signed in takes the money (DAN-75). */}
+          {isToPay(order) ? (
+            <section className="border border-rule bg-paper-raised p-4" aria-labelledby="pay-title" data-testid="order-to-pay">
+              <h2 id="pay-title" className="flex items-baseline justify-between gap-3 font-display text-2xl">
+                <span>{t("toPay")}</span>
+                <span className="tabular-nums">{formatPence(order.totalPence)}</span>
+              </h2>
+              <div className="mt-3">
+                <PayButtons order={order} onPaid={changed} onError={setCardError} />
+              </div>
+            </section>
+          ) : null}
+          {/* The owner's correction for a payment in person marked by mistake. */}
+          {isOwner && isPaidInPerson(order) && !cancelled ? (
+            <p data-testid="order-paid-in-person">
+              <button
+                type="button"
+                className="min-h-11 cursor-pointer font-display text-ink-soft underline active:text-ink disabled:opacity-50"
+                disabled={unpaying}
+                onClick={() => {
+                  setUnpaying(true);
+                  setCardError(null);
+                  shop
+                    .markOrderUnpaid(order.id)
+                    .then(changed)
+                    .catch((error: unknown) => setCardError(fail(error)))
+                    .finally(() => setUnpaying(false));
+                }}
+                data-testid="order-unpaid"
+              >
+                {t("notPaidAfterAll")}
+              </button>
+            </p>
+          ) : null}
           {/* Who took it: the owner's only (DAN-44). */}
           {isOwner && (order.takenBy || order.source === "online") ? (
             <p className="font-display" data-testid="order-taken-by">
@@ -182,28 +267,51 @@ export function OrderScreen({ id }: { id: string }) {
             <p className="border-l-2 border-accent pl-3" data-testid="order-owner-only">
               {t("orderOwnerOnly")}
             </p>
-          ) : order.status === "cancelled" ? (
-            // Where its money stands is on the docket beside this.
-            <p className="border-l-2 border-accent pl-3" data-testid="order-cancelled-note">
-              {t("orderCancelledNote")}
-            </p>
           ) : (
             <>
-              {/* A new editor for each saved state of the order, so the form always starts from what is saved. */}
-              <OrderEditor key={`${order.id}:${order.editCount ?? 0}`} order={order} justSaved={savedCount === (order.editCount ?? 0)} onSaved={saved} />
-              <MoveTicket order={order} onMoved={changed} />
-              <CancelOrder order={order} onCancelled={changed} />
+              {cancelled ? (
+                // Where its money stands is on the docket beside this.
+                <p className="border-l-2 border-accent pl-3" data-testid="order-cancelled-note">
+                  {t("orderCancelledNote")}
+                </p>
+              ) : null}
+              {/* Each thing the owner can do opens as a page of its own. */}
+              <nav aria-label={t("orderDo")} data-testid="order-actions">
+                <ul className="divide-y divide-rule border-y border-rule">
+                  {actions.map((action) => (
+                    <li key={action.section}>
+                      <button
+                        type="button"
+                        className="flex min-h-16 w-full cursor-pointer items-center justify-between gap-4 px-1 py-3 text-left active:bg-paper-deep"
+                        onClick={() => open(action.section)}
+                        data-testid={`order-open-${action.section}`}
+                      >
+                        <span className="min-w-0">
+                          <span className="block font-display text-xl leading-tight">{t(action.label)}</span>
+                          <span className="block text-sm text-ink-soft">{t(action.hint)}</span>
+                        </span>
+                        <span className="font-display text-2xl text-ink-soft" aria-hidden>
+                          →
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
             </>
           )}
-          {isOwner ? <Record orderId={order.id} recordKey={`${recordKey}:${order.editCount ?? 0}:${order.column ?? ""}:${order.status}`} now={now} /> : null}
         </div>
       </div>
     </div>
   );
 }
 
-/** The owner's form: details and dishes, saved as one change. */
-function OrderEditor({ order, justSaved, onSaved }: { order: Order; justSaved: boolean; onSaved: (order: Order) => void }) {
+/**
+ * The owner changes an order, one part a page (DAN-77): `details`, the
+ * customer's details and the note, or `items`, what is on the order and the
+ * add-ons on its bill. Each page saves the whole order as it then stands.
+ */
+function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: "details" | "items"; justSaved: boolean; onSaved: (order: Order) => void }) {
   const { t, locale } = useI18n();
   const shop = useShop();
   const items = useMemo(() => shop.snapshot?.items ?? [], [shop.snapshot?.items]);
@@ -305,11 +413,11 @@ function OrderEditor({ order, justSaved, onSaved }: { order: Order; justSaved: b
 
   return (
     <section aria-labelledby="edit-title" data-testid="order-editor">
-      <h2 id="edit-title" className="font-display text-2xl">
-        {t("editTitle")}
+      <h2 id="edit-title" className="font-display text-3xl leading-tight">
+        {t(part === "details" ? "orderDoDetails" : "orderDoItems")}
       </h2>
-      <p className="mt-1 mb-4 text-sm text-ink-soft">{t("editLede")}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <p className="mt-1 mb-4 text-sm text-ink-soft">{t(part === "details" ? "orderDoDetailsHint" : "orderDoItemsHint")}</p>
+      <div className={part === "details" ? "grid gap-3 sm:grid-cols-2" : "hidden"}>
         <label>
           <span className={label}>{t("editName")}</span>
           <input value={draft.customerName} maxLength={120} onChange={(event) => edit({ customerName: event.target.value })} className={field} name="edit-name" />
@@ -341,7 +449,7 @@ function OrderEditor({ order, justSaved, onSaved }: { order: Order; justSaved: b
         </label>
       </div>
 
-      <h3 className="mt-6 font-display text-lg">{t("editDishes")}</h3>
+      <div className={part === "items" ? "" : "hidden"}>
       <ul className="mt-2 divide-y divide-rule border-y border-rule">
         {draft.lines.length === 0 ? <li className="py-4 text-ink-soft">{t("tillEmpty")}</li> : null}
         {draft.lines.map((line, at) => {
@@ -435,7 +543,9 @@ function OrderEditor({ order, justSaved, onSaved }: { order: Order; justSaved: b
         </fieldset>
       ) : null}
 
-      <div className="mt-5 flex items-baseline justify-between border-t-[3px] border-ink pt-3">
+      </div>
+
+      <div className={`mt-5 flex items-baseline justify-between border-t-[3px] border-ink pt-3 ${part === "items" ? "" : "hidden"}`}>
         <span className="font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("editBill")}</span>
         <span className="font-display text-3xl" data-testid="edit-total">
           {total !== order.totalPence ? <span className="mr-3 text-xl text-ink-soft line-through">{formatPence(order.totalPence)}</span> : null}

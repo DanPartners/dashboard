@@ -97,11 +97,14 @@ export function Dialog({
   title,
   onClose,
   children,
+  full = false,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
   children: React.ReactNode;
+  /** The whole page, for a flow shown one section at a time (DAN-77). */
+  full?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -128,7 +131,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className="sheet"
+      className={full ? "sheet sheet-full" : "sheet"}
       aria-labelledby={titleId}
       onClose={() => {
         if (closingQuietly.current) {
@@ -141,12 +144,12 @@ export function Dialog({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="border-b border-rule px-5 py-4">
+      <div className={`border-b border-rule px-5 py-4 ${full ? "mx-auto w-full max-w-2xl" : ""}`}>
         <h2 id={titleId} className="font-display text-3xl leading-none">
           {title}
         </h2>
       </div>
-      <div className="px-5 py-4">{children}</div>
+      <div className={`px-5 py-4 ${full ? "mx-auto w-full max-w-2xl" : ""}`}>{children}</div>
     </dialog>
   );
 }
