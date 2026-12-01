@@ -4,18 +4,23 @@ import Link from "next/link";
 import { useEffect, useMemo, useReducer, useState } from "react";
 import { amountLabel, signedPence } from "@/lib/addons";
 import { isDanError } from "@/lib/errors";
-import { formatPence, orderLabel, primaryName, secondaryName } from "@/lib/format";
+import { formatPence, orderLabel, paymentLabel, primaryName, secondaryName } from "@/lib/format";
 import { messageForError, useI18n } from "@/lib/i18n";
-import { dishesFor, draftKey, hasKitchen, mergeDraft, priceSlip, type Draft } from "@/lib/create-order";
+import { dishesFor, draftKey, hasKitchen, mergeDraft, needsDetails, orderSteps, priceSlip, type Draft, type OrderStep } from "@/lib/create-order";
+import { DEFAULT_ORDERING } from "@/lib/ordering";
+import { mayPayLater, PAID_WITH, type StaffPay } from "@/lib/paying";
 import { lineTotal, offered } from "@/lib/pricing";
 import { useShop } from "@/lib/shop-context";
+import { stepAfter, stepBefore, stepPlace, useSteps } from "@/lib/steps";
 import { writePersisted } from "@/lib/storage";
 import { lineDetails } from "@/lib/ticket";
-import type { MenuItem } from "@/lib/types";
+import type { MenuItem, OrderPayment } from "@/lib/types";
 import { defaultChoice, DishChooser, type DishChoice } from "./dish-chooser";
 import { sellable } from "@/lib/drafts";
 import { DishPhoto } from "./dish-photo";
 import { LineDetails } from "./line-details";
+import { paidWithLabel } from "./pay-buttons";
+import { StepFrame } from "./step-frame";
 import { Button, PageTitle } from "./ui";
 
 type Entry = { phase: "dish" | "qty"; qty: number; digits: string };
@@ -39,10 +44,18 @@ function entryReducer(state: Entry, action: "digit" | "back" | "clear" | "times"
 }
 
 /**
- * Create order: staff take an order at the counter or on the phone. Two ways
- * to add dishes, chosen per device: picking from the menu (by category, or
- * searched by name or number), or the till's keypad, keyed by dish number.
- * A tablet locked to the till is always on the keypad.
+ * Create order: staff take an order at the counter or on the phone, one
+ * section a page (RK, 30 Nov 2026, DAN-77). A walk-in is two pages: the
+ * items, then the bill and how it is paid. The customer's details have a
+ * page of their own only when the order needs them: a delivery, a phone
+ * order, or a table.
+ *
+ * Two ways to add items, chosen per device: picking from the menu (by
+ * category, or searched by name or number), or the till's keypad, keyed by
+ * number. A tablet locked to the till is always on the keypad.
+ *
+ * The order is placed by saying how it is paid (DAN-75): by cash, by card
+ * machine, or later where the shop's rule for this way of ordering allows.
  */
 export function CreateOrder() {
   const { t, locale } = useI18n();
@@ -58,19 +71,28 @@ export function CreateOrder() {
   // What staff are offered: the add-ons for orders created here, not the online-only ones.
   const dishAddons = useMemo(() => offered(allAddons, "item", "local"), [allAddons]);
   const billAddons = useMemo(() => offered(allAddons, "bill", "local"), [allAddons]);
-  const [fulfilment, setFulfilment] = useState<"collection" | "delivery">("collection");
+  const [fulfilment, setFulfilment] = useState<"collection" | "delivery" | "eat_in">("collection");
   const [source, setSource] = useState<"counter" | "phone">("counter");
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
+  const [table, setTable] = useState("");
   const [notes, setNotes] = useState("");
+  const [noteOpen, setNoteOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState<{ id: string; number: number } | null>(null);
+  const [sent, setSent] = useState<{ id: string; number: number; totalPence: number; fulfilment: string; payment: OrderPayment | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const locked = shop.persisted.focus?.position === "till";
   const mode = locked ? "till" : shop.persisted.createMode;
+  const views = shop.snapshot?.views ?? [];
   // A shop with no kitchen (no "make" view) places an order; it does not send one to a kitchen.
-  const kitchen = hasKitchen(shop.snapshot?.views ?? []);
+  const kitchen = hasKitchen(views);
+  const ordering = shop.snapshot?.ordering.settings ?? DEFAULT_ORDERING;
+  // Eating in is for a shop that serves tables: one with a kitchen, or that takes orders from its tables.
+  const eatIn = kitchen || ordering.table;
+  const steps = orderSteps(source, fulfilment);
+  const [step, go] = useSteps<OrderStep>(steps);
+  const place = stepPlace(steps, step);
 
   const exact = items.find((item) => String(item.number) === entry.digits);
 
@@ -118,8 +140,8 @@ export function CreateOrder() {
   }
 
   useEffect(() => {
-    // The keys are the keypad's: only in till mode.
-    if (mode !== "till" || choosing) return;
+    // The keys are the keypad's: only in till mode, and only while the items are on screen.
+    if (mode !== "till" || choosing || step !== "items" || sent) return;
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName;
@@ -148,9 +170,13 @@ export function CreateOrder() {
   // The slip priced by the server's own rule, so staff see the bill before it is sent. The server still decides.
   const slip = useMemo(() => priceSlip(lines, billTicked, items, allAddons), [lines, billTicked, items, allAddons]);
   const total = slip.totalPence;
+  const count = lines.reduce((sum, line) => sum + line.qty, 0);
   const display = entry.phase === "qty" ? `${entry.qty} × ${entry.digits || "—"}` : entry.digits || "—";
+  // Where the shop's rule for this way of ordering is pay first, the order cannot wait to be paid (DAN-75).
+  const later = mayPayLater(ordering, fulfilment);
 
-  async function send() {
+  /** Places the order, paid as staff said: the one tap that ends the flow. */
+  async function send(pay: StaffPay) {
     if (!lines.length) {
       setError(t("tillNeedLines"));
       return;
@@ -158,29 +184,43 @@ export function CreateOrder() {
     setBusy(true);
     setError(null);
     try {
+      const detailed = needsDetails(source, fulfilment);
       const order = await shop.placeOrder({
         source,
         fulfilment,
-        phone,
-        customerName: name,
+        // What a walk-in was never asked is not sent, whatever an earlier order left typed.
+        phone: detailed ? phone : "",
+        customerName: detailed ? name : "",
         address: fulfilment === "delivery" ? address : "",
+        table: fulfilment === "eat_in" && table.trim() ? table : null,
         notes,
         ...slip.input,
+        pay,
       });
       // A new order is a new customer: nothing of this one is left in the form.
       setLines([]);
       setBillTicked(null);
       setNotes("");
+      setNoteOpen(false);
       setPhone("");
       setName("");
       setAddress("");
-      setSent({ id: order.id, number: order.number });
+      setTable("");
+      setSent({ id: order.id, number: order.number, totalPence: order.totalPence, fulfilment: order.fulfilment, payment: order.payment ?? null });
     } catch (caught) {
       const code = isDanError(caught) ? caught.code : undefined;
       setError(messageForError(code, t, caught instanceof Error ? caught.message : undefined));
     } finally {
       setBusy(false);
     }
+  }
+
+  /** The next customer: back to the items, on a clean slip. */
+  function another() {
+    setSent(null);
+    setError(null);
+    dispatch("clear");
+    go("items");
   }
 
   const title = locked ? null : (
@@ -205,195 +245,262 @@ export function CreateOrder() {
     );
   }
 
-  const messages = (
-    <>
-      {error ? (
-        <p className="mt-3 border-l-2 border-accent pl-3 text-sm" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {sent ? (
-        <p className="mt-3 text-sm" role="status" data-testid="order-sent">
-          {t(kitchen ? "tillSent" : "createPlaced")} {orderLabel(sent.number, t("numberWaiting"))}.{" "}
-          {locked ? null : (
-            <Link href={`/shop/ticket?order=${sent.id}`} className="text-accent-ink underline">
-              {t("viewTicket")}
-            </Link>
-          )}
-        </p>
-      ) : null}
-    </>
-  );
-  const sendButton = (
-    <Button variant="ink" className="mt-2 w-full" disabled={busy || lines.length === 0} onClick={() => void send()}>
-      {t(kitchen ? "tillSend" : "createPlace")}
-    </Button>
-  );
+  const problem = error ? (
+    <p className="mt-3 border-l-2 border-accent pl-3 text-sm" role="alert" data-testid="create-error">
+      {error}
+    </p>
+  ) : null;
+  const back = stepBefore(steps, step);
+  const next = stepAfter(steps, step);
+
+  // Placed: one page that says so, and one thing to do next.
+  if (sent) {
+    const paid = paymentLabel({ payment: sent.payment, fulfilment: sent.fulfilment, totalPence: sent.totalPence }, t);
+    return (
+      <div data-create-mode={mode} data-testid="create-order">
+        <section className="mx-auto w-full max-w-xl py-6 text-center" data-testid="order-sent" role="status">
+          <p className="font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t(kitchen ? "tillSent" : "createPlaced")}</p>
+          <h1 className="mt-2 font-display text-6xl leading-none">{orderLabel(sent.number, t("numberWaiting"))}</h1>
+          <p className="mt-4 font-display text-3xl">{formatPence(sent.totalPence)}</p>
+          {paid ? (
+            <p className={`mt-3 inline-block px-3 py-1 font-display text-lg ${paid.paid ? "bg-ink text-paper" : "border-2 border-accent text-accent-ink"}`} data-testid="order-sent-payment">
+              {paid.paid ? paid.text : t("toPay")}
+            </p>
+          ) : null}
+          <div className="mt-8 grid gap-2">
+            <Button variant="ink" className="min-h-14 w-full text-xl" onClick={another} data-testid="create-another">
+              {t("newOrderAnother")}
+            </Button>
+            {locked ? null : (
+              <Link href={`/shop/ticket?order=${sent.id}`} className="inline-flex min-h-11 items-center justify-center font-display text-accent-ink underline">
+                {t("viewTicket")}
+              </Link>
+            )}
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   return (
-    <div data-create-mode={mode}>
-      {title}
-      {locked ? null : (
-        <div className="mb-5 flex gap-0" role="group" aria-label={t("createMode")}>
-          {(["menu", "till"] as const).map((choice) => (
-            <button
-              key={choice}
-              type="button"
-              aria-pressed={mode === choice}
-              className={`min-h-11 min-w-24 cursor-pointer border px-4 font-display active:scale-[0.97] ${mode === choice ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft hover:bg-paper-deep"}`}
-              onClick={() => writePersisted({ createMode: choice })}
-              data-testid={`create-mode-${choice}`}
-            >
-              {t(choice === "menu" ? "createModeMenu" : "createModeTill")}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className={`grid grid-cols-[minmax(0,1fr)] items-start gap-6 ${mode === "menu" ? "lg:grid-cols-2" : "lg:grid-cols-[minmax(0,1fr)_22rem]"}`}>
-        {/* On a phone the menu comes first: pick, then check the slip. The keypad stays under the slip, as the till always was. */}
-        <div className={`torn-wrap ${mode === "menu" ? "order-2 lg:order-1" : ""}`}>
-          <section className="torn border border-b-0 border-rule bg-paper-raised p-4" data-testid="order-slip">
-            <div className="flex flex-wrap gap-2">
-              <Toggle pressed={source === "counter"} onClick={() => setSource("counter")} label={t("tillCounter")} />
-              <Toggle pressed={source === "phone"} onClick={() => setSource("phone")} label={t("tillPhoneOrder")} />
-              <Toggle pressed={fulfilment === "collection"} onClick={() => setFulfilment("collection")} label={t("fulfilCollection")} />
-              <Toggle pressed={fulfilment === "delivery"} onClick={() => setFulfilment("delivery")} label={t("fulfilDelivery")} />
-            </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <Field label={t("tillPhone")} value={phone} onChange={setPhone} inputMode="tel" />
-              <Field label={t("tillName")} value={name} onChange={setName} />
-              {fulfilment === "delivery" ? (
-                <div className="sm:col-span-2">
-                  <Field label={t("tillAddress")} value={address} onChange={setAddress} />
-                </div>
-              ) : null}
-              <div className="sm:col-span-2">
-                <Field label={t(kitchen ? "tillNotes" : "createNotes")} value={notes} onChange={setNotes} />
-              </div>
-            </div>
-            <ul className="mt-5 divide-y divide-rule border-y border-rule">
-              {lines.length === 0 ? <li className="py-4 text-ink-soft">{t("tillEmpty")}</li> : null}
-              {slip.rows.map(({ key, draft, item, line, problem }) => (
-                <li key={key} className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 py-3" data-testid="slip-line" data-number={draft.number}>
-                  <DishPhoto photo={item?.photo} size="thumb" className="size-11 shrink-0" />
-                  <span className="w-10 font-display text-xl text-accent-ink">{draft.number}</span>
-                  <span className="min-w-[7rem] flex-1">
-                    <span className="block">{item ? primaryName(item.nameEn, item.nameZh, locale) : t("tillUnknown")}</span>
-                    {item ? <span className="font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span> : null}
-                    {line ? <LineDetails details={lineDetails(line)} /> : null}
-                    {problem ? (
-                      <span className="block text-sm text-accent-ink" role="alert">
-                        {messageForError(problem.code, t, problem.message)}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <IconButton label="−" onClick={() => changeQty(key, -1)} />
-                    <span className="w-6 text-center font-display" data-testid="slip-qty">
-                      {draft.qty}
-                    </span>
-                    <IconButton label="+" onClick={() => changeQty(key, 1)} />
-                  </span>
-                  <span className="w-16 text-right font-display" data-testid="slip-line-total">
-                    {line ? formatPence(lineTotal(line)) : "—"}
-                  </span>
-                  {/* How the dish is taken can be changed where it has options, or where the shop has add-ons for a dish. */}
-                  {item && !problem && ((item.options?.length ?? 0) > 0 || dishAddons.length > 0) ? (
-                    <button
-                      type="button"
-                      className="min-h-11 min-w-11 cursor-pointer px-1 text-sm text-ink-soft underline active:text-ink"
-                      onClick={() => setChoosing({ item, editing: key, start: { options: draft.options, addons: draft.addons, qty: draft.qty } })}
-                      data-testid="slip-change"
-                    >
-                      {t("slipChange")}
-                    </button>
-                  ) : null}
-                  <button type="button" className="min-h-11 min-w-11 cursor-pointer px-1 text-sm text-ink-soft active:text-ink" onClick={() => setLines((current) => current.filter((entryLine) => draftKey(entryLine) !== key))}>
-                    {t("tillRemove")}
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {billAddons.length > 0 ? (
-              <fieldset className="mt-3" data-testid="slip-addons">
-                <legend className="font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase">{t("slipBillAddons")}</legend>
-                {billAddons.map((addon) => {
-                  const applied = slip.addons.find((entryAddon) => entryAddon.id === addon.id);
-                  return (
-                    <label key={addon.id} className={`flex min-h-11 items-center gap-3 ${addon.required ? "" : "cursor-pointer"}`}>
-                      <input
-                        type="checkbox"
-                        checked={slip.billIds.includes(addon.id)}
-                        disabled={addon.required}
-                        onChange={() => setBillTicked(slip.billIds.includes(addon.id) ? slip.billIds.filter((id) => id !== addon.id) : [...slip.billIds, addon.id])}
-                        data-testid="slip-addon"
-                        data-addon={addon.id}
-                      />
-                      <span className="min-w-0 flex-1">
-                        {primaryName(addon.nameEn, addon.nameZh, locale)}
-                        <span className="ml-2 text-sm text-ink-soft">{amountLabel(addon)}</span>
-                        {addon.required ? <span className="ml-2 text-sm text-ink-soft">· {t("chooseRequired")}</span> : null}
-                      </span>
-                      <span className="w-20 text-right font-display" data-testid="slip-addon-amount">
-                        {applied && lines.length > 0 ? signedPence(applied.amountPence) : ""}
-                      </span>
-                    </label>
-                  );
-                })}
-              </fieldset>
-            ) : null}
-            <div className="mt-4 flex items-baseline justify-between">
-              <span className="font-display text-[0.72rem] tracking-[0.18em] uppercase text-ink-soft">{t("tillTotal")}</span>
-              <span className="font-display text-4xl" data-testid="slip-total">
-                {formatPence(total)}
-              </span>
-            </div>
-            {mode === "menu" ? (
-              <>
-                {messages}
-                {sendButton}
-              </>
-            ) : null}
-          </section>
-        </div>
+    <div data-create-mode={mode} data-testid="create-order">
+      {step === "items" ? title : null}
 
-        {mode === "till" ? (
-          <section className="lg:sticky lg:top-20" data-testid="till-keypad">
-            <div className="relative border border-rule bg-paper-raised px-4 py-3" aria-live="polite">
-              {/* The dish being keyed, so the right one is added. */}
-              <DishPhoto photo={exact?.photo} size="thumb" className="absolute top-3 right-3 size-20" alt="" />
-              <p className="font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("tillLede")}</p>
-              <p className="font-display text-5xl leading-none tabular-nums">{display}</p>
-              <p className="mt-2 min-h-6 font-zh text-ink-soft">{previewText(exact, locale)}</p>
-            </div>
-            {messages}
-            <div className="mt-3 grid grid-cols-3 gap-2">
-              {["1", "2", "3", "4", "5", "6", "7", "8", "9", "times", "0", "back"].map((key) => (
+      {step === "items" ? (
+        <StepFrame step="items" n={place.n} total={place.total} title={t("newOrderItems")} className={mode === "till" ? "max-w-md" : "max-w-3xl"}>
+          {/* What kind of order: it decides whether the customer's details are asked. */}
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t("newOrderKind")} data-testid="order-kind">
+            <Toggle pressed={source === "counter"} onClick={() => setSource("counter")} label={t("tillCounter")} />
+            <Toggle pressed={source === "phone"} onClick={() => setSource("phone")} label={t("tillPhoneOrder")} />
+            <span className="mx-1 w-px self-stretch bg-rule" aria-hidden />
+            {eatIn ? <Toggle pressed={fulfilment === "eat_in"} onClick={() => setFulfilment("eat_in")} label={t("fulfilEatIn")} /> : null}
+            <Toggle pressed={fulfilment === "collection"} onClick={() => setFulfilment("collection")} label={t("fulfilCollection")} />
+            <Toggle pressed={fulfilment === "delivery"} onClick={() => setFulfilment("delivery")} label={t("fulfilDelivery")} />
+          </div>
+          {locked ? null : (
+            <div className="mt-4 flex gap-0" role="group" aria-label={t("createMode")}>
+              {(["menu", "till"] as const).map((choice) => (
                 <button
-                  key={key}
+                  key={choice}
                   type="button"
-                  className="min-h-14 cursor-pointer border border-rule bg-paper-raised font-display text-2xl active:bg-paper-deep"
-                  onClick={() => dispatch(key === "times" ? "times" : key === "back" ? "back" : key)}
-                  aria-label={key === "times" ? t("tillTimes") : key === "back" ? t("tillBackspace") : key}
+                  aria-pressed={mode === choice}
+                  className={`min-h-11 min-w-24 cursor-pointer border px-4 font-display active:scale-[0.97] ${mode === choice ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft hover:bg-paper-deep"}`}
+                  onClick={() => writePersisted({ createMode: choice })}
+                  data-testid={`create-mode-${choice}`}
                 >
-                  {key === "times" ? "×" : key === "back" ? "⌫" : key}
+                  {t(choice === "menu" ? "createModeMenu" : "createModeTill")}
                 </button>
               ))}
             </div>
-            <div className="mt-2 grid grid-cols-3 gap-2">
-              <Button variant="line" onClick={() => dispatch("clear")}>
-                {t("tillClear")}
-              </Button>
-              <Button variant="accent" className="col-span-2" onClick={addKeyed}>
-                {t("tillAdd")}
-              </Button>
+          )}
+          <div className="mt-4">
+            {mode === "till" ? (
+              <section data-testid="till-keypad">
+                <div className="relative border border-rule bg-paper-raised px-4 py-3" aria-live="polite">
+                  {/* The dish being keyed, so the right one is added. */}
+                  <DishPhoto photo={exact?.photo} size="thumb" className="absolute top-3 right-3 size-20" alt="" />
+                  <p className="font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("tillLede")}</p>
+                  <p className="font-display text-5xl leading-none tabular-nums">{display}</p>
+                  <p className="mt-2 min-h-6 font-zh text-ink-soft">{previewText(exact, locale)}</p>
+                </div>
+                {problem}
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  {["1", "2", "3", "4", "5", "6", "7", "8", "9", "times", "0", "back"].map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className="min-h-14 cursor-pointer border border-rule bg-paper-raised font-display text-2xl active:bg-paper-deep"
+                      onClick={() => dispatch(key === "times" ? "times" : key === "back" ? "back" : key)}
+                      aria-label={key === "times" ? t("tillTimes") : key === "back" ? t("tillBackspace") : key}
+                    >
+                      {key === "times" ? "×" : key === "back" ? "⌫" : key}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  <Button variant="line" onClick={() => dispatch("clear")}>
+                    {t("tillClear")}
+                  </Button>
+                  <Button variant="accent" className="col-span-2" onClick={addKeyed}>
+                    {t("tillAdd")}
+                  </Button>
+                </div>
+              </section>
+            ) : (
+              <>
+                {problem}
+                <MenuPicker items={items} lines={lines} onPick={(item) => pick(item, 1)} />
+              </>
+            )}
+          </div>
+          {/* What is on the order so far, and the way on: always in reach, above the menu bar on a phone. */}
+          <div className="sticky bottom-[4.25rem] z-10 mt-4 md:bottom-3" data-testid="order-bar">
+            <Button variant="ink" className="flex min-h-14 w-full items-center justify-between gap-3 px-4 text-lg" disabled={lines.length === 0} onClick={() => next && go(next)} data-testid="step-next">
+              <span>
+                {t("newOrderBar")} · ×{count}
+              </span>
+              <span className="tabular-nums" data-testid="order-bar-total">
+                {formatPence(total)}
+              </span>
+              <span>{t(next === "details" ? "newOrderToDetails" : "newOrderToBill")} →</span>
+            </Button>
+          </div>
+        </StepFrame>
+      ) : null}
+
+      {step === "details" ? (
+        <StepFrame step="details" n={place.n} total={place.total} title={t("newOrderDetails")} onBack={() => back && go(back)}>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (next) go(next);
+            }}
+          >
+            {fulfilment === "eat_in" ? <Field label={t("newOrderTable")} value={table} onChange={(value) => setTable(value.slice(0, 10))} testId="order-table" /> : null}
+            <Field label={t("tillName")} value={name} onChange={setName} testId="order-name" />
+            <Field label={t("tillPhone")} value={phone} onChange={setPhone} inputMode="tel" testId="order-phone" />
+            {fulfilment === "delivery" ? <Field label={t("tillAddress")} value={address} onChange={setAddress} testId="order-address" /> : null}
+            <Field label={t(kitchen ? "tillNotes" : "createNotes")} value={notes} onChange={setNotes} testId="order-notes" />
+            <Button type="submit" variant="ink" className="min-h-14 w-full text-lg" data-testid="step-next">
+              {t("newOrderToBill")} →
+            </Button>
+          </form>
+        </StepFrame>
+      ) : null}
+
+      {step === "pay" ? (
+        <StepFrame step="pay" n={place.n} total={place.total} title={t("newOrderBill")} onBack={() => back && go(back)}>
+          <div className="torn-wrap">
+            <section className="torn border border-b-0 border-rule bg-paper-raised p-4" data-testid="order-slip">
+              <ul className="divide-y divide-rule border-b border-rule">
+                {lines.length === 0 ? <li className="py-4 text-ink-soft">{t("tillEmpty")}</li> : null}
+                {slip.rows.map(({ key, draft, item, line, problem: wrong }) => (
+                  <li key={key} className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 py-3" data-testid="slip-line" data-number={draft.number}>
+                    <span className="w-10 font-display text-xl text-accent-ink">{draft.number}</span>
+                    <span className="min-w-[7rem] flex-1">
+                      <span className="block">{item ? primaryName(item.nameEn, item.nameZh, locale) : t("tillUnknown")}</span>
+                      {item ? <span className="font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span> : null}
+                      {line ? <LineDetails details={lineDetails(line)} /> : null}
+                      {wrong ? (
+                        <span className="block text-sm text-accent-ink" role="alert">
+                          {messageForError(wrong.code, t, wrong.message)}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <IconButton label="−" onClick={() => changeQty(key, -1)} />
+                      <span className="w-6 text-center font-display" data-testid="slip-qty">
+                        {draft.qty}
+                      </span>
+                      <IconButton label="+" onClick={() => changeQty(key, 1)} />
+                    </span>
+                    <span className="w-16 text-right font-display" data-testid="slip-line-total">
+                      {line ? formatPence(lineTotal(line)) : "—"}
+                    </span>
+                    {/* How the dish is taken can be changed where it has options, or where the shop has add-ons for a dish. */}
+                    {item && !wrong && ((item.options?.length ?? 0) > 0 || dishAddons.length > 0) ? (
+                      <button
+                        type="button"
+                        className="min-h-11 min-w-11 cursor-pointer px-1 text-sm text-ink-soft underline active:text-ink"
+                        onClick={() => setChoosing({ item, editing: key, start: { options: draft.options, addons: draft.addons, qty: draft.qty } })}
+                        data-testid="slip-change"
+                      >
+                        {t("slipChange")}
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+              {billAddons.length > 0 ? (
+                <fieldset className="mt-3" data-testid="slip-addons">
+                  <legend className="font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase">{t("slipBillAddons")}</legend>
+                  {billAddons.map((addon) => {
+                    const applied = slip.addons.find((entryAddon) => entryAddon.id === addon.id);
+                    return (
+                      <label key={addon.id} className={`flex min-h-11 items-center gap-3 ${addon.required ? "" : "cursor-pointer"}`}>
+                        <input
+                          type="checkbox"
+                          checked={slip.billIds.includes(addon.id)}
+                          disabled={addon.required}
+                          onChange={() => setBillTicked(slip.billIds.includes(addon.id) ? slip.billIds.filter((id) => id !== addon.id) : [...slip.billIds, addon.id])}
+                          data-testid="slip-addon"
+                          data-addon={addon.id}
+                        />
+                        <span className="min-w-0 flex-1">
+                          {primaryName(addon.nameEn, addon.nameZh, locale)}
+                          <span className="ml-2 text-sm text-ink-soft">{amountLabel(addon)}</span>
+                          {addon.required ? <span className="ml-2 text-sm text-ink-soft">· {t("chooseRequired")}</span> : null}
+                        </span>
+                        <span className="w-20 text-right font-display" data-testid="slip-addon-amount">
+                          {applied && lines.length > 0 ? signedPence(applied.amountPence) : ""}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </fieldset>
+              ) : null}
+              <div className="mt-4 flex items-baseline justify-between">
+                <span className="font-display text-[0.72rem] tracking-[0.18em] uppercase text-ink-soft">{t("tillTotal")}</span>
+                <span className="font-display text-5xl" data-testid="slip-total">
+                  {formatPence(total)}
+                </span>
+              </div>
+            </section>
+          </div>
+          {/* A walk-in was not asked for details: a note for the order is one tap away, and out of the way until wanted. */}
+          {needsDetails(source, fulfilment) ? null : noteOpen || notes ? (
+            <div className="mt-4">
+              <Field label={t(kitchen ? "tillNotes" : "createNotes")} value={notes} onChange={setNotes} testId="order-notes" />
             </div>
-            {sendButton}
+          ) : (
+            <button type="button" className="mt-3 min-h-11 cursor-pointer font-display text-ink-soft underline active:text-ink" onClick={() => setNoteOpen(true)} data-testid="order-add-note">
+              + {t("newOrderAddNote")}
+            </button>
+          )}
+          {problem}
+          {/* Saying how it is paid places the order (DAN-75). */}
+          <section className="mt-6" aria-labelledby="pay-how" data-testid="order-pay" data-pay-later={later}>
+            <h2 id="pay-how" className="font-display text-xl">
+              {t("newOrderPayHow")}
+            </h2>
+            <p className="mt-1 text-sm text-ink-soft">{t(later ? "newOrderPayLaterHint" : "newOrderPayFirst")}</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {PAID_WITH.map((paidWith) => (
+                <Button key={paidWith} variant={paidWith === "cash" ? "ink" : "line"} className="min-h-14 text-xl" disabled={busy || lines.length === 0} onClick={() => void send(paidWith)} data-testid={`pay-${paidWith}`}>
+                  {t(paidWithLabel(paidWith))}
+                </Button>
+              ))}
+              {later ? (
+                <Button variant="line" className="min-h-14 text-xl sm:col-span-2" disabled={busy || lines.length === 0} onClick={() => void send("later")} data-testid="pay-later">
+                  {t("payLater")}
+                </Button>
+              ) : null}
+            </div>
           </section>
-        ) : (
-          <MenuPicker items={items} lines={lines} total={total} onPick={(item) => pick(item, 1)} />
-        )}
-      </div>
+        </StepFrame>
+      ) : null}
+
       {choosing ? (
         <DishChooser
           key={`${choosing.item.id}:${choosing.editing ?? "new"}`}
@@ -410,6 +517,7 @@ export function CreateOrder() {
     </div>
   );
 
+  /** One fewer or one more of a line; at none, the line goes. */
   function changeQty(key: string, delta: number) {
     setLines((current) =>
       current.flatMap((line) => {
@@ -423,7 +531,7 @@ export function CreateOrder() {
 }
 
 /** The menu to pick from: a search by name or number, the categories, and the dishes. A tap adds one. */
-function MenuPicker({ items, lines, total, onPick }: { items: MenuItem[]; lines: Draft[]; total: number; onPick: (item: MenuItem) => void }) {
+function MenuPicker({ items, lines, onPick }: { items: MenuItem[]; lines: Draft[]; onPick: (item: MenuItem) => void }) {
   const { t, locale } = useI18n();
   const shop = useShop();
   const categories = useMemo(() => [...(shop.snapshot?.categories ?? [])].sort((a, b) => a.sort - b.sort), [shop.snapshot?.categories]);
@@ -433,7 +541,7 @@ function MenuPicker({ items, lines, total, onPick }: { items: MenuItem[]; lines:
   const searching = search.trim() !== "";
 
   return (
-    <section className="order-1 min-w-0 lg:order-2" data-testid="menu-picker">
+    <section className="min-w-0" data-testid="menu-picker">
       <label className="block">
         <span className="font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase">{t("createSearch")}</span>
         <input
@@ -463,7 +571,7 @@ function MenuPicker({ items, lines, total, onPick }: { items: MenuItem[]; lines:
         </div>
       ) : null}
       {items.length === 0 ? <p className="mt-4 text-ink-soft">{t("menuEmptyCounter")}</p> : shown.length === 0 ? <p className="mt-4 text-ink-soft">{t("createNoDishes")}</p> : null}
-      <ul className="mt-3 divide-y divide-rule border-y border-rule lg:max-h-[calc(100dvh-19rem)] lg:overflow-y-auto">
+      <ul className="mt-3 divide-y divide-rule border-y border-rule">
         {shown.map((item) => {
           const inSlip = lines.filter((line) => line.number === item.number).reduce((sum, line) => sum + line.qty, 0);
           return (
@@ -493,20 +601,6 @@ function MenuPicker({ items, lines, total, onPick }: { items: MenuItem[]; lines:
           );
         })}
       </ul>
-      {/* On a phone the slip is under the whole menu: a bar above the menu bar says what is on it, and goes there. */}
-      {lines.length > 0 ? (
-        <button
-          type="button"
-          className="sticky bottom-[4.25rem] z-10 mt-3 flex min-h-12 w-full cursor-pointer items-center justify-between bg-ink px-4 font-display text-paper active:scale-[0.99] lg:hidden"
-          onClick={() => document.querySelector('[data-testid="order-slip"]')?.scrollIntoView({ behavior: "smooth", block: "start" })}
-          data-testid="to-slip"
-        >
-          <span>
-            {t("createToSlip")} · ×{lines.reduce((sum, line) => sum + line.qty, 0)}
-          </span>
-          <span>{formatPence(total)}</span>
-        </button>
-      ) : null}
     </section>
   );
 }
@@ -550,11 +644,13 @@ function Field({
   value,
   onChange,
   inputMode,
+  testId,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
+  testId?: string;
 }) {
   return (
     <label className="block">
@@ -563,7 +659,8 @@ function Field({
         value={value}
         inputMode={inputMode}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-1 w-full min-h-11 border border-rule bg-paper px-3"
+        className="mt-1 w-full min-h-12 border border-rule bg-paper-raised px-3 text-lg"
+        data-testid={testId}
       />
     </label>
   );

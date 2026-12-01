@@ -29,19 +29,21 @@ export function fulfilmentLabel(
   return t("fulfilCollection");
 }
 
-type PaymentKey = "paymentPaidCard" | "paymentPaidBank" | "paymentDueShop" | "paymentCashOnDelivery" | "paidShort";
+type PaymentKey = "paymentPaidCard" | "paymentPaidBank" | "paymentDueShop" | "paymentCashOnDelivery" | "paidShort" | "paidCash" | "paidCardMachine";
 
 /**
  * How an order is paid, as the docket says it: paid by card or by bank
  * transfer, or the amount still to take (at the shop, or cash on delivery).
  */
 export function paymentLabel(
-  order: { payment?: { method: string; status: string } | null; fulfilment: string; totalPence: number },
+  order: { payment?: { method: string; status: string; paidWith?: string | null } | null; fulfilment: string; totalPence: number },
   t: (key: PaymentKey) => string,
 ): { text: string; paid: boolean } | null {
   if (!order.payment) return null;
   if (order.payment.status === "paid") {
-    const key = order.payment.method === "bank_transfer" ? "paymentPaidBank" : order.payment.method === "card" ? "paymentPaidCard" : "paidShort";
+    // Paid in person: by cash or on the shop's own card machine, once staff have said (DAN-75).
+    const inPerson = order.payment.paidWith === "cash" ? "paidCash" : order.payment.paidWith === "card_machine" ? "paidCardMachine" : "paidShort";
+    const key = order.payment.method === "bank_transfer" ? "paymentPaidBank" : order.payment.method === "card" ? "paymentPaidCard" : inPerson;
     return { text: t(key), paid: true };
   }
   const due = order.fulfilment === "delivery" ? t("paymentCashOnDelivery") : t("paymentDueShop");

@@ -36,6 +36,7 @@ import { normalizeTheme, type ThemeChoice } from "./theme";
 import { DEFAULT_SETUP, normalised, type BankDetails, type OrderingSettings, type OrderingSetup } from "./ordering";
 import { DEFAULT_BOARD, type Board, type BoardPreview } from "./board";
 import { DEFAULT_TRIGGERS, TRIGGER_FIELDS, type Triggers } from "./triggers";
+import type { PaidWith } from "./paying";
 import { kitchenAndPass, VIEW_FIELDS, type View } from "./views";
 import { HISTORY_PAGE, historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
 import { orderEditFields, type OrderEdit, type OrderEditInput } from "./order-edit";
@@ -130,11 +131,14 @@ const ORDER_FIELDS_PRICED = `${ORDER_HEAD}
   lines { ${LINE_FIELDS} options { groupId choiceId groupEn groupZh nameEn nameZh pricePence } addons { ${APPLIED_ADDON} } } addons { ${APPLIED_ADDON} }`;
 const BOARD_COLUMN = "id nameEn nameZh role colour";
 const COURIER = "courier { deliveryId status trackingUrl feePence pickupEta dropoffEta courierName problem } refund";
-/** What the shop server knows: 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31), 3 with board columns (DAN-25), 2 with couriers (DAN-23), 1 with delivery fees, 0 before them. */
-let orderLevel = 6;
+/** What the shop server knows: 7 with how an order was paid in person (DAN-75), 6 with who took it (DAN-44), 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31), 3 with board columns (DAN-25), 2 with couriers (DAN-23), 1 with delivery fees, 0 before them. */
+let orderLevel = 7;
 /** The order fields the dashboard uses, for queries and the live channel alike. */
 export function orderFields(): string {
-  if (orderLevel >= 6) return `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence takenBy { id name }`;
+  if (orderLevel >= 7) {
+    return `${ORDER_FIELDS_PRICED.replace("payment { method status }", "payment { method status paidWith }")} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence takenBy { id name }`;
+  }
+  if (orderLevel === 6) return `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence takenBy { id name }`;
   if (orderLevel === 5) return `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence`;
   if (orderLevel === 4) return `${ORDER_FIELDS_BASE} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence`;
   if (orderLevel === 3) return `${ORDER_FIELDS_BASE} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap`;
@@ -144,6 +148,8 @@ export function orderFields(): string {
 const CUSTOMER = "id phone name stamps rewardsRedeemed createdAt";
 const SALES =
   "range orderCount totalPence averagePence collectionCount deliveryCount eatInCount openCount topItems { number nameEn nameZh qty totalPence }";
+/** With what was paid in person by cash and by card machine, and what is still to pay (DAN-75). */
+const SALES_PAID = `${SALES} cashPence cardMachinePence toPayPence`;
 
 type GraphQLError = { message?: string; extensions?: { code?: unknown } };
 type GraphQLBody<T> = { data?: T | null; errors?: GraphQLError[] };
@@ -821,11 +827,40 @@ export class GraphQLDanClient implements DanClient {
   }
 
   async createOrder(input: CreateOrderInput): Promise<Order> {
-    const data = await this.run<{ createOrder: Order }>(
-      `mutation CreateOrder($input: CreateOrderInput!) { createOrder(input: $input) { ${orderFields()} } }`,
-      { input },
-    );
-    return data.createOrder;
+    const send = (sent: CreateOrderInput) =>
+      this.run<{ createOrder: Order }>(`mutation CreateOrder($input: CreateOrderInput!) { createOrder(input: $input) { ${orderFields()} } }`, { input: sent });
+    try {
+      return (await send(input)).createOrder;
+    } catch (error) {
+      // A shop server from before paying in person (DAN-75) does not know `pay`: sent again without it, and the order carries no payment record.
+      if (input.pay === undefined || !(error instanceof DanError && error.code === "bad_response")) throw error;
+      const before = { ...input };
+      delete before.pay;
+      return (await send(before)).createOrder;
+    }
+  }
+
+  async markOrderPaid(id: string, paidWith: PaidWith): Promise<Order> {
+    const data = await this.run<{ markOrderPaid: Order }>(`mutation MarkPaid($id: ID!, $with: PaidWith!) { markOrderPaid(id: $id, with: $with) { ${orderFields()} } }`, {
+      id,
+      with: paidWith,
+    });
+    return data.markOrderPaid;
+  }
+
+  async markOrderUnpaid(id: string): Promise<Order> {
+    const data = await this.run<{ markOrderUnpaid: Order }>(`mutation MarkUnpaid($id: ID!) { markOrderUnpaid(id: $id) { ${orderFields()} } }`, { id });
+    return data.markOrderUnpaid;
+  }
+
+  /** The bills still open. A shop server from before paying in person (DAN-75) has none to list. */
+  async getOrdersToPay(): Promise<Order[]> {
+    try {
+      return (await this.run<{ ordersToPay: Order[] }>(`query OrdersToPay { ordersToPay { ${orderFields()} } }`)).ordersToPay;
+    } catch (error) {
+      if (error instanceof DanError && error.code === "bad_response") return [];
+      throw error;
+    }
   }
 
   async updateOrder(id: string, patch: { status: OrderStatus }): Promise<Order> {
@@ -896,11 +931,14 @@ export class GraphQLDanClient implements DanClient {
   }
 
   async getSales(range: SalesRange): Promise<SalesSummary> {
-    const data = await this.run<{ sales: SalesSummary }>(
-      `query Sales($range: SalesRange!) { sales(range: $range) { ${SALES} } }`,
-      { range },
-    );
-    return data.sales;
+    const ask = (fields: string) => this.run<{ sales: SalesSummary }>(`query Sales($range: SalesRange!) { sales(range: $range) { ${fields} } }`, { range });
+    try {
+      return (await ask(SALES_PAID)).sales;
+    } catch (error) {
+      // A shop server from before paying in person (DAN-75): asked again without the three sums.
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      return (await ask(SALES)).sales;
+    }
   }
 }
 

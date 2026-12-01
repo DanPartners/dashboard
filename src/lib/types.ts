@@ -1,3 +1,4 @@
+import type { PaidWith, StaffPay } from "./paying";
 import type { ConstraintGroup, GroupDraft } from "./constraints";
 import type { View } from "./views";
 import type { Words, WordsInput } from "./words";
@@ -370,6 +371,8 @@ export type Courier = {
 export type OrderPayment = {
   method: "card" | "at_shop" | "bank_transfer";
   status: "due" | "paid";
+  /** For an order paid in person, once staff have said how (DAN-75). A shop server from before it says nothing. */
+  paidWith?: PaidWith | null;
 };
 
 export type CreateOrderLine = {
@@ -392,6 +395,12 @@ export type CreateOrderInput = {
   lines: CreateOrderLine[];
   /** The ids of the bill add-ons ticked. Left out: the ones ticked by default. Required ones apply either way. */
   addons?: string[];
+  /**
+   * How the order is paid (DAN-75): in person afterwards, or already by cash
+   * or card machine. "later" is refused (`payment_required`) where the shop's
+   * rule for this way of ordering is to pay first.
+   */
+  pay?: StaffPay;
 };
 
 export type Customer = {
@@ -423,6 +432,10 @@ export type SalesSummary = {
   eatInCount: number;
   openCount: number;
   topItems: SalesTopItem[];
+  /** Paid in person by cash, on the shop's own card machine, and still to pay (DAN-75). A shop server from before them says nothing. */
+  cashPence?: number;
+  cardMachinePence?: number;
+  toPayPence?: number;
 };
 
 /**
@@ -509,6 +522,12 @@ export interface DanClient {
   /** The order list: newest first, a page at a time, back through every order. */
   getOrderHistory(filter?: OrderHistoryFilter, before?: string | null, limit?: number): Promise<OrderPage>;
   createOrder(input: CreateOrderInput): Promise<Order>;
+  /** The customer paid in person, by cash or on the shop's own card machine (DAN-75). */
+  markOrderPaid(id: string, paidWith: PaidWith): Promise<Order>;
+  /** Owner only: an order marked as paid in person was not paid after all. */
+  markOrderUnpaid(id: string): Promise<Order>;
+  /** The bills still open, for the Checkout view: completed and to pay in person, the oldest first. */
+  getOrdersToPay(): Promise<Order[]>;
   /** One order, wherever it is: on the board, finished long ago, or cancelled. */
   getOrder(id: string): Promise<Order>;
   /** Owner only: changes an order's details or dishes. Recorded for good. */

@@ -148,13 +148,14 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
 
   const tillOn = shop.snapshot?.ordering.settings.till ?? true;
   // What a link shows: its name, and the name in the other language.
-  type Shown = { href: string; name: string; gloss: string };
+  // `sub`: one of the owner's views, which sit under Orders (RK, 30 Nov 2026, DAN-77).
+  type Shown = { href: string; name: string; gloss: string; sub?: boolean };
   const fixed = (list: NavLink[]): Shown[] =>
     list
       .filter((link) => (isOwner || !link.ownerOnly) && (!link.cloudOnly || Boolean(session.cloudUrl)))
       .map((link) => ({ href: link.href, name: t(link.label), gloss: t(link.gloss) }));
-  // The owner's views sit where Kitchen and Pass always did: after the till.
-  const viewLinks: Shown[] = (shop.snapshot?.views ?? []).map((view) => ({ href: viewRoute(view.id), name: viewName(view, locale), gloss: viewGloss(view, locale) }));
+  // The owner's views are ways of looking at the orders: they sit beneath Orders, set in from it.
+  const viewLinks: Shown[] = (shop.snapshot?.views ?? []).map((view) => ({ href: viewRoute(view.id), name: viewName(view, locale), gloss: viewGloss(view, locale), sub: true }));
   const links: Shown[] = [...fixed(FIRST_LINKS), ...viewLinks, ...fixed(LINKS)];
   // On a phone, creating an order is one tap from anywhere: it sits in the bar where the till was.
   const newOrder: Shown[] = tillOn ? [{ href: CREATE_ORDER_ROUTE, name: t("navNewOrder"), gloss: t("navNewOrderZh") }] : [];
@@ -190,9 +191,10 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                 key={link.href}
                 href={link.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-11 items-baseline justify-between gap-3 px-3 py-2.5 ${active ? "bg-ink text-paper" : "text-ink-soft hover:bg-paper-deep hover:text-ink"}`}
+                data-testid={link.sub ? "nav-view" : undefined}
+                className={`flex min-h-11 items-baseline justify-between gap-3 py-2.5 pr-3 ${link.sub ? "ml-5 border-l border-rule pl-4" : "pl-3"} ${active ? "bg-ink text-paper" : "text-ink-soft hover:bg-paper-deep hover:text-ink"}`}
               >
-                <span className="font-display text-xl leading-none">{link.name}</span>
+                <span className={`font-display leading-none ${link.sub ? "text-lg" : "text-xl"}`}>{link.name}</span>
                 <span className="font-zh text-xs">{link.gloss}</span>
               </Link>
             );
@@ -307,14 +309,17 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
 
       <Dialog open={more} title={t("moreTitle")} onClose={() => setMore(false)}>
         <div className="flex flex-col">
+          {/* The views first, under the name of what they are views of. */}
+          {viewLinks.length > 0 ? <p className="pt-1 font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("navOrders")}</p> : null}
           {links.filter((link) => inMore(link.href)).map((link) => (
             <Link
               key={link.href}
               href={link.href}
-              className="flex min-h-12 items-baseline justify-between border-b border-rule"
+              data-testid={link.sub ? "nav-view" : undefined}
+              className={`flex min-h-12 items-baseline justify-between border-b border-rule ${link.sub ? "pl-4" : ""}`}
               onClick={() => setMore(false)}
             >
-              <span className="font-display text-2xl">{link.name}</span>
+              <span className={`font-display ${link.sub ? "text-xl" : "text-2xl"}`}>{link.name}</span>
               <span className="font-zh text-accent-ink">{link.gloss}</span>
             </Link>
           ))}

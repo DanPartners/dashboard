@@ -1,8 +1,9 @@
+import { isPaidInPerson, openBills, staffPayment, type PaidWith } from "./paying";
 import { ALLERGENS_GROUP, allergensGroup, allergensOf, carried, checkGroups, known, normalizeGroups, type ConstraintGroup, type GroupDraft } from "./constraints";
 import { applyEdit, cancelPlan, courierBooked, type Applied, type OrderEdit, type OrderEditInput } from "./order-edit";
 import { historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
 import { checkPlaces, checkTriggers, DEFAULT_TRIGGERS, normalizeTriggers, onlyOn, type Triggers } from "./triggers";
-import { checkViews, followBoard, kitchenAndPass, normalizeViews, type View } from "./views";
+import { checkViews, followBoard, normalizeViews, restaurantViews, type View } from "./views";
 import { checkBoard, columnOf, DEFAULT_BOARD, nextAfter, normalizeBoard, planMoves, roleOf, startFor, statusAfter, statusOf, summarise, type Board, type BoardPreview, type PlannedMove } from "./board";
 import { bankIsEmpty, checkedBank, checkOrdering, normalizeSetup, type BankDetails, type OrderingSettings, type OrderingSetup } from "./ordering";
 import { checkAddons, checkOptions, normalizeAddons } from "./addons";
@@ -550,6 +551,15 @@ export class MockDanServer implements DanClient {
     if (table && ([...table].length > 10 || !/^[\p{L}\p{N} -]+$/u.test(table))) {
       return Promise.reject(new DanError("bad_table", "A table name is up to 10 letters, numbers, spaces or hyphens."));
     }
+    // How it is paid, by the shop's rule for this way of ordering (DAN-75), as the shop server checks it.
+    let payment: Order["payment"] = null;
+    if (input.source !== "online" && input.pay) {
+      try {
+        payment = staffPayment(rules, input.fulfilment, input.pay);
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    }
     // Priced by the one rule, as the shop server does: options, then add-ons on dishes, then on the bill.
     let priced;
     try {
@@ -576,7 +586,7 @@ export class MockDanServer implements DanClient {
       totalPence: priced.totalPence,
       addons: priced.addons,
       // Online orders in the demo alternate between the ways the shop takes payment.
-      payment: input.source === "online" ? demoPayment(rules, number) : null,
+      payment: input.source === "online" ? demoPayment(rules, number) : payment,
       column: startFor(normalizeBoard(this.state.board), input.source).id,
       columnAt: this.now().toISOString(),
     };
@@ -628,9 +638,9 @@ export class MockDanServer implements DanClient {
     }
   }
 
-  /** The demo is a restaurant: back to the kitchen and the pass. */
+  /** The demo is a restaurant: back to the kitchen, the pass and the checkout. */
   resetViews(): Promise<View[]> {
-    const next = kitchenAndPass(normalizeBoard(this.state.board));
+    const next = restaurantViews(normalizeBoard(this.state.board));
     this.state.views = next;
     return Promise.resolve(clone(next));
   }
@@ -766,6 +776,33 @@ export class MockDanServer implements DanClient {
   }
 
   /** The owner's cancel: any order not already cancelled, a completed one included. The demo "refunds" a card at once. */
+  /** The customer paid in person (DAN-75), with the shop server's refusals. */
+  markOrderPaid(id: string, paidWith: PaidWith): Promise<Order> {
+    const order = this.state.orders.find((entry) => entry.id === id);
+    if (!order) return Promise.reject(new DanError("not_found", "That order is not here."));
+    if (order.status === "cancelled") return Promise.reject(new DanError("order_cancelled", "That order was cancelled. There is nothing to pay."));
+    if (order.payment?.status === "paid") return Promise.reject(new DanError("already_paid", "That order is already marked as paid."));
+    if (order.payment && order.payment.method !== "at_shop") return Promise.reject(new DanError("not_in_person", "That order is not paid in person."));
+    order.payment = { method: "at_shop", status: "paid", paidWith };
+    this.log("order_paid", order, paidWith === "cash" ? "cash" : "card machine");
+    return Promise.resolve(clone(order));
+  }
+
+  /** The owner's correction: not paid after all. */
+  markOrderUnpaid(id: string): Promise<Order> {
+    const order = this.state.orders.find((entry) => entry.id === id);
+    if (!order) return Promise.reject(new DanError("not_found", "That order is not here."));
+    if (order.payment && order.payment.method !== "at_shop") return Promise.reject(new DanError("not_in_person", "That order was not paid in person."));
+    if (!isPaidInPerson(order)) return Promise.reject(new DanError("not_paid", "That order is not marked as paid."));
+    order.payment = { method: "at_shop", status: "due", paidWith: null };
+    this.log("order_unpaid", order);
+    return Promise.resolve(clone(order));
+  }
+
+  getOrdersToPay(): Promise<Order[]> {
+    return Promise.resolve(clone(openBills(this.state.orders)));
+  }
+
   cancelOrder(id: string): Promise<Order> {
     const order = this.state.orders.find((entry) => entry.id === id);
     if (!order) return Promise.reject(new DanError("not_found", "That order is not here."));

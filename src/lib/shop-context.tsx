@@ -1,5 +1,6 @@
 "use client";
 
+import { openBills, type PaidWith } from "./paying";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { demoMutate, enterDemo, resetDemo } from "./demo-runtime";
@@ -135,6 +136,12 @@ type ShopContextValue = {
   loadOrderEdits: (orderId: string) => Promise<OrderEdit[]>;
   /** Owner only: calls an order off for good. A card payment is refunded in full by the Dan cloud. */
   cancelOrder: (id: string) => Promise<Order>;
+  /** The customer paid in person, by cash or on the shop's own card machine (DAN-75). */
+  markOrderPaid: (id: string, paidWith: PaidWith) => Promise<Order>;
+  /** Owner only: an order marked as paid in person was not paid after all. */
+  markOrderUnpaid: (id: string) => Promise<Order>;
+  /** The bills still open, for the Checkout view: completed and to pay in person, the oldest first. */
+  loadOrdersToPay: () => Promise<Order[]>;
   /** The order list: a page of the shop's orders, newest first. */
   loadOrderHistory: (filter: OrderHistoryFilter, before?: string | null) => Promise<OrderPage>;
   setOrderStatus: (id: string, status: OrderStatus) => Promise<void>;
@@ -897,6 +904,29 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const cancelled = await new GraphQLDanClient(end.url, end.token).cancelOrder(id);
         await refreshRemote();
         return cancelled;
+      },
+      async markOrderPaid(id, paidWith) {
+        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.markOrderPaid(id, paidWith));
+        const end = endpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        const paid = await new GraphQLDanClient(end.url, end.token).markOrderPaid(id, paidWith);
+        await refreshRemote();
+        return paid;
+      },
+      async markOrderUnpaid(id) {
+        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.markOrderUnpaid(id));
+        const end = endpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        const due = await new GraphQLDanClient(end.url, end.token).markOrderUnpaid(id);
+        await refreshRemote();
+        return due;
+      },
+      async loadOrdersToPay() {
+        const current = getSnapshot().session;
+        if (current?.mode === "demo") return openBills(getSnapshot().demoState?.orders ?? []);
+        const end = endpointFor(current);
+        if (!end) throw new Error("Sign in first.");
+        return new GraphQLDanClient(end.url, end.token).getOrdersToPay();
       },
       async loadOrderEdits(orderId) {
         const current = getSnapshot().session;

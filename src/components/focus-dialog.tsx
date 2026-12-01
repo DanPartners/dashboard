@@ -5,7 +5,7 @@ import { enterFullscreen, focusRoute, pickedStations, pickStation, type Focus } 
 import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { writePersisted } from "@/lib/storage";
-import { viewName } from "@/lib/views";
+import { LOOK_HINT, viewName } from "@/lib/views";
 import { StationPicker } from "./station-picker";
 import { Dialog } from "./ui";
 
@@ -56,7 +56,7 @@ export function FocusDialog({ open, onClose }: { open: boolean; onClose: () => v
           choice(
             `focus-${view.id}`,
             viewName(view, locale),
-            t(view.look === "make" ? "viewsLookMakeHint" : "viewsLookHandOverHint"),
+            t(LOOK_HINT[view.look]),
             { position: "view", view: view.id },
             // A make view can be narrowed to stations before it is locked.
             view.look === "make" && stations.length > 1 ? (

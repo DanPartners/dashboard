@@ -11,6 +11,23 @@ export function hasKitchen(views: Pick<View, "look">[]): boolean {
   return views.some((view) => view.look === "make");
 }
 
+/** The sections of a new order, one a page (RK, 30 Nov 2026, DAN-77). */
+export type OrderStep = "items" | "details" | "pay";
+
+/**
+ * Whether a new order asks for the customer's details. A walk-in at the
+ * counter does not: it is Items, then Pay. A delivery needs an address, a
+ * phone order a name and number, and eating in a table.
+ */
+export function needsDetails(source: "counter" | "phone", fulfilment: "collection" | "delivery" | "eat_in"): boolean {
+  return source === "phone" || fulfilment !== "collection";
+}
+
+/** The steps a new order goes through, in order. */
+export function orderSteps(source: "counter" | "phone", fulfilment: "collection" | "delivery" | "eat_in"): OrderStep[] {
+  return needsDetails(source, fulfilment) ? ["items", "details", "pay"] : ["items", "pay"];
+}
+
 /**
  * The dishes the menu picker shows. A search (part of a name in either
  * language, or a dish number) looks through the whole menu; otherwise the

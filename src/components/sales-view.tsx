@@ -52,6 +52,17 @@ export function SalesView() {
             <Stat label={t("salesOrders")} value={String(summary.orderCount)} note={`${summary.openCount} ${t("salesOpen")}`} />
             <Stat label={t("salesAverage")} value={formatPence(summary.averagePence)} />
           </dl>
+          {/* What was taken in person, by how staff said it was paid, and what is still open (DAN-75). A shop server from before it says nothing. */}
+          {summary.cashPence !== undefined && (summary.cashPence || summary.cardMachinePence || summary.toPayPence) ? (
+            <section className="mt-10" data-testid="sales-in-person">
+              <h2 className="font-display text-2xl">{t("salesInPerson")}</h2>
+              <dl className="mt-3 grid gap-6 sm:grid-cols-3">
+                <Stat label={t("salesCash")} value={formatPence(summary.cashPence ?? 0)} />
+                <Stat label={t("salesCardMachine")} value={formatPence(summary.cardMachinePence ?? 0)} />
+                <Stat label={t("salesToPay")} value={formatPence(summary.toPayPence ?? 0)} />
+              </dl>
+            </section>
+          ) : null}
           <section className="mt-10 max-w-xl">
             <h2 className="font-display text-2xl">{t("salesSplit")}</h2>
             <div className="mt-3 flex h-3 overflow-hidden border border-rule" aria-hidden>

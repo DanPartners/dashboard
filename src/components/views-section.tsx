@@ -5,7 +5,7 @@ import { columnName, DEFAULT_BOARD } from "@/lib/board";
 import { isDanError } from "@/lib/errors";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { useIsOwner, useShop } from "@/lib/shop-context";
-import { checkViews, MAX_VIEWS, MAX_VIEW_NAME, newViewId, type View, type ViewLook } from "@/lib/views";
+import { checkViews, LOOK_HINT, LOOK_NAME, MAX_VIEWS, MAX_VIEW_NAME, newViewId, VIEW_LOOKS, type View, type ViewLook } from "@/lib/views";
 import { Button } from "./ui";
 
 /** A row being edited. A new view has no id until it is saved. */
@@ -131,33 +131,36 @@ export function ViewsSection() {
                 </div>
                 <fieldset className="mt-3" disabled={!isOwner}>
                   <legend className={label}>{t("viewsLook")}</legend>
-                  <div className="mt-1 grid gap-2 sm:grid-cols-2">
-                    {(["make", "hand_over"] as const).map((look) => (
+                  <div className="mt-1 grid gap-2 sm:grid-cols-3">
+                    {VIEW_LOOKS.map((look) => (
                       <label key={look} className={`flex min-h-11 cursor-pointer flex-col justify-center border px-3 py-2 ${row.look === look ? "border-ink bg-paper-deep" : "border-rule"}`}>
                         <span className="flex items-center gap-2 font-display">
-                          <input type="radio" name={`look-${row.id ?? `new-${index}`}`} checked={row.look === look} onChange={() => patch(index, { look })} aria-label={`${t(look === "make" ? "viewsLookMake" : "viewsLookHandOver")}: ${name}`} />
-                          {t(look === "make" ? "viewsLookMake" : "viewsLookHandOver")}
+                          <input type="radio" name={`look-${row.id ?? `new-${index}`}`} checked={row.look === look} onChange={() => patch(index, { look })} aria-label={`${t(LOOK_NAME[look])}: ${name}`} />
+                          {t(LOOK_NAME[look])}
                         </span>
-                        <span className="text-sm text-ink-soft">{t(look === "make" ? "viewsLookMakeHint" : "viewsLookHandOverHint")}</span>
+                        <span className="text-sm text-ink-soft">{t(LOOK_HINT[look])}</span>
                       </label>
                     ))}
                   </div>
                 </fieldset>
-                <fieldset className="mt-3 flex flex-wrap gap-x-4 gap-y-1" disabled={!isOwner}>
-                  <legend className={label}>{t("viewsColumns")}</legend>
-                  {board.columns.map((column) => (
-                    <label key={column.id} className="flex min-h-11 items-center gap-1.5">
-                      <input
-                        type="checkbox"
-                        className="size-5"
-                        checked={row.columns.includes(column.id)}
-                        aria-label={`${columnName(column, locale)}: ${name}`}
-                        onChange={(event) => patch(index, { columns: event.target.checked ? [...row.columns, column.id] : row.columns.filter((id) => id !== column.id) })}
-                      />
-                      {columnName(column, locale)}
-                    </label>
-                  ))}
-                </fieldset>
+                {/* A checkout view lists the bills still to pay, whatever the columns: there is nothing to choose (DAN-75). */}
+                {row.look === "checkout" ? null : (
+                  <fieldset className="mt-3 flex flex-wrap gap-x-4 gap-y-1" disabled={!isOwner}>
+                    <legend className={label}>{t("viewsColumns")}</legend>
+                    {board.columns.map((column) => (
+                      <label key={column.id} className="flex min-h-11 items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          className="size-5"
+                          checked={row.columns.includes(column.id)}
+                          aria-label={`${columnName(column, locale)}: ${name}`}
+                          onChange={(event) => patch(index, { columns: event.target.checked ? [...row.columns, column.id] : row.columns.filter((id) => id !== column.id) })}
+                        />
+                        {columnName(column, locale)}
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
                 {isOwner ? (
                   <button
                     type="button"

@@ -23,6 +23,11 @@ export function summarizeSales(orders: Order[], range: SalesRange, now: Date): S
     }
   }
 
+  const inPerson = (status: "due" | "paid", paidWith: "cash" | "card_machine" | null) =>
+    picked
+      .filter((order) => order.payment?.method === "at_shop" && order.payment.status === status && (order.payment.paidWith ?? null) === paidWith)
+      .reduce((sum, order) => sum + order.totalPence, 0);
+
   const topItems = [...top.values()].sort((a, b) => b.qty - a.qty || b.totalPence - a.totalPence).slice(0, 5);
 
   return {
@@ -35,5 +40,9 @@ export function summarizeSales(orders: Order[], range: SalesRange, now: Date): S
     eatInCount: picked.filter((order) => order.fulfilment === "eat_in").length,
     openCount: picked.filter((order) => order.status !== "completed").length,
     topItems,
+    // Paid in person, by how staff said, and still to pay (DAN-75).
+    cashPence: inPerson("paid", "cash"),
+    cardMachinePence: inPerson("paid", "card_machine"),
+    toPayPence: inPerson("due", null),
   };
 }

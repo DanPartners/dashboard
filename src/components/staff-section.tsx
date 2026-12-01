@@ -288,6 +288,8 @@ const ACTIONS: Record<string, CopyKey> = {
   changed_to_collection: "actToCollection",
   delivery_by_set: "actDeliveryBy",
   bank_transfer_paid: "actBankPaid",
+  order_paid: "actOrderPaid",
+  order_unpaid: "actOrderUnpaid",
   rejectBankTransfer: "actBankRejected",
   addStaff: "actStaffAdded",
   renameStaff: "actStaffRenamed",

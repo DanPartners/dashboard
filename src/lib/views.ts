@@ -7,19 +7,23 @@ import { DanError } from "./errors";
  * view, and sounds play on views. The orders board is not a view: it always
  * shows every column.
  */
-export type ViewLook = "make" | "hand_over";
-export const VIEW_LOOKS: ViewLook[] = ["make", "hand_over"];
+export type ViewLook = "make" | "hand_over" | "checkout";
+export const VIEW_LOOKS: ViewLook[] = ["make", "hand_over", "checkout"];
 
 export type View = {
   /** Stable: sounds and locked tablets point at it. */
   id: string;
   nameEn: string;
   nameZh: string;
-  /** make: what to make, large, by station. hand_over: who it is for, large. */
+  /** make: what to make, large, by station. hand_over: who it is for, large. checkout: the bills still to pay (DAN-75). */
   look: ViewLook;
   /** The board columns it shows, by id, in the board's order. */
   columns: string[];
 };
+
+/** A look's name and what it is for, as the settings and the lock dialog say them. */
+export const LOOK_NAME = { make: "viewsLookMake", hand_over: "viewsLookHandOver", checkout: "viewsLookCheckout" } as const;
+export const LOOK_HINT = { make: "viewsLookMakeHint", hand_over: "viewsLookHandOverHint", checkout: "viewsLookCheckoutHint" } as const;
 
 export const MAX_VIEWS = 12;
 export const MAX_VIEW_NAME = 24;
@@ -31,13 +35,22 @@ export const VIEW_FIELDS = "id nameEn nameZh look columns";
 /** Where a view's screen lives. */
 export const viewRoute = (id: string) => `/shop/view/${encodeURIComponent(id)}`;
 
-/** Kitchen and Pass, on this board: what a restaurant starts with. */
+/** Kitchen and Pass, on this board: what a shop server from before views shows. */
 export function kitchenAndPass(board: Board): View[] {
   const withRoles = (roles: string[]) => board.columns.filter((column) => roles.includes(column.role)).map((column) => column.id);
   return [
     { id: "kitchen", nameEn: "Kitchen", nameZh: "廚房", look: "make", columns: withRoles(["incoming", "in_progress", "ready"]) },
     { id: "pass", nameEn: "Pass", nameZh: "出餐", look: "hand_over", columns: withRoles(["ready"]) },
   ];
+}
+
+/**
+ * Kitchen, Pass and Checkout: what a restaurant starts with since DAN-75.
+ * Checkout lists the bills still to pay, whatever its columns say.
+ */
+export function restaurantViews(board: Board): View[] {
+  const completed = board.columns.filter((column) => column.role === "completed").map((column) => column.id);
+  return [...kitchenAndPass(board), { id: "checkout", nameEn: "Checkout", nameZh: "埋單", look: "checkout", columns: completed }];
 }
 
 export function viewName(view: Pick<View, "nameEn" | "nameZh">, locale: string): string {
@@ -95,7 +108,7 @@ export function checkViews(list: View[], board: Board): View[] {
 
 /** Saved views that cannot be read are treated as not there. */
 export function normalizeViews(value: unknown, board: Board): View[] {
-  if (!Array.isArray(value)) return kitchenAndPass(board);
+  if (!Array.isArray(value)) return restaurantViews(board);
   try {
     // Columns the board no longer has are dropped, as the server does when it reads.
     return checkViews(
@@ -103,7 +116,7 @@ export function normalizeViews(value: unknown, board: Board): View[] {
       board,
     );
   } catch {
-    return kitchenAndPass(board);
+    return restaurantViews(board);
   }
 }
 

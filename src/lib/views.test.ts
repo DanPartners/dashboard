@@ -47,8 +47,8 @@ describe("the owner's views", () => {
     expect(newViewId("包裝", [])).toBe("view");
   });
 
-  it("reads saved views against the board, and falls back to the kitchen and the pass", () => {
-    expect(normalizeViews(undefined, DEFAULT_BOARD).map((entry) => entry.id)).toEqual(["kitchen", "pass"]);
+  it("reads saved views against the board, and falls back to the kitchen, the pass and the checkout", () => {
+    expect(normalizeViews(undefined, DEFAULT_BOARD).map((entry) => entry.id)).toEqual(["kitchen", "pass", "checkout"]);
     expect(normalizeViews([], DEFAULT_BOARD)).toEqual([]);
     // A column the board no longer has is dropped, not a reason to lose the view.
     expect(normalizeViews([view("bar", "Bar", "make", ["new", "grill"])], DEFAULT_BOARD)[0].columns).toEqual(["new"]);

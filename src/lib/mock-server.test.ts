@@ -361,12 +361,12 @@ describe("graphql client", () => {
   });
   it("keeps the owner's views in step with the board and their sounds", async () => {
     const server = new MockDanServer();
-    expect((await server.getViews()).map((view) => view.id)).toEqual(["kitchen", "pass"]);
+    expect((await server.getViews()).map((view) => view.id)).toEqual(["kitchen", "pass", "checkout"]);
     const saved = await server.updateViews([
       ...(await server.getViews()),
       { id: "packing", nameEn: "Packing", nameZh: "", look: "make", columns: ["preparing"] },
     ]);
-    expect(saved[2]).toMatchObject({ id: "packing", nameZh: "Packing", columns: ["preparing"] });
+    expect(saved[3]).toMatchObject({ id: "packing", nameZh: "Packing", columns: ["preparing"] });
     await expect(server.updateViews([{ id: "counter", nameEn: "Counter", nameZh: "", look: "make", columns: [] }])).rejects.toMatchObject({ code: "views_ids" });
 
     // A sound on the new view; one that plays nowhere the shop has is refused.
@@ -380,12 +380,12 @@ describe("graphql client", () => {
     await server.updateBoard({ columns }, false);
     const after = await server.getViews();
     expect(after[0].columns).toEqual(["new", "preparing", "plating", "ready"]);
-    expect(after[2].columns).toEqual(["preparing", "plating"]);
+    expect(after[3].columns).toEqual(["preparing", "plating"]);
     expect(after[1].columns).toEqual(["ready"]);
 
     // The packing view goes, and its sound with it.
     await server.updateViews(after.slice(0, 2));
     expect((await server.getTriggers()).triggers.map((trigger) => trigger.id)).toEqual(["kitchen-ding"]);
-    expect((await server.resetViews()).map((view) => view.id)).toEqual(["kitchen", "pass"]);
+    expect((await server.resetViews()).map((view) => view.id)).toEqual(["kitchen", "pass", "checkout"]);
   });
 });

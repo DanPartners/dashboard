@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { writePersisted } from "@/lib/storage";
+import { CheckoutView } from "./checkout-view";
 import { MakeView } from "./kitchen-view";
 import { HandOverView } from "./pass-view";
 import { PageTitle } from "./ui";
@@ -39,5 +40,6 @@ export function ViewScreen({ id }: { id: string }) {
       </div>
     );
   }
+  if (view.look === "checkout") return <CheckoutView view={view} />;
   return view.look === "hand_over" ? <HandOverView view={view} /> : <MakeView view={view} />;
 }
