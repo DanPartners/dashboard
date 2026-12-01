@@ -5,8 +5,10 @@ import { useCallback, useEffect, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { formatClock } from "@/lib/format";
 import { type CopyKey, messageForError, useI18n } from "@/lib/i18n";
+import { getShopServer, type ShopServerStatus } from "@/lib/payments";
 import { settingsRoute } from "@/lib/settings";
 import { useIsOwner, useShop } from "@/lib/shop-context";
+import { staffPins } from "@/lib/staff-pins";
 import type { ActivityEntry, StaffMember } from "@/lib/types";
 import { Button, TextField } from "./ui";
 
@@ -15,6 +17,10 @@ import { Button, TextField } from "./ui";
  * 2026, DAN-44). Owner only. There is no shared counter PIN: staff sign in
  * with their name and PIN, and a shop has no PIN sign-in until the owner adds
  * someone here. Only the owner sees who did what.
+ *
+ * A PIN works only in a shop that has the shop server, on the tablets in
+ * the shop (RK, 1 Dec 2026, DAN-79). A shop without one is told so here,
+ * with the way to Subscription; its owner can still add staff, ready for it.
  */
 
 const PIN = /^\d{4,6}$/;
@@ -51,9 +57,25 @@ export function StaffSettings() {
   const [name, setName] = useState("");
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
+  const [server, setServer] = useState<ShopServerStatus | null>(null);
 
   // Loaded once per sign-in: the context's helpers change with every health check.
   const signedIn = session?.token ?? "";
+  // Whether the shop has the shop server: the cloud knows. An answer that does not come says nothing.
+  const cloudUrl = session?.cloudUrl ?? null;
+  const cloudToken = session?.cloudToken ?? null;
+  useEffect(() => {
+    if (!isOwner || !cloudUrl || !cloudToken) return;
+    let gone = false;
+    getShopServer(cloudUrl, cloudToken)
+      .then((status) => {
+        if (!gone) setServer(status);
+      })
+      .catch(() => undefined);
+    return () => {
+      gone = true;
+    };
+  }, [isOwner, cloudUrl, cloudToken]);
   useEffect(() => {
     if (!isOwner) return;
     let gone = false;
@@ -72,6 +94,7 @@ export function StaffSettings() {
   }, [isOwner, signedIn]);
 
   if (!isOwner || !session) return null;
+  const pins = staffPins(session, server);
 
   async function add(event: React.FormEvent) {
     event.preventDefault();
@@ -96,11 +119,19 @@ export function StaffSettings() {
   return (
     <div className="max-w-3xl" data-testid="staff-settings">
       <p className="max-w-xl text-ink-soft">{t("staffLede")}</p>
-      {session.addressName ? (
-        <p className="mt-2 max-w-xl text-ink-soft">
-          {t("staffAddressName")} <span className="font-display text-ink" data-testid="address-name">{session.addressName}</span>
+      {pins === "needs_server" ? (
+        <div className="mt-4 max-w-xl border-l-4 border-accent bg-accent/10 px-3 py-3" role="status" data-testid="staff-needs-server">
+          <p className="font-display text-lg leading-tight">{t("staffNeedsServerTitle")}</p>
+          <p className="mt-1">{t("staffNeedsServer")}</p>
+          <Link href={settingsRoute("subscription")} className="mt-1 inline-flex min-h-11 items-center font-display underline" data-testid="staff-to-subscription">
+            {t("staffNeedsServerLink")} ›
+          </Link>
+        </div>
+      ) : (
+        <p className="mt-2 max-w-xl text-ink-soft" data-testid="staff-where">
+          {t("staffWhere")}
         </p>
-      ) : null}
+      )}
       <p className="mt-4">
         <Link href={`${settingsRoute("staff")}/activity`} className="inline-flex min-h-11 items-center font-display underline" data-testid="activity-link">
           {t("activityTitle")} ›
@@ -115,7 +146,7 @@ export function StaffSettings() {
           <p className="mt-3 text-ink-soft">{t("staffLoading")}</p>
         ) : staff.length === 0 ? (
           <p className="mt-3 max-w-xl border-l-2 border-accent pl-3" data-testid="staff-empty">
-            {t("staffEmpty")}
+            {t(pins === "needs_server" ? "staffEmptyNoServer" : "staffEmpty")}
           </p>
         ) : (
           <ul className="mt-3 divide-y divide-rule border-y border-rule" data-testid="staff-list">

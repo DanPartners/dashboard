@@ -82,7 +82,6 @@ type ShopContextValue = {
   /** Opens a support session Dan started from the admin app, in this tab only (DAN-62). */
   adoptSupportSession: (cloud: CloudSession, endsAt: string) => Promise<void>;
   /** A staff member's name and PIN at a shop that lives in the cloud, by its address name (DAN-44). */
-  loginCloudPin: (addressName: string, name: string, pin: string) => Promise<void>;
   /** Owner only: adds, removes and arranges dishes and categories. */
   editMenu: <T>(work: (client: DanClient) => Promise<T>) => Promise<T>;
   /**
@@ -671,9 +670,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         startSupport(cloudHome(cloud), endsAt);
         setRemote(null);
         await openCloudSession(cloud);
-      },
-      async loginCloudPin(addressName, name, pin) {
-        await openCloudSession(await cloudPinLogin(addressName, name, pin));
       },
       async editMenu(work) {
         if (getSnapshot().session?.mode === "demo") {

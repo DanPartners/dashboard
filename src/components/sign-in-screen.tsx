@@ -14,9 +14,12 @@ import { SignedOutPage } from "./brand-header";
 import { Button, Kicker, Splash, TextField } from "./ui";
 
 /**
- * The first page: sign in to a shop in the Dan cloud (the owner with an
- * email, the counter with the shop's address name and PIN), join the waiting
- * list, or try the demo. A shop with its own server connects at /connect.
+ * The first page: the owner signs in to their shop in the Dan cloud, with
+ * their email. From here one can also join the waiting list or try the demo.
+ *
+ * Staff do not sign in here (RK, 1 Dec 2026, DAN-79). A PIN is for a shop
+ * that has the shop server, and staff use it on the tablets in the shop,
+ * which open at /connect.
  */
 const SCREENS = ["signin", "waitlist"] as const;
 /** One of the other ways in: a line to tap, with where it leads. */
@@ -27,14 +30,9 @@ export function SignInScreen() {
   const { ready, session } = useSessionRedirect("shop");
   const shop = useShop();
   const router = useRouter();
-  const [mode, setMode] = useState<"owner" | "pin">("owner");
   const [screen, show] = useSteps<"signin" | "waitlist">(SCREENS);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [shopName, setShopName] = useState(() => shop.persisted.lastShopName ?? "");
-  const [pin, setPin] = useState("");
-  // A staff member's own name with their PIN (DAN-44).
-  const [staffName, setStaffName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,39 +67,18 @@ export function SignInScreen() {
   async function signIn(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
-    if (mode === "owner") {
-      if (!email.includes("@")) return setError(t("signInEmailInvalid"));
-      if (!password) return setError(t("loginPasswordRequired"));
-      setBusy(true);
-      try {
-        const cloud = await cloudLogin(email.trim(), password);
-        await shop.adoptCloudSession(cloud);
-        // The page can stay in memory after it is left: the password does not stay with it.
-        setPassword("");
-        // An owner whose guided setup is not finished goes back to it.
-        router.push(await afterSignInRoute(cloud, "/shop/orders"));
-      } catch (caught) {
-        fail(caught, "errSignIn");
-      } finally {
-        setBusy(false);
-      }
-      return;
-    }
-    if (!shopName.trim()) return setError(t("signInShopNotFound"));
-    if (!staffName.trim()) return setError(t("loginStaffNameRequired"));
-    if (!/^\d{4,6}$/.test(pin)) return setError(t("loginPinInvalid"));
+    if (!email.includes("@")) return setError(t("signInEmailInvalid"));
+    if (!password) return setError(t("loginPasswordRequired"));
     setBusy(true);
     try {
-      await shop.loginCloudPin(shopName, staffName.trim(), pin).catch((caught: unknown) => {
-        if (isDanError(caught) && caught.code === "not_found") throw new SignInProblem(t("signInShopNotFound"));
-        if (isDanError(caught) && caught.code === "no_pin") throw new SignInProblem(t("signInNoPin"));
-        throw caught;
-      });
-      setPin("");
-      router.push("/shop/orders");
+      const cloud = await cloudLogin(email.trim(), password);
+      await shop.adoptCloudSession(cloud);
+      // The page can stay in memory after it is left: the password does not stay with it.
+      setPassword("");
+      // An owner whose guided setup is not finished goes back to it.
+      router.push(await afterSignInRoute(cloud, "/shop/orders"));
     } catch (caught) {
-      if (caught instanceof SignInProblem) setError(caught.message);
-      else fail(caught, "errUnauthorized");
+      fail(caught, "errSignIn");
     } finally {
       setBusy(false);
     }
@@ -128,94 +105,28 @@ export function SignInScreen() {
       <form className="mt-8 border-t border-rule pt-6" onSubmit={signIn} data-testid="sign-in">
         <Kicker>{t("signInKicker")}</Kicker>
         <h1 className="mt-1 font-display text-4xl leading-none">{t("signInTitle")}</h1>
-        <div className="mt-4 flex gap-2" role="group" aria-label={t("signInTitle")}>
-          <Button
-            type="button"
-            variant={mode === "owner" ? "ink" : "line"}
-            aria-pressed={mode === "owner"}
-            onClick={() => {
-              setMode("owner");
-              setError(null);
-            }}
-          >
-            {t("signInOwnerTab")}
-          </Button>
-          <Button
-            type="button"
-            variant={mode === "pin" ? "ink" : "line"}
-            aria-pressed={mode === "pin"}
-            onClick={() => {
-              setMode("pin");
-              setError(null);
-            }}
-          >
-            {t("signInPinTab")}
-          </Button>
-        </div>
         <div className="mt-4 space-y-4">
-          {mode === "owner" ? (
-            <>
-              <TextField
-                label={t("loginEmail")}
-                id="signin-email"
-                name="email"
-                type="email"
-                autoComplete="username"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                required
-              />
-              <TextField
-                label={t("loginPassword")}
-                id="signin-password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                hint={t("signInForgot")}
-                required
-              />
-            </>
-          ) : (
-            <>
-              <TextField
-                label={t("signInShopName")}
-                id="signin-shop"
-                name="shop-name"
-                value={shopName}
-                onChange={(event) => setShopName(event.target.value)}
-                hint={t("signInShopNameHint")}
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                required
-              />
-              <TextField
-                label={t("loginStaffName")}
-                id="signin-staff-name"
-                name="staff-name"
-                autoComplete="username"
-                autoCapitalize="words"
-                value={staffName}
-                maxLength={40}
-                onChange={(event) => setStaffName(event.target.value)}
-                required
-              />
-              <TextField
-                label={t("loginPin")}
-                id="signin-pin"
-                name="pin"
-                inputMode="numeric"
-                autoComplete="off"
-                pattern="[0-9]*"
-                value={pin}
-                onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                hint={t("loginPinHint")}
-                required
-              />
-            </>
-          )}
+          <TextField
+            label={t("loginEmail")}
+            id="signin-email"
+            name="email"
+            type="email"
+            autoComplete="username"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            required
+          />
+          <TextField
+            label={t("loginPassword")}
+            id="signin-password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            hint={t("signInForgot")}
+            required
+          />
         </div>
         {error ? (
           <p className="mt-4 border-l-2 border-accent pl-3 text-sm" role="alert" data-testid="sign-in-error">
@@ -226,6 +137,11 @@ export function SignInScreen() {
           {busy ? t("loginSubmitting") : t("loginSubmit")}
         </Button>
       </form>
+
+      {/* Staff look for their PIN here: say where it is used (DAN-79). */}
+      <p className="mt-4 text-sm text-ink-soft" data-testid="staff-where">
+        {t("signInStaffWhere")}
+      </p>
 
       {/* The other ways in, each one line: none of them crowds the sign-in. */}
       <nav className="mt-8 border-t border-rule pt-2" aria-label={t("connectOr")} data-testid="other-ways">
@@ -275,9 +191,6 @@ export function SignInScreen() {
     </SignedOutPage>
   );
 }
-
-/** A problem with its own words, shown as they are. */
-class SignInProblem extends Error {}
 
 /** Anyone can leave an email. Dan invites people from the list by hand. */
 function Waitlist() {
