@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
+import { Button } from "./ui";
 
 /**
  * On every tablet, while a printer is not answering or tickets were given
@@ -25,7 +26,7 @@ export function PrintStrip() {
   };
   return (
     <div
-      className="no-print flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-rule border-l-[6px] border-l-[#d7372a] bg-paper-raised px-4 py-3 md:px-8"
+      className="no-print flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-rule border-l-[6px] border-l-bad bg-paper-raised px-4 py-3 md:px-8"
       role="alert"
       data-testid="print-strip"
     >
@@ -46,23 +47,13 @@ export function PrintStrip() {
         ))}
       </ul>
       <div className="flex shrink-0 gap-2">
-        <button
-          type="button"
-          disabled={busy}
-          className="min-h-11 cursor-pointer bg-ink px-4 font-display text-paper active:bg-ink/80 disabled:opacity-40"
-          onClick={() => act((client) => client.retryPrinting())}
-        >
+        <Button type="button" variant="ink" disabled={busy} onClick={() => act((client) => client.retryPrinting())}>
           {t("printRetry")}
-        </button>
+        </Button>
         {anyFailed ? (
-          <button
-            type="button"
-            disabled={busy}
-            className="min-h-11 cursor-pointer border border-rule px-4 font-display active:bg-paper-deep disabled:opacity-40"
-            onClick={() => act((client) => client.dismissPrintFailures())}
-          >
+          <Button type="button" variant="line" disabled={busy} onClick={() => act((client) => client.dismissPrintFailures())}>
             {t("printDismiss")}
-          </button>
+          </Button>
         ) : null}
       </div>
     </div>
@@ -76,10 +67,11 @@ export function ReprintButton({ orderId, className = "" }: { orderId: string; cl
   const [state, setState] = useState<"idle" | "busy" | "sent" | string>("idle");
   if (shop.servers.printers.length === 0) return null;
   return (
-    <button
+    <Button
       type="button"
+      variant="line"
       disabled={state === "busy"}
-      className={`min-h-11 cursor-pointer border border-rule px-3 font-display text-ink-soft active:bg-paper-deep disabled:opacity-40 ${className}`}
+      className={`text-ink-soft ${className}`}
       data-testid="reprint"
       onClick={() => {
         setState("busy");
@@ -90,6 +82,6 @@ export function ReprintButton({ orderId, className = "" }: { orderId: string; cl
       }}
     >
       {state === "sent" ? t("reprintSent") : state === "idle" || state === "busy" ? t("reprint") : state}
-    </button>
+    </Button>
   );
 }

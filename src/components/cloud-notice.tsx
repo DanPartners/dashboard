@@ -59,7 +59,7 @@ export function CloudNotice({ session }: { session: Session }) {
 
   return (
     <div className="no-print flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-rule border-l-[6px] border-l-accent bg-paper-raised px-4 py-3 md:px-8" role="alert" data-testid="cloud-notice">
-      <p className="min-w-0 max-w-3xl font-display">{t("cloudOff")}</p>
+      <p className="min-w-0 max-w-list font-display">{t("cloudOff")}</p>
       <Button
         variant="line"
         onClick={() => {
@@ -122,7 +122,7 @@ export function ServerUpdateNotice({ session }: { session: Session }) {
       data-testid="server-update"
       data-required={status.required ? "true" : "false"}
     >
-      <p className="min-w-0 max-w-3xl font-display">{words}</p>
+      <p className="min-w-0 max-w-list font-display">{words}</p>
       {status.required ? null : (
         <Button
           variant="line"
@@ -154,7 +154,7 @@ export function KeyRefusedNotice() {
   if (shop.settingsAccess !== "key_refused") return null;
   return (
     <div className="no-print border-b border-rule border-l-[6px] border-l-accent bg-paper-raised px-4 py-3 md:px-8" role="alert" data-testid="key-refused">
-      <p className="max-w-3xl font-display">{t("keyRefused")}</p>
+      <p className="max-w-list font-display">{t("keyRefused")}</p>
     </div>
   );
 }

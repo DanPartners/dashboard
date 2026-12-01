@@ -12,7 +12,7 @@ const IDLE: Saving = { busy: false, message: null, failed: false };
 function Status({ state, testId }: { state: Saving; testId: string }) {
   if (!state.message) return null;
   return (
-    <p className={`text-sm ${state.failed ? "text-accent-ink" : "text-ink-soft"}`} role={state.failed ? "alert" : "status"} data-testid={testId}>
+    <p className={`type-hint ${state.failed ? "text-accent-ink" : "text-ink-soft"}`} role={state.failed ? "alert" : "status"} data-testid={testId}>
       {state.message}
     </p>
   );
@@ -50,12 +50,12 @@ export function ShopDetailsSection() {
   }
 
   return (
-    <section aria-labelledby="shop-details-title" className="no-print mt-10 max-w-3xl border-t border-rule pt-8" data-testid="shop-details">
-      <h2 id="shop-details-title" className="font-display text-2xl">
+    <section aria-labelledby="shop-details-title" className="no-print mt-section max-w-list border-t border-rule pt-8" data-testid="shop-details">
+      <h2 id="shop-details-title" className="type-section">
         {t("shopDetailsTitle")}
       </h2>
       <p className="mt-1 mb-4 text-ink-soft">{t("shopDetailsLede")}</p>
-      <form onSubmit={save} className="space-y-4">
+      <form onSubmit={save} className="space-y-stack">
         <div className="grid gap-4 md:grid-cols-2">
           <TextField name="shop-details-name" label={t("shopDetailsName")} value={name} maxLength={80} onChange={(event) => setName(event.target.value)} required />
           <TextField name="shop-details-name-zh" label={t("shopDetailsNameZh")} value={nameZh} maxLength={40} onChange={(event) => setNameZh(event.target.value)} />

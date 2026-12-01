@@ -6,7 +6,7 @@ import { useI18n } from "@/lib/i18n";
 import { useIsOwner, useShop } from "@/lib/shop-context";
 import { stationGloss, stationName } from "@/lib/stations";
 import type { Paper, Printer, PrinterInput } from "@/lib/types";
-import { Button, Dialog, TextField } from "./ui";
+import { Button, Dialog, IconButton, TextField, Toggle } from "./ui";
 
 const BLANK: PrinterInput = { name: "", host: "", port: 9100, paper: "MM80", stations: [], copies: 1, enabled: true };
 
@@ -47,13 +47,13 @@ export function PrintersSection() {
   const status = (id: string) => shop.servers.printers.find((printer) => printer.printerId === id);
 
   return (
-    <section aria-labelledby="printers-title" className="no-print mt-10 max-w-3xl" data-testid="printers">
-      <h2 id="printers-title" className="font-display text-2xl">
+    <section aria-labelledby="printers-title" className="no-print mt-section max-w-list" data-testid="printers">
+      <h2 id="printers-title" className="type-section">
         {t("printersTitle")}
       </h2>
       <p className="mt-1 mb-4 text-ink-soft">{t("printersLede")}</p>
       {problem ? (
-        <p className="border-l-2 border-accent pl-3" data-testid="printers-problem">
+        <p className="notice" data-testid="printers-problem">
           {problem}
         </p>
       ) : printers === null ? null : (
@@ -66,24 +66,24 @@ export function PrintersSection() {
               return (
                 <li key={printer.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3" data-testid="printer-row">
                   <div className="min-w-0 flex-1">
-                    <p className="font-display text-lg">
+                    <p className="type-sub">
                       {printer.name}
-                      <span className={`ml-3 text-sm ${!printer.enabled ? "text-ink-soft" : failing ? "text-[#d7372a]" : "text-[#2f7d4f]"}`} data-testid="printer-state">
+                      <span className={`ml-3 type-hint ${!printer.enabled ? "text-ink-soft" : failing ? "text-bad" : "text-ok"}`} data-testid="printer-state">
                         {!printer.enabled ? t("printersOff") : failing ? `${t("printersFailing")}${now?.waiting ? ` · ${now.waiting} ${t("printersWaiting")}` : ""}` : t("printersOk")}
                       </span>
                     </p>
-                    <p className="text-sm text-ink-soft">
+                    <p className="type-hint text-ink-soft">
                       {printer.host}:{printer.port} · {printer.paper === "MM58" ? "58 mm" : "80 mm"} ·{" "}
                       {printer.stations.length === 0 ? t("printersWhole") : printer.stations.map((station) => stationName(stations, station, locale)).join(", ")}
                       {printer.copies > 1 ? ` · ${printer.copies} ${t("printersCopies").toLowerCase()}` : ""}
                     </p>
                     {/* Its stations have all gone: it prints nothing, and never falls back to whole orders. */}
                     {printer.stations.length > 0 && !printer.stations.some((station) => stations.some((known) => known.id === station)) ? (
-                      <p className="text-sm text-[#d7372a]" role="alert" data-testid="printer-no-stations">
+                      <p className="type-hint text-bad" role="alert" data-testid="printer-no-stations">
                         {t("printersStationsGone")}
                       </p>
                     ) : null}
-                    {failing && now?.lastError ? <p className="text-sm text-[#d7372a]">{now.lastError}</p> : null}
+                    {failing && now?.lastError ? <p className="type-hint text-bad">{now.lastError}</p> : null}
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <Button
@@ -107,7 +107,7 @@ export function PrintersSection() {
             })}
           </ul>
           {notice ? (
-            <p className="mt-3 text-sm" role="status" data-testid="printers-notice">
+            <p className="mt-3 type-hint" role="status" data-testid="printers-notice">
               {notice}
             </p>
           ) : null}
@@ -116,7 +116,7 @@ export function PrintersSection() {
               {t("printersAdd")}
             </Button>
           ) : (
-            <p className="mt-3 text-sm text-ink-soft">{t("printersOwnerOnly")}</p>
+            <p className="mt-3 type-hint text-ink-soft">{t("printersOwnerOnly")}</p>
           )}
         </>
       )}
@@ -152,8 +152,6 @@ function PrinterForm({ start, onClose, onDone }: { start: PrinterInput; onClose:
         ? form.stations.filter((s) => s !== station)
         : stations.map((known) => known.id).filter((id) => id === station || form.stations.includes(id)),
     });
-  const chip = (on: boolean) =>
-    `min-h-11 cursor-pointer border px-3 font-display active:scale-[0.97] ${on ? "border-ink bg-ink text-paper" : "border-rule bg-paper text-ink-soft active:bg-paper-deep"}`;
 
   const run = (work: () => Promise<unknown>) => {
     setBusy(true);
@@ -169,7 +167,7 @@ function PrinterForm({ start, onClose, onDone }: { start: PrinterInput; onClose:
   return (
     <Dialog open title={start.id ? t("printersEdit") : t("printersAdd")} onClose={onClose}>
       <form
-        className="space-y-4"
+        className="space-y-stack"
         data-testid="printer-form"
         onSubmit={(event) => {
           event.preventDefault();
@@ -182,54 +180,54 @@ function PrinterForm({ start, onClose, onDone }: { start: PrinterInput; onClose:
           <TextField name="printer-port" label={t("printersPort")} inputMode="numeric" value={String(form.port ?? 9100)} onChange={(event) => set({ port: Number(event.target.value.replace(/\D/g, "")) || undefined })} />
         </div>
         <fieldset>
-          <legend className="font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase">{t("printersPaper")}</legend>
+          <legend className="type-label text-ink-soft">{t("printersPaper")}</legend>
           <div className="mt-2 flex gap-2">
             {(["MM80", "MM58"] as Paper[]).map((paper) => (
-              <button key={paper} type="button" aria-pressed={form.paper === paper} className={chip(form.paper === paper)} onClick={() => set({ paper })}>
+              <Toggle key={paper} pressed={form.paper === paper} onClick={() => set({ paper })}>
                 {paper === "MM80" ? "80 mm" : "58 mm"}
-              </button>
+              </Toggle>
             ))}
           </div>
         </fieldset>
         <fieldset>
-          <legend className="font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase">{t("kitchenStations")}</legend>
+          <legend className="type-label text-ink-soft">{t("kitchenStations")}</legend>
           <div className="mt-2 flex flex-wrap gap-2">
-            <button type="button" aria-pressed={whole} className={chip(whole)} onClick={() => set({ stations: [] })}>
+            <Toggle pressed={whole} onClick={() => set({ stations: [] })}>
               {t("printersWhole")}
-            </button>
+            </Toggle>
             {stations.map((station) => (
-              <button key={station.id} type="button" aria-pressed={form.stations.includes(station.id)} className={chip(form.stations.includes(station.id))} onClick={() => toggle(station.id)}>
+              <Toggle key={station.id} pressed={form.stations.includes(station.id)} onClick={() => toggle(station.id)}>
                 {stationName(stations, station.id, locale)} <span className="font-zh text-sm opacity-80">{stationGloss(stations, station.id, locale)}</span>
-              </button>
+              </Toggle>
             ))}
           </div>
-          <p className="mt-1 text-sm text-ink-soft">{t("printersWholeHint")}</p>
+          <p className="mt-1 type-hint text-ink-soft">{t("printersWholeHint")}</p>
           {gone.length > 0 ? (
-            <p className="mt-1 text-sm text-[#d7372a]" role="alert" data-testid="printer-stations-gone">
+            <p className="mt-1 type-hint text-bad" role="alert" data-testid="printer-stations-gone">
               {t("printersStationsChoose")}
             </p>
           ) : null}
         </fieldset>
         <div className="flex flex-wrap items-center gap-6">
           <div className="flex items-center gap-2">
-            <span className="font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase">{t("printersCopies")}</span>
-            <button type="button" aria-label="−" className="min-h-11 min-w-11 cursor-pointer border border-rule font-display active:bg-paper-deep" onClick={() => set({ copies: Math.max(1, form.copies - 1) })}>
+            <span className="type-label text-ink-soft">{t("printersCopies")}</span>
+            <IconButton label="−" className="font-display" onClick={() => set({ copies: Math.max(1, form.copies - 1) })}>
               −
-            </button>
+            </IconButton>
             <span className="w-6 text-center font-display" data-testid="printer-copies">
               {form.copies}
             </span>
-            <button type="button" aria-label="+" className="min-h-11 min-w-11 cursor-pointer border border-rule font-display active:bg-paper-deep" onClick={() => set({ copies: Math.min(5, form.copies + 1) })}>
+            <IconButton label="+" className="font-display" onClick={() => set({ copies: Math.min(5, form.copies + 1) })}>
               +
-            </button>
+            </IconButton>
           </div>
-          <label className="flex min-h-11 items-center gap-2">
+          <label className="flex min-h-control items-center gap-2">
             <input type="checkbox" checked={form.enabled} onChange={(event) => set({ enabled: event.target.checked })} />
             {t("printersOn")}
           </label>
         </div>
         {error ? (
-          <p role="alert" className="text-sm text-accent-ink">
+          <p role="alert" className="type-hint text-accent-ink">
             {error}
           </p>
         ) : null}

@@ -66,7 +66,7 @@ export function CheckoutView({ view }: { view: View }) {
         {bills.length === 0 ? t("checkoutEmpty") : t("checkoutCount").replace("{count}", String(bills.length)).replace("{total}", formatPence(total))}
       </p>
       {error ? (
-        <p className="mt-3 border-l-2 border-accent pl-3" role="alert">
+        <p className="mt-3 notice" role="alert">
           {error}
         </p>
       ) : null}
@@ -80,7 +80,7 @@ export function CheckoutView({ view }: { view: View }) {
                   {orderLabel(order.number, t("numberWaiting"))}
                 </Link>
               </h3>
-              <span className="text-sm text-ink-soft">{ago(order.createdAt, now, locale, t("justNow"))}</span>
+              <span className="type-hint text-ink-soft">{ago(order.createdAt, now, locale, t("justNow"))}</span>
             </div>
             <p className="mt-3 font-display text-5xl leading-none" data-testid="checkout-total">
               {formatPence(order.totalPence)}

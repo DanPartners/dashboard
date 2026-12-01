@@ -63,8 +63,8 @@ export function StepFrame({
         : {})}
     >
       <div>
-        <h2 className="font-display text-3xl leading-tight">{title}</h2>
-        {lede ? <p className="mt-2 max-w-xl text-lg text-ink-soft">{lede}</p> : null}
+        <h2 className="type-section">{title}</h2>
+        {lede ? <p className="mt-2 max-w-form type-lede text-ink-soft">{lede}</p> : null}
       </div>
       {children}
       <div className="border-t border-rule pt-6">
@@ -82,7 +82,7 @@ export function StepFrame({
           <Button
             type={form ? "submit" : "button"}
             variant="accent"
-            className="min-h-11 px-4 sm:min-w-48"
+            className="min-h-control px-4 sm:min-w-48"
             disabled={flow.busy || !canContinue}
             onClick={form ? undefined : onContinue}
             data-testid="setup-continue"
@@ -90,7 +90,7 @@ export function StepFrame({
             {flow.busy ? t("setupSaving") : t("setupContinue")}
           </Button>
         </div>
-        <p className="mt-3 text-sm text-ink-soft">{t("setupSkipNote")}</p>
+        <p className="mt-3 type-hint text-ink-soft">{t("setupSkipNote")}</p>
       </div>
     </Wrapper>
   );
@@ -117,12 +117,12 @@ export function ChoiceRow({
   return (
     <label
       htmlFor={id}
-      className={`flex min-h-11 cursor-pointer items-start gap-3 border px-3 py-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${checked ? "border-ink bg-paper-deep" : "border-rule bg-paper-raised"}`}
+      className={`flex min-h-control cursor-pointer items-start gap-3 border px-3 py-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${checked ? "border-ink bg-paper-deep" : "border-rule bg-paper-raised"}`}
     >
       <input id={id} type={type} name={name} checked={checked} onChange={(event) => onChange(event.target.checked)} className="mt-1 size-5 shrink-0" />
       <span className="min-w-0">
-        <span className="block font-display text-lg leading-tight">{label}</span>
-        {hint ? <span className="mt-1 block text-sm text-ink-soft">{hint}</span> : null}
+        <span className="block type-sub leading-tight">{label}</span>
+        {hint ? <span className="mt-1 block type-hint text-ink-soft">{hint}</span> : null}
       </span>
     </label>
   );

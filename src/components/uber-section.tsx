@@ -152,19 +152,19 @@ export function UberSection({ onChanged }: { onChanged: () => void }) {
 
   return (
     <section aria-labelledby="ordering-uber" data-testid="uber-section">
-      <h2 id="ordering-uber" className="font-display text-2xl">
+      <h2 id="ordering-uber" className="type-section">
         {t("uberTitle")}
       </h2>
-      <p className="mt-1 mb-3 text-sm text-ink-soft">{t("uberLede")}</p>
+      <p className="mt-1 mb-3 type-hint text-ink-soft">{t("uberLede")}</p>
       <p className="font-display" data-testid="uber-state">
         {options.connected ? `${t("uberConnectedTo")} ${options.accountHint}` : t("uberNotConnected")}
       </p>
-      {demo ? <p className="mt-2 text-sm text-ink-soft">{t("uberDemo")}</p> : null}
+      {demo ? <p className="mt-2 type-hint text-ink-soft">{t("uberDemo")}</p> : null}
 
       {editable && !options.connected ? (
         cloud ? (
           <div className="mt-4">
-            <p className="mb-3 text-sm text-ink-soft">{t("uberKeysHint")}</p>
+            <p className="mb-3 type-hint text-ink-soft">{t("uberKeysHint")}</p>
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField name="uber-customer" label={t("uberCustomerId")} autoComplete="off" value={keys.customerId} onChange={(event) => setKeys({ ...keys, customerId: event.target.value })} />
               <TextField name="uber-client" label={t("uberClientId")} autoComplete="off" value={keys.clientId} onChange={(event) => setKeys({ ...keys, clientId: event.target.value })} />
@@ -172,19 +172,19 @@ export function UberSection({ onChanged }: { onChanged: () => void }) {
               <TextField name="uber-signing" type="password" label={t("uberSigningKey")} autoComplete="off" value={keys.webhookSigningKey} onChange={(event) => setKeys({ ...keys, webhookSigningKey: event.target.value })} />
             </div>
             {webhook ? (
-              <p className="mt-3 text-sm">
+              <p className="mt-3 type-hint">
                 {t("uberWebhookHint")}{" "}
                 <code className="break-all bg-paper-deep px-1" data-testid="uber-webhook">
                   {webhook}
                 </code>
               </p>
             ) : null}
-            <Button variant="accent" className="mt-4 min-h-11 px-4" disabled={busy} onClick={connect}>
+            <Button variant="accent" className="mt-4 min-h-control px-4" disabled={busy} onClick={connect}>
               {t("uberConnect")}
             </Button>
           </div>
         ) : (
-          <p className="mt-3 border-l-2 border-accent pl-3 text-sm" data-testid="uber-needs-cloud">
+          <p className="mt-3 notice type-hint" data-testid="uber-needs-cloud">
             {t("uberNeedsCloud")}
           </p>
         )
@@ -193,10 +193,10 @@ export function UberSection({ onChanged }: { onChanged: () => void }) {
       {options.connected ? (
         <div className="mt-4">
           <fieldset disabled={!editable}>
-            <legend className="font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("uberBooking")}</legend>
+            <legend className="type-label text-ink-soft">{t("uberBooking")}</legend>
             <div className="mt-2 space-y-1">
               {BOOKINGS.map((choice) => (
-                <label key={choice.value} className="flex min-h-11 cursor-pointer items-center gap-3">
+                <label key={choice.value} className="flex min-h-control cursor-pointer items-center gap-3">
                   <input type="radio" name="uber-booking" className="size-5" checked={booking === choice.value} onChange={() => setBooking(choice.value)} />
                   {t(choice.label)}
                 </label>
@@ -210,14 +210,14 @@ export function UberSection({ onChanged }: { onChanged: () => void }) {
             <TextField name="uber-minimum" label={t("uberMinimum")} inputMode="decimal" value={minimum} disabled={!editable} onChange={(event) => setMinimum(event.target.value)} />
             <TextField name="uber-postcode" label={t("uberPickupPostcode")} autoComplete="off" value={postcode} disabled={!editable} onChange={(event) => setPostcode(event.target.value)} />
           </div>
-          {options.minimumPence !== null && !editable ? <p className="mt-2 text-sm text-ink-soft">{formatPence(options.minimumPence)}</p> : null}
+          {options.minimumPence !== null && !editable ? <p className="mt-2 type-hint text-ink-soft">{formatPence(options.minimumPence)}</p> : null}
           {editable ? (
             <div className="mt-4 flex flex-wrap gap-3">
-              <Button variant="accent" className="min-h-11 px-4" disabled={busy} onClick={save}>
+              <Button variant="accent" className="min-h-control px-4" disabled={busy} onClick={save}>
                 {t("uberSave")}
               </Button>
               {cloud ? (
-                <Button variant="line" className="min-h-11 px-4" disabled={busy} onClick={disconnect}>
+                <Button variant="line" className="min-h-control px-4" disabled={busy} onClick={disconnect}>
                   {t("uberDisconnect")}
                 </Button>
               ) : null}
@@ -227,7 +227,7 @@ export function UberSection({ onChanged }: { onChanged: () => void }) {
       ) : null}
 
       {message ? (
-        <p className={`mt-4 border-l-2 pl-3 ${message.failed ? "border-accent text-accent-ink" : "border-[#2f7d4f]"}`} role={message.failed ? "alert" : "status"} data-testid="uber-message">
+        <p className={`mt-4 notice ${message.failed ? "text-accent-ink" : "border-ok"}`} role={message.failed ? "alert" : "status"} data-testid="uber-message">
           {message.text}
         </p>
       ) : null}
@@ -239,7 +239,7 @@ export function UberSection({ onChanged }: { onChanged: () => void }) {
 export function UberIntegration() {
   const shop = useShop();
   return (
-    <div className="max-w-3xl">
+    <div className="max-w-list">
       <UberSection onChanged={() => void shop.retryRemote()} />
     </div>
   );

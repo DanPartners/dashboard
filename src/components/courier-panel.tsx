@@ -125,7 +125,7 @@ export function CourierPanel({
         </p>
       ) : null}
       {problem ? (
-        <div className="mt-2 border-l-4 border-accent bg-accent/10 px-2 py-2" role="alert" data-testid="courier-problem">
+        <div className="mt-2 notice-strong px-2" role="alert" data-testid="courier-problem">
           <p className="font-display text-sm text-accent-ink">{t("courierProblem")}</p>
           <p className="text-sm">{problem}</p>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -147,7 +147,7 @@ export function CourierPanel({
             ) : null}
           </div>
           {isOwner ? null : (
-            <p className="mt-2 text-sm text-ink-soft" data-testid="cancel-owner-only">
+            <p className="mt-2 type-hint text-ink-soft" data-testid="cancel-owner-only">
               {t("cancelOwnerOnly")}
             </p>
           )}
@@ -176,7 +176,7 @@ export function RefundFailures({ orders }: { orders: Order[] }) {
   const failed = orders.filter((order) => order.status === "cancelled" && order.refund === "failed");
   if (failed.length === 0) return null;
   return (
-    <p className="mb-4 border-l-2 border-accent pl-3 text-sm" role="alert" data-testid="refund-failed">
+    <p className="mb-4 notice text-sm" role="alert" data-testid="refund-failed">
       {t("refundFailedFor")} {failed.map((order) => (order.number > 0 ? `#${order.number}` : order.customerName)).join(", ")}
     </p>
   );

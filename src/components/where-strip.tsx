@@ -14,7 +14,7 @@ export function WhereStrip({ order, size }: { order: Order; size: "pass" | "boar
   if (order.fulfilment === "eat_in" && order.table) {
     return (
       <div className="flex items-baseline gap-3 border-b border-rule pb-2" data-testid="where-strip">
-        <span className={`font-display tracking-[0.14em] text-ink-soft uppercase ${big ? "text-xl" : "text-sm"}`}>{t("table")}</span>
+        <span className={`type-tag text-ink-soft ${big ? "text-xl" : ""}`}>{t("table")}</span>
         <span className={`font-display leading-none ${big ? "text-7xl" : "text-4xl"}`} data-testid="where-table">
           {order.table}
         </span>

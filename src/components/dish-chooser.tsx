@@ -8,7 +8,7 @@ import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { asApplied, lineFromMenu, lineTotal, optionsFor, withAddons } from "@/lib/pricing";
 import type { Addon, MenuItem } from "@/lib/types";
-import { Button, Dialog } from "./ui";
+import { Button, Dialog, IconButton } from "./ui";
 
 /** What was chosen for a dish: the ids of its option choices and of the add-ons on it, and how many. */
 export type DishChoice = { options: string[]; addons: string[]; qty: number };
@@ -74,12 +74,12 @@ export function DishChooser({
     if (one) return setOptions([...others, choiceId]);
     setOptions(options.includes(choiceId) ? options.filter((id) => id !== choiceId) : [...options, choiceId]);
   };
-  const row = "flex min-h-11 cursor-pointer items-center gap-3 py-1";
+  const row = "flex min-h-control cursor-pointer items-center gap-3 py-1";
 
   return (
     <Dialog open title={`${item.number} ${primaryName(item.nameEn, item.nameZh, locale)}`} onClose={onClose}>
       <form
-        className="space-y-5"
+        className="space-y-stack"
         data-testid="dish-chooser"
         onSubmit={(event) => {
           event.preventDefault();
@@ -89,10 +89,10 @@ export function DishChooser({
         {secondaryName(item.nameEn, item.nameZh, locale) ? <p className="-mt-2 font-zh text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</p> : null}
         {groups.map((group) => (
           <fieldset key={group.id} data-testid="chooser-group" data-group={group.id}>
-            <legend className="font-display text-lg">
+            <legend className="type-sub">
               {primaryName(group.nameEn, group.nameZh, locale)}
               <span className="ml-2 font-zh text-sm text-ink-soft">{secondaryName(group.nameEn, group.nameZh, locale)}</span>
-              <span className="ml-2 font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase">{t(group.kind === "one" ? "chooseOne" : "chooseAny")}</span>
+              <span className="ml-2 type-label text-ink-soft">{t(group.kind === "one" ? "chooseOne" : "chooseAny")}</span>
             </legend>
             <div className="mt-1 divide-y divide-rule border-y border-rule">
               {group.choices.map((choice) => (
@@ -120,7 +120,7 @@ export function DishChooser({
         ))}
         {dishAddons.length > 0 ? (
           <fieldset data-testid="chooser-addons">
-            <legend className="font-display text-lg">{t("chooseAddons")}</legend>
+            <legend className="type-sub">{t("chooseAddons")}</legend>
             <div className="mt-1 divide-y divide-rule border-y border-rule">
               {dishAddons.map((addon) => {
                 const locked = lockRequired && addon.required;
@@ -137,7 +137,7 @@ export function DishChooser({
                     <span className="min-w-0 flex-1">
                       {primaryName(addon.nameEn, addon.nameZh, locale)}
                       <span className="ml-2 font-zh text-sm text-ink-soft">{secondaryName(addon.nameEn, addon.nameZh, locale)}</span>
-                      {locked ? <span className="block text-sm text-ink-soft">{t("chooseRequired")}</span> : null}
+                      {locked ? <span className="block type-hint text-ink-soft">{t("chooseRequired")}</span> : null}
                     </span>
                     <span className="font-display">{amountLabel(addon)}</span>
                   </label>
@@ -147,17 +147,17 @@ export function DishChooser({
           </fieldset>
         ) : null}
         <div className="flex items-center justify-between gap-3">
-          <span className="font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase">{t("chooseQty")}</span>
+          <span className="type-label text-ink-soft">{t("chooseQty")}</span>
           <span className="flex items-center gap-1">
-            <button type="button" aria-label="−" className="min-h-11 min-w-11 cursor-pointer border border-rule font-display text-lg active:bg-paper-deep" onClick={() => setQty(Math.max(1, qty - 1))}>
+            <IconButton label="−" className="font-display text-lg" onClick={() => setQty(Math.max(1, qty - 1))}>
               −
-            </button>
+            </IconButton>
             <span className="w-8 text-center font-display text-xl" data-testid="chooser-qty">
               {qty}
             </span>
-            <button type="button" aria-label="+" className="min-h-11 min-w-11 cursor-pointer border border-rule font-display text-lg active:bg-paper-deep" onClick={() => setQty(Math.min(99, qty + 1))}>
+            <IconButton label="+" className="font-display text-lg" onClick={() => setQty(Math.min(99, qty + 1))}>
               +
-            </button>
+            </IconButton>
           </span>
         </div>
         <div className="flex gap-2">

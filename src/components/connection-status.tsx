@@ -17,10 +17,10 @@ const LINK_WORDS: Record<Link, CopyKey> = {
 };
 
 const LIGHT: Record<Link, string> = {
-  checking: "bg-[#C98A1B]",
-  connected: "bg-[#2F7D4F]",
-  reconnecting: "bg-[#C98A1B]",
-  offline: "bg-[#B83A2E]",
+  checking: "bg-warn",
+  connected: "bg-ok",
+  reconnecting: "bg-warn",
+  offline: "bg-bad",
   not_set: "bg-transparent border border-ink-soft",
 };
 
@@ -45,7 +45,7 @@ export function ConnectionStatus({ session, compact = false, mini = false }: { s
 
   if (session.mode === "demo") {
     return (
-      <p className={`font-display text-ink-soft uppercase ${mini ? "text-xs tracking-[0.08em] md:text-sm md:tracking-[0.14em]" : "text-sm tracking-[0.14em]"}`} data-testid="connection-status">
+      <p className={`type-tag text-ink-soft ${mini ? "max-md:text-xs max-md:tracking-[0.08em]" : ""}`} data-testid="connection-status">
         {mini ? (
           t("statusDemoShort")
         ) : compact ? (
@@ -64,7 +64,7 @@ export function ConnectionStatus({ session, compact = false, mini = false }: { s
   if (session.home === "cloud") {
     return (
       <p
-        className="flex items-center gap-1.5 font-display text-sm tracking-[0.12em] text-ink uppercase"
+        className="flex items-center gap-1.5 type-tag text-ink"
         data-testid="connection-status"
         data-shop={shop}
         data-cloud={shop}
@@ -95,7 +95,7 @@ export function ConnectionStatus({ session, compact = false, mini = false }: { s
     <>
       <button
         type="button"
-        className={`flex cursor-pointer flex-col items-end gap-0.5 text-right ${mini ? "min-h-11 justify-center" : ""}`}
+        className="flex min-h-control cursor-pointer flex-col items-end justify-center gap-0.5 text-right"
         onClick={() => setOpen(true)}
         aria-label={`${t("statusTitle")}: ${t("statusShop")} ${t(LINK_WORDS[shop])}, ${t("statusCloud")} ${t(LINK_WORDS[cloud])}. ${syncLine}`}
         data-testid="connection-status"
@@ -103,7 +103,7 @@ export function ConnectionStatus({ session, compact = false, mini = false }: { s
         data-cloud={cloud}
         data-in-use={inUse}
       >
-        <span className="flex items-center gap-3 font-display text-sm tracking-[0.12em] uppercase">
+        <span className="flex items-center gap-3 type-tag">
           <span className={`flex items-center gap-1.5 ${inUse === "shop" ? "text-ink underline decoration-2 underline-offset-4" : "text-ink-soft"}`}>
             <Light link={shop} ringed={mini && inUse === "shop"} />
             <span className={mini ? "hidden md:inline" : ""}>{t("statusShop")}</span>
@@ -129,7 +129,7 @@ export function ConnectionStatus({ session, compact = false, mini = false }: { s
               {t(LINK_WORDS[shop])}
               {inUse === "shop" ? ` · ${t("statusInUse")}` : ""}
             </span>
-            <span className="block truncate text-sm text-ink-soft">{session.serverUrl}</span>
+            <span className="block truncate type-hint text-ink-soft">{session.serverUrl}</span>
           </dd>
           <dt className="flex items-center gap-2 font-display">
             <Light link={cloud} />
@@ -140,18 +140,18 @@ export function ConnectionStatus({ session, compact = false, mini = false }: { s
               {t(LINK_WORDS[cloud])}
               {inUse === "cloud" ? ` · ${t("statusInUse")}` : ""}
             </span>
-            {session.cloudUrl ? <span className="block truncate text-sm text-ink-soft">{session.cloudUrl}</span> : null}
+            {session.cloudUrl ? <span className="block truncate type-hint text-ink-soft">{session.cloudUrl}</span> : null}
           </dd>
           <dt className="font-display">{t("statusLastSync")}</dt>
           <dd>
             <span className="block">{syncLine}</span>
-            <span className="block text-sm text-ink-soft">
+            <span className="block type-hint text-ink-soft">
               {servers.lastSyncedAt ? formatClock(new Date(servers.lastSyncedAt)) : t("statusNever")}
             </span>
           </dd>
         </dl>
         {session.cloudUrl ? (
-          <p className="mt-5 text-sm text-ink-soft" data-testid="switch-rule">
+          <p className="mt-5 type-hint text-ink-soft" data-testid="switch-rule">
             {t(session.cloudToken ? "statusSwitchRule" : "statusCloudNoSignIn")}
           </p>
         ) : null}

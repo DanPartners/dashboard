@@ -39,7 +39,7 @@ function useFailure() {
 function NoteLine({ note, testId }: { note: Note; testId: string }) {
   if (!note) return null;
   return (
-    <p className={`text-sm ${note.failed ? "text-accent-ink" : "text-ink-soft"}`} role={note.failed ? "alert" : "status"} data-testid={testId}>
+    <p className={`type-hint ${note.failed ? "text-accent-ink" : "text-ink-soft"}`} role={note.failed ? "alert" : "status"} data-testid={testId}>
       {note.text}
     </p>
   );
@@ -118,35 +118,35 @@ export function StaffSettings() {
   }
 
   return (
-    <div className="max-w-3xl" data-testid="staff-settings">
-      <p className="max-w-xl text-ink-soft">{t("staffLede")}</p>
+    <div className="max-w-list" data-testid="staff-settings">
+      <p className="max-w-form text-ink-soft">{t("staffLede")}</p>
       {pins === "needs_server" ? (
-        <div className="mt-4 max-w-xl border-l-4 border-accent bg-accent/10 px-3 py-3" role="status" data-testid="staff-needs-server">
-          <p className="font-display text-lg leading-tight">{t("staffNeedsServerTitle")}</p>
+        <div className="mt-4 max-w-form notice-strong" role="status" data-testid="staff-needs-server">
+          <p className="type-sub leading-tight">{t("staffNeedsServerTitle")}</p>
           <p className="mt-1">{t("staffNeedsServer")}</p>
-          <Link href={settingsRoute("subscription")} className="mt-1 inline-flex min-h-11 items-center font-display underline" data-testid="staff-to-subscription">
+          <Link href={settingsRoute("subscription")} className="mt-1 inline-flex min-h-control items-center font-display underline" data-testid="staff-to-subscription">
             {t("staffNeedsServerLink")} ›
           </Link>
         </div>
       ) : (
-        <p className="mt-2 max-w-xl text-ink-soft" data-testid="staff-where">
+        <p className="mt-2 max-w-form text-ink-soft" data-testid="staff-where">
           {t("staffWhere")}
         </p>
       )}
       <p className="mt-4">
-        <Link href={`${settingsRoute("staff")}/activity`} className="inline-flex min-h-11 items-center font-display underline" data-testid="activity-link">
+        <Link href={`${settingsRoute("staff")}/activity`} className="inline-flex min-h-control items-center font-display underline" data-testid="activity-link">
           {t("activityTitle")} ›
         </Link>
       </p>
 
-      <section aria-labelledby="staff-list-title" className="mt-8 border-t border-rule pt-6">
-        <h2 id="staff-list-title" className="font-display text-2xl">
+      <section aria-labelledby="staff-list-title" className="mt-section border-t border-rule pt-6">
+        <h2 id="staff-list-title" className="type-section">
           {t("staffListTitle")}
         </h2>
         {staff === null ? (
           <p className="mt-3 text-ink-soft">{t("staffLoading")}</p>
         ) : staff.length === 0 ? (
-          <p className="mt-3 max-w-xl border-l-2 border-accent pl-3" data-testid="staff-empty">
+          <p className="mt-3 max-w-form notice" data-testid="staff-empty">
             {t(pins === "needs_server" ? "staffEmptyNoServer" : "staffEmpty")}
           </p>
         ) : (
@@ -164,11 +164,11 @@ export function StaffSettings() {
         )}
       </section>
 
-      <section aria-labelledby="staff-add-title" className="mt-8 border-t border-rule pt-6">
-        <h2 id="staff-add-title" className="font-display text-2xl">
+      <section aria-labelledby="staff-add-title" className="mt-section border-t border-rule pt-6">
+        <h2 id="staff-add-title" className="type-section">
           {t("staffAddTitle")}
         </h2>
-        <form onSubmit={add} className="mt-4 space-y-4" data-testid="staff-add">
+        <form onSubmit={add} className="mt-4 space-y-stack" data-testid="staff-add">
           <div className="grid gap-4 md:grid-cols-2">
             <TextField name="staff-new-name" label={t("staffName")} value={name} maxLength={40} autoComplete="off" onChange={(event) => setName(event.target.value)} required />
             <TextField
@@ -247,7 +247,7 @@ function StaffRow({
     <li className="py-3" data-testid="staff-row" data-name={member.name}>
       {mode === "view" ? (
         <div className="flex flex-wrap items-center gap-3">
-          <span className="min-w-0 flex-1 font-display text-xl" data-testid="staff-name">
+          <span className="min-w-0 flex-1 type-sub" data-testid="staff-name">
             {member.name}
           </span>
           <Button type="button" variant="line" disabled={busy} onClick={() => (setValue(member.name), setMode("rename"))}>
@@ -440,11 +440,11 @@ export function ActivityView() {
 
   return (
     <div className="max-w-4xl" data-testid="activity">
-      <p className="max-w-xl text-ink-soft">{t("activityLede")}</p>
+      <p className="max-w-form text-ink-soft">{t("activityLede")}</p>
       <div className="mt-4 flex flex-wrap items-end gap-4">
         <label className="block">
-          <span className="mb-1 block font-display text-sm">{t("activityWho")}</span>
-          <select className="min-h-11 border border-rule bg-paper px-3" value={by} onChange={(event) => setBy(event.target.value)} data-testid="activity-by">
+          <span className="block type-label text-ink-soft">{t("activityWho")}</span>
+          <select className="mt-1 field w-auto" value={by} onChange={(event) => setBy(event.target.value)} data-testid="activity-by">
             <option value="">{t("activityEveryone")}</option>
             {owner ? <option value={owner.id}>{owner.name}</option> : null}
             {staff.map((member) => (
@@ -456,8 +456,8 @@ export function ActivityView() {
           </select>
         </label>
         <label className="block">
-          <span className="mb-1 block font-display text-sm">{t("activityDay")}</span>
-          <input type="date" className="min-h-11 border border-rule bg-paper px-3" value={day} onChange={(event) => setDay(event.target.value)} data-testid="activity-day" />
+          <span className="block type-label text-ink-soft">{t("activityDay")}</span>
+          <input type="date" className="mt-1 field w-auto" value={day} onChange={(event) => setDay(event.target.value)} data-testid="activity-day" />
         </label>
       </div>
       <NoteLine note={note} testId="activity-status" />
@@ -471,7 +471,7 @@ export function ActivityView() {
         <ol className="mt-6 divide-y divide-rule border-y border-rule">
           {entries.map((entry) => (
             <li key={entry.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-3" data-testid="activity-entry" data-action={entry.action}>
-              <time className="w-32 shrink-0 text-sm text-ink-soft" dateTime={entry.at}>
+              <time className="w-32 shrink-0 type-hint text-ink-soft" dateTime={entry.at}>
                 {new Date(entry.at).toLocaleDateString(locale, { day: "numeric", month: "short" })} {formatClock(new Date(entry.at))}
               </time>
               <span className="w-32 shrink-0 font-display" data-testid="activity-who">

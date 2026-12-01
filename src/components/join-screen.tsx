@@ -12,7 +12,7 @@ import { useShop } from "@/lib/shop-context";
 import { stepAfter, stepBefore, stepPlace, useSteps } from "@/lib/steps";
 import { SignedOutPage } from "./brand-header";
 import { TermsBox } from "./terms-gate";
-import { Button, Kicker, TextField } from "./ui";
+import { Button, Kicker, LinkButton, TextField } from "./ui";
 
 /** A link that can be used carries whose it is, and for an invite, Dan's terms to accept on joining (DAN-73). */
 type LinkState = { name: "checking" } | { name: "invalid"; message: string } | { name: "ready"; token: string; email: string; terms: TermsText | null };
@@ -46,16 +46,16 @@ export function useLinkToken(check: (token: string) => Promise<{ email: string; 
 export function LinkNotReady({ state }: { state: Exclude<LinkState, { name: "ready" }> }) {
   const { t } = useI18n();
   return (
-    <div className="mt-8 border-t border-rule pt-6">
+    <div className="mt-section border-t border-rule pt-6">
       {state.name === "checking" ? (
         <p role="status">{t("linkChecking")}</p>
       ) : (
         <>
-          <p className="border-l-2 border-accent pl-3" role="alert" data-testid="link-invalid">
+          <p className="notice" role="alert" data-testid="link-invalid">
             {state.message}
           </p>
           <p className="mt-6">
-            <Link href="/" className="inline-flex min-h-11 items-center font-display text-sm tracking-[0.14em] text-accent-ink uppercase">
+            <Link href="/" className="inline-flex min-h-control items-center type-tag text-accent-ink">
               {t("backToSignIn")}
             </Link>
           </p>
@@ -165,12 +165,12 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
   }
 
   return (
-    <form className="mt-8 border-t border-rule pt-6" onSubmit={submit} data-testid="join" data-step={step}>
-      <div className="flex min-h-11 items-center justify-between gap-3">
+    <form className="mt-section border-t border-rule pt-6" onSubmit={submit} data-testid="join" data-step={step}>
+      <div className="flex min-h-control items-center justify-between gap-3">
         {before ? (
-          <button type="button" className="min-h-11 cursor-pointer font-display text-ink-soft underline active:text-ink" onClick={() => go(before)} data-testid="step-back">
+          <LinkButton onClick={() => go(before)} data-testid="step-back">
             ← {t("stepBack")}
-          </button>
+          </LinkButton>
         ) : (
           <Kicker>{t("joinKicker")}</Kicker>
         )}
@@ -178,13 +178,13 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
           <Kicker>{t("stepOf").replace("{n}", String(place.n)).replace("{total}", String(place.total))}</Kicker>
         </span>
       </div>
-      <h1 className="mt-1 font-display text-4xl leading-none">{t(step === "you" ? "joinTitle" : step === "shop" ? "joinShopTitle" : "dealTermsTitle")}</h1>
+      <h1 className="mt-1 type-page">{t(step === "you" ? "joinTitle" : step === "shop" ? "joinShopTitle" : "dealTermsTitle")}</h1>
       {step === "you" ? (
         <p className="mt-3 text-ink-soft">
           {t("joinFor")} <span className="text-ink" data-testid="join-email">{email}</span>
         </p>
       ) : null}
-      <div className={step === "you" ? "mt-5 space-y-4" : "hidden"}>
+      <div className={step === "you" ? "mt-5 space-y-stack" : "hidden"}>
         <TextField label={t("joinOwnerName")} id="join-owner-name" name="owner-name" autoComplete="name" value={ownerName} onChange={(event) => setOwnerName(event.target.value)} />
         {/* The email goes with the password, for the browser's password manager. */}
         <input type="email" name="email" autoComplete="username" value={email} readOnly hidden />
@@ -198,7 +198,7 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
           hint={t("joinPasswordHint")}
         />
       </div>
-      <div className={step === "shop" ? "mt-5 space-y-4" : "hidden"}>
+      <div className={step === "shop" ? "mt-5 space-y-stack" : "hidden"}>
         <TextField label={t("joinShopName")} id="join-shop-name" name="shop-name" autoComplete="organization" value={shopName} onChange={(event) => setShopName(event.target.value)} maxLength={80} />
         <div>
           <TextField
@@ -213,7 +213,7 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
             autoCorrect="off"
             spellCheck={false}
           />
-          <p className="mt-2 text-sm leading-relaxed text-ink-soft" role="status" data-testid="join-address" data-available={checked ? String(checked.available) : undefined}>
+          <p className="mt-2 type-hint text-ink-soft" role="status" data-testid="join-address" data-available={checked ? String(checked.available) : undefined}>
             {checked ? (
               <>
                 <span className="text-ink">{checked.address}</span> {t(checked.available ? "joinAddressFree" : "joinAddressTaken")}
@@ -225,20 +225,20 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
         </div>
       </div>
       {terms ? (
-        <section className={step === "terms" ? "mt-4 space-y-3" : "hidden"} data-testid="join-terms">
-          <p className="text-sm leading-relaxed text-ink-soft">{t("joinTermsLede")}</p>
-          <p className="text-sm text-ink-soft">
+        <section className={step === "terms" ? "mt-4 space-y-stack" : "hidden"} data-testid="join-terms">
+          <p className="type-hint text-ink-soft">{t("joinTermsLede")}</p>
+          <p className="type-hint text-ink-soft">
             {t("dealTermsVersion")} <span data-testid="terms-version">{terms.version}</span>
           </p>
           <TermsBox text={terms.text} label={t("dealTermsTitle")} />
-          <label className="flex min-h-11 cursor-pointer items-start gap-3">
+          <label className="flex min-h-control cursor-pointer items-start gap-3">
             <input type="checkbox" className="mt-1 size-5" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} data-testid="join-agree" />
             <span>{t("termsAgree")}</span>
           </label>
         </section>
       ) : null}
       {error ? (
-        <p className="mt-4 border-l-2 border-accent pl-3 text-sm" role="alert" data-testid="join-error">
+        <p className="mt-4 notice type-hint" role="alert" data-testid="join-error">
           {error}
         </p>
       ) : null}

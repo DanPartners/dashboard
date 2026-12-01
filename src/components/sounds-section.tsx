@@ -8,7 +8,7 @@ import { useIsOwner, useShop } from "@/lib/shop-context";
 import { playSound, unlockAudio } from "@/lib/sounds";
 import { checkPlaces, checkTriggers, COUNTER_PLACE, DEFAULT_TRIGGERS, MAX_TRIGGERS, newTriggerId, SOUNDS, type Sound, type Trigger, type Triggers } from "@/lib/triggers";
 import { viewName } from "@/lib/views";
-import { Button } from "./ui";
+import { Button, IconButton } from "./ui";
 
 const ROLE_WORD: Record<ColumnRole, CopyKey> = {
   incoming: "roleIncoming",
@@ -101,21 +101,21 @@ export function SoundsSection() {
   const removedColumn = (trigger: Trigger) => trigger.event === "ticket_enters_column" && !board.columns.some((column) => column.id === trigger.column);
 
   return (
-    <section aria-labelledby="board-sounds" className="mt-10" data-testid="sounds-section">
-      <h2 id="board-sounds" className="font-display text-2xl">
+    <section aria-labelledby="board-sounds" className="mt-section" data-testid="sounds-section">
+      <h2 id="board-sounds" className="type-section">
         {t("soundsTitle")}
       </h2>
-      <p className="mt-1 mb-3 text-sm text-ink-soft">{t("soundsLede")}</p>
+      <p className="mt-1 mb-3 type-hint text-ink-soft">{t("soundsLede")}</p>
       <ol className="divide-y divide-rule border-y border-rule" data-testid="sound-list">
         {list.map((trigger, index) => (
           <li key={trigger.id} className="flex flex-wrap items-end gap-3 py-3" data-testid={`sound-${index}`}>
-            <label className="flex min-h-11 items-center gap-2">
+            <label className="flex min-h-control items-center gap-2">
               <input type="checkbox" className="size-5" checked={trigger.enabled} disabled={!isOwner} aria-label={`${t("soundOn")} ${index + 1}`} onChange={(event) => edit(index, { enabled: event.target.checked })} />
-              <span className="text-sm">{t("soundOn")}</span>
+              <span className="type-hint">{t("soundOn")}</span>
             </label>
             <label>
-              <span className="block font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("soundWhen")}</span>
-              <select className="mt-1 min-h-11 border border-rule bg-paper-raised px-2" value={eventValue(trigger)} disabled={!isOwner} aria-label={`${t("soundWhen")} ${index + 1}`} onChange={(event) => setEvent(index, event.target.value)}>
+              <span className="block type-label text-ink-soft">{t("soundWhen")}</span>
+              <select className="mt-1 field w-auto" value={eventValue(trigger)} disabled={!isOwner} aria-label={`${t("soundWhen")} ${index + 1}`} onChange={(event) => setEvent(index, event.target.value)}>
                 <optgroup label={t("soundAnyColumnOf")}>
                   {ROLES.map((role) => (
                     <option key={role} value={`role:${role}`}>
@@ -134,8 +134,8 @@ export function SoundsSection() {
               </select>
             </label>
             <label>
-              <span className="block font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("soundWhich")}</span>
-              <select className="mt-1 min-h-11 border border-rule bg-paper-raised px-2" value={trigger.sound} disabled={!isOwner} aria-label={`${t("soundWhich")} ${index + 1}`} onChange={(event) => edit(index, { sound: event.target.value as Sound })}>
+              <span className="block type-label text-ink-soft">{t("soundWhich")}</span>
+              <select className="mt-1 field w-auto" value={trigger.sound} disabled={!isOwner} aria-label={`${t("soundWhich")} ${index + 1}`} onChange={(event) => edit(index, { sound: event.target.value as Sound })}>
                 {SOUNDS.map((sound) => (
                   <option key={sound} value={sound}>
                     {t(SOUND_WORD[sound])}
@@ -144,9 +144,9 @@ export function SoundsSection() {
               </select>
             </label>
             <fieldset className="flex flex-wrap gap-2" disabled={!isOwner}>
-              <legend className="font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("soundWhere")}</legend>
+              <legend className="type-label text-ink-soft">{t("soundWhere")}</legend>
               {places.map((place) => (
-                <label key={place.id} className="flex min-h-11 items-center gap-1.5">
+                <label key={place.id} className="flex min-h-control items-center gap-1.5">
                   <input
                     type="checkbox"
                     className="size-5"
@@ -159,13 +159,13 @@ export function SoundsSection() {
               ))}
             </fieldset>
             <div className="flex gap-1">
-              <Button variant="line" className="px-3" aria-label={`${t("soundTry")} ${index + 1}`} onClick={() => void unlockAudio().then((ok) => ok && playSound(trigger.sound))}>
+              <IconButton label={`${t("soundTry")} ${index + 1}`} onClick={() => void unlockAudio().then((ok) => ok && playSound(trigger.sound))}>
                 ▶
-              </Button>
+              </IconButton>
               {isOwner ? (
-                <Button variant="line" className="px-3" aria-label={`${t("soundRemove")} ${index + 1}`} onClick={() => setDraft({ triggers: list.filter((_, at) => at !== index) })}>
+                <IconButton label={`${t("soundRemove")} ${index + 1}`} onClick={() => setDraft({ triggers: list.filter((_, at) => at !== index) })}>
                   ✕
-                </Button>
+                </IconButton>
               ) : null}
             </div>
           </li>
@@ -177,7 +177,7 @@ export function SoundsSection() {
           <Button variant="line" disabled={list.length >= MAX_TRIGGERS} onClick={add}>
             {t("soundsAdd")}
           </Button>
-          <Button variant="accent" className="min-h-11 px-4" disabled={busy} onClick={save}>
+          <Button variant="accent" className="min-h-control px-4" disabled={busy} onClick={save}>
             {t("soundsSave")}
           </Button>
           <Button variant="line" disabled={busy} onClick={reset} data-testid="sounds-reset">
@@ -186,7 +186,7 @@ export function SoundsSection() {
         </div>
       ) : null}
       {message ? (
-        <p className={`mt-4 border-l-2 pl-3 ${message.failed ? "border-accent text-accent-ink" : "border-[#2f7d4f]"}`} role={message.failed ? "alert" : "status"} data-testid="sounds-message">
+        <p className={`mt-4 notice ${message.failed ? "text-accent-ink" : "border-ok"}`} role={message.failed ? "alert" : "status"} data-testid="sounds-message">
           {message.text}
         </p>
       ) : null}

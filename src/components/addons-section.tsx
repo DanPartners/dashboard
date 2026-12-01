@@ -7,7 +7,7 @@ import { parsePoundsToPence } from "@/lib/format";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { useIsOwner, useShop } from "@/lib/shop-context";
 import type { Addon } from "@/lib/types";
-import { Button } from "./ui";
+import { Button, IconButton } from "./ui";
 import { useSettingsReadOnly } from "./settings-view";
 
 /** A row being edited. A new add-on has no id until it is saved; its amount is typed as people write it. */
@@ -97,17 +97,16 @@ export function AddonsSection() {
       .finally(() => setBusy(false));
   };
 
-  const small = "min-h-11 min-w-11 cursor-pointer border border-rule px-2 font-display text-sm disabled:cursor-not-allowed disabled:opacity-40";
-  const field = "mt-1 min-h-11 w-full border border-rule bg-paper-raised px-3 disabled:opacity-70";
-  const label = "block font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase";
+  const field = "mt-1 field disabled:opacity-70";
+  const label = "block type-label text-ink-soft";
 
   return (
-    <section aria-labelledby="addons-title" className="mt-10 max-w-3xl border-t border-rule pt-8" data-testid="addons-section">
-      <h2 id="addons-title" className="font-display text-2xl">
+    <section aria-labelledby="addons-title" className="mt-section max-w-list border-t border-rule pt-8" data-testid="addons-section">
+      <h2 id="addons-title" className="type-section">
         {t("addonsTitle")}
       </h2>
       <p className="mt-1 mb-4 text-ink-soft">{t("addonsLede")}</p>
-      {!owner ? <p className="mb-4 text-sm text-ink-soft" data-testid="addons-owner-only">{t("addonsOwnerOnly")}</p> : null}
+      {!owner ? <p className="mb-4 type-hint text-ink-soft" data-testid="addons-owner-only">{t("addonsOwnerOnly")}</p> : null}
       {rows.length === 0 ? (
         <p className="border-y border-rule py-6 text-ink-soft" data-testid="addons-none">
           {t("addonsNone")}
@@ -171,11 +170,11 @@ export function AddonsSection() {
                   </label>
                   <div className="sm:col-span-2">
                     {/* Required is always on, so it is ticked by default too: the first box follows the second. */}
-                    <label className="flex min-h-11 items-center gap-2">
+                    <label className="flex min-h-control items-center gap-2">
                       <input type="checkbox" name="addon-auto" checked={row.auto || row.required} disabled={row.required} onChange={(event) => set(index, { auto: event.target.checked })} />
                       {t("addonsAuto")}
                     </label>
-                    <label className="flex min-h-11 items-center gap-2">
+                    <label className="flex min-h-control items-center gap-2">
                       <input type="checkbox" name="addon-required" checked={row.required} onChange={(event) => set(index, { required: event.target.checked, auto: row.auto || event.target.checked })} />
                       {t("addonsRequired")}
                     </label>
@@ -184,11 +183,9 @@ export function AddonsSection() {
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   {isOwner ? (
                     <>
-                      <button
-                        type="button"
-                        className={small}
+                      <IconButton
+                        label={`${t("menuCategoryUp")}: ${name}`}
                         disabled={busy || index === 0}
-                        aria-label={`${t("menuCategoryUp")}: ${name}`}
                         onClick={() =>
                           edit((list) => {
                             [list[index - 1], list[index]] = [list[index], list[index - 1]];
@@ -197,12 +194,10 @@ export function AddonsSection() {
                         }
                       >
                         ↑
-                      </button>
-                      <button
-                        type="button"
-                        className={small}
+                      </IconButton>
+                      <IconButton
+                        label={`${t("menuCategoryDown")}: ${name}`}
                         disabled={busy || index === rows.length - 1}
-                        aria-label={`${t("menuCategoryDown")}: ${name}`}
                         onClick={() =>
                           edit((list) => {
                             [list[index + 1], list[index]] = [list[index], list[index + 1]];
@@ -211,10 +206,10 @@ export function AddonsSection() {
                         }
                       >
                         ↓
-                      </button>
-                      <button type="button" className={small} disabled={busy} aria-label={`${t("menuCategoryRemove")}: ${name}`} onClick={() => edit((list) => list.filter((_, at) => at !== index))}>
+                      </IconButton>
+                      <Button type="button" variant="line" disabled={busy} aria-label={`${t("menuCategoryRemove")}: ${name}`} onClick={() => edit((list) => list.filter((_, at) => at !== index))}>
                         {t("menuCategoryRemove")}
-                      </button>
+                      </Button>
                     </>
                   ) : null}
                   {/* The amount as an order will show it, so a slip of the keys is seen before it is saved. */}
@@ -227,7 +222,7 @@ export function AddonsSection() {
           })}
         </ul>
       )}
-      <p className="mt-3 text-sm text-ink-soft">{t("addonsKept")}</p>
+      <p className="mt-3 type-hint text-ink-soft">{t("addonsKept")}</p>
       {isOwner ? (
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button
@@ -242,9 +237,9 @@ export function AddonsSection() {
           <Button type="button" variant="accent" disabled={busy || draft === null} onClick={save} data-testid="addons-save">
             {t("addonsSave")}
           </Button>
-          {draft !== null && !message ? <span className="text-sm text-ink-soft">{t("stationsUnsaved")}</span> : null}
+          {draft !== null && !message ? <span className="type-hint text-ink-soft">{t("stationsUnsaved")}</span> : null}
           {message ? (
-            <p className={`text-sm ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="addons-status">
+            <p className={`type-hint ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="addons-status">
               {message.text}
             </p>
           ) : null}

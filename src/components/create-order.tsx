@@ -23,7 +23,7 @@ import { DishPhoto } from "./dish-photo";
 import { LineDetails } from "./line-details";
 import { paidWithLabel } from "./pay-buttons";
 import { StepFrame } from "./step-frame";
-import { Button, PageTitle } from "./ui";
+import { Button, IconButton, LinkButton, PageTitle, TextField, Toggle } from "./ui";
 
 type Entry = { phase: "dish" | "qty"; qty: number; digits: string };
 /** The dish being chosen: a new line, or (`editing`) one already on the slip. */
@@ -275,7 +275,7 @@ export function CreateOrder() {
     <>
       <PageTitle className="mb-4" title={t("createOrder")} gloss={locale === "zh-Hant" ? "Create order" : "開單"} />
       <p className="mb-5">
-        <Link href="/shop/orders" className="inline-flex min-h-11 items-center font-display text-ink-soft underline">
+        <Link href="/shop/orders" className="inline-flex min-h-control items-center font-display text-ink-soft underline">
           ← {t("createBack")}
         </Link>
       </p>
@@ -286,7 +286,7 @@ export function CreateOrder() {
     return (
       <div>
         {title}
-        <p className="max-w-xl border-l-2 border-accent pl-3" data-testid="till-off">
+        <p className="max-w-form notice" data-testid="till-off">
           {t("tillOff")}
         </p>
       </div>
@@ -294,7 +294,7 @@ export function CreateOrder() {
   }
 
   const problem = error ? (
-    <p className="mt-3 border-l-2 border-accent pl-3 text-sm" role="alert" data-testid="create-error">
+    <p className="mt-3 notice text-sm" role="alert" data-testid="create-error">
       {error}
     </p>
   ) : null;
@@ -304,16 +304,9 @@ export function CreateOrder() {
   const modeToggle = locked ? null : (
     <div className="flex shrink-0" role="group" aria-label={t("createMode")}>
       {(["menu", "till"] as const).map((choice) => (
-        <button
-          key={choice}
-          type="button"
-          aria-pressed={mode === choice}
-          className={`min-h-11 cursor-pointer border px-3 font-display active:scale-[0.97] ${mode === choice ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft hover:bg-paper-deep"}`}
-          onClick={() => writePersisted({ createMode: choice })}
-          data-testid={`create-mode-${choice}`}
-        >
+        <Toggle key={choice} pressed={mode === choice} onClick={() => writePersisted({ createMode: choice })} data-testid={`create-mode-${choice}`}>
           {t(choice === "menu" ? "createModeMenu" : "createModeTill")}
-        </button>
+        </Toggle>
       ))}
     </div>
   );
@@ -327,24 +320,30 @@ export function CreateOrder() {
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("newOrderKind")} data-testid="order-kind" data-kind={fulfilment}>
       {tables ? null : (
         <>
-          <Toggle pressed={source === "counter"} onClick={() => setSource("counter")} label={t("tillCounter")} />
-          <Toggle pressed={source === "phone"} onClick={() => setSource("phone")} label={t("tillPhoneOrder")} />
+          <Toggle pressed={source === "counter"} onClick={() => setSource("counter")}>
+            {t("tillCounter")}
+          </Toggle>
+          <Toggle pressed={source === "phone"} onClick={() => setSource("phone")}>
+            {t("tillPhoneOrder")}
+          </Toggle>
           <span className="mx-1 w-px self-stretch bg-rule" aria-hidden />
         </>
       )}
       {kinds.map((kind) => (
-        <Toggle key={kind} pressed={fulfilment === kind} onClick={() => setFulfilment(kind)} label={t(kindLabel(kind, tables))} testId={`kind-${kind}`} />
+        <Toggle key={kind} pressed={fulfilment === kind} onClick={() => setFulfilment(kind)} data-testid={`kind-${kind}`}>
+          {t(kindLabel(kind, tables))}
+        </Toggle>
       ))}
       {fulfilment === "eat_in" ? (
         <label className="flex min-w-0 flex-1 items-center gap-2">
-          <span className="shrink-0 font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase">{t("newOrderTable")}</span>
+          <span className="shrink-0 type-label text-ink-soft">{t("newOrderTable")}</span>
           <input
             value={table}
             maxLength={10}
             enterKeyHint="done"
             placeholder={t("newOrderTableSkip")}
             onChange={(event) => setTable(event.target.value.slice(0, 10))}
-            className="min-h-11 w-full min-w-16 max-w-40 border border-rule bg-paper-raised px-3 text-base placeholder:text-ink-soft/70"
+            className="field min-w-16 max-w-40 placeholder:text-ink-soft/70"
             data-testid="order-table"
           />
         </label>
@@ -360,7 +359,7 @@ export function CreateOrder() {
         <div className="relative border border-rule bg-paper-raised px-4 py-3" aria-live="polite">
           {/* The dish being keyed, so the right one is added. */}
           <DishPhoto photo={exact?.photo} size="thumb" className="absolute top-3 right-3 size-20" alt="" />
-          <p className="font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("tillLede")}</p>
+          <p className="type-label text-ink-soft">{t("tillLede")}</p>
           <p className="font-display text-5xl leading-none tabular-nums">{display}</p>
           <p className="mt-2 min-h-6 font-zh text-ink-soft">{previewText(exact, locale)}</p>
         </div>
@@ -370,7 +369,7 @@ export function CreateOrder() {
             <button
               key={key}
               type="button"
-              className="min-h-11 cursor-pointer border border-rule bg-paper-raised font-display text-xl active:bg-paper-deep"
+              className="min-h-control cursor-pointer border border-rule bg-paper-raised font-display text-xl active:bg-paper-deep"
               onClick={() => dispatch(key === "times" ? "times" : key === "back" ? "back" : key)}
               aria-label={key === "times" ? t("tillTimes") : key === "back" ? t("tillBackspace") : key}
             >
@@ -408,42 +407,45 @@ export function CreateOrder() {
                 {item ? <span className="font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span> : null}
                 {line ? <LineDetails details={lineDetails(line)} /> : null}
                 {wrong ? (
-                  <span className="block text-sm text-accent-ink" role="alert">
+                  <span className="block type-hint text-accent-ink" role="alert">
                     {messageForError(wrong.code, t, wrong.message)}
                   </span>
                 ) : null}
               </span>
               <span className="flex items-center gap-1">
-                <IconButton label="−" onClick={() => changeQty(key, -1)} />
+                <IconButton label="−" className="font-display text-lg" onClick={() => changeQty(key, -1)}>
+                  −
+                </IconButton>
                 <span className="w-6 text-center font-display" data-testid="slip-qty">
                   {draft.qty}
                 </span>
-                <IconButton label="+" onClick={() => changeQty(key, 1)} />
+                <IconButton label="+" className="font-display text-lg" onClick={() => changeQty(key, 1)}>
+                  +
+                </IconButton>
               </span>
               <span className="w-16 text-right font-display" data-testid="slip-line-total">
                 {line ? formatPence(lineTotal(line)) : "—"}
               </span>
               {/* How the dish is taken can be changed where it has options, or where the shop has add-ons for a dish. */}
               {item && !wrong && ((item.options?.length ?? 0) > 0 || dishAddons.length > 0) ? (
-                <button
-                  type="button"
-                  className="min-h-11 min-w-11 cursor-pointer px-1 text-sm text-ink-soft underline active:text-ink"
+                <LinkButton
+                  className="min-w-control px-1 text-sm"
                   onClick={() => setChoosing({ item, editing: key, start: { options: draft.options, addons: draft.addons, qty: draft.qty } })}
                   data-testid="slip-change"
                 >
                   {t("slipChange")}
-                </button>
+                </LinkButton>
               ) : null}
             </li>
           ))}
         </ul>
         {billAddons.length > 0 ? (
           <fieldset className="mt-3" data-testid="slip-addons">
-            <legend className="font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase">{t("slipBillAddons")}</legend>
+            <legend className="type-label text-ink-soft">{t("slipBillAddons")}</legend>
             {billAddons.map((addon) => {
               const applied = slip.addons.find((entryAddon) => entryAddon.id === addon.id);
               return (
-                <label key={addon.id} className={`flex min-h-11 items-center gap-3 ${addon.required ? "" : "cursor-pointer"}`}>
+                <label key={addon.id} className={`flex min-h-control items-center gap-3 ${addon.required ? "" : "cursor-pointer"}`}>
                   <input
                     type="checkbox"
                     checked={slip.billIds.includes(addon.id)}
@@ -469,7 +471,7 @@ export function CreateOrder() {
   );
   const slipTotal = (
     <div className={`flex items-baseline justify-between ${wide ? "" : "mt-4"}`}>
-      <span className="font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("tillTotal")}</span>
+      <span className="type-label text-ink-soft">{t("tillTotal")}</span>
       <span className={`font-display ${wide ? "text-4xl" : "text-5xl"}`} data-testid="slip-total">
         {formatPence(total)}
       </span>
@@ -488,50 +490,50 @@ export function CreateOrder() {
   // The customer's details, for an order that cannot be done without them: a delivery, a phone order.
   const detailsFields = (
     <>
-      <Field label={t("tillName")} value={name} onChange={setName} testId="order-name" />
-      <Field label={t("tillPhone")} value={phone} onChange={setPhone} inputMode="tel" testId="order-phone" />
-      {fulfilment === "delivery" ? <Field label={t("tillAddress")} value={address} onChange={setAddress} testId="order-address" /> : null}
-      <Field label={t(kitchen ? "tillNotes" : "createNotes")} value={notes} onChange={setNotes} testId="order-notes" />
+      <TextField id="order-name" label={t("tillName")} value={name} onChange={(event) => setName(event.target.value)} data-testid="order-name" />
+      <TextField id="order-phone" label={t("tillPhone")} value={phone} onChange={(event) => setPhone(event.target.value)} inputMode="tel" data-testid="order-phone" />
+      {fulfilment === "delivery" ? <TextField id="order-address" label={t("tillAddress")} value={address} onChange={(event) => setAddress(event.target.value)} data-testid="order-address" /> : null}
+      <TextField id="order-notes" label={t(kitchen ? "tillNotes" : "createNotes")} value={notes} onChange={(event) => setNotes(event.target.value)} data-testid="order-notes" />
     </>
   );
 
   // Nobody was asked for a note, a name or a number: they are one tap away, and out of the way until wanted.
   const extraBlock =
     detailed ? null : extraOpen || notes || name || phone ? (
-      <div className="mt-4 space-y-3" data-testid="order-extra">
-        <Field label={t(kitchen ? "tillNotes" : "createNotes")} value={notes} onChange={setNotes} testId="order-notes" />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={t("tillName")} value={name} onChange={setName} testId="order-name" />
-          <Field label={t("tillPhone")} value={phone} onChange={setPhone} inputMode="tel" testId="order-phone" />
+      <div className="mt-stack space-y-stack" data-testid="order-extra">
+        <TextField id="order-notes" label={t(kitchen ? "tillNotes" : "createNotes")} value={notes} onChange={(event) => setNotes(event.target.value)} data-testid="order-notes" />
+        <div className="grid gap-stack sm:grid-cols-2">
+          <TextField id="order-name" label={t("tillName")} value={name} onChange={(event) => setName(event.target.value)} data-testid="order-name" />
+          <TextField id="order-phone" label={t("tillPhone")} value={phone} onChange={(event) => setPhone(event.target.value)} inputMode="tel" data-testid="order-phone" />
         </div>
       </div>
     ) : (
-      <button type="button" className="mt-3 min-h-11 cursor-pointer font-display text-ink-soft underline active:text-ink" onClick={() => setExtraOpen(true)} data-testid="order-add-note">
+      <LinkButton className="mt-3" onClick={() => setExtraOpen(true)} data-testid="order-add-note">
         + {t("newOrderAddExtra")}
-      </button>
+      </LinkButton>
     );
 
   // Saying how it is paid places the order (DAN-75). The till screen stacks
   // the buttons, with Pay later first where it is offered: a table that
   // pays at the end is its commonest order.
   const payLaterButton = later ? (
-    <Button variant={wide ? "ink" : "line"} className={wide ? "min-h-11" : "min-h-11 sm:col-span-2"} disabled={busy || lines.length === 0} onClick={() => void send("later")} data-testid="pay-later">
+    <Button variant={wide ? "ink" : "line"} className={wide ? "min-h-control" : "min-h-control sm:col-span-2"} disabled={busy || lines.length === 0} onClick={() => void send("later")} data-testid="pay-later">
       {t("payLater")}
     </Button>
   ) : null;
   const payBlock = (
     <section className={wide ? "" : "mt-6"} aria-labelledby="pay-how" data-testid="order-pay" data-pay-later={later}>
-      <h2 id="pay-how" className={wide ? "sr-only" : "font-display text-xl"}>
+      <h2 id="pay-how" className={wide ? "sr-only" : "type-section"}>
         {t("newOrderPayHow")}
       </h2>
-      <p className={`text-sm text-ink-soft ${wide ? "" : "mt-1"}`}>{t(later ? "newOrderPayLaterHint" : "newOrderPayFirst")}</p>
+      <p className={`type-hint text-ink-soft ${wide ? "" : "mt-1"}`}>{t(later ? "newOrderPayLaterHint" : "newOrderPayFirst")}</p>
       <div className={`grid gap-2 ${wide ? "mt-2" : "mt-3 sm:grid-cols-2"}`}>
         {wide ? payLaterButton : null}
         {PAID_WITH.map((paidWith) => (
           <Button
             key={paidWith}
             variant={paidWith === "cash" && !(wide && later) ? "ink" : "line"}
-            className="min-h-11"
+            className="min-h-control"
             disabled={busy || lines.length === 0}
             onClick={() => void send(paidWith)}
             data-testid={`pay-${paidWith}`}
@@ -549,8 +551,8 @@ export function CreateOrder() {
   const SentNumber = wide ? "h2" : "h1";
   const sentBlock = sent ? (
     // Room at the top on a phone: the words are centred, and the corner tools are there.
-    <section className={wide ? "border border-rule bg-paper-raised px-4 py-8 text-center" : "mx-auto w-full max-w-xl pt-14 pb-6 text-center"} data-testid="order-sent" role="status">
-      <p className="font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t(kitchen ? "tillSent" : "createPlaced")}</p>
+    <section className={wide ? "border border-rule bg-paper-raised px-4 py-8 text-center" : "mx-auto w-full max-w-form pt-14 pb-6 text-center"} data-testid="order-sent" role="status">
+      <p className="type-label text-ink-soft">{t(kitchen ? "tillSent" : "createPlaced")}</p>
       <SentNumber className="mt-2 font-display text-6xl leading-none">{orderLabel(sent.number, t("numberWaiting"))}</SentNumber>
       <p className="mt-4 font-display text-3xl">{formatPence(sent.totalPence)}</p>
       {sentPaid ? (
@@ -558,17 +560,17 @@ export function CreateOrder() {
           {sentPaid.paid ? sentPaid.text : t("toPay")}
         </p>
       ) : null}
-      <div className="mt-8 grid gap-2">
-        <Button variant="ink" className="min-h-11 w-full" onClick={another} data-testid="create-another">
+      <div className="mt-section grid gap-2">
+        <Button variant="ink" className="min-h-control w-full" onClick={another} data-testid="create-another">
           {t("newOrderAnother")}
         </Button>
         {locked ? null : (
-          <Link href={`/shop/ticket?order=${sent.id}`} className="inline-flex min-h-11 items-center justify-center font-display text-accent-ink underline">
+          <Link href={`/shop/ticket?order=${sent.id}`} className="inline-flex min-h-control items-center justify-center font-display text-accent-ink underline">
             {t("viewTicket")}
           </Link>
         )}
       </div>
-      {wide ? <p className="mt-4 text-sm text-ink-soft">{t("newOrderNextHint")}</p> : null}
+      {wide ? <p className="mt-4 type-hint text-ink-soft">{t("newOrderNextHint")}</p> : null}
     </section>
   ) : null;
 
@@ -594,9 +596,9 @@ export function CreateOrder() {
       <div data-create-mode={mode} data-layout="till" data-testid="create-order">
         <h1 className="sr-only">{t("createOrder")}</h1>
         {/* Clear of the corner tools, which sit at the right of this row. */}
-        <div className="flex min-h-11 flex-wrap items-center gap-x-5 gap-y-2 pr-[var(--corner,0px)]">
+        <div className="flex min-h-control flex-wrap items-center gap-x-5 gap-y-2 pr-[var(--corner,0px)]">
           {locked ? null : (
-            <Link href="/shop/orders" className="inline-flex min-h-11 items-center font-display text-ink-soft underline" data-testid="till-back">
+            <Link href="/shop/orders" className="inline-flex min-h-control items-center font-display text-ink-soft underline" data-testid="till-back">
               ← {t("createBack")}
             </Link>
           )}
@@ -622,7 +624,7 @@ export function CreateOrder() {
                 <div ref={slipScroll} className="min-h-0 flex-1 overflow-y-auto border border-rule bg-paper-raised px-4 pb-2" data-testid="order-slip">
                   {slipLines}
                   {detailed ? (
-                    <div className="mt-4 space-y-3 pb-2" data-testid="order-details">
+                    <div className="mt-stack space-y-stack pb-2" data-testid="order-details">
                       {detailsFields}
                     </div>
                   ) : (
@@ -663,13 +665,13 @@ export function CreateOrder() {
           title={t("newOrderItems")}
           onBack={locked ? undefined : () => router.push("/shop/orders")}
           backLabel={t("createBack")}
-          className={mode === "till" ? "max-w-md" : "max-w-3xl"}
+          className={mode === "till" ? "max-w-md" : "max-w-list"}
         >
           {kindRow}
           <div className="mt-3">{menuArea}</div>
           {/* What is on the order so far, and the way on: always in reach, above the menu bar on a phone. */}
           <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 mt-4 bg-paper md:bottom-3" data-testid="order-bar">
-            <Button variant="ink" className="flex min-h-11 w-full items-center justify-between gap-3 px-3" disabled={lines.length === 0} onClick={() => next && go(next)} data-testid="step-next">
+            <Button variant="ink" className="flex min-h-control w-full items-center justify-between gap-3 px-3" disabled={lines.length === 0} onClick={() => next && go(next)} data-testid="step-next">
               <span>
                 {t("newOrderBar")} · ×{count}
               </span>
@@ -685,14 +687,14 @@ export function CreateOrder() {
       {step === "details" ? (
         <StepFrame step="details" n={place.n} total={place.total} title={t("newOrderDetails")} onBack={() => back && go(back)}>
           <form
-            className="space-y-4"
+            className="space-y-stack"
             onSubmit={(event) => {
               event.preventDefault();
               if (next) go(next);
             }}
           >
             {detailsFields}
-            <Button type="submit" variant="ink" className="min-h-11 w-full" data-testid="step-next">
+            <Button type="submit" variant="ink" className="min-h-control w-full" data-testid="step-next">
               {t("newOrderToBill")} →
             </Button>
           </form>
@@ -746,7 +748,7 @@ function MenuPicker({ items, lines, onPick, aside, grid = false }: { items: Menu
           aria-label={t("createSearch")}
           placeholder={t("createSearch")}
           onChange={(event) => setSearch(event.target.value)}
-          className="min-h-11 w-full min-w-0 flex-1 border border-rule bg-paper-raised px-3 text-base placeholder:text-ink-soft/70"
+          className="field min-w-0 flex-1 placeholder:text-ink-soft/70"
           data-testid="menu-picker-search"
         />
         {aside}
@@ -789,11 +791,11 @@ function MenuPicker({ items, lines, onPick, aside, grid = false }: { items: Menu
                 type="button"
                 disabled={item.soldOut}
                 onClick={() => onPick(item)}
-                className="flex min-h-11 w-full cursor-pointer items-center gap-3 px-1 py-2 text-left active:bg-paper-deep disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex min-h-control w-full cursor-pointer items-center gap-3 px-1 py-2 text-left active:bg-paper-deep disabled:cursor-not-allowed disabled:opacity-50"
                 data-testid="menu-picker-dish"
                 data-number={item.number}
               >
-                <DishPhoto photo={item.photo} size="thumb" className="size-11 shrink-0" />
+                <DishPhoto photo={item.photo} size="thumb" className="size-control shrink-0" />
                 <span className="w-10 shrink-0 font-display text-xl text-accent-ink">{item.number}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block leading-tight">{primaryName(item.nameEn, item.nameZh, locale)}</span>
@@ -856,15 +858,10 @@ function DishTile({ item, inSlip, onPick }: { item: MenuItem; inSlip: number; on
 
 function CategoryChip({ pressed, onClick, name, gloss }: { pressed: boolean; onClick: () => void; name: string; gloss: string }) {
   return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      onClick={onClick}
-      className={`min-h-11 shrink-0 cursor-pointer border px-3 ${pressed ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft hover:bg-paper-deep"}`}
-    >
-      <span className="font-display">{name}</span>
+    <Toggle pressed={pressed} onClick={onClick} className="shrink-0">
+      {name}
       {gloss ? <span className="ml-1.5 font-zh text-sm">{gloss}</span> : null}
-    </button>
+    </Toggle>
   );
 }
 
@@ -880,53 +877,4 @@ function kindLabel(kind: "collection" | "delivery" | "eat_in", tables: boolean):
   if (kind === "eat_in") return "fulfilEatIn";
   if (kind === "delivery") return "fulfilDelivery";
   return tables ? "fulfilTakeaway" : "fulfilCollection";
-}
-
-function Toggle({ pressed, onClick, label, testId }: { pressed: boolean; onClick: () => void; label: string; testId?: string }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      onClick={onClick}
-      data-testid={testId}
-      className={`min-h-11 cursor-pointer border px-3 font-display active:scale-[0.97] ${pressed ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft active:bg-paper-deep"}`}
-    >
-      {label}
-    </button>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChange,
-  inputMode,
-  testId,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
-  testId?: string;
-}) {
-  return (
-    <label className="block">
-      <span className="font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase">{label}</span>
-      <input
-        value={value}
-        inputMode={inputMode}
-        onChange={(event) => onChange(event.target.value)}
-        className="mt-1 w-full min-h-11 border border-rule bg-paper-raised px-3 text-base"
-        data-testid={testId}
-      />
-    </label>
-  );
-}
-
-function IconButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button type="button" aria-label={label} onClick={onClick} className="min-h-11 min-w-11 cursor-pointer border border-rule font-display text-lg active:bg-paper-deep">
-      {label}
-    </button>
-  );
 }

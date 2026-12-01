@@ -15,7 +15,89 @@ export function Splash() {
 }
 
 export function Kicker({ children }: { children: React.ReactNode }) {
-  return <p className="font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{children}</p>;
+  return <p className="type-label text-ink-soft">{children}</p>;
+}
+
+/**
+ * The pieces below are the dashboard's design tokens as components (DAN-85):
+ * a page builds from these and from the type-*, notice and field classes in
+ * globals.css, and does not write a label, a field or a notice out by hand.
+ * The wiki's design language page lists them all.
+ */
+
+/** The small capital label over a field or a group. For a field, pass the field's id. */
+export function Label({ htmlFor, className = "", children }: { htmlFor?: string; className?: string; children: React.ReactNode }) {
+  const style = `type-label text-ink-soft ${className}`;
+  return htmlFor ? (
+    <label htmlFor={htmlFor} className={style}>
+      {children}
+    </label>
+  ) : (
+    <span className={`block ${style}`}>{children}</span>
+  );
+}
+
+/** A hint under a field, or a line of small print. */
+export function Hint({ id, className = "", children }: { id?: string; className?: string; children: React.ReactNode }) {
+  return (
+    <p id={id} className={`type-hint text-ink-soft ${className}`}>
+      {children}
+    </p>
+  );
+}
+
+/**
+ * Something to notice. `strong` for what must not be missed, `ok` for
+ * something that went well, `problem` for something that went wrong (it is
+ * read out at once). Plain is the default: a rule down the side.
+ */
+export function Notice({
+  tone = "plain",
+  className = "",
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement> & { tone?: "plain" | "strong" | "ok" | "problem" }) {
+  const style = { plain: "notice", strong: "notice-strong", ok: "notice border-ok", problem: "notice text-accent-ink" }[tone];
+  return (
+    <div role={tone === "problem" ? "alert" : tone === "plain" ? undefined : "status"} {...props} className={`${style} ${className}`}>
+      {children}
+    </div>
+  );
+}
+
+/** One choice of several, or something switched on: pressed is ink on paper turned round. */
+export function Toggle({
+  pressed,
+  className = "",
+  ...props
+}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "type"> & { pressed: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      {...props}
+      className={`min-h-control cursor-pointer border px-3 font-display transition-colors duration-150 active:scale-[0.97] ${pressed ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft hover:bg-paper-deep"} ${className}`}
+    />
+  );
+}
+
+/** A button that is only a picture. Its name goes in `label`, for a screen reader and as the tip. */
+export function IconButton({
+  label,
+  className = "",
+  children,
+  ...props
+}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "type" | "aria-label"> & { label: string }) {
+  return (
+    <button type="button" aria-label={label} title={label} {...props} className={`grid size-control cursor-pointer place-items-center border border-rule active:bg-paper-deep disabled:cursor-not-allowed disabled:opacity-40 ${className}`}>
+      {children}
+    </button>
+  );
+}
+
+/** A button that reads as a link: a way back, or something offered quietly. */
+export function LinkButton({ className = "", ...props }: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "type">) {
+  return <button type="button" {...props} className={`min-h-control cursor-pointer font-display text-ink-soft underline active:text-ink ${className}`} />;
 }
 
 export function PageTitle({
@@ -34,7 +116,7 @@ export function PageTitle({
       {kicker ? <Kicker>{kicker}</Kicker> : null}
       {/* Clear of the corner tools, where the page has them (--corner, DAN-78). */}
       <div className="mt-1 flex min-h-10 items-center gap-3 pr-[var(--corner,0px)] md:items-baseline">
-        <h1 className="font-display text-2xl leading-none md:text-4xl">{title}</h1>
+        <h1 className="type-page">{title}</h1>
         {gloss ? <p className="font-zh text-base text-accent-ink md:text-lg">{gloss}</p> : null}
       </div>
     </header>
@@ -55,7 +137,7 @@ export function Button({
   return (
     <button
       {...props}
-      className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 px-3.5 text-center font-display text-base leading-none transition-transform duration-75 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 ${styles} ${className}`}
+      className={`inline-flex min-h-control cursor-pointer items-center justify-center gap-2 px-3.5 text-center font-display text-base leading-none transition-transform duration-75 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 ${styles} ${className}`}
     />
   );
 }
@@ -71,24 +153,69 @@ export function TextField({
   const describedBy = error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined;
   return (
     <div>
-      <label className="font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase" htmlFor={fieldId}>
-        {label}
-      </label>
+      <Label htmlFor={fieldId}>{label}</Label>
       <input
         id={fieldId}
         aria-describedby={describedBy}
         {...props}
-        className="mt-2 w-full min-h-11 border border-rule bg-paper-raised px-3 font-body text-base text-ink outline-none placeholder:text-ink-soft/70"
+        className="mt-2 field outline-none placeholder:text-ink-soft/70"
       />
-      {error ? (
-        <p id={`${fieldId}-error`} className="mt-2 text-sm text-accent-ink" role="alert">
-          {error}
-        </p>
-      ) : hint ? (
-        <p id={`${fieldId}-hint`} className="mt-2 text-sm leading-relaxed text-ink-soft">
-          {hint}
-        </p>
-      ) : null}
+      <FieldNote id={fieldId} hint={hint} error={error} />
+    </div>
+  );
+}
+
+/** What sits under a field: what is wrong with it, or else its hint. */
+function FieldNote({ id, hint, error }: { id: string; hint?: string; error?: string }) {
+  if (error) {
+    return (
+      <p id={`${id}-error`} className="mt-2 type-hint text-accent-ink" role="alert">
+        {error}
+      </p>
+    );
+  }
+  return hint ? (
+    <Hint id={`${id}-hint`} className="mt-2">
+      {hint}
+    </Hint>
+  ) : null;
+}
+
+/** A choice from a list, with the same label, hint and error as a text field. */
+export function SelectField({
+  label,
+  hint,
+  error,
+  id,
+  children,
+  ...props
+}: React.SelectHTMLAttributes<HTMLSelectElement> & { label: string; hint?: string; error?: string }) {
+  const fieldId = id ?? props.name ?? "select";
+  return (
+    <div>
+      <Label htmlFor={fieldId}>{label}</Label>
+      <select id={fieldId} aria-describedby={error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined} {...props} className="mt-2 field">
+        {children}
+      </select>
+      <FieldNote id={fieldId} hint={hint} error={error} />
+    </div>
+  );
+}
+
+/** A few lines of text, with the same label, hint and error as a text field. */
+export function TextArea({
+  label,
+  hint,
+  error,
+  id,
+  ...props
+}: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; hint?: string; error?: string }) {
+  const fieldId = id ?? props.name ?? "text";
+  return (
+    <div>
+      <Label htmlFor={fieldId}>{label}</Label>
+      <textarea id={fieldId} aria-describedby={error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined} rows={3} {...props} className="mt-2 field py-2 outline-none placeholder:text-ink-soft/70" />
+      <FieldNote id={fieldId} hint={hint} error={error} />
     </div>
   );
 }
@@ -145,12 +272,12 @@ export function Dialog({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className={`border-b border-rule px-5 py-4 ${full ? "mx-auto w-full max-w-2xl" : ""}`}>
+      <div className={`border-b border-rule px-5 py-4 ${full ? "mx-auto w-full max-w-read" : ""}`}>
         <h2 id={titleId} className="font-display text-3xl leading-none">
           {title}
         </h2>
       </div>
-      <div className={`px-5 py-4 ${full ? "mx-auto w-full max-w-2xl" : ""}`}>{children}</div>
+      <div className={`px-5 py-4 ${full ? "mx-auto w-full max-w-read" : ""}`}>{children}</div>
     </dialog>
   );
 }

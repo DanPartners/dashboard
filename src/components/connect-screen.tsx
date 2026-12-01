@@ -136,18 +136,18 @@ export function ConnectScreen() {
         </span>
         {t("dictSense")}
       </p>
-      <p className="mt-4 text-lg leading-relaxed text-ink-soft">{t("connectLede")}</p>
+      <p className="mt-4 type-lede text-ink-soft">{t("connectLede")}</p>
 
       {phase.name === "url" ? (
         <form
-          className="mt-8 border-t border-rule pt-6"
+          className="mt-section border-t border-rule pt-6"
           onSubmit={(event) => {
             event.preventDefault();
             void connect(url);
           }}
         >
           <Kicker>{t("connectKicker")}</Kicker>
-          <h1 className="mt-1 font-display text-4xl leading-none">{t("connectTitle")}</h1>
+          <h1 className="mt-1 type-page">{t("connectTitle")}</h1>
           <div className="mt-5">
             <TextField
               label={t("connectUrl")}
@@ -175,7 +175,7 @@ export function ConnectScreen() {
                   <li key={recent} className="flex items-center gap-2">
                     <button
                       type="button"
-                      className="min-h-11 flex-1 cursor-pointer truncate text-left"
+                      className="min-h-control flex-1 cursor-pointer truncate text-left"
                       onClick={() => {
                         setUrl(recent);
                         void connect(recent);
@@ -185,7 +185,7 @@ export function ConnectScreen() {
                     </button>
                     <button
                       type="button"
-                      className="min-h-11 cursor-pointer px-2 font-display text-sm tracking-[0.14em] text-ink-soft uppercase"
+                      className="min-h-control cursor-pointer px-2 type-tag text-ink-soft"
                       onClick={() => shop.forgetServer(recent)}
                     >
                       {t("connectForget")}
@@ -197,11 +197,11 @@ export function ConnectScreen() {
           ) : null}
         </form>
       ) : (
-        <form className="mt-8 border-t border-rule pt-6" onSubmit={signIn}>
+        <form className="mt-section border-t border-rule pt-6" onSubmit={signIn}>
           <Kicker>{phase.ping.shop.city}</Kicker>
-          <h1 className="mt-1 font-display text-4xl leading-none">{phase.ping.shop.name}</h1>
+          <h1 className="mt-1 type-page">{phase.ping.shop.name}</h1>
           <p className="font-zh text-lg text-accent-ink">{phase.ping.shop.nameZh}</p>
-          <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 text-sm text-ink-soft" data-testid="connect-servers">
+          <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 type-hint text-ink-soft" data-testid="connect-servers">
             <dt>{t("statusShop")}</dt>
             <dd className="truncate">{phase.baseUrl}</dd>
             {phase.cloudUrl ? (
@@ -212,13 +212,13 @@ export function ConnectScreen() {
             ) : null}
           </dl>
           {phase.cloudUrl && !phase.cloudReachable ? (
-            <p className="mt-2 border-l-2 border-accent pl-3 text-sm" data-testid="connect-cloud-down">
+            <p className="mt-2 notice type-hint" data-testid="connect-cloud-down">
               {t("connectCloudDown")}
             </p>
           ) : null}
           <button
             type="button"
-            className="mt-2 min-h-11 cursor-pointer font-display text-sm tracking-[0.14em] text-accent-ink uppercase"
+            className="mt-2 min-h-control cursor-pointer type-tag text-accent-ink"
             onClick={() => {
               setPhase({ name: "url" });
               setError(null);
@@ -238,7 +238,7 @@ export function ConnectScreen() {
               </Button>
             ) : null}
           </div>
-          <div className="mt-4 space-y-4">
+          <div className="mt-4 space-y-stack">
             {authMode === "email" ? (
               <>
                 <TextField
@@ -288,7 +288,7 @@ export function ConnectScreen() {
             )}
           </div>
           {error ? (
-            <p className="mt-4 border-l-2 border-accent pl-3 text-sm" role="alert" data-testid="connect-error">
+            <p className="mt-4 notice type-hint" role="alert" data-testid="connect-error">
               {error}
             </p>
           ) : null}
@@ -298,12 +298,12 @@ export function ConnectScreen() {
         </form>
       )}
 
-      <div className="mt-8 border-t border-rule pt-6">
-        <p className="text-center font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("connectOr")}</p>
+      <div className="mt-section border-t border-rule pt-6">
+        <p className="text-center type-label text-ink-soft">{t("connectOr")}</p>
         <button
           type="button"
           data-testid="demo-button"
-          className="mt-4 flex min-h-11 w-full cursor-pointer flex-col items-center justify-center bg-accent px-4 py-3 text-on-accent hover:bg-accent-deep"
+          className="mt-4 flex min-h-control w-full cursor-pointer flex-col items-center justify-center bg-accent px-4 py-3 text-on-accent hover:bg-accent-deep"
           onClick={() => {
             shop.enterDemo();
             router.push("/shop/orders");
@@ -312,11 +312,11 @@ export function ConnectScreen() {
           <span className="font-display text-2xl leading-none">{t("connectDemo")}</span>
           <span className="mt-1 font-zh text-sm tracking-[0.2em]">{t("connectDemoZh")}</span>
         </button>
-        <p className="mt-3 text-center text-sm text-ink-soft">{t("connectDemoHint")}</p>
+        <p className="mt-3 text-center type-hint text-ink-soft">{t("connectDemoHint")}</p>
         <p className="mt-6 text-center">
           <button
             type="button"
-            className="inline-flex min-h-11 cursor-pointer items-center font-display text-sm tracking-[0.14em] text-accent-ink uppercase"
+            className="inline-flex min-h-control cursor-pointer items-center type-tag text-accent-ink"
             data-testid="use-cloud"
             onClick={() => {
               // Remembered, so the sign-in page does not send this device straight back here.

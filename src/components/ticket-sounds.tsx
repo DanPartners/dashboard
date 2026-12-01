@@ -9,6 +9,7 @@ import { queueSound } from "@/lib/sound-queue";
 import { audioUnlocked, playSound, unlockAudio } from "@/lib/sounds";
 import { writePersisted } from "@/lib/storage";
 import { DEFAULT_TRIGGERS, soundFor, soundsHere, type SoundPlace } from "@/lib/triggers";
+import { Button } from "./ui";
 
 /**
  * Plays the owner's ticket sounds at this station, and the control that
@@ -70,26 +71,21 @@ export function TicketSounds({ place }: { place: SoundPlace }) {
 
   if (!wanted) {
     return (
-      <div className="mb-4 flex flex-wrap items-center gap-3 border-l-4 border-accent bg-accent/10 px-3 py-2" data-testid="sounds-off">
+      <div className="mb-4 flex flex-wrap items-center gap-3 notice-strong" data-testid="sounds-off">
         {/* The words keep a readable width; on a phone the button goes beneath them. */}
         <p className="min-w-0 flex-[1_1_14rem]">{t("soundsOffHere")}</p>
-        <button type="button" className="min-h-11 cursor-pointer bg-accent px-4 font-display text-base text-on-accent active:scale-[0.97]" onClick={turnOn} data-testid="sounds-enable">
+        <Button type="button" variant="accent" onClick={turnOn} data-testid="sounds-enable">
           {t("soundsEnable")} <span className="font-zh">{t("soundsEnableGloss")}</span>
-        </button>
+        </Button>
       </div>
     );
   }
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-3 text-sm text-ink-soft" data-testid="sounds-on" data-unlocked={unlocked ? "true" : "false"}>
+    <div className="mb-3 flex flex-wrap items-center gap-3 type-hint text-ink-soft" data-testid="sounds-on" data-unlocked={unlocked ? "true" : "false"}>
       <span>{unlocked ? t("soundsOn") : t("soundsTapToResume")}</span>
-      <button
-        type="button"
-        className="min-h-11 cursor-pointer border border-rule px-3 font-display text-ink"
-        onClick={() => writePersisted({ sounds: { ...shop.persisted.sounds, [place]: false } })}
-        data-testid="sounds-mute"
-      >
+      <Button type="button" variant="line" className="text-sm" onClick={() => writePersisted({ sounds: { ...shop.persisted.sounds, [place]: false } })} data-testid="sounds-mute">
         {t("soundsMute")}
-      </button>
+      </Button>
     </div>
   );
 }

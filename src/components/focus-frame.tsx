@@ -66,7 +66,7 @@ export function FocusFrame({ session, focus, children }: { session: Session; foc
         </p>
         <div className="order-1 ml-auto flex shrink-0 items-center gap-3 sm:order-2">
           {!fullscreen && fullscreenAvailable() ? (
-            <Button variant="line" className="min-h-11 px-3 text-base" onClick={enterFullscreen} data-testid="focus-fullscreen" aria-label={t("focusFullscreen")}>
+            <Button variant="line" className="min-h-control px-3 text-base" onClick={enterFullscreen} data-testid="focus-fullscreen" aria-label={t("focusFullscreen")}>
               <svg viewBox="0 0 24 24" className="size-5" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                 <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
               </svg>
@@ -131,7 +131,7 @@ function HoldToUnlock() {
         aria-label={t("focusUnlock")}
         data-testid="focus-unlock"
         data-holding={holding ? "true" : "false"}
-        className="relative grid size-12 cursor-pointer touch-none place-items-center select-none [-webkit-touch-callout:none]"
+        className="relative grid size-control cursor-pointer touch-none place-items-center select-none [-webkit-touch-callout:none]"
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture?.(event.pointerId);
           start();
@@ -151,7 +151,7 @@ function HoldToUnlock() {
         }}
         onBlur={stop}
       >
-        <svg viewBox="0 0 36 36" className="absolute inset-0 size-12 -rotate-90" aria-hidden>
+        <svg viewBox="0 0 36 36" className="absolute inset-0 size-control -rotate-90" aria-hidden>
           <circle cx="18" cy="18" r="16" fill="none" stroke="var(--dan-rule)" strokeWidth="3" />
           {holding ? (
             <circle

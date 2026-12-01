@@ -62,8 +62,8 @@ function TableQrCodes() {
 
   return (
     <section aria-labelledby="qr-title">
-      <div className="no-print max-w-3xl">
-        <h2 id="qr-title" className="font-display text-2xl">
+      <div className="no-print max-w-list">
+        <h2 id="qr-title" className="type-section">
           {t("qrTitle")}
         </h2>
         <p className="mt-1 mb-4 text-ink-soft">{t("qrLede")}</p>
@@ -143,13 +143,9 @@ function TableCard({ shopInfo, table, link }: { shopInfo: Shop; table: string; l
         Scan to order · <span className="font-zh">掃碼點餐</span>
       </p>
       <p className="qr-link text-[0.7rem] break-all">{link}</p>
-      <button
-        type="button"
-        className="no-print mt-2 min-h-11 cursor-pointer border border-black/30 px-3 font-display active:bg-black/5"
-        onClick={() => downloadCard(card.current, shopInfo, table, link)}
-      >
+      <Button type="button" variant="line" className="no-print mt-2" onClick={() => downloadCard(card.current, shopInfo, table, link)}>
         {t("qrDownload")} · {t("table")} {table}
-      </button>
+      </Button>
     </div>
   );
 }

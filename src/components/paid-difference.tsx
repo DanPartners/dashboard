@@ -12,7 +12,7 @@ export function PaidDifference({ order, className = "" }: { order: Pick<Order, "
   if (!difference) return null;
   const took = order.payment?.method === "card" ? "paidTookCard" : order.payment?.method === "bank_transfer" ? "paidTookBank" : "paidTook";
   return (
-    <p className={`border-l-4 border-accent bg-accent/10 px-2 py-1 text-sm leading-snug ${className}`} data-testid="paid-difference">
+    <p className={`notice-strong px-2 py-1 text-sm leading-snug ${className}`} data-testid="paid-difference">
       {t(took)} {formatPence(difference.paidPence)}. {t("paidBillNow")} {formatPence(order.totalPence)}.{" "}
       <strong className="font-display">
         {formatPence(Math.abs(difference.differencePence))} {t(difference.differencePence > 0 ? "paidToCollect" : "paidToRefund")}

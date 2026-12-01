@@ -10,7 +10,7 @@ import { Button, TextField } from "./ui";
 /** Dan's terms in a box the owner can scroll, as on Settings, Subscription. */
 export function TermsBox({ text, label }: { text: string; label: string }) {
   return (
-    <div className="max-h-80 overflow-y-auto border border-rule bg-paper-raised p-3 text-sm leading-relaxed whitespace-pre-line" tabIndex={0} data-testid="terms-text" aria-label={label}>
+    <div className="max-h-80 overflow-y-auto border border-rule bg-paper-raised p-3 type-hint whitespace-pre-line" tabIndex={0} data-testid="terms-text" aria-label={label}>
       {text}
     </div>
   );
@@ -90,32 +90,32 @@ export function TermsGateScreen({
           </Button>
         </div>
       </header>
-      <main id="main" className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6 sm:py-12">
-        <form className="space-y-5" onSubmit={accept}>
-          <h1 className="font-display text-4xl leading-none">{t("dealTermsTitle")}</h1>
-          <p className="text-lg leading-relaxed text-ink-soft" data-testid="terms-gate-lede">
+      <main id="main" className="mx-auto w-full max-w-read px-4 py-8 sm:px-6 sm:py-12">
+        <form className="space-y-stack" onSubmit={accept}>
+          <h1 className="type-page">{t("dealTermsTitle")}</h1>
+          <p className="type-lede text-ink-soft" data-testid="terms-gate-lede">
             {shown.accepted ? t("termsGateChanged").replace("{version}", shown.accepted.termsVersion) : t("termsGateFirst")}
           </p>
-          <p className="text-sm text-ink-soft">
+          <p className="type-hint text-ink-soft">
             {t("dealTermsVersion")} <span data-testid="terms-version">{terms.version}</span>
           </p>
           <TermsBox text={terms.text} label={t("dealTermsTitle")} />
           <div className="max-w-sm">
             <TextField label={t("dealYourName")} id="terms-name" name="name" autoComplete="name" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
           </div>
-          <label className="flex min-h-11 cursor-pointer items-start gap-3">
+          <label className="flex min-h-control cursor-pointer items-start gap-3">
             <input type="checkbox" className="mt-1 size-5" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} data-testid="terms-agree" />
             <span>{t("termsAgree")}</span>
           </label>
           {message ? (
-            <p className="border-l-2 border-accent pl-3 text-sm" role="alert" data-testid="terms-gate-message">
+            <p className="notice type-hint" role="alert" data-testid="terms-gate-message">
               {message}
             </p>
           ) : null}
-          <Button type="submit" variant="accent" className="min-h-11 px-4" disabled={busy} data-testid="terms-accept">
+          <Button type="submit" variant="accent" className="min-h-control px-4" disabled={busy} data-testid="terms-accept">
             {busy ? t("termsAccepting") : t("termsAccept")}
           </Button>
-          <p className="text-sm text-ink-soft">{t("termsGateStaff")}</p>
+          <p className="type-hint text-ink-soft">{t("termsGateStaff")}</p>
         </form>
       </main>
     </div>

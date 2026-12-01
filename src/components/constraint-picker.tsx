@@ -34,7 +34,7 @@ export function ConstraintPicker({
               {group.entries.map((entry) => {
                 const ref = refOf(group.id, entry.id);
                 return (
-                  <label key={entry.id} className="flex min-h-11 items-center gap-2">
+                  <label key={entry.id} className="flex min-h-control items-center gap-2">
                     <input type="checkbox" className="shrink-0" checked={value.includes(ref)} onChange={() => toggle(ref)} data-ref={ref} />
                     <span className="min-w-0 break-words">{nameOf(entry, locale)}</span>
                   </label>

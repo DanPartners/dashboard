@@ -11,7 +11,7 @@ import { afterSignInRoute } from "@/lib/setup";
 import { useSessionRedirect, useShop } from "@/lib/shop-context";
 import { useSteps } from "@/lib/steps";
 import { SignedOutPage } from "./brand-header";
-import { Button, Kicker, Splash, TextField } from "./ui";
+import { Button, Kicker, LinkButton, Splash, TextField } from "./ui";
 
 /**
  * The first page: the owner signs in to their shop in the Dan cloud, with
@@ -23,7 +23,7 @@ import { Button, Kicker, Splash, TextField } from "./ui";
  */
 const SCREENS = ["signin", "waitlist"] as const;
 /** One of the other ways in: a line to tap, with where it leads. */
-const WAY_ROW = "flex min-h-11 w-full cursor-pointer items-center justify-between gap-4 py-3 text-left active:bg-paper-deep";
+const WAY_ROW = "flex min-h-control w-full cursor-pointer items-center justify-between gap-4 py-3 text-left active:bg-paper-deep";
 
 export function SignInScreen() {
   const { t } = useI18n();
@@ -89,9 +89,9 @@ export function SignInScreen() {
     return (
       <SignedOutPage>
         <p className="mt-6">
-          <button type="button" className="min-h-11 cursor-pointer font-display text-ink-soft underline active:text-ink" onClick={() => show("signin")} data-testid="waitlist-back">
+          <LinkButton onClick={() => show("signin")} data-testid="waitlist-back">
             ← {t("backToSignIn")}
-          </button>
+          </LinkButton>
         </p>
         <Waitlist />
       </SignedOutPage>
@@ -100,12 +100,12 @@ export function SignInScreen() {
 
   return (
     <SignedOutPage>
-      <p className="mt-4 text-lg leading-relaxed text-ink-soft">{t("signInLede")}</p>
+      <p className="mt-4 type-lede text-ink-soft">{t("signInLede")}</p>
 
-      <form className="mt-8 border-t border-rule pt-6" onSubmit={signIn} data-testid="sign-in">
+      <form className="mt-section border-t border-rule pt-6" onSubmit={signIn} data-testid="sign-in">
         <Kicker>{t("signInKicker")}</Kicker>
-        <h1 className="mt-1 font-display text-4xl leading-none">{t("signInTitle")}</h1>
-        <div className="mt-4 space-y-4">
+        <h1 className="mt-1 type-page">{t("signInTitle")}</h1>
+        <div className="mt-4 space-y-stack">
           <TextField
             label={t("loginEmail")}
             id="signin-email"
@@ -129,7 +129,7 @@ export function SignInScreen() {
           />
         </div>
         {error ? (
-          <p className="mt-4 border-l-2 border-accent pl-3 text-sm" role="alert" data-testid="sign-in-error">
+          <p className="mt-4 notice type-hint" role="alert" data-testid="sign-in-error">
             {error}
           </p>
         ) : null}
@@ -139,18 +139,18 @@ export function SignInScreen() {
       </form>
 
       {/* Staff look for their PIN here: say where it is used (DAN-79). */}
-      <p className="mt-4 text-sm text-ink-soft" data-testid="staff-where">
+      <p className="mt-4 type-hint text-ink-soft" data-testid="staff-where">
         {t("signInStaffWhere")}
       </p>
 
       {/* The other ways in, each one line: none of them crowds the sign-in. */}
-      <nav className="mt-8 border-t border-rule pt-2" aria-label={t("connectOr")} data-testid="other-ways">
+      <nav className="mt-section border-t border-rule pt-2" aria-label={t("connectOr")} data-testid="other-ways">
         <ul className="divide-y divide-rule">
           <li>
             <button type="button" className={WAY_ROW} onClick={() => show("waitlist")} data-testid="open-waitlist">
               <span>
-                <span className="block font-display text-lg leading-tight">{t("waitlistTitle")}</span>
-                <span className="block text-sm text-ink-soft">{t("waitlistLede")}</span>
+                <span className="block type-sub leading-tight">{t("waitlistTitle")}</span>
+                <span className="block type-hint text-ink-soft">{t("waitlistLede")}</span>
               </span>
               <span className="font-display text-2xl text-ink-soft" aria-hidden>
                 →
@@ -168,10 +168,10 @@ export function SignInScreen() {
               }}
             >
               <span>
-                <span className="block font-display text-lg leading-tight">
+                <span className="block type-sub leading-tight">
                   {t("connectDemo")} <span className="ml-1 font-zh text-sm tracking-[0.2em] text-accent-ink">{t("connectDemoZh")}</span>
                 </span>
-                <span className="block text-sm text-ink-soft">{t("connectDemoHint")}</span>
+                <span className="block type-hint text-ink-soft">{t("connectDemoHint")}</span>
               </span>
               <span className="font-display text-2xl text-ink-soft" aria-hidden>
                 →
@@ -180,7 +180,7 @@ export function SignInScreen() {
           </li>
           <li>
             <Link href="/connect" className={WAY_ROW} data-testid="use-shop-server">
-              <span className="font-display text-lg leading-tight">{t("signInUseServer")}</span>
+              <span className="type-sub leading-tight">{t("signInUseServer")}</span>
               <span className="font-display text-2xl text-ink-soft" aria-hidden>
                 →
               </span>
@@ -213,10 +213,10 @@ function Waitlist() {
 
   return (
     <form className="mt-2 border-t border-rule pt-6" onSubmit={join} data-testid="waitlist">
-      <h1 className="font-display text-4xl leading-none">{t("waitlistTitle")}</h1>
-      <p className="mt-3 text-lg leading-relaxed text-ink-soft">{t("waitlistLede")}</p>
+      <h1 className="type-page">{t("waitlistTitle")}</h1>
+      <p className="mt-3 type-lede text-ink-soft">{t("waitlistLede")}</p>
       {state.done ? (
-        <p className="mt-4 border-l-2 border-ink pl-3" role="status" data-testid="waitlist-done">
+        <p className="mt-4 notice border-ok" role="status" data-testid="waitlist-done">
           {t("waitlistDone")}
         </p>
       ) : (

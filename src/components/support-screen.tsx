@@ -49,13 +49,13 @@ export function SupportScreen() {
 
   return (
     <SignedOutPage>
-      <div className="mt-8 border-t border-rule pt-6" data-testid="support-screen" data-state={state.name}>
+      <div className="mt-section border-t border-rule pt-6" data-testid="support-screen" data-state={state.name}>
         {state.name === "opening" ? (
           <p role="status">{t("supportOpening")}</p>
         ) : state.name === "ended" ? (
           <p data-testid="support-ended">{t("supportEnded")}</p>
         ) : (
-          <p className="border-l-2 border-accent pl-3" role="alert" data-testid="link-invalid">
+          <p className="notice" role="alert" data-testid="link-invalid">
             {state.message}
           </p>
         )}

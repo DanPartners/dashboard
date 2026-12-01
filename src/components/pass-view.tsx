@@ -47,7 +47,7 @@ export function HandOverView({ view }: { view: View }) {
       {locked ? null : <PageTitle title={viewName(view, locale)} gloss={viewGloss(view, locale)} />}
       <TicketSounds place={view.id} />
       {view.columns.length === 0 ? (
-        <p className="mb-4 border-l-2 border-accent pl-3" data-testid="view-no-columns">
+        <p className="mb-4 notice" data-testid="view-no-columns">
           {t("viewNoColumns")}
         </p>
       ) : null}
@@ -55,11 +55,11 @@ export function HandOverView({ view }: { view: View }) {
         {cooking} {t("passPreparing")}
       </p>
       {error ? (
-        <p className="mt-3 border-l-2 border-accent pl-3" role="alert">
+        <p className="mt-3 notice" role="alert">
           {error}
         </p>
       ) : null}
-      {ready.length === 0 ? <p className="mt-8 font-display text-2xl text-ink-soft">{t("passEmpty")}</p> : null}
+      {ready.length === 0 ? <p className="mt-section font-display text-2xl text-ink-soft">{t("passEmpty")}</p> : null}
       <div className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-5">
         {ready.map((order) => (
           <PassCard key={order.id} order={order} now={now} guard={guard} onError={setError} />
@@ -85,7 +85,7 @@ function PassCard({ order, now, guard, onError }: { order: Order; now: number; g
       <WhereStrip order={order} size="pass" />
       <div className="mt-3 flex items-baseline justify-between gap-3">
         <h3 className="font-display text-4xl leading-none">{orderLabel(order.number, t("numberWaiting"))}</h3>
-        <span className="text-sm text-ink-soft">{ago(order.createdAt, now, locale, t("justNow"))}</span>
+        <span className="type-hint text-ink-soft">{ago(order.createdAt, now, locale, t("justNow"))}</span>
       </div>
       {due ? (
         <p className="mt-2 inline-block border-2 border-accent px-2 py-1 font-display text-lg text-accent-ink" data-testid="pass-due">
@@ -101,10 +101,10 @@ function PassCard({ order, now, guard, onError }: { order: Order; now: number; g
           </li>
         ))}
       </ul>
-      {order.notes ? <p className="mt-2 border-l-4 border-accent pl-2">{order.notes}</p> : null}
+      {order.notes ? <p className="mt-2 notice-strong px-2 py-1">{order.notes}</p> : null}
       <Button
         variant="ink"
-        className="mt-4 min-h-11 w-full text-lg"
+        className="mt-4 min-h-control w-full text-lg"
         disabled={busy}
         onClick={() => {
           const done = guard.run(() => shop.advanceOrder(order));

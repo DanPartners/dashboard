@@ -34,7 +34,7 @@ export function PayButtons({ order, onPaid, onError }: { order: Order; onPaid?: 
   return (
     <div className="grid gap-2 sm:grid-cols-2" data-testid="pay-buttons">
       {PAID_WITH.map((paidWith) => (
-        <Button key={paidWith} variant={paidWith === "cash" ? "ink" : "line"} className="min-h-11" disabled={busy} onClick={() => pay(paidWith)} data-testid={`pay-${paidWith}`}>
+        <Button key={paidWith} variant={paidWith === "cash" ? "ink" : "line"} className="min-h-control" disabled={busy} onClick={() => pay(paidWith)} data-testid={`pay-${paidWith}`}>
           {t(paidWithLabel(paidWith))}
         </Button>
       ))}

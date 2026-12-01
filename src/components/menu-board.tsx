@@ -14,7 +14,7 @@ import { AddonsSection } from "./addons-section";
 import { ConstraintPicker } from "./constraint-picker";
 import { DishPhoto } from "./dish-photo";
 import { fromOptionRows, OptionsEditor, toOptionRows, type GroupRow } from "./options-editor";
-import { Button, Dialog, PageTitle } from "./ui";
+import { Button, Dialog, IconButton, PageTitle, Toggle } from "./ui";
 import { SettingsReadOnlyNote, useSettingsReadOnly } from "./settings-view";
 
 export function MenuBoard() {
@@ -46,11 +46,11 @@ export function MenuBoard() {
     <div>
       <PageTitle title={t("menuTitle")} gloss={t("navMenuZh")} />
       {drafts > 0 ? (
-        <p className="mb-4 max-w-xl border border-accent-ink px-3 py-2 text-sm text-accent-ink" role="status" data-testid="menu-drafts-notice">
+        <p className="mb-4 max-w-form notice type-hint text-accent-ink" role="status" data-testid="menu-drafts-notice">
           {withCount(t(drafts === 1 ? "menuDraftsNoticeOne" : "menuDraftsNotice"), drafts)}
         </p>
       ) : null}
-      {!isOwner ? <p className="mb-4 max-w-xl text-sm text-ink-soft" data-testid="menu-counter-note">{t("menuCounterNote")}</p> : null}
+      {!isOwner ? <p className="mb-4 max-w-form type-hint text-ink-soft" data-testid="menu-counter-note">{t("menuCounterNote")}</p> : null}
       {isOwner ? <SettingsReadOnlyNote className="mb-4" /> : null}
       {canEdit ? (
         <div className="mb-4 flex flex-wrap gap-2" data-testid="menu-tools">
@@ -65,29 +65,23 @@ export function MenuBoard() {
         </div>
       ) : null}
       {notice ? (
-        <p className="mb-4 text-sm text-accent-ink" role="status" data-testid="menu-notice">
+        <p className="mb-4 type-hint text-accent-ink" role="status" data-testid="menu-notice">
           {notice}
         </p>
       ) : null}
       {categories.length === 0 ? (
         <div className="border-y border-rule py-10 text-center" data-testid="menu-empty">
-          <p className="font-display text-2xl">{t("menuEmptyTitle")}</p>
+          <p className="type-section">{t("menuEmptyTitle")}</p>
           <p className="mt-2 text-ink-soft">{t(isOwner ? "menuEmptyLede" : "menuEmptyCounter")}</p>
         </div>
       ) : (
         <>
           <div className="mb-5 flex gap-2 overflow-x-auto pb-1" data-testid="menu-categories">
             {categories.map((category) => (
-              <button
-                key={category.id}
-                type="button"
-                aria-pressed={category.id === active}
-                className={`min-h-11 shrink-0 cursor-pointer border px-3 ${category.id === active ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft hover:bg-paper-deep"}`}
-                onClick={() => setCategoryId(category.id)}
-              >
-                <span className="font-display">{primaryName(category.nameEn, category.nameZh, locale)}</span>
+              <Toggle key={category.id} pressed={category.id === active} className="shrink-0" onClick={() => setCategoryId(category.id)}>
+                <span>{primaryName(category.nameEn, category.nameZh, locale)}</span>
                 <span className="ml-2 font-zh text-sm">{secondaryName(category.nameEn, category.nameZh, locale)}</span>
-              </button>
+              </Toggle>
             ))}
           </div>
           {visible.length === 0 ? (
@@ -114,17 +108,17 @@ export function MenuBoard() {
                       <span className="h-px min-w-6 flex-1 border-b border-dotted border-rule" />
                       <span className="font-display">{formatPence(item.pricePence)}</span>
                     </span>
-                    <span className="mt-1 flex gap-3 pl-[3.25rem] text-sm text-ink-soft">
+                    <span className="mt-1 flex gap-3 pl-[3.25rem] type-hint text-ink-soft">
                       <span className="font-zh">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
                       {item.draft ? (
-                        <span className="border border-accent-ink px-1.5 font-display text-xs tracking-[0.14em] text-accent-ink uppercase" data-testid="draft-badge">
+                        <span className="border border-accent-ink px-1.5 type-tag text-accent-ink" data-testid="draft-badge">
                           {t("menuDraft")}
                         </span>
                       ) : null}
-                      {item.soldOut ? <span className="font-display tracking-[0.14em] text-accent-ink uppercase">{t("menuSoldOut")}</span> : null}
+                      {item.soldOut ? <span className="type-tag text-accent-ink">{t("menuSoldOut")}</span> : null}
                     </span>
                     {item.draft ? (
-                      <span className="mt-1 block pl-[3.25rem] text-sm text-ink-soft" data-testid="draft-note">
+                      <span className="mt-1 block pl-[3.25rem] type-hint text-ink-soft" data-testid="draft-note">
                         {t("menuDraftNote")}
                       </span>
                     ) : null}
@@ -134,18 +128,19 @@ export function MenuBoard() {
                       </span>
                     ) : null}
                     {(item.options?.length ?? 0) > 0 ? (
-                      <span className="mt-1 block pl-[3.25rem] text-sm text-ink-soft" data-testid="dish-options">
+                      <span className="mt-1 block pl-[3.25rem] type-hint text-ink-soft" data-testid="dish-options">
                         {t("optionsTitle")}: {item.options!.map((group) => primaryName(group.nameEn, group.nameZh, locale)).join(" · ")}
                       </span>
                     ) : null}
                   </button>
                   <div className="flex shrink-0 items-start gap-2 max-sm:pl-[3.25rem] sm:gap-3">
-                  <DishPhoto photo={item.photo} size="thumb" className="mt-1 size-11 shrink-0 border border-rule" />
+                  <DishPhoto photo={item.photo} size="thumb" className="mt-1 size-control shrink-0 border border-rule" />
                   {/* Publishing is the owner's: staff with the PIN only mark dishes sold out. */}
                   {canEdit ? (
-                    <button
+                    <Button
                       type="button"
-                      className="mt-1 min-h-11 min-w-24 cursor-pointer border border-rule px-2 font-display text-sm hover:bg-paper-deep"
+                      variant="line"
+                      className="mt-1 min-w-24 text-sm"
                       data-testid="publish-toggle"
                       aria-label={`${item.draft ? t("menuPublish") : t("menuUnpublish")} ${item.number} ${item.nameEn}`}
                       onClick={() => {
@@ -156,14 +151,14 @@ export function MenuBoard() {
                       }}
                     >
                       {item.draft ? t("menuPublish") : t("menuUnpublish")}
-                    </button>
+                    </Button>
                   ) : null}
                   <button
                     type="button"
                     role="switch"
                     aria-checked={!item.soldOut}
                     aria-label={`${item.number} ${item.nameEn}`}
-                    className={`mt-1 min-h-11 min-w-16 cursor-pointer border px-2 font-display text-sm ${item.soldOut ? "border-accent-ink text-accent-ink" : "border-rule"}`}
+                    className={`mt-1 min-h-control min-w-16 cursor-pointer border px-2 font-display text-sm ${item.soldOut ? "border-accent-ink text-accent-ink" : "border-rule"}`}
                     onClick={() => {
                       setNotice(null);
                       void shop.updateItem(item.id, { soldOut: !item.soldOut }).catch((error: unknown) => {
@@ -220,8 +215,8 @@ export function nextFreeNumber(items: Pick<MenuItem, "number">[]): number {
   return 999;
 }
 
-const FIELD_LABEL = "font-display text-[0.72rem] tracking-[0.16em] uppercase text-ink-soft";
-const FIELD_INPUT = "mt-1 w-full min-h-11 border border-rule bg-paper-raised px-3";
+const FIELD_LABEL = "type-label text-ink-soft";
+const FIELD_INPUT = "mt-1 field";
 
 /** Adds a dish (`item` null) or edits one. The owner can also remove a dish here. */
 /** The sections of an item's editor, one on the page at a time (DAN-77). */
@@ -334,21 +329,14 @@ function DishForm({
       {/* The sections of the item: one on the page, any of them a tap away. */}
       <div className="mb-5 flex gap-0 overflow-x-auto" role="group" aria-label={item ? t("menuEdit") : t("menuNew")} data-testid="dish-sections">
         {sections.map((entry) => (
-          <button
-            key={entry}
-            type="button"
-            aria-pressed={section === entry}
-            className={`min-h-11 shrink-0 cursor-pointer border px-3 font-display whitespace-nowrap active:scale-[0.97] sm:px-4 ${section === entry ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft hover:bg-paper-deep"}`}
-            onClick={() => setSection(entry)}
-            data-testid={`dish-section-${entry}`}
-          >
+          <Toggle key={entry} pressed={section === entry} className="shrink-0 whitespace-nowrap sm:px-4" onClick={() => setSection(entry)} data-testid={`dish-section-${entry}`}>
             {t(ITEM_SECTION_NAME[entry])}
-          </button>
+          </Toggle>
         ))}
       </div>
       {item && section === "photo" ? <PhotoPicker itemId={item.id} /> : null}
-      <form onSubmit={save} className="space-y-4" data-testid="dish-form" data-section={section}>
-        <div className={section === "basics" ? "space-y-4" : "hidden"}>
+      <form onSubmit={save} className="space-y-stack" data-testid="dish-form" data-section={section}>
+        <div className={section === "basics" ? "space-y-stack" : "hidden"}>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
             <span className={FIELD_LABEL}>{t("menuNumber")}</span>
@@ -364,9 +352,9 @@ function DishForm({
           <input name="dish-name" value={nameEn} onChange={(event) => setNameEn(event.target.value)} className={FIELD_INPUT} />
         </label>
         <label className="block">
-          <span className="font-zh text-sm text-ink-soft">{t("menuNameZh")}</span>
+          <span className={FIELD_LABEL}>{t("menuNameZh")}</span>
           <input name="dish-name-zh" value={nameZh} onChange={(event) => setNameZh(event.target.value)} className={`${FIELD_INPUT} font-zh`} />
-          <span className="mt-1 block text-sm text-ink-soft">{t("menuNameOne")}</span>
+          <span className="mt-1 block type-hint text-ink-soft">{t("menuNameOne")}</span>
         </label>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
@@ -403,15 +391,15 @@ function DishForm({
           <input value={descriptionEn} onChange={(event) => setDescriptionEn(event.target.value)} className={FIELD_INPUT} />
         </label>
         {item ? (
-          <label className="flex min-h-11 items-center gap-2">
+          <label className="flex min-h-control items-center gap-2">
             <input type="checkbox" checked={soldOut} onChange={(event) => setSoldOut(event.target.checked)} />
             {t("menuSoldOut")}
           </label>
         ) : null}
         </div>
-        <div className={section === "carries" ? "space-y-4" : "hidden"}>
+        <div className={section === "carries" ? "space-y-stack" : "hidden"}>
           <ConstraintPicker groups={groups} value={constraints} onChange={setConstraints} legendClass={FIELD_LABEL} idPrefix="item-constraints" />
-          <p className="text-sm text-ink-soft">{t("menuConstraintsHint")}</p>
+          <p className="type-hint text-ink-soft">{t("menuConstraintsHint")}</p>
         </div>
         {/* A set meal has no options: its dishes are fixed. */}
         {item?.kind === "set" ? null : (
@@ -420,7 +408,7 @@ function DishForm({
           </div>
         )}
         {error ? (
-          <p role="alert" className="text-sm text-accent-ink" data-testid="dish-error">
+          <p role="alert" className="type-hint text-accent-ink" data-testid="dish-error">
             {error}
           </p>
         ) : null}
@@ -506,7 +494,7 @@ function CategoriesDialog({ onClose }: { onClose: () => void }) {
         ))}
       </ul>
       <form
-        className="mt-5 space-y-3"
+        className="mt-5 space-y-stack"
         data-testid="category-new"
         onSubmit={(event) => {
           event.preventDefault();
@@ -523,19 +511,19 @@ function CategoriesDialog({ onClose }: { onClose: () => void }) {
           );
         }}
       >
-        <p className="font-display text-lg">{t("menuCategoryNew")}</p>
+        <p className="type-sub">{t("menuCategoryNew")}</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
             <span className={FIELD_LABEL}>{t("menuCategoryName")}</span>
             <input name="category-name" value={nameEn} onChange={(event) => setNameEn(event.target.value)} maxLength={60} className={FIELD_INPUT} />
           </label>
           <label className="block">
-            <span className="font-zh text-sm text-ink-soft">{t("menuCategoryNameZh")}</span>
+            <span className={FIELD_LABEL}>{t("menuCategoryNameZh")}</span>
             <input name="category-name-zh" value={nameZh} onChange={(event) => setNameZh(event.target.value)} maxLength={40} className={`${FIELD_INPUT} font-zh`} />
           </label>
         </div>
         {error ? (
-          <p role="alert" className="text-sm text-accent-ink" data-testid="category-error">
+          <p role="alert" className="type-hint text-accent-ink" data-testid="category-error">
             {error}
           </p>
         ) : null}
@@ -576,34 +564,28 @@ function CategoryRow({
   const [nameEn, setNameEn] = useState(category.nameEn);
   const [nameZh, setNameZh] = useState(oneName ? "" : category.nameZh);
   const changed = nameEn.trim() !== category.nameEn || nameZh.trim() !== (oneName ? "" : category.nameZh);
-  const small = "min-h-11 min-w-11 cursor-pointer border border-rule px-2 font-display text-sm disabled:cursor-not-allowed disabled:opacity-40";
   return (
     <li className="py-3" data-testid="category-row" data-category={category.nameEn}>
       <div className="grid gap-2 sm:grid-cols-2">
-        <input aria-label={`${t("menuCategoryName")}: ${category.nameEn}`} value={nameEn} onChange={(event) => setNameEn(event.target.value)} maxLength={60} className="min-h-11 w-full border border-rule bg-paper-raised px-3" />
-        <input aria-label={`${t("menuCategoryNameZh")}: ${category.nameEn}`} value={nameZh} onChange={(event) => setNameZh(event.target.value)} maxLength={40} className="min-h-11 w-full border border-rule bg-paper-raised px-3 font-zh" />
+        <input aria-label={`${t("menuCategoryName")}: ${category.nameEn}`} value={nameEn} onChange={(event) => setNameEn(event.target.value)} maxLength={60} className="field" />
+        <input aria-label={`${t("menuCategoryNameZh")}: ${category.nameEn}`} value={nameZh} onChange={(event) => setNameZh(event.target.value)} maxLength={40} className="field font-zh" />
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <button type="button" className={small} disabled={busy || first} onClick={() => onMove(-1)} aria-label={`${t("menuCategoryUp")}: ${category.nameEn}`}>
+        <IconButton label={`${t("menuCategoryUp")}: ${category.nameEn}`} disabled={busy || first} onClick={() => onMove(-1)}>
           ↑
-        </button>
-        <button type="button" className={small} disabled={busy || last} onClick={() => onMove(1)} aria-label={`${t("menuCategoryDown")}: ${category.nameEn}`}>
+        </IconButton>
+        <IconButton label={`${t("menuCategoryDown")}: ${category.nameEn}`} disabled={busy || last} onClick={() => onMove(1)}>
           ↓
-        </button>
+        </IconButton>
         {/* Only an empty category can go; its dishes are moved or removed first. */}
-        <button type="button" className={small} disabled={busy || dishes > 0} onClick={onRemove} title={dishes > 0 ? t("menuCategoryNotEmpty") : undefined}>
+        <Button type="button" variant="line" disabled={busy || dishes > 0} onClick={onRemove} title={dishes > 0 ? t("menuCategoryNotEmpty") : undefined}>
           {t("menuCategoryRemove")}
-        </button>
-        <span className="text-sm text-ink-soft">{dishes}</span>
+        </Button>
+        <span className="type-hint text-ink-soft">{dishes}</span>
         {changed ? (
-          <button
-            type="button"
-            className={`${small} ml-auto border-ink bg-ink text-paper`}
-            disabled={busy || (!nameEn.trim() && !nameZh.trim())}
-            onClick={() => onRename({ nameEn, nameZh })}
-          >
+          <Button type="button" variant="ink" className="ml-auto" disabled={busy || (!nameEn.trim() && !nameZh.trim())} onClick={() => onRename({ nameEn, nameZh })}>
             {t("menuSave")}
-          </button>
+          </Button>
         ) : null}
       </div>
     </li>
@@ -637,7 +619,7 @@ function PhotoPicker({ itemId }: { itemId: string }) {
 
   return (
     <section className="mb-5 border-b border-rule pb-5" aria-label={t("menuPhoto")} data-testid="photo-picker">
-      <p className="font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase">{t("menuPhoto")}</p>
+      <p className="type-label text-ink-soft">{t("menuPhoto")}</p>
       <div className="mt-2 flex items-start gap-4">
         {item?.photo ? (
           <DishPhoto photo={item.photo} size="thumb" className="size-24 shrink-0 border border-rule" alt={item.nameEn} />
@@ -673,7 +655,7 @@ function PhotoPicker({ itemId }: { itemId: string }) {
               </Button>
             ) : null}
           </div>
-          <p className={`text-sm ${state.failed ? "text-accent-ink" : "text-ink-soft"}`} role={state.failed ? "alert" : "status"} data-testid="photo-status">
+          <p className={`type-hint ${state.failed ? "text-accent-ink" : "text-ink-soft"}`} role={state.failed ? "alert" : "status"} data-testid="photo-status">
             {state.busy ? t("menuPhotoSending") : (state.message ?? why ?? t("menuPhotoHint"))}
           </p>
         </div>

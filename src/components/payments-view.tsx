@@ -78,8 +78,8 @@ function TermsSection({ cloudUrl, cloudToken }: { cloudUrl: string; cloudToken: 
   if (!found) return null;
   const { terms, accepted } = found;
   return (
-    <section className="space-y-3" aria-labelledby="terms-title" data-testid="dan-terms">
-      <h2 id="terms-title" className="font-display text-2xl">
+    <section className="space-y-stack" aria-labelledby="terms-title" data-testid="dan-terms">
+      <h2 id="terms-title" className="type-section">
         {t("dealTermsTitle")}
       </h2>
       <p data-testid="dan-terms-accepted">
@@ -92,7 +92,7 @@ function TermsSection({ cloudUrl, cloudToken }: { cloudUrl: string; cloudToken: 
       </p>
       {terms ? (
         <details>
-          <summary className="min-h-11 cursor-pointer py-2 text-accent-ink underline">
+          <summary className="min-h-control cursor-pointer py-2 text-accent-ink underline">
             {t("termsRead")} ({t("dealTermsVersion").toLowerCase()} {terms.version})
           </summary>
           <TermsBox text={terms.text} label={t("dealTermsTitle")} />
@@ -136,13 +136,13 @@ export function StripeConnect({
   }
 
   return (
-    <div className="space-y-4">
-      <p className="max-w-xl">{connected ? t("paymentsFinish") : t("paymentsIntro")}</p>
+    <div className="space-y-stack">
+      <p className="max-w-form">{connected ? t("paymentsFinish") : t("paymentsIntro")}</p>
       <Button variant="accent" disabled={busy} onClick={() => void connect()} data-testid="payments-connect">
         {connected ? t("paymentsFinishButton") : t("paymentsConnect")}
       </Button>
-      <p className="max-w-xl text-sm text-ink-soft">{t("paymentsHow")}</p>
-      <p className="max-w-xl text-sm text-ink-soft">{t("stripeBankLine")}</p>
+      <p className="max-w-form type-hint text-ink-soft">{t("paymentsHow")}</p>
+      <p className="max-w-form type-hint text-ink-soft">{t("stripeBankLine")}</p>
     </div>
   );
 }
@@ -170,7 +170,7 @@ export function StripeIntegration() {
       <>
         <dl className="divide-y divide-rule border-y border-rule" data-testid="stripe-state">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
-            <dt className="font-display text-lg">{t("stripeCardPayments")}</dt>
+            <dt className="type-sub">{t("stripeCardPayments")}</dt>
             <dd data-testid="stripe-cards">
               {status.cardPayments ? (
                 t("stripeOn")
@@ -183,7 +183,7 @@ export function StripeIntegration() {
           </div>
           {status.payoutsEnabled !== undefined ? (
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
-              <dt className="font-display text-lg">{t("stripePayouts")}</dt>
+              <dt className="type-sub">{t("stripePayouts")}</dt>
               <dd className={held ? "text-accent-ink" : undefined} data-testid="stripe-payouts">
                 {held ? t("stripePayoutsHeld") : t("stripeOn")}
               </dd>
@@ -191,13 +191,13 @@ export function StripeIntegration() {
           ) : null}
         </dl>
         {status.cardPayments ? (
-          <p className="border-l-[6px] border-accent bg-paper-raised px-4 py-3" data-testid="payments-on">
+          <p className="notice-strong" data-testid="payments-on">
             {t("paymentsOn")}
           </p>
         ) : null}
-        <p className="max-w-xl">{t("stripeBankLine")}</p>
+        <p className="max-w-form">{t("stripeBankLine")}</p>
         {/* The owner's own Stripe account: Dan has no say in it and no way into it. */}
-        <a href="https://dashboard.stripe.com/" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-display text-accent-ink underline" data-testid="stripe-dashboard">
+        <a href="https://dashboard.stripe.com/" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-control items-center font-display text-accent-ink underline" data-testid="stripe-dashboard">
           {t("stripeOpen")} ↗
         </a>
       </>
@@ -207,10 +207,10 @@ export function StripeIntegration() {
   }
 
   return (
-    <div className="max-w-2xl space-y-4" data-testid="stripe-integration">
+    <div className="max-w-read space-y-stack" data-testid="stripe-integration">
       {body}
       {error ? (
-        <p className="border-l-2 border-accent pl-3 text-sm" role="alert">
+        <p className="notice type-hint text-accent-ink" role="alert">
           {error}
         </p>
       ) : null}
@@ -229,7 +229,7 @@ export function SubscriptionView() {
   const [server, setServer] = useState<ShopServerStatus | null>(null);
   const paysForServer = Boolean(server && !server.withoutPayment && (server.state === "paid" || server.state === "payment_failed" || server.state === "cancelling"));
   return (
-    <div className="max-w-2xl space-y-4" data-testid="subscription">
+    <div className="max-w-read space-y-stack" data-testid="subscription">
       {why ? (
         <p className="text-ink-soft">{t(why === "paymentsOwnerOnly" ? "settingsOwnerOnly" : why)}</p>
       ) : !status ? (
@@ -237,7 +237,7 @@ export function SubscriptionView() {
       ) : (
         <>
           {status.accountReady && !status.cardPayments ? (
-            <p className="border-l-[6px] border-accent bg-paper-raised px-4 py-3" data-testid="payments-waiting-terms">
+            <p className="notice-strong" data-testid="payments-waiting-terms">
               {t("dealCardsWait")}
             </p>
           ) : null}
@@ -254,7 +254,7 @@ export function SubscriptionView() {
         <ShopServerSection cloudUrl={cloudUrl} cloudToken={cloudToken} refreshKey={status?.agreement?.acceptedAt ?? null} onStatus={setServer} />
       ) : null}
       {error ? (
-        <p className="border-l-2 border-accent pl-3 text-sm" role="alert">
+        <p className="notice type-hint text-accent-ink" role="alert">
           {error}
         </p>
       ) : null}
@@ -297,11 +297,11 @@ export function DealSection({
     // Dan has published no terms yet, or the fee cannot be read (DAN-70):
     // there is nothing to accept, so say so instead of showing nothing.
     return (
-      <section className="space-y-4" aria-labelledby="deal-title" data-testid="deal-not-ready">
-        <h2 id="deal-title" className="font-display text-2xl">
+      <section className="space-y-stack" aria-labelledby="deal-title" data-testid="deal-not-ready">
+        <h2 id="deal-title" className="type-section">
           {t("dealTitle")}
         </h2>
-        <p className="border-l-[6px] border-accent bg-paper-raised px-4 py-3">{t("dealNotReady")}</p>
+        <p className="notice-strong">{t("dealNotReady")}</p>
       </section>
     );
   }
@@ -329,12 +329,12 @@ export function DealSection({
   };
 
   return (
-    <section className="space-y-4" aria-labelledby="deal-title" data-testid="deal">
-      <h2 id="deal-title" className="font-display text-2xl">
+    <section className="space-y-stack" aria-labelledby="deal-title" data-testid="deal">
+      <h2 id="deal-title" className="type-section">
         {t("dealTitle")}
       </h2>
       <p data-testid="deal-words">{dealWords(deal, t, offerEnds)}</p>
-      <p className="text-sm text-ink-soft">{t("dealNoFee")}</p>
+      <p className="type-hint text-ink-soft">{t("dealNoFee")}</p>
       {deal.freeCardOrders > 0 ? (
         <p className="font-display text-lg" data-testid="deal-usage">
           {t("dealUsage").replace("{used}", String(used)).replace("{free}", String(deal.freeCardOrders))}
@@ -349,37 +349,37 @@ export function DealSection({
         </p>
       ) : null}
       {accepted ? (
-        <p className="text-sm text-ink-soft" data-testid="deal-accepted">
+        <p className="type-hint text-ink-soft" data-testid="deal-accepted">
           {t("dealAcceptedBy")} {accepted.ownerName} ({accepted.ownerEmail}), {new Date(accepted.acceptedAt).toLocaleDateString(locale === "zh-Hant" ? "zh-HK" : "en-GB", { timeZone: "Europe/London" })} · {t("dealTermsVersion")} {accepted.termsVersion}
         </p>
       ) : null}
       {status.needsAcceptance ? (
-        <div className="space-y-3 border-l-4 border-accent bg-accent/10 p-3" data-testid="deal-accept">
+        <div className="space-y-stack notice-strong" data-testid="deal-accept">
           <p className="font-display">{accepted ? t("dealNewToAccept") : t("dealAcceptToStart")}</p>
           {accepted && !sameDeal(accepted.deal, deal) ? (
-            <p className="text-sm" data-testid="deal-until">
+            <p className="type-hint" data-testid="deal-until">
               {t("dealUntil")} {dealWords(accepted.deal, t, null)}
             </p>
           ) : null}
-          <p className="text-sm text-ink-soft">
+          <p className="type-hint text-ink-soft">
             {t("dealTermsVersion")} {terms.version}
           </p>
-          <div className="max-h-80 overflow-y-auto border border-rule bg-paper-raised p-3 text-sm leading-relaxed whitespace-pre-line" tabIndex={0} data-testid="terms-text" aria-label={t("dealTermsTitle")}>
+          <div className="max-h-80 overflow-y-auto border border-rule bg-paper-raised p-3 type-hint whitespace-pre-line" tabIndex={0} data-testid="terms-text" aria-label={t("dealTermsTitle")}>
             {terms.text}
           </div>
           <label className="block">
-            <span className="font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("dealYourName")}</span>
-            <input className="mt-1 min-h-11 w-full max-w-sm border border-rule bg-paper-raised px-3 text-lg" value={name} maxLength={80} autoComplete="name" onChange={(event) => setName(event.target.value)} />
+            <span className="type-label text-ink-soft">{t("dealYourName")}</span>
+            <input className="mt-1 field max-w-sm text-lg" value={name} maxLength={80} autoComplete="name" onChange={(event) => setName(event.target.value)} />
           </label>
-          <label className="flex min-h-11 cursor-pointer items-start gap-3">
+          <label className="flex min-h-control cursor-pointer items-start gap-3">
             <input type="checkbox" className="mt-1 size-5" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} data-testid="deal-agree" />
             <span>{t("dealAgree")}</span>
           </label>
-          <Button variant="accent" className="min-h-11 px-4" disabled={busy} onClick={accept} data-testid="deal-accept-button">
+          <Button variant="accent" className="min-h-control px-4" disabled={busy} onClick={accept} data-testid="deal-accept-button">
             {t("dealAccept")}
           </Button>
           {message ? (
-            <p className="border-l-2 border-accent pl-3 text-sm" role="alert">
+            <p className="notice type-hint text-accent-ink" role="alert">
               {message}
             </p>
           ) : null}

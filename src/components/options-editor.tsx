@@ -81,14 +81,13 @@ export function OptionsEditor({ rows, onChange, groups }: { rows: GroupRow[]; on
   const setGroup = (at: number, change: Partial<GroupRow>) => onChange(rows.map((row, index) => (index === at ? { ...row, ...change } : row)));
   const setChoice = (at: number, choiceAt: number, change: Partial<ChoiceRow>) =>
     setGroup(at, { choices: rows[at].choices.map((choice, index) => (index === choiceAt ? { ...choice, ...change } : choice)) });
-  const field = "mt-1 min-h-11 w-full border border-rule bg-paper-raised px-3";
-  const label = "block font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase";
-  const small = "min-h-11 cursor-pointer border border-rule px-3 font-display text-sm disabled:cursor-not-allowed disabled:opacity-40";
+  const field = "mt-1 field";
+  const label = "block type-label text-ink-soft";
 
   return (
     <fieldset data-testid="options-editor">
       <legend className={label}>{t("optionsTitle")}</legend>
-      <p className="mt-1 text-sm text-ink-soft">{t("optionsLede")}</p>
+      <p className="mt-1 type-hint text-ink-soft">{t("optionsLede")}</p>
       {rows.map((group, at) => (
         <div key={group.id ?? `new-${at}`} className="mt-3 border border-rule p-3" data-testid="option-group">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -106,7 +105,7 @@ export function OptionsEditor({ rows, onChange, groups }: { rows: GroupRow[]; on
                 <option value="one">{t("chooseOne")}</option>
                 <option value="any">{t("chooseAny")}</option>
               </select>
-              {group.kind === "one" ? <span className="mt-1 block text-sm text-ink-soft">{t("optionsFirstDefault")}</span> : null}
+              {group.kind === "one" ? <span className="mt-1 block type-hint text-ink-soft">{t("optionsFirstDefault")}</span> : null}
             </label>
           </div>
           <ul className="mt-3 divide-y divide-rule border-y border-rule">
@@ -127,7 +126,7 @@ export function OptionsEditor({ rows, onChange, groups }: { rows: GroupRow[]; on
                   </label>
                 </div>
                 <details className="mt-2">
-                  <summary className="min-h-11 cursor-pointer py-2 text-sm text-ink-soft">
+                  <summary className="min-h-control cursor-pointer py-2 type-hint text-ink-soft">
                     {t("optionsChoiceConstraints")}
                     {choice.constraints.length > 0 ? `: ${labels(choice.constraints, groups, locale).join(", ")}` : ""}
                   </summary>
@@ -135,30 +134,30 @@ export function OptionsEditor({ rows, onChange, groups }: { rows: GroupRow[]; on
                     <ConstraintPicker groups={groups} value={choice.constraints} onChange={(constraints) => setChoice(at, choiceAt, { constraints })} legendClass={label} idPrefix="choice-constraints" />
                   </div>
                 </details>
-                <button
+                <Button
                   type="button"
-                  className={small}
+                  variant="line"
                   aria-label={`${t("optionsRemoveChoice")}: ${choice.nameEn || choice.nameZh}`}
                   onClick={() => setGroup(at, { choices: group.choices.filter((_, index) => index !== choiceAt) })}
                 >
                   {t("optionsRemoveChoice")}
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button
+            <Button
               type="button"
-              className={small}
+              variant="line"
               disabled={group.choices.length >= MAX_OPTION_CHOICES}
               onClick={() => setGroup(at, { choices: [...group.choices, { id: null, nameEn: "", nameZh: "", price: "", constraints: [] }] })}
               data-testid="option-add-choice"
             >
               {t("optionsAddChoice")}
-            </button>
-            <button type="button" className={small} onClick={() => onChange(rows.filter((_, index) => index !== at))} data-testid="option-remove-group">
+            </Button>
+            <Button type="button" variant="line" onClick={() => onChange(rows.filter((_, index) => index !== at))} data-testid="option-remove-group">
               {t("optionsRemoveGroup")}
-            </button>
+            </Button>
           </div>
         </div>
       ))}

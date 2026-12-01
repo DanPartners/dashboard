@@ -33,7 +33,7 @@ export function ViewScreen({ id }: { id: string }) {
         <PageTitle title={t("viewGoneTitle")} />
         <p className="text-ink-soft">{t("viewGoneLede")}</p>
         <p className="mt-4">
-          <Link href="/shop/orders" className="inline-flex min-h-11 items-center font-display text-accent-ink underline">
+          <Link href="/shop/orders" className="inline-flex min-h-control items-center font-display text-accent-ink underline">
             {t("navOrders")}
           </Link>
         </p>

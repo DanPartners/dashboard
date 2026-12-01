@@ -6,7 +6,7 @@ import { checkBoard, columnName, DEFAULT_BOARD, shownColour, MAX_COLUMNS, newCol
 import { isDanError } from "@/lib/errors";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { useIsOwner, useShop } from "@/lib/shop-context";
-import { Button } from "./ui";
+import { Button, IconButton } from "./ui";
 
 const ROLE_WORD: Record<ColumnRole, CopyKey> = {
   incoming: "roleIncoming",
@@ -118,25 +118,25 @@ export function BoardView({ children }: { children?: React.ReactNode }) {
   };
 
   return (
-    <div className="max-w-3xl">
+    <div className="max-w-list">
       <p className="mb-6 text-ink-soft">{t("boardLede")}</p>
       {!isOwner ? (
-        <p className="mb-6 border-l-2 border-accent pl-3" data-testid="board-owner-only">
+        <p className="mb-6 notice" data-testid="board-owner-only">
           {t("boardOwnerOnly")}
         </p>
       ) : null}
 
       <section aria-labelledby="board-columns">
-        <h2 id="board-columns" className="font-display text-2xl">
+        <h2 id="board-columns" className="type-section">
           {t("boardColumns")}
         </h2>
         <ol className="mt-2 divide-y divide-rule border-y border-rule" data-testid="board-columns">
           {board.columns.map((column, index) => (
             <li key={column.id} className="flex flex-wrap items-end gap-3 py-3" data-testid={`board-column-${index}`} style={{ borderLeft: `6px solid ${shownColour(column.colour, paper).colour}`, paddingLeft: "0.75rem" }}>
               <label className="min-w-[8rem] flex-1">
-                <span className="block font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("boardNameEn")}</span>
+                <span className="block type-label text-ink-soft">{t("boardNameEn")}</span>
                 <input
-                  className="mt-1 min-h-11 w-full border border-rule bg-paper-raised px-2 text-lg"
+                  className="mt-1 field"
                   value={column.nameEn}
                   maxLength={24}
                   disabled={!isOwner}
@@ -145,9 +145,9 @@ export function BoardView({ children }: { children?: React.ReactNode }) {
                 />
               </label>
               <label className="min-w-[7rem] flex-1">
-                <span className="block font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("boardNameZh")}</span>
+                <span className="block type-label text-ink-soft">{t("boardNameZh")}</span>
                 <input
-                  className="mt-1 min-h-11 w-full border border-rule bg-paper-raised px-2 font-zh text-lg"
+                  className="mt-1 field font-zh"
                   value={column.nameZh}
                   maxLength={24}
                   disabled={!isOwner}
@@ -156,9 +156,9 @@ export function BoardView({ children }: { children?: React.ReactNode }) {
                 />
               </label>
               <label>
-                <span className="block font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("boardRole")}</span>
+                <span className="block type-label text-ink-soft">{t("boardRole")}</span>
                 <select
-                  className="mt-1 min-h-11 border border-rule bg-paper-raised px-2"
+                  className="mt-1 field w-auto"
                   value={column.role}
                   disabled={!isOwner || rolesAt(index).length < 2}
                   aria-label={`${t("boardRole")} ${index + 1}`}
@@ -172,10 +172,10 @@ export function BoardView({ children }: { children?: React.ReactNode }) {
                 </select>
               </label>
               <label>
-                <span className="block font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("boardColour")}</span>
+                <span className="block type-label text-ink-soft">{t("boardColour")}</span>
                 <input
                   type="color"
-                  className="mt-1 h-11 w-14 cursor-pointer border border-rule bg-paper-raised"
+                  className="mt-1 h-control w-14 cursor-pointer border border-rule bg-paper-raised"
                   value={column.colour}
                   disabled={!isOwner}
                   aria-label={`${t("boardColour")} ${index + 1}`}
@@ -183,27 +183,25 @@ export function BoardView({ children }: { children?: React.ReactNode }) {
                 />
               </label>
               {shownColour(column.colour, paper).strengthened ? (
-                <p className="w-full text-sm text-ink-soft" data-testid={`board-strengthened-${index}`}>
+                <p className="w-full type-hint text-ink-soft" data-testid={`board-strengthened-${index}`}>
                   {t("boardStrengthened")}
                 </p>
               ) : null}
               {isOwner ? (
                 <div className="flex gap-1">
-                  <Button variant="line" className="px-3" aria-label={`${t("boardUp")} ${index + 1}`} disabled={!canMove(index, -1)} onClick={() => edit((columns) => ([columns[index - 1], columns[index]] = [columns[index], columns[index - 1]], columns))}>
+                  <IconButton label={`${t("boardUp")} ${index + 1}`} disabled={!canMove(index, -1)} onClick={() => edit((columns) => ([columns[index - 1], columns[index]] = [columns[index], columns[index - 1]], columns))}>
                     ↑
-                  </Button>
-                  <Button variant="line" className="px-3" aria-label={`${t("boardDown")} ${index + 1}`} disabled={!canMove(index, 1)} onClick={() => edit((columns) => ([columns[index + 1], columns[index]] = [columns[index], columns[index + 1]], columns))}>
+                  </IconButton>
+                  <IconButton label={`${t("boardDown")} ${index + 1}`} disabled={!canMove(index, 1)} onClick={() => edit((columns) => ([columns[index + 1], columns[index]] = [columns[index], columns[index + 1]], columns))}>
                     ↓
-                  </Button>
-                  <Button
-                    variant="line"
-                    className="px-3"
-                    aria-label={`${t("boardRemove")} ${index + 1}`}
+                  </IconButton>
+                  <IconButton
+                    label={`${t("boardRemove")} ${index + 1}`}
                     disabled={column.role === "incoming" || column.role === "completed" || (column.role === "ready" && board.columns.filter((c) => c.role === "ready").length === 1)}
                     onClick={() => edit((columns) => columns.filter((_, at) => at !== index))}
                   >
                     ✕
-                  </Button>
+                  </IconButton>
                 </div>
               ) : null}
             </li>
@@ -214,7 +212,7 @@ export function BoardView({ children }: { children?: React.ReactNode }) {
             <Button variant="line" disabled={board.columns.length >= MAX_COLUMNS} onClick={addColumn}>
               {t("boardAdd")}
             </Button>
-            <Button variant="accent" className="min-h-11 px-4" disabled={busy} onClick={() => save(false)}>
+            <Button variant="accent" className="min-h-control px-4" disabled={busy} onClick={() => save(false)}>
               {t("boardSave")}
             </Button>
             <Button variant="line" disabled={busy} onClick={reset} data-testid="board-reset">
@@ -223,7 +221,7 @@ export function BoardView({ children }: { children?: React.ReactNode }) {
           </div>
         ) : null}
         {moving ? (
-          <div className="mt-4 border-l-4 border-accent bg-accent/10 p-3" role="alert" data-testid="board-moves">
+          <div className="mt-4 notice-strong" role="alert" data-testid="board-moves">
             <p>{t("boardMovesLede")}</p>
             <p className="mt-1 font-display">{moving}</p>
             <Button variant="accent" className="mt-3" disabled={busy} onClick={() => save(true)}>
@@ -232,7 +230,7 @@ export function BoardView({ children }: { children?: React.ReactNode }) {
           </div>
         ) : null}
         {message ? (
-          <p className={`mt-4 border-l-2 pl-3 ${message.failed ? "border-accent text-accent-ink" : "border-[#2f7d4f]"}`} role={message.failed ? "alert" : "status"} data-testid="board-message">
+          <p className={`mt-4 notice ${message.failed ? "text-accent-ink" : "border-ok"}`} role={message.failed ? "alert" : "status"} data-testid="board-message">
             {message.text}
           </p>
         ) : null}

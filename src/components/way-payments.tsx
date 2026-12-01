@@ -58,7 +58,7 @@ export function WayPaymentsFields({
         return (
           // A named group, laid out as a plain grid: the way's name beside its ticks on a wide screen, above them on a phone.
           <div key={way} role="group" aria-labelledby={`${idPrefix}-${way}-name`} className="grid gap-x-6 gap-y-1 py-3 sm:grid-cols-[10rem_minmax(0,1fr)]" data-testid={`${idPrefix}-way-${way}`} data-waiting={waiting ? "true" : undefined}>
-            <p id={`${idPrefix}-${way}-name`} className="font-display text-lg sm:pt-2">
+            <p id={`${idPrefix}-${way}-name`} className="type-sub sm:pt-2">
               {t(WAY_LABEL[way])}
             </p>
             <div className="min-w-0">
@@ -66,7 +66,7 @@ export function WayPaymentsFields({
                 {PAY_KINDS.map((kind) => {
                   const id = `${idPrefix}-${way}-${kind}`;
                   return (
-                    <label key={kind} htmlFor={id} className={`flex min-h-11 items-center gap-2 ${disabled ? "" : "cursor-pointer"}`}>
+                    <label key={kind} htmlFor={id} className={`flex min-h-control items-center gap-2 ${disabled ? "" : "cursor-pointer"}`}>
                       <input
                         id={id}
                         type="checkbox"
@@ -82,11 +82,11 @@ export function WayPaymentsFields({
                 })}
               </div>
               {!takesAny(takes) ? (
-                <p className="pt-1 text-sm text-accent-ink" role="alert">
+                <p className="pt-1 type-hint text-accent-ink" role="alert">
                   {t("wayNoPayment")}
                 </p>
               ) : waiting ? (
-                <p className="mt-1 border-l-2 border-accent pl-3 text-sm" data-testid={`${idPrefix}-${way}-waiting`}>
+                <p className="mt-1 notice type-hint" data-testid={`${idPrefix}-${way}-waiting`}>
                   {t(waiting)}
                 </p>
               ) : null}

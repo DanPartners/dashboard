@@ -11,7 +11,7 @@ import { useTapGuard } from "@/lib/tap-guard";
 import { useBoardColour } from "@/lib/use-board-colour";
 import type { Order } from "@/lib/types";
 import { Docket } from "./orders-board";
-import { Button } from "./ui";
+import { Button, Toggle } from "./ui";
 
 const WHICH_LABEL: Record<StatusChoice, CopyKey> = { all: "listAll", open: "listOpen", completed: "statusCompleted", cancelled: "statusCancelled" };
 const COLUMNS = "md:grid-cols-[4.5rem_7.5rem_minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_5.5rem]";
@@ -98,8 +98,7 @@ export function OrdersList() {
       .finally(() => setLoadingMore(false));
   };
 
-  const field = "min-h-11 border border-rule bg-paper-raised px-3";
-  const label = "block font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase";
+  const label = "block type-label text-ink-soft";
   const today = dayKey(now);
 
   return (
@@ -107,16 +106,16 @@ export function OrdersList() {
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <label className="min-w-0 flex-1 basis-64">
           <span className={label}>{t("listSearch")}</span>
-          <input type="search" value={search} maxLength={60} onChange={(event) => setSearch(event.target.value)} className={`mt-1 w-full ${field}`} data-testid="list-search" />
+          <input type="search" value={search} maxLength={60} onChange={(event) => setSearch(event.target.value)} className="mt-1 field" data-testid="list-search" />
         </label>
         <label>
           <span className={label}>{t("listDay")}</span>
-          <input type="date" value={day} max={today} onChange={(event) => setDay(event.target.value)} className={`mt-1 ${field}`} data-testid="list-day" />
+          <input type="date" value={day} max={today} onChange={(event) => setDay(event.target.value)} className="mt-1 field w-auto" data-testid="list-day" />
         </label>
         <div className="flex gap-2">
-          <Button variant={day === today ? "ink" : "line"} aria-pressed={day === today} onClick={() => setDay(day === today ? "" : today)}>
+          <Toggle pressed={day === today} onClick={() => setDay(day === today ? "" : today)}>
             {t("listToday")}
-          </Button>
+          </Toggle>
           {day ? (
             <Button variant="line" onClick={() => setDay("")}>
               {t("listAnyDay")}
@@ -125,7 +124,7 @@ export function OrdersList() {
         </div>
         <label>
           <span className={label}>{t("listWhich")}</span>
-          <select value={which} onChange={(event) => setWhich(event.target.value as StatusChoice)} className={`mt-1 ${field}`} data-testid="list-which">
+          <select value={which} onChange={(event) => setWhich(event.target.value as StatusChoice)} className="mt-1 field w-auto" data-testid="list-which">
             {(Object.keys(STATUS_CHOICES) as StatusChoice[]).map((choice) => (
               <option key={choice} value={choice}>
                 {t(WHICH_LABEL[choice])}
@@ -136,17 +135,17 @@ export function OrdersList() {
       </div>
 
       {cardError ? (
-        <p className="mb-4 border-l-2 border-accent pl-3 text-sm" role="alert">
+        <p className="mb-4 notice text-sm" role="alert">
           {cardError}
         </p>
       ) : null}
       {current?.error ? (
-        <p className="mb-4 border-l-2 border-accent pl-3" role="alert" data-testid="list-error">
+        <p className="mb-4 notice" role="alert" data-testid="list-error">
           {current.error}
         </p>
       ) : null}
 
-      <div className={`hidden border-b-[3px] border-ink px-2 pb-2 font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase md:grid md:gap-3 ${COLUMNS}`} aria-hidden="true">
+      <div className={`hidden border-b-[3px] border-ink px-2 pb-2 type-label text-ink-soft md:grid md:gap-3 ${COLUMNS}`} aria-hidden="true">
         <span>{t("listColNumber")}</span>
         <span>{t("listColTime")}</span>
         <span>{t("listColCustomer")}</span>
@@ -187,7 +186,7 @@ export function OrdersList() {
               {t("listMore")}
             </Button>
           ) : (
-            <p className="text-sm text-ink-soft" data-testid="list-end">
+            <p className="type-hint text-ink-soft" data-testid="list-end">
               {t("listEnd")}
             </p>
           )}
@@ -235,9 +234,9 @@ function Row({
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className={`grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 px-2 py-3 text-left hover:bg-paper-deep active:bg-paper-deep md:gap-3 ${COLUMNS} ${order.status === "cancelled" ? "text-ink-soft" : ""}`}
+        className={`grid min-h-control w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 px-2 py-3 text-left hover:bg-paper-deep active:bg-paper-deep md:gap-3 ${COLUMNS} ${order.status === "cancelled" ? "text-ink-soft" : ""}`}
       >
-        <span className={`font-display text-xl leading-none ${order.status === "cancelled" ? "line-through" : ""}`} data-testid="list-number">
+        <span className={`type-sub leading-none ${order.status === "cancelled" ? "line-through" : ""}`} data-testid="list-number">
           {number}
         </span>
         <span className="order-4 col-span-3 text-sm text-ink-soft md:order-none md:col-span-1 md:text-base md:text-ink" data-testid="list-time">

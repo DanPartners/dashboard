@@ -99,15 +99,15 @@ function WordsForm({ words, type, readOnly, note, setNote }: { words: Words; typ
   };
 
   return (
-    <section aria-labelledby="words-title" className="no-print mt-10 max-w-3xl border-t border-rule pt-8" data-testid="words-section">
-      <h2 id="words-title" className="font-display text-2xl">
+    <section aria-labelledby="words-title" className="no-print mt-section max-w-list border-t border-rule pt-8" data-testid="words-section">
+      <h2 id="words-title" className="type-section">
         {t("wordsTitle")}
       </h2>
       <p className="mt-1 mb-4 text-ink-soft">{t("wordsLede")}</p>
       <form onSubmit={save} className="space-y-6">
         {ROWS.map((row) => (
           <fieldset key={row.label} className="min-w-0" data-testid={`words-${row.en.replace(/En$/, "")}`}>
-            <legend className="mb-2 font-display text-lg">{t(row.label)}</legend>
+            <legend className="mb-2 type-sub">{t(row.label)}</legend>
             <div className="grid gap-4 md:grid-cols-2">
               <TextField
                 name={`words-${row.en}`}
@@ -133,8 +133,8 @@ function WordsForm({ words, type, readOnly, note, setNote }: { words: Words; typ
         ))}
         <div className="flex items-center justify-between gap-4 border-y border-rule py-3">
           <div className="min-w-0">
-            <p className="font-display text-lg">{t("wordsAllergen")}</p>
-            <p className="text-sm text-ink-soft">{t("wordsAllergenHint")}</p>
+            <p className="type-sub">{t("wordsAllergen")}</p>
+            <p className="type-hint text-ink-soft">{t("wordsAllergenHint")}</p>
           </div>
           <button
             type="button"
@@ -143,7 +143,7 @@ function WordsForm({ words, type, readOnly, note, setNote }: { words: Words; typ
             aria-label={t("wordsAllergen")}
             disabled={readOnly}
             data-testid="switch-allergen-check"
-            className={`relative h-11 w-20 shrink-0 cursor-pointer border transition-colors active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${allergen ? "border-ink bg-ink" : "border-rule bg-paper-deep"}`}
+            className={`relative h-control w-20 shrink-0 cursor-pointer border transition-colors active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${allergen ? "border-ink bg-ink" : "border-rule bg-paper-deep"}`}
             onClick={() => {
               setNote(null);
               setAllergen(!allergen);
@@ -160,7 +160,7 @@ function WordsForm({ words, type, readOnly, note, setNote }: { words: Words; typ
             {t("wordsReset")}
           </Button>
           {note ? (
-            <p className={`text-sm ${note.failed ? "text-accent-ink" : "text-ink-soft"}`} role={note.failed ? "alert" : "status"} data-testid="words-status">
+            <p className={`type-hint ${note.failed ? "text-accent-ink" : "text-ink-soft"}`} role={note.failed ? "alert" : "status"} data-testid="words-status">
               {note.text}
             </p>
           ) : null}

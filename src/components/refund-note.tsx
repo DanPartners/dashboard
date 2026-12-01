@@ -18,7 +18,7 @@ export function RefundNote({ order, className = "" }: { order: Pick<Order, "stat
   const urgent = refund.state === "failed" || refund.state === "bank";
   return (
     <p
-      className={`border-l-4 px-2 py-1 text-sm leading-snug ${urgent ? "border-accent bg-accent/10" : "border-rule"} ${className}`}
+      className={`${urgent ? "notice-strong" : "notice border-rule"} px-2 py-1 text-sm leading-snug ${className}`}
       role={refund.state === "failed" ? "alert" : undefined}
       data-testid="refund-note"
       data-refund={refund.state}

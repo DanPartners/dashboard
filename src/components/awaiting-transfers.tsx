@@ -7,6 +7,7 @@ import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { useTapGuard } from "@/lib/tap-guard";
 import type { AwaitingPayment } from "@/lib/types";
+import { Button } from "./ui";
 
 const CHECK_EVERY_MS = 10_000;
 
@@ -53,7 +54,7 @@ export function AwaitingTransfers() {
   if (!on || session?.mode !== "remote") return null;
   if (!cloudUrl || !cloudToken) {
     return (
-      <p className="mb-5 border-l-2 border-accent pl-3 text-sm" data-testid="awaiting-no-cloud">
+      <p className="mb-5 notice text-sm" data-testid="awaiting-no-cloud">
         {t("awaitingNoCloud")}
       </p>
     );
@@ -72,13 +73,13 @@ export function AwaitingTransfers() {
   };
 
   return (
-    <section className="mb-6 border border-rule border-l-[6px] border-l-[#c98a1b] bg-paper-raised p-4" aria-labelledby="awaiting-title" data-testid="awaiting-transfers">
-      <h2 id="awaiting-title" className="font-display text-xl">
+    <section className="mb-6 border border-rule border-l-[6px] border-l-warn bg-paper-raised p-4" aria-labelledby="awaiting-title" data-testid="awaiting-transfers">
+      <h2 id="awaiting-title" className="type-section">
         {t("awaitingTitle")} <span className="text-ink-soft">({list.length})</span>
       </h2>
-      <p className="mt-1 text-sm text-ink-soft">{t("awaitingHint")}</p>
+      <p className="mt-1 type-hint text-ink-soft">{t("awaitingHint")}</p>
       {error ? (
-        <p className="mt-2 text-sm text-accent-ink" role="alert">
+        <p className="mt-2 type-hint text-accent-ink" role="alert">
           {error}
         </p>
       ) : null}
@@ -92,26 +93,18 @@ export function AwaitingTransfers() {
               <p>
                 <span className="font-display">{formatPence(entry.totalPence)}</span> · {entry.customerName} · {entry.phone}
               </p>
-              <p className="text-sm text-ink-soft">
+              <p className="type-hint text-ink-soft">
                 {fulfilmentLabel(entry, t)} · {entry.lines.map((line) => `${line.qty}× ${line.nameEn}`).join(", ")} · {t("awaitingLapses")}{" "}
                 {formatClock(new Date(entry.expiresAt))}
               </p>
             </div>
             <div className="flex gap-2">
-              <button
-                type="button"
-                className="min-h-11 cursor-pointer bg-accent px-5 font-display text-on-accent active:bg-accent-deep"
-                onClick={() => act(entry.id, (client) => client.markBankTransferPaid(entry.id))}
-              >
+              <Button type="button" variant="accent" onClick={() => act(entry.id, (client) => client.markBankTransferPaid(entry.id))}>
                 {t("awaitingPaid")}
-              </button>
-              <button
-                type="button"
-                className="min-h-11 cursor-pointer border border-rule px-4 font-display active:bg-paper-deep"
-                onClick={() => act(entry.id, (client) => client.rejectBankTransfer(entry.id))}
-              >
+              </Button>
+              <Button type="button" variant="line" onClick={() => act(entry.id, (client) => client.rejectBankTransfer(entry.id))}>
                 {t("awaitingReject")}
-              </button>
+              </Button>
             </div>
           </li>
         ))}

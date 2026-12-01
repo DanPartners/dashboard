@@ -48,13 +48,13 @@ function NewPasswordForm({ token, email }: { token: string; email: string }) {
   }
 
   return (
-    <form className="mt-8 border-t border-rule pt-6" onSubmit={submit} data-testid="new-password">
+    <form className="mt-section border-t border-rule pt-6" onSubmit={submit} data-testid="new-password">
       <Kicker>{t("signInKicker")}</Kicker>
-      <h1 className="mt-1 font-display text-4xl leading-none">{t("newPasswordTitle")}</h1>
+      <h1 className="mt-1 type-page">{t("newPasswordTitle")}</h1>
       <p className="mt-3 text-ink-soft">
         {t("newPasswordFor")} <span className="text-ink">{email}</span>
       </p>
-      <div className="mt-5 space-y-4">
+      <div className="mt-5 space-y-stack">
         <input type="email" name="email" autoComplete="username" value={email} readOnly hidden />
         <TextField
           label={t("newPasswordLabel")}
@@ -80,7 +80,7 @@ function NewPasswordForm({ token, email }: { token: string; email: string }) {
         />
       </div>
       {error ? (
-        <p className="mt-4 border-l-2 border-accent pl-3 text-sm" role="alert" data-testid="new-password-error">
+        <p className="mt-4 notice type-hint" role="alert" data-testid="new-password-error">
           {error}
         </p>
       ) : null}

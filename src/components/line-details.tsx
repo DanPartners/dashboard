@@ -8,7 +8,7 @@ import type { TicketDetail } from "@/lib/ticket";
  * What was chosen for a dish, under its name: each option, then each add-on
  * on the dish (marked with a plus), in the reader's language.
  */
-export function LineDetails({ details, className = "text-sm text-ink-soft" }: { details: TicketDetail[]; className?: string }) {
+export function LineDetails({ details, className = "type-hint text-ink-soft" }: { details: TicketDetail[]; className?: string }) {
   const { locale } = useI18n();
   if (details.length === 0) return null;
   return (

@@ -35,14 +35,14 @@ export function FocusDialog({ open, onClose }: { open: boolean; onClose: () => v
     <div key={testId} className="border border-rule bg-paper-raised p-3">
       <button
         type="button"
-        className="flex min-h-11 w-full cursor-pointer flex-col items-start text-left transition-transform duration-75 active:scale-[0.99]"
+        className="flex min-h-control w-full cursor-pointer flex-col items-start text-left transition-transform duration-75 active:scale-[0.99]"
         onClick={() => lock(focus)}
         data-testid={testId}
       >
-        <span className="font-display text-2xl leading-tight">
+        <span className="type-sub leading-tight">
           {t("focusStart")} {name}
         </span>
-        <span className="text-sm text-ink-soft">{hint}</span>
+        <span className="type-hint text-ink-soft">{hint}</span>
       </button>
       {extra}
     </div>

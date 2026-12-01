@@ -24,7 +24,7 @@ import { LineDetails } from "./line-details";
 import { Docket } from "./orders-board";
 import { PaidDifference } from "./paid-difference";
 import { PayButtons } from "./pay-buttons";
-import { Button, PageTitle } from "./ui";
+import { Button, IconButton, LinkButton, PageTitle } from "./ui";
 
 /**
  * The pages of one order (RK, 30 Nov 2026, DAN-77): the order itself first,
@@ -135,7 +135,7 @@ export function OrderScreen({ id }: { id: string }) {
   const order = live ?? mine?.order ?? null;
   const back = (
     <p className="mb-5">
-      <Link href="/shop/orders" className="inline-flex min-h-11 items-center font-display text-ink-soft underline">
+      <Link href="/shop/orders" className="inline-flex min-h-control items-center font-display text-ink-soft underline">
         ← {t("createBack")}
       </Link>
     </p>
@@ -147,7 +147,7 @@ export function OrderScreen({ id }: { id: string }) {
         <PageTitle className="mb-4" title={t("orderTitle")} />
         {back}
         {mine ? (
-          <p className="border-l-2 border-accent pl-3" role="alert" data-testid="order-missing">
+          <p className="notice" role="alert" data-testid="order-missing">
             {mine.error || t("orderMissing")}
           </p>
         ) : (
@@ -178,11 +178,11 @@ export function OrderScreen({ id }: { id: string }) {
     return (
       <div data-testid="order-screen" data-order={order.id} data-section={section}>
         <p className="mb-4">
-          <button type="button" className="min-h-11 cursor-pointer font-display text-ink-soft underline active:text-ink" onClick={() => open("order")} data-testid="order-back">
+          <LinkButton onClick={() => open("order")} data-testid="order-back">
             ← {title}
-          </button>
+          </LinkButton>
         </p>
-        <div className="max-w-2xl">
+        <div className="max-w-read">
           {section === "details" || section === "items" ? (
             // A new editor for each saved state of the order, so the form always starts from what is saved.
             <OrderEditor key={`${order.id}:${order.editCount ?? 0}:${section}`} part={section} order={order} justSaved={savedCount === (order.editCount ?? 0)} onSaved={saved} />
@@ -203,7 +203,7 @@ export function OrderScreen({ id }: { id: string }) {
       <PageTitle className="mb-4" title={title} gloss={locale === "zh-Hant" ? "Order" : "訂單"} />
       {back}
       {cardError ? (
-        <p className="mb-4 border-l-2 border-accent pl-3 text-sm" role="alert">
+        <p className="mb-4 notice text-sm" role="alert">
           {cardError}
         </p>
       ) : null}
@@ -226,7 +226,7 @@ export function OrderScreen({ id }: { id: string }) {
           {/* To pay in person: anyone signed in takes the money (DAN-75). */}
           {isToPay(order) ? (
             <section className="border border-rule bg-paper-raised p-4" aria-labelledby="pay-title" data-testid="order-to-pay">
-              <h2 id="pay-title" className="flex items-baseline justify-between gap-3 font-display text-2xl">
+              <h2 id="pay-title" className="flex items-baseline justify-between gap-3 type-section">
                 <span>{t("toPay")}</span>
                 <span className="tabular-nums">{formatPence(order.totalPence)}</span>
               </h2>
@@ -238,9 +238,8 @@ export function OrderScreen({ id }: { id: string }) {
           {/* The owner's correction for a payment in person marked by mistake. */}
           {isOwner && isPaidInPerson(order) && !cancelled ? (
             <p data-testid="order-paid-in-person">
-              <button
-                type="button"
-                className="min-h-11 cursor-pointer font-display text-ink-soft underline active:text-ink disabled:opacity-50"
+              <LinkButton
+                className="disabled:opacity-50"
                 disabled={unpaying}
                 onClick={() => {
                   setUnpaying(true);
@@ -254,7 +253,7 @@ export function OrderScreen({ id }: { id: string }) {
                 data-testid="order-unpaid"
               >
                 {t("notPaidAfterAll")}
-              </button>
+              </LinkButton>
             </p>
           ) : null}
           {/* Who took it: the owner's only (DAN-44). */}
@@ -264,14 +263,14 @@ export function OrderScreen({ id }: { id: string }) {
             </p>
           ) : null}
           {!isOwner ? (
-            <p className="border-l-2 border-accent pl-3" data-testid="order-owner-only">
+            <p className="notice" data-testid="order-owner-only">
               {t("orderOwnerOnly")}
             </p>
           ) : (
             <>
               {cancelled ? (
                 // Where its money stands is on the docket beside this.
-                <p className="border-l-2 border-accent pl-3" data-testid="order-cancelled-note">
+                <p className="notice" data-testid="order-cancelled-note">
                   {t("orderCancelledNote")}
                 </p>
               ) : null}
@@ -282,13 +281,13 @@ export function OrderScreen({ id }: { id: string }) {
                     <li key={action.section}>
                       <button
                         type="button"
-                        className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-4 px-1 py-3 text-left active:bg-paper-deep"
+                        className="flex min-h-control w-full cursor-pointer items-center justify-between gap-4 px-1 py-3 text-left active:bg-paper-deep"
                         onClick={() => open(action.section)}
                         data-testid={`order-open-${action.section}`}
                       >
                         <span className="min-w-0">
-                          <span className="block font-display text-xl leading-tight">{t(action.label)}</span>
-                          <span className="block text-sm text-ink-soft">{t(action.hint)}</span>
+                          <span className="block type-sub leading-tight">{t(action.label)}</span>
+                          <span className="block type-hint text-ink-soft">{t(action.hint)}</span>
                         </span>
                         <span className="font-display text-2xl text-ink-soft" aria-hidden>
                           →
@@ -408,15 +407,15 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
       .finally(() => setBusy(false));
   };
 
-  const field = "mt-1 min-h-11 w-full border border-rule bg-paper-raised px-3 disabled:opacity-60";
-  const label = "block font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase";
+  const field = "mt-1 field disabled:opacity-60";
+  const label = "block type-label text-ink-soft";
 
   return (
     <section aria-labelledby="edit-title" data-testid="order-editor">
-      <h2 id="edit-title" className="font-display text-3xl leading-tight">
+      <h2 id="edit-title" className="type-section">
         {t(part === "details" ? "orderDoDetails" : "orderDoItems")}
       </h2>
-      <p className="mt-1 mb-4 text-sm text-ink-soft">{t(part === "details" ? "orderDoDetailsHint" : "orderDoItemsHint")}</p>
+      <p className="mt-1 mb-4 type-hint text-ink-soft">{t(part === "details" ? "orderDoDetailsHint" : "orderDoItemsHint")}</p>
       <div className={part === "details" ? "grid gap-3 sm:grid-cols-2" : "hidden"}>
         <label>
           <span className={label}>{t("editName")}</span>
@@ -431,7 +430,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
             <span className={label}>{t("editAddress")}</span>
             <input value={draft.address} maxLength={400} disabled={locked} onChange={(event) => edit({ address: event.target.value })} className={field} name="edit-address" />
             {locked ? (
-              <span className="mt-1 block text-sm text-ink-soft" data-testid="address-locked">
+              <span className="mt-1 block type-hint text-ink-soft" data-testid="address-locked">
                 {t("editAddressLocked")}
               </span>
             ) : null}
@@ -465,18 +464,22 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
                 {priced ? <LineDetails details={lineDetails(priced)} /> : null}
               </span>
               <span className="flex items-center gap-1">
-                <QtyButton label="−" name={`${t("editDishes")} ${line.number} −`} onClick={() => setQty(line.key, -1)} />
+                <IconButton label={`${t("editDishes")} ${line.number} −`} className="font-display text-lg" onClick={() => setQty(line.key, -1)}>
+                  −
+                </IconButton>
                 <span className="w-6 text-center font-display" data-testid="edit-qty">
                   {line.qty}
                 </span>
-                <QtyButton label="+" name={`${t("editDishes")} ${line.number} +`} onClick={() => setQty(line.key, 1)} />
+                <IconButton label={`${t("editDishes")} ${line.number} +`} className="font-display text-lg" onClick={() => setQty(line.key, 1)}>
+                  +
+                </IconButton>
               </span>
               <span className="w-16 text-right font-display" data-testid="edit-line-total">
                 {priced ? formatPence(lineTotal(priced)) : "—"}
               </span>
-              <button type="button" className="min-h-11 min-w-11 cursor-pointer px-1 text-sm text-ink-soft active:text-ink" onClick={() => edit({ lines: draft.lines.filter((entry) => entry.key !== line.key) })}>
+              <LinkButton className="min-w-control px-1 text-sm" onClick={() => edit({ lines: draft.lines.filter((entry) => entry.key !== line.key) })}>
                 {t("tillRemove")}
-              </button>
+              </LinkButton>
             </li>
           );
         })}
@@ -493,7 +496,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
                 type="button"
                 disabled={item.soldOut && !order.lines.some((line) => line.number === item.number)}
                 onClick={() => addDish(item)}
-                className="flex min-h-11 w-full cursor-pointer items-center gap-3 px-3 py-1 text-left active:bg-paper-deep disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex min-h-control w-full cursor-pointer items-center gap-3 px-3 py-1 text-left active:bg-paper-deep disabled:cursor-not-allowed disabled:opacity-50"
                 data-testid="edit-add-dish"
                 data-number={item.number}
               >
@@ -511,14 +514,14 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
 
       {billChoices.length > 0 ? (
         <fieldset className="mt-6" data-testid="edit-addons">
-          <legend className="font-display text-lg">{t("editAddons")}</legend>
-          <p className="text-sm text-ink-soft">{t("editAddonsNote")}</p>
+          <legend className="type-sub">{t("editAddons")}</legend>
+          <p className="type-hint text-ink-soft">{t("editAddonsNote")}</p>
           <div className="mt-2 divide-y divide-rule border-y border-rule">
             {billChoices.map((addon) => {
               const ticked = draft.addons.includes(addon.id);
               const applied = billNow.find((entry) => entry.id === addon.id);
               return (
-                <label key={addon.id} className="flex min-h-11 cursor-pointer items-center gap-3 py-1">
+                <label key={addon.id} className="flex min-h-control cursor-pointer items-center gap-3 py-1">
                   <input
                     type="checkbox"
                     checked={ticked}
@@ -546,7 +549,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
       </div>
 
       <div className={`mt-5 flex items-baseline justify-between border-t-[3px] border-ink pt-3 ${part === "items" ? "" : "hidden"}`}>
-        <span className="font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("editBill")}</span>
+        <span className="type-label text-ink-soft">{t("editBill")}</span>
         <span className="font-display text-3xl" data-testid="edit-total">
           {total !== order.totalPence ? <span className="mr-3 text-xl text-ink-soft line-through">{formatPence(order.totalPence)}</span> : null}
           {formatPence(total)}
@@ -569,12 +572,12 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
           {t("editUndo")}
         </Button>
         {message ? (
-          <p className={`text-sm ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="edit-status">
+          <p className={`type-hint ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="edit-status">
             {message.text}
           </p>
         ) : null}
       </div>
-      <p className="mt-2 text-sm text-ink-soft">{t("editRecorded")}</p>
+      <p className="mt-2 type-hint text-ink-soft">{t("editRecorded")}</p>
       {choosing ? (
         <DishChooser
           key={choosing.id}
@@ -592,14 +595,6 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
         />
       ) : null}
     </section>
-  );
-}
-
-function QtyButton({ label, name, onClick }: { label: string; name: string; onClick: () => void }) {
-  return (
-    <button type="button" aria-label={name} onClick={onClick} className="min-h-11 min-w-11 cursor-pointer border border-rule font-display text-lg active:bg-paper-deep">
-      {label}
-    </button>
   );
 }
 
@@ -631,14 +626,14 @@ function MoveTicket({ order, onMoved }: { order: Order; onMoved: (order: Order) 
 
   return (
     <section aria-labelledby="move-title" data-testid="order-move">
-      <h2 id="move-title" className="font-display text-2xl">
+      <h2 id="move-title" className="type-section">
         {t("moveTitle")}
       </h2>
-      <p className="mt-1 mb-3 text-sm text-ink-soft">{t("moveLede")}</p>
+      <p className="mt-1 mb-3 type-hint text-ink-soft">{t("moveLede")}</p>
       <div className="flex flex-wrap items-end gap-3">
         <label>
-          <span className="block font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase">{t("moveColumn")}</span>
-          <select value={to || here} onChange={(event) => setChosen(event.target.value)} className="mt-1 min-h-11 border border-rule bg-paper-raised px-3" data-testid="move-column">
+          <span className="block type-label text-ink-soft">{t("moveColumn")}</span>
+          <select value={to || here} onChange={(event) => setChosen(event.target.value)} className="mt-1 field w-auto" data-testid="move-column">
             {board.columns.map((column) => (
               <option key={column.id} value={column.id}>
                 {columnName(column, locale)}
@@ -651,7 +646,7 @@ function MoveTicket({ order, onMoved }: { order: Order; onMoved: (order: Order) 
           {t("moveGo")}
         </Button>
         {message ? (
-          <p className={`text-sm ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="move-status">
+          <p className={`type-hint ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="move-status">
             {message.text}
           </p>
         ) : null}
@@ -688,10 +683,10 @@ function CancelOrder({ order, onCancelled }: { order: Order; onCancelled: (order
 
   return (
     <section aria-labelledby="cancel-title" data-testid="order-cancel">
-      <h2 id="cancel-title" className="font-display text-2xl">
+      <h2 id="cancel-title" className="type-section">
         {t("cancelTitle")}
       </h2>
-      <p className="mt-1 text-sm text-ink-soft">{t("cancelLede")}</p>
+      <p className="mt-1 type-hint text-ink-soft">{t("cancelLede")}</p>
       <ul className="mt-3 space-y-1" data-testid="cancel-plan" data-refund={plan.kind}>
         <li>
           {plan.kind === "card" ? (
@@ -707,7 +702,7 @@ function CancelOrder({ order, onCancelled }: { order: Order; onCancelled: (order
           )}
         </li>
         {courierBooked(order) ? <li>{t("cancelCallsOffCourier")}</li> : null}
-        {printers ? <li className="text-sm text-ink-soft">{t("cancelKitchen")}</li> : null}
+        {printers ? <li className="type-hint text-ink-soft">{t("cancelKitchen")}</li> : null}
       </ul>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         {asking ? (
@@ -726,7 +721,7 @@ function CancelOrder({ order, onCancelled }: { order: Order; onCancelled: (order
           </Button>
         )}
         {error ? (
-          <p className="text-sm text-accent-ink" role="alert" data-testid="cancel-error">
+          <p className="type-hint text-accent-ink" role="alert" data-testid="cancel-error">
             {error}
           </p>
         ) : null}
@@ -760,11 +755,11 @@ function Record({ orderId, recordKey, now }: { orderId: string; recordKey: strin
 
   return (
     <section aria-labelledby="record-title" data-testid="order-record">
-      <h2 id="record-title" className="font-display text-2xl">
+      <h2 id="record-title" className="type-section">
         {t("recordTitle")}
       </h2>
       {loaded?.error ? (
-        <p className="mt-2 border-l-2 border-accent pl-3 text-sm" role="alert">
+        <p className="mt-2 notice text-sm" role="alert">
           {messageForError(undefined, t, loaded.error)}
         </p>
       ) : edits === null ? (

@@ -59,7 +59,7 @@ export function ThemeDialog({ open, onClose }: { open: boolean; onClose: () => v
         <div data-testid="theme-choose">
           <p className="text-ink-soft">{t("themeLede")}</p>
           {!canEdit ? (
-            <p className="mt-3 border-l-2 border-accent pl-3 text-sm" data-testid="theme-owner-only">
+            <p className="mt-3 notice type-hint" data-testid="theme-owner-only">
               {t("themeOwnerOnly")}
             </p>
           ) : null}
@@ -98,7 +98,7 @@ export function ThemeDialog({ open, onClose }: { open: boolean; onClose: () => v
               ))}
             </div>
           </div>
-          <p className="mt-4 text-sm text-ink-soft">{t(demo ? "themeDemoNote" : "themeDeviceNote")}</p>
+          <p className="mt-4 type-hint text-ink-soft">{t(demo ? "themeDemoNote" : "themeDeviceNote")}</p>
           <SaveStatus save={save} />
           <div className="mt-5 flex gap-2">
             {canEdit ? (
@@ -145,7 +145,7 @@ export function ThemeButton({
     <button
       type="button"
       data-testid="theme-button"
-      className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 border border-rule bg-paper-raised px-3 text-ink hover:bg-paper-deep ${className}`}
+      className={`flex min-h-control cursor-pointer items-center justify-between gap-3 border border-rule bg-paper-raised px-3 text-ink hover:bg-paper-deep ${className}`}
       onClick={onClick}
     >
       <span className="flex items-baseline gap-2">
@@ -166,13 +166,13 @@ function SaveStatus({ save }: { save: ThemeSave }) {
   const { t } = useI18n();
   if (save.failed) {
     return (
-      <p className="mt-2 text-sm text-accent-ink" role="alert" data-testid="theme-save-failed">
+      <p className="mt-2 type-hint text-accent-ink" role="alert" data-testid="theme-save-failed">
         {t("themeSaveFailed")}
       </p>
     );
   }
   return (
-    <p className="mt-2 min-h-5 text-sm text-ink-soft" aria-live="polite" data-testid="theme-save-status">
+    <p className="mt-2 min-h-[1.5em] type-hint text-ink-soft" aria-live="polite" data-testid="theme-save-status">
       {save.saving ? t("themeSaving") : ""}
     </p>
   );
@@ -256,7 +256,7 @@ function Customise({
       </div>
       <SaveStatus save={save} />
       {adjusted.ink || adjusted.accent ? (
-        <div className="mt-3 space-y-1 border-l-2 border-accent pl-3 text-sm" role="status" data-testid="theme-adjusted">
+        <div className="mt-3 space-y-1 notice type-hint" role="status" data-testid="theme-adjusted">
           {adjusted.ink ? <p>{t("themeAdjustedInk")}</p> : null}
           {adjusted.accent ? <p>{t("themeAdjustedAccent")}</p> : null}
         </div>
@@ -271,7 +271,7 @@ function Customise({
               type="button"
               aria-pressed={spec.chrome === mode}
               data-testid={`theme-chrome-${mode}`}
-              className={`min-h-11 cursor-pointer font-display ${spec.chrome === mode ? "bg-ink text-paper" : "text-ink-soft hover:bg-paper-deep"}`}
+              className={`min-h-control cursor-pointer font-display ${spec.chrome === mode ? "bg-ink text-paper" : "text-ink-soft hover:bg-paper-deep"}`}
               onClick={() => onChange({ ...spec, chrome: mode })}
             >
               {t(CHROME_COPY[mode])}
@@ -351,7 +351,7 @@ function ColourField({
 
   return (
     <div>
-      <label htmlFor={id} className="font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase">
+      <label htmlFor={id} className="type-label text-ink-soft">
         {label}
       </label>
       <div className="mt-1 flex border border-rule bg-paper-raised">
@@ -363,7 +363,7 @@ function ColourField({
             setTyped(null);
             onChange(event.target.value.toLowerCase());
           }}
-          className="h-11 w-12 shrink-0 cursor-pointer border-0 border-r border-rule bg-transparent p-1"
+          className="h-control w-12 shrink-0 cursor-pointer border-0 border-r border-rule bg-transparent p-1"
         />
         <input
           id={id}
@@ -382,11 +382,11 @@ function ColourField({
             if (isHex(hex)) onChange(hex);
           }}
           onBlur={() => setTyped(null)}
-          className="min-h-11 w-full min-w-0 bg-transparent px-2 font-ticket text-sm uppercase outline-none"
+          className="min-h-control w-full min-w-0 bg-transparent px-2 font-ticket text-sm uppercase outline-none"
         />
       </div>
       {invalid ? (
-        <p id={`${id}-error`} className="mt-1 text-sm text-accent-ink" role="alert">
+        <p id={`${id}-error`} className="mt-1 type-hint text-accent-ink" role="alert">
           {t("themeHexInvalid")}
         </p>
       ) : null}

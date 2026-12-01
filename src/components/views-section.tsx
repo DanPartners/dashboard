@@ -89,16 +89,16 @@ export function ViewsSection() {
       .finally(() => setBusy(false));
   };
 
-  const field = "min-h-11 w-full border border-rule bg-paper-raised px-3 disabled:opacity-70";
-  const label = "font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase";
+  const field = "field disabled:opacity-70";
+  const label = "type-label text-ink-soft";
 
   return (
-    <section aria-labelledby="views-title" className="mt-10 max-w-3xl border-t border-rule pt-8" data-testid="views-section">
-      <h2 id="views-title" className="font-display text-2xl">
+    <section aria-labelledby="views-title" className="mt-section max-w-list border-t border-rule pt-8" data-testid="views-section">
+      <h2 id="views-title" className="type-section">
         {t("viewsTitle")}
       </h2>
       <p className="mt-1 mb-4 text-ink-soft">{t("viewsLede")}</p>
-      {!isOwner ? <p className="mb-4 text-sm text-ink-soft" data-testid="views-owner-only">{t("viewsOwnerOnly")}</p> : null}
+      {!isOwner ? <p className="mb-4 type-hint text-ink-soft" data-testid="views-owner-only">{t("viewsOwnerOnly")}</p> : null}
       {rows.length === 0 ? (
         <p className="border-y border-rule py-6 text-ink-soft" data-testid="views-none">
           {t("viewsNone")}
@@ -133,12 +133,12 @@ export function ViewsSection() {
                   <legend className={label}>{t("viewsLook")}</legend>
                   <div className="mt-1 grid gap-2 sm:grid-cols-3">
                     {VIEW_LOOKS.map((look) => (
-                      <label key={look} className={`flex min-h-11 cursor-pointer flex-col justify-center border px-3 py-2 ${row.look === look ? "border-ink bg-paper-deep" : "border-rule"}`}>
+                      <label key={look} className={`flex min-h-control cursor-pointer flex-col justify-center border px-3 py-2 ${row.look === look ? "border-ink bg-paper-deep" : "border-rule"}`}>
                         <span className="flex items-center gap-2 font-display">
                           <input type="radio" name={`look-${row.id ?? `new-${index}`}`} checked={row.look === look} onChange={() => patch(index, { look })} aria-label={`${t(LOOK_NAME[look])}: ${name}`} />
                           {t(LOOK_NAME[look])}
                         </span>
-                        <span className="text-sm text-ink-soft">{t(LOOK_HINT[look])}</span>
+                        <span className="type-hint text-ink-soft">{t(LOOK_HINT[look])}</span>
                       </label>
                     ))}
                   </div>
@@ -148,7 +148,7 @@ export function ViewsSection() {
                   <fieldset className="mt-3 flex flex-wrap gap-x-4 gap-y-1" disabled={!isOwner}>
                     <legend className={label}>{t("viewsColumns")}</legend>
                     {board.columns.map((column) => (
-                      <label key={column.id} className="flex min-h-11 items-center gap-1.5">
+                      <label key={column.id} className="flex min-h-control items-center gap-1.5">
                         <input
                           type="checkbox"
                           className="size-5"
@@ -162,15 +162,16 @@ export function ViewsSection() {
                   </fieldset>
                 )}
                 {isOwner ? (
-                  <button
+                  <Button
                     type="button"
-                    className="mt-2 min-h-11 cursor-pointer border border-rule px-3 font-display text-sm disabled:cursor-not-allowed disabled:opacity-40"
+                    variant="line"
+                    className="mt-2"
                     disabled={busy}
                     aria-label={`${t("menuCategoryRemove")}: ${name}`}
                     onClick={() => edit((list) => list.filter((_, at) => at !== index))}
                   >
                     {t("menuCategoryRemove")}
-                  </button>
+                  </Button>
                 ) : null}
               </li>
             );
@@ -194,14 +195,14 @@ export function ViewsSection() {
             <Button type="button" variant="ghost" disabled={busy} onClick={reset} data-testid="views-reset">
               {t(confirmReset ? "viewsResetConfirm" : "viewsReset")}
             </Button>
-            {draft !== null && !message ? <span className="text-sm text-ink-soft">{t("stationsUnsaved")}</span> : null}
+            {draft !== null && !message ? <span className="type-hint text-ink-soft">{t("stationsUnsaved")}</span> : null}
             {message ? (
-              <p className={`text-sm ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="views-status">
+              <p className={`type-hint ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="views-status">
                 {message.text}
               </p>
             ) : null}
           </div>
-          <p className="mt-2 text-sm text-ink-soft">{t("viewsRemoveNote")}</p>
+          <p className="mt-2 type-hint text-ink-soft">{t("viewsRemoveNote")}</p>
         </>
       ) : null}
     </section>

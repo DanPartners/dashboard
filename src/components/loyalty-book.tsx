@@ -43,7 +43,7 @@ export function LoyaltyBook() {
   return (
     <div>
       <PageTitle title={t("loyaltyTitle")} gloss={locale === "zh-Hant" ? "Stamps" : "印花"} />
-      <p className="mb-5 max-w-xl text-ink-soft">{t("loyaltyLede")}</p>
+      <p className="mb-5 max-w-form type-lede text-ink-soft">{t("loyaltyLede")}</p>
       <form
         className="flex flex-col gap-2 sm:flex-row"
         onSubmit={(event) => {
@@ -57,7 +57,7 @@ export function LoyaltyBook() {
         }}
       >
         <label className="block flex-1">
-          <span className="font-display text-[0.72rem] tracking-[0.16em] uppercase text-ink-soft">{t("loyaltyPhone")}</span>
+          <span className="type-label text-ink-soft">{t("loyaltyPhone")}</span>
           <input
             value={query}
             onChange={(event) => {
@@ -65,7 +65,7 @@ export function LoyaltyBook() {
               setSelected(null);
             }}
             inputMode="tel"
-            className="mt-1 w-full min-h-11 border border-rule bg-paper-raised px-3 text-lg"
+            className="mt-1 field text-lg"
           />
         </label>
         <Button type="submit" className="sm:self-end">
@@ -73,7 +73,7 @@ export function LoyaltyBook() {
         </Button>
       </form>
       {error ? (
-        <p className="mt-3 border-l-2 border-accent pl-3 text-sm" role="alert">
+        <p className="mt-3 notice text-sm" role="alert">
           {error}
         </p>
       ) : null}
@@ -92,8 +92,8 @@ export function LoyaltyBook() {
         >
           <p>{t("loyaltyMissing")}</p>
           <label className="mt-3 block">
-            <span className="font-display text-[0.72rem] tracking-[0.16em] uppercase text-ink-soft">{t("loyaltyName")}</span>
-            <input value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full min-h-11 border border-rule bg-paper px-3" />
+            <span className="type-label text-ink-soft">{t("loyaltyName")}</span>
+            <input value={name} onChange={(event) => setName(event.target.value)} className="mt-1 field bg-paper" />
           </label>
           <Button type="submit" variant="accent" className="mt-3" disabled={busy}>
             {t("loyaltyOpen")}
@@ -103,15 +103,15 @@ export function LoyaltyBook() {
 
       {match ? <Card customer={match} busy={busy} onStamp={() => void run(() => shop.addStamp(match.phone))} onRedeem={() => void run(() => shop.redeemReward(match.phone))} /> : null}
 
-      <section className="mt-10">
-        <h2 className="font-display text-2xl">{t("loyaltyBook")}</h2>
+      <section className="mt-section">
+        <h2 className="type-section">{t("loyaltyBook")}</h2>
         {customers.length === 0 ? <p className="mt-2 text-ink-soft">{t("loyaltyNone")}</p> : null}
         <ul className="mt-3 divide-y divide-rule border-y border-rule">
           {customers.map((customer) => (
             <li key={customer.id}>
               <button
                 type="button"
-                className="flex min-h-11 w-full cursor-pointer items-baseline justify-between gap-3 py-2 text-left"
+                className="flex min-h-control w-full cursor-pointer items-baseline justify-between gap-3 py-2 text-left"
                 onClick={() => {
                   setSelected(customer.id);
                   setQuery(customer.phone);
@@ -119,8 +119,8 @@ export function LoyaltyBook() {
                 }}
               >
                 <span>
-                  <span className="block font-display text-xl">{customer.name}</span>
-                  <span className="text-sm text-ink-soft">{customer.phone}</span>
+                  <span className="block type-sub">{customer.name}</span>
+                  <span className="type-hint text-ink-soft">{customer.phone}</span>
                 </span>
                 <span className="font-display text-accent-ink">
                   {customer.stamps}/{STAMP_GOAL}
@@ -149,9 +149,9 @@ function Card({
   const full = customer.stamps >= STAMP_GOAL;
   return (
     <section className="mt-6 max-w-md border border-rule bg-paper-raised p-5">
-      <h2 className="font-display text-3xl leading-none">{customer.name}</h2>
+      <h2 className="type-section">{customer.name}</h2>
       <p className="mt-1 text-ink-soft">{customer.phone}</p>
-      <p className="mt-4 font-display text-[0.72rem] tracking-[0.16em] uppercase text-ink-soft">
+      <p className="mt-4 type-label text-ink-soft">
         {t("loyaltyStamps")} {customer.stamps}/{STAMP_GOAL}
         {customer.rewardsRedeemed ? ` · ${t("loyaltyRedeemed")} ${customer.rewardsRedeemed}` : ""}
       </p>

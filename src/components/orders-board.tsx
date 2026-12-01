@@ -17,7 +17,7 @@ import type { Order } from "@/lib/types";
 import { lineDetails } from "@/lib/ticket";
 import { lineSignature } from "@/lib/pricing";
 import { LineDetails } from "./line-details";
-import { Button, PageTitle } from "./ui";
+import { Button, PageTitle, Toggle } from "./ui";
 import { AwaitingTransfers } from "./awaiting-transfers";
 import { CourierPanel, RefundFailures } from "./courier-panel";
 import { ReprintButton } from "./print-strip";
@@ -49,20 +49,19 @@ export function OrdersScreen() {
   const iconToggle = (
     <div className="flex shrink-0" role="group" aria-label={t("ordersLayout")}>
       {(["board", "list"] as const).map((choice) => (
-        <button
+        <Toggle
           key={choice}
-          type="button"
-          aria-pressed={layout === choice}
+          pressed={layout === choice}
           aria-label={t(choice === "board" ? "ordersBoard" : "ordersList")}
           title={t(choice === "board" ? "ordersBoard" : "ordersList")}
-          className={`grid size-11 cursor-pointer place-items-center border transition-colors duration-150 active:scale-[0.97] ${layout === choice ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft"}`}
+          className="grid size-control place-content-center"
           onClick={() => writePersisted({ ordersLayout: choice })}
           data-testid={`orders-layout-icon-${choice}`}
         >
           <svg viewBox="0 0 24 24" className="size-5" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
             {choice === "board" ? <path d="M5 5v14M12 5v9M19 5v12" /> : <path d="M5 7h14M5 12h14M5 17h14" />}
           </svg>
-        </button>
+        </Toggle>
       ))}
     </div>
   );
@@ -75,22 +74,15 @@ export function OrdersScreen() {
         <div className="mb-5 hidden flex-wrap items-center justify-between gap-3 md:flex">
           <div className="flex" role="group" aria-label={t("ordersLayout")}>
             {(["board", "list"] as const).map((choice) => (
-              <button
-                key={choice}
-                type="button"
-                aria-pressed={layout === choice}
-                className={`min-h-11 min-w-20 cursor-pointer border px-4 font-display transition-colors duration-150 active:scale-[0.97] ${layout === choice ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft hover:bg-paper-deep"}`}
-                onClick={() => writePersisted({ ordersLayout: choice })}
-                data-testid={`orders-layout-${choice}`}
-              >
+              <Toggle key={choice} pressed={layout === choice} className="min-w-20" onClick={() => writePersisted({ ordersLayout: choice })} data-testid={`orders-layout-${choice}`}>
                 {t(choice === "board" ? "ordersBoard" : "ordersList")}
-              </button>
+              </Toggle>
             ))}
           </div>
           {tillOn ? (
             <Link
               href={CREATE_ORDER_ROUTE}
-              className="inline-flex min-h-11 items-center justify-center bg-accent px-4 font-display text-lg leading-none text-on-accent transition-transform duration-75 hover:bg-accent-deep active:scale-[0.97]"
+              className="inline-flex min-h-control items-center justify-center bg-accent px-4 font-display text-lg leading-none text-on-accent transition-transform duration-75 hover:bg-accent-deep active:scale-[0.97]"
               data-testid="create-order"
             >
               {t("createOrder")}
@@ -98,7 +90,7 @@ export function OrdersScreen() {
           ) : null}
         </div>
       )}
-      {shop.persisted.session?.mode === "demo" ? <p className="mb-5 text-sm text-ink-soft">{t("ordersDemoNote")}</p> : null}
+      {shop.persisted.session?.mode === "demo" ? <p className="mb-5 type-hint text-ink-soft">{t("ordersDemoNote")}</p> : null}
       <TicketSounds place="counter" />
       <AwaitingTransfers />
       {/* Every order, cancelled ones included: that is where a refund fails. */}
@@ -152,7 +144,7 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
   return (
     <div>
       {cardError ? (
-        <p className="mb-4 border-l-2 border-accent pl-3 text-sm" role="alert">
+        <p className="mb-4 notice text-sm" role="alert">
           {cardError}
         </p>
       ) : null}
@@ -170,7 +162,7 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
             key={column.id}
             type="button"
             aria-pressed={focus === column.id}
-            className={`flex min-h-11 flex-1 shrink-0 cursor-pointer items-center justify-center gap-1 border border-b-[3px] px-2 font-display text-sm leading-none whitespace-nowrap transition-colors duration-150 ${focus === column.id ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft"}`}
+            className={`flex min-h-control flex-1 shrink-0 cursor-pointer items-center justify-center gap-1 border border-b-[3px] px-2 font-display text-sm leading-none whitespace-nowrap transition-colors duration-150 ${focus === column.id ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft"}`}
             style={focus === column.id ? { borderBottomColor: shown(column.colour) } : undefined}
             onClick={(event) => {
               setFocus(column.id);
@@ -198,7 +190,7 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
             <section key={column.id} className={focus === column.id ? "" : "hidden md:block"} aria-label={columnName(column, locale)} data-column={column.id}>
               {/* Not on a phone: the tab above says the column and its count. */}
               <div className="mb-3 hidden items-baseline justify-between border-b-[3px] pb-2 md:flex" style={{ borderColor: shown(column.colour) }}>
-                <h2 className="font-display text-2xl leading-none">
+                <h2 className="type-section leading-none">
                   {columnName(column, locale)}
                   {columnGloss(column, locale) ? <span className="ml-2 font-zh text-sm text-ink-soft">{columnGloss(column, locale)}</span> : null}
                 </h2>
@@ -207,7 +199,7 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
                 </span>
               </div>
               <div className="space-y-3">
-                {list.length === 0 ? <p className="arrive-late text-sm text-ink-soft">{t("emptyColumn")}</p> : null}
+                {list.length === 0 ? <p className="arrive-late type-hint text-ink-soft">{t("emptyColumn")}</p> : null}
                 {list.map((order) => (
                   <Docket
                     key={order.id}
@@ -284,18 +276,18 @@ export function Docket({
             {orderLabel(order.number, t("numberWaiting"))}
             {/* The owner changed it after it was placed: everyone can see that it was. */}
             {order.status === "cancelled" ? (
-              <span className="ml-2 bg-ink px-1 py-0.5 align-middle font-display text-[0.7rem] tracking-[0.12em] text-paper uppercase" data-testid="docket-cancelled">
+              <span className="ml-2 bg-ink px-1 py-0.5 align-middle type-label text-paper" data-testid="docket-cancelled">
                 {t("statusCancelled")}
               </span>
             ) : order.editCount ? (
-              <span className="ml-2 border border-ink px-1 py-0.5 align-middle font-display text-[0.7rem] tracking-[0.12em] uppercase" data-testid="docket-changed">
+              <span className="ml-2 border border-ink px-1 py-0.5 align-middle type-label" data-testid="docket-changed">
                 {t("changedMark")}
               </span>
             ) : null}
           </h3>
-          <p className="shrink-0 text-sm tabular-nums text-ink-soft">{ago(order.createdAt, now, locale, t("justNow"))}</p>
+          <p className="shrink-0 type-hint tabular-nums text-ink-soft">{ago(order.createdAt, now, locale, t("justNow"))}</p>
         </div>
-        <p className="mt-2 font-display text-[0.72rem] tracking-[0.16em] text-ink-soft uppercase">
+        <p className="mt-2 type-label text-ink-soft">
           {t(order.source === "online" ? "sourceOnline" : order.source === "phone" ? "sourcePhone" : "sourceCounter")}
           {order.fulfilment === "eat_in" ? null : ` · ${fulfilmentLabel(order, t)}`}
         </p>
@@ -332,8 +324,8 @@ export function Docket({
             {order.phone ? <span className="text-ink-soft"> · {order.phone}</span> : null}
           </p>
         ) : null}
-        {order.address ? <p className="text-sm text-ink-soft">{order.address}</p> : null}
-        {order.notes ? <p className="mt-1 text-sm italic text-ink-soft">{order.notes}</p> : null}
+        {order.address ? <p className="type-hint text-ink-soft">{order.address}</p> : null}
+        {order.notes ? <p className="mt-1 type-hint italic text-ink-soft">{order.notes}</p> : null}
         {/* The order's number is the one big figure; the total is plain to read, not a second headline. */}
         <p className="mt-3 font-display text-lg tabular-nums" data-testid="docket-total">
           {formatPence(order.totalPence)}
@@ -384,7 +376,7 @@ export function Docket({
           <ReprintButton orderId={order.id} />
           {FEATURES.stamps && order.phone ? (
             rewardReady ? (
-              <Link href="/shop/loyalty" className="inline-flex min-h-11 items-center px-2 font-display text-accent-ink">
+              <Link href="/shop/loyalty" className="inline-flex min-h-control items-center px-2 font-display text-accent-ink">
                 {t("rewardWaiting")}
               </Link>
             ) : (
@@ -406,12 +398,12 @@ export function Docket({
         </div>
         <div className="-mb-1 -ml-2 flex flex-wrap items-center empty:hidden">
           {isOwner && editLink && !locked && order.status !== "cancelled" ? (
-            <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-11 items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline" data-testid="docket-edit">
+            <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-control items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline" data-testid="docket-edit">
               {t("editLink")}
             </Link>
           ) : null}
           {locked || !ticketLink ? null : (
-            <Link href={`/shop/ticket?order=${order.id}`} className="inline-flex min-h-11 items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline">
+            <Link href={`/shop/ticket?order=${order.id}`} className="inline-flex min-h-control items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline">
               {t("viewTicket")}
             </Link>
           )}

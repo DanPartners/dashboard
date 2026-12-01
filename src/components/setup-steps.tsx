@@ -51,10 +51,10 @@ export function OrderingStep({ flow }: { flow: SetupFlow }) {
   return (
     <StepFrame step="ordering" title={t("setupOrderingTitle")} lede={t("setupOrderingLede")} flow={flow} onContinue={() => void save()} form>
       <fieldset className="space-y-2">
-        <legend className="mb-2 font-display text-2xl">{t("orderingMethods")}</legend>
+        <legend className="mb-2 type-sub">{t("orderingMethods")}</legend>
         {rows(ORDER_ROWS)}
         {setup.uberReady ? null : (
-          <p className="text-sm text-ink-soft" data-testid="setup-uber-later">
+          <p className="type-hint text-ink-soft" data-testid="setup-uber-later">
             {t("setupUberLater")}
           </p>
         )}
@@ -65,8 +65,8 @@ export function OrderingStep({ flow }: { flow: SetupFlow }) {
         ) : null}
       </fieldset>
       <section className="space-y-2">
-        <h3 className="font-display text-2xl">{t("waysPayTitle")}</h3>
-        <p className="text-sm text-ink-soft">{t("waysPayLede")}</p>
+        <h3 className="type-sub">{t("waysPayTitle")}</h3>
+        <p className="type-hint text-ink-soft">{t("waysPayLede")}</p>
         <WayPaymentsFields
           idPrefix="setup"
           settings={settings}
@@ -75,8 +75,8 @@ export function OrderingStep({ flow }: { flow: SetupFlow }) {
           onChange={(payments) => setSettings((current) => normalised({ ...current, payments }))}
         />
         {takesBank ? (
-          <div className="space-y-3 pt-2" data-testid="setup-bank">
-            <p className="text-sm text-ink-soft">{t("bankHint")}</p>
+          <div className="space-y-stack pt-2" data-testid="setup-bank">
+            <p className="type-hint text-ink-soft">{t("bankHint")}</p>
             <BankFields bank={bank} onChange={setBank} />
           </div>
         ) : null}
@@ -106,7 +106,7 @@ export function PaymentsStep({ flow }: { flow: SetupFlow }) {
     // Dan has not finished setting up card payments (no deal or terms to
     // accept yet): nothing the owner can do here, so say so and point to Skip.
     body = (
-      <p className="border-l-[6px] border-accent bg-paper-raised px-4 py-3" data-testid="setup-payments-not-ready">
+      <p className="notice-strong" data-testid="setup-payments-not-ready">
         {t("setupPaymentsNotReady")}
       </p>
     );
@@ -115,18 +115,18 @@ export function PaymentsStep({ flow }: { flow: SetupFlow }) {
     const stripeReady = status.cardPayments || (status.accountReady ?? status.connected);
     body = (
       <div className="space-y-6">
-        <p className="border-l-[6px] border-accent bg-paper-raised px-4 py-3" data-testid="setup-terms-state">
+        <p className="notice-strong" data-testid="setup-terms-state">
           {status.needsAcceptance ? t("setupPaymentsTermsFirst") : t("setupPaymentsTermsDone")}
         </p>
         {cloudUrl && cloudToken ? <DealSection status={status} onAccepted={setStatus} cloudUrl={cloudUrl} cloudToken={cloudToken} /> : null}
         {status.needsAcceptance ? null : stripeReady ? (
-          <p className="border-l-[6px] border-ink bg-paper-raised px-4 py-3" data-testid="setup-stripe-ready">
+          <p className="notice border-ok" data-testid="setup-stripe-ready">
             {t("setupPaymentsReady")}
           </p>
         ) : (
-          <div className="space-y-3" data-testid="setup-stripe">
-            <p className="font-display text-xl">{t("setupPaymentsConnectNext")}</p>
-            {status.connected ? <p className="text-sm text-ink-soft">{t("setupPaymentsPending")}</p> : null}
+          <div className="space-y-stack" data-testid="setup-stripe">
+            <p className="type-sub">{t("setupPaymentsConnectNext")}</p>
+            {status.connected ? <p className="type-hint text-ink-soft">{t("setupPaymentsPending")}</p> : null}
             {cloudUrl && cloudToken ? <StripeConnect connected={status.connected} cloudUrl={cloudUrl} cloudToken={cloudToken} returnTo={SETUP_ROUTE} onError={setError} /> : null}
           </div>
         )}
@@ -138,7 +138,7 @@ export function PaymentsStep({ flow }: { flow: SetupFlow }) {
     <StepFrame step="payments" title={t("setupPaymentsTitle")} lede={t("setupPaymentsLede")} flow={flow} onContinue={() => void flow.run(() => flow.leave("continue"))} canContinue={ready}>
       {body}
       {error ? (
-        <p className="border-l-2 border-accent pl-3 text-sm" role="alert">
+        <p className="notice type-hint" role="alert">
           {error}
         </p>
       ) : null}
@@ -179,7 +179,7 @@ export function ItemsStep({ flow }: { flow: SetupFlow }) {
         </p>
       ) : (
         <div>
-          <p className="mb-2 font-display text-lg" role="status" data-testid="setup-items-count">
+          <p className="mb-2 type-sub" role="status" data-testid="setup-items-count">
             {t("setupItemsCount").replace("{published}", String(published)).replace("{total}", String(items.length))}
           </p>
           <ul className="divide-y divide-rule border-y border-rule" data-testid="setup-items">
@@ -191,13 +191,13 @@ export function ItemsStep({ flow }: { flow: SetupFlow }) {
                 <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3" data-testid="setup-item" data-draft={item.draft}>
                   <div className="min-w-0 flex-1 basis-56">
                     <p className="flex flex-wrap items-baseline gap-x-2">
-                      <span className="font-display text-lg leading-tight">{name}</span>
+                      <span className="type-sub leading-tight">{name}</span>
                       {other ? <span className="font-zh text-sm text-ink-soft">{other}</span> : null}
                     </p>
-                    <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
+                    <p className="mt-1 flex flex-wrap items-center gap-2 type-hint text-ink-soft">
                       <span>{formatPence(item.pricePence)}</span>
                       <span
-                        className={`border px-1.5 font-display text-xs tracking-[0.14em] uppercase ${item.draft ? "border-accent-ink text-accent-ink" : "border-ink text-ink"}`}
+                        className={`border px-1.5 type-tag ${item.draft ? "border-accent-ink text-accent-ink" : "border-ink text-ink"}`}
                         data-testid="setup-item-state"
                       >
                         {item.draft ? t("menuDraft") : t("setupItemsPublished")}
@@ -248,14 +248,14 @@ export function ItemsStep({ flow }: { flow: SetupFlow }) {
             })}
           </ul>
           {countDrafts(items) > 0 ? (
-            <p className="mt-3 text-sm text-ink-soft" data-testid="setup-items-drafts">
+            <p className="mt-3 type-hint text-ink-soft" data-testid="setup-items-drafts">
               {withCount(t(countDrafts(items) === 1 ? "menuDraftsNoticeOne" : "menuDraftsNotice"), countDrafts(items))}
             </p>
           ) : null}
         </div>
       )}
       <p>
-        <Link href="/shop/menu" className="inline-flex min-h-11 items-center font-display text-lg text-accent-ink underline" data-testid="setup-edit-menu">
+        <Link href="/shop/menu" className="inline-flex min-h-control items-center font-display text-lg text-accent-ink underline" data-testid="setup-edit-menu">
           {t("setupItemsEdit")} ›
         </Link>
       </p>

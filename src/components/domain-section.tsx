@@ -70,16 +70,16 @@ export function DomainSettings() {
   const why: CopyKey | null = !isOwner ? "settingsOwnerOnly" : !cloudUrl ? "domainNeedCloud" : !cloudToken ? "domainSignInAgain" : null;
   if (why) {
     return (
-      <div className="max-w-2xl" data-testid="domain-settings">
+      <div className="max-w-read" data-testid="domain-settings">
         <p className="text-ink-soft">{t(why)}</p>
       </div>
     );
   }
   if (!addresses) {
     return (
-      <div className="max-w-2xl space-y-4" data-testid="domain-settings">
+      <div className="max-w-read space-y-stack" data-testid="domain-settings">
         {error ? (
-          <p className="border-l-2 border-accent pl-3 text-sm" role="alert" data-testid="domain-error">
+          <p className="notice type-hint text-accent-ink" role="alert" data-testid="domain-error">
             {error}
           </p>
         ) : (
@@ -133,11 +133,11 @@ export function DomainSettings() {
   }
 
   return (
-    <form onSubmit={save} className="max-w-2xl space-y-8" data-testid="domain-settings" aria-busy={busy}>
-      <p className="max-w-xl text-ink-soft">{t("domainLede")}</p>
+    <form onSubmit={save} className="max-w-read space-y-section" data-testid="domain-settings" aria-busy={busy}>
+      <p className="max-w-form text-ink-soft">{t("domainLede")}</p>
 
       <section aria-labelledby="domain-always" className="space-y-2">
-        <h2 id="domain-always" className="font-display text-2xl">
+        <h2 id="domain-always" className="type-section">
           {t("domainAlwaysTitle")}
         </h2>
         <div className="flex flex-wrap items-center gap-3">
@@ -148,7 +148,7 @@ export function DomainSettings() {
             {t("domainCopy")}
           </Button>
           {copied ? (
-            <span className="text-sm text-ink-soft" role="status" data-testid="domain-copied">
+            <span className="type-hint text-ink-soft" role="status" data-testid="domain-copied">
               {copied === "yes" ? t("domainCopied") : t("domainCopyFailed")}
             </span>
           ) : null}
@@ -157,10 +157,10 @@ export function DomainSettings() {
 
       <section className="flex items-center gap-4">
         <div className="min-w-0 flex-1">
-          <p id="domain-subdomain-label" className="font-display text-xl leading-tight break-words">
+          <p id="domain-subdomain-label" className="type-sub leading-tight break-words">
             {t("domainSubdomainSwitch").replace("{address}", addresses.subdomainAddress)}
           </p>
-          <p className="text-sm text-ink-soft">{t("domainSubdomainHint")}</p>
+          <p className="type-hint text-ink-soft">{t("domainSubdomainHint")}</p>
         </div>
         <button
           type="button"
@@ -169,7 +169,7 @@ export function DomainSettings() {
           aria-labelledby="domain-subdomain-label"
           disabled={busy}
           data-testid="domain-subdomain"
-          className={`relative h-11 w-20 shrink-0 cursor-pointer border transition-colors active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${subdomain ? "border-ink bg-ink" : "border-rule bg-paper-deep"}`}
+          className={`relative h-control w-20 shrink-0 cursor-pointer border transition-colors active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${subdomain ? "border-ink bg-ink" : "border-rule bg-paper-deep"}`}
           onClick={toggleSubdomain}
         >
           <span className={`absolute top-1 size-8 bg-paper transition-[left] ${subdomain ? "left-[calc(100%-2.25rem)]" : "left-1"}`} aria-hidden />
@@ -178,7 +178,7 @@ export function DomainSettings() {
 
       {addresses.domains.length > 0 ? (
         <section aria-labelledby="domain-own" className="space-y-2">
-          <h2 id="domain-own" className="font-display text-2xl">
+          <h2 id="domain-own" className="type-section">
             {t("domainOwnTitle")}
           </h2>
           <p className="text-ink-soft">{t("domainOwnLede")}</p>
@@ -193,12 +193,12 @@ export function DomainSettings() {
       ) : null}
 
       <fieldset disabled={busy} className="m-0 min-w-0 space-y-2 border-0 p-0" data-testid="domain-main">
-        <legend className="font-display text-2xl">{t("domainMainTitle")}</legend>
+        <legend className="type-section">{t("domainMainTitle")}</legend>
         <p className="text-ink-soft">{t("domainMainLede")}</p>
         <ul className="divide-y divide-rule border-y border-rule">
           {choices.map((choice) => (
             <li key={choice.value}>
-              <label className="flex min-h-11 cursor-pointer items-center gap-3 py-2">
+              <label className="flex min-h-control cursor-pointer items-center gap-3 py-2">
                 <input
                   type="radio"
                   name="domain-main"
@@ -223,13 +223,13 @@ export function DomainSettings() {
           {busy ? t("domainSaving") : t("domainSave")}
         </Button>
         {saved ? (
-          <p className="text-sm text-ink-soft" role="status" data-testid="domain-saved">
+          <p className="type-hint text-ink-soft" role="status" data-testid="domain-saved">
             {saved}
           </p>
         ) : null}
       </div>
       {error ? (
-        <p className="border-l-2 border-accent pl-3 text-sm" role="alert" data-testid="domain-error">
+        <p className="notice type-hint text-accent-ink" role="alert" data-testid="domain-error">
           {error}
         </p>
       ) : null}

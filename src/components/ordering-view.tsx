@@ -94,12 +94,12 @@ export function OrderingView() {
       return (
         <li key={row.key} className="flex items-center justify-between gap-4 py-3">
           <div className={`min-w-0 ${missing ? "opacity-70" : ""}`}>
-            <p className="font-display text-lg">{t(row.label)}</p>
-            <p className="text-sm text-ink-soft">{t(row.hint)}</p>
+            <p className="type-sub">{t(row.label)}</p>
+            <p className="type-hint text-ink-soft">{t(row.hint)}</p>
             {missing ? (
               <Link
                 href={`${settingsRoute("integrations")}/uber`}
-                className="inline-flex min-h-11 items-center text-sm text-accent-ink underline"
+                className="inline-flex min-h-control items-center text-sm text-accent-ink underline"
                 data-testid={`connect-${row.key}`}
               >
                 {t("orderingConnectUber")} ›
@@ -113,7 +113,7 @@ export function OrderingView() {
             aria-label={t(row.label)}
             disabled={!isOwner || locked}
             data-testid={`switch-${row.key}`}
-            className={`relative h-11 w-20 shrink-0 cursor-pointer border transition-colors active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${settings[row.key] ? "border-ink bg-ink" : "border-rule bg-paper-deep"}`}
+            className={`relative h-control w-20 shrink-0 cursor-pointer border transition-colors active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${settings[row.key] ? "border-ink bg-ink" : "border-rule bg-paper-deep"}`}
             onClick={() => toggle(row.key)}
           >
             <span className={`absolute top-1 size-8 bg-paper transition-[left] ${settings[row.key] ? "left-[calc(100%-2.25rem)]" : "left-1"}`} aria-hidden />
@@ -123,16 +123,16 @@ export function OrderingView() {
     });
 
   return (
-    <div className="max-w-3xl">
+    <div className="max-w-list">
       <p className="mb-6 text-ink-soft">{t("orderingLede")}</p>
       {!isOwner ? (
-        <p className="mb-6 border-l-2 border-accent pl-3" data-testid="ordering-owner-only">
+        <p className="mb-6 notice" data-testid="ordering-owner-only">
           {t("orderingOwnerOnly")}
         </p>
       ) : null}
 
       <section aria-labelledby="ordering-methods">
-        <h2 id="ordering-methods" className="font-display text-2xl">
+        <h2 id="ordering-methods" className="type-section">
           {t("orderingMethods")}
         </h2>
         <ul className="mt-2 divide-y divide-rule border-y border-rule">{rows(ORDER_ROWS)}</ul>
@@ -143,11 +143,11 @@ export function OrderingView() {
         ) : null}
       </section>
 
-      <section aria-labelledby="ordering-payments" className="mt-8">
-        <h2 id="ordering-payments" className="font-display text-2xl">
+      <section aria-labelledby="ordering-payments" className="mt-section">
+        <h2 id="ordering-payments" className="type-section">
           {t("waysPayTitle")}
         </h2>
-        <p className="mt-1 mb-3 text-sm text-ink-soft">{t("waysPayLede")}</p>
+        <p className="mt-1 mb-3 type-hint text-ink-soft">{t("waysPayLede")}</p>
         <WayPaymentsFields
           idPrefix="ordering"
           settings={settings}
@@ -158,29 +158,29 @@ export function OrderingView() {
         />
         {/* Card is ticked somewhere but Stripe is not connected: the way to connect it. */}
         {stripeMissing && normalised(settings).stripe ? (
-          <Link href={`${settingsRoute("integrations")}/stripe`} className="mt-2 inline-flex min-h-11 items-center text-sm text-accent-ink underline" data-testid="connect-stripe">
+          <Link href={`${settingsRoute("integrations")}/stripe`} className="mt-2 inline-flex min-h-control items-center text-sm text-accent-ink underline" data-testid="connect-stripe">
             {t("orderingConnectStripe")} ›
           </Link>
         ) : null}
       </section>
 
       {showBank ? (
-        <section aria-labelledby="ordering-bank" className="mt-8" data-testid="bank-details">
-          <h2 id="ordering-bank" className="font-display text-2xl">
+        <section aria-labelledby="ordering-bank" className="mt-section" data-testid="bank-details">
+          <h2 id="ordering-bank" className="type-section">
             {t("bankTitle")}
           </h2>
-          <p className="mt-1 mb-4 text-sm text-ink-soft">{t("bankHint")}</p>
+          <p className="mt-1 mb-4 type-hint text-ink-soft">{t("bankHint")}</p>
           <BankFields bank={bank} disabled={!isOwner} onChange={setBank} />
         </section>
       ) : null}
 
       {message ? (
-        <p className={`mt-6 border-l-2 pl-3 ${message.failed ? "border-accent text-accent-ink" : "border-[#2f7d4f]"}`} role={message.failed ? "alert" : "status"} data-testid="ordering-message">
+        <p className={`mt-6 notice ${message.failed ? "text-accent-ink" : "border-ok"}`} role={message.failed ? "alert" : "status"} data-testid="ordering-message">
           {message.text}
         </p>
       ) : null}
       {isOwner ? (
-        <Button variant="accent" className="mt-6 min-h-11 px-4" disabled={busy} onClick={save}>
+        <Button variant="accent" className="mt-6 min-h-control px-4" disabled={busy} onClick={save}>
           {t("orderingSave")}
         </Button>
       ) : null}

@@ -106,7 +106,7 @@ export function ShopServerSection({
 
   return (
     <section aria-labelledby="shop-server-title" className="border-t border-rule pt-6" data-testid="shop-server" data-state={status.state} data-on={status.on}>
-      <h2 id="shop-server-title" className="font-display text-2xl">
+      <h2 id="shop-server-title" className="type-section">
         {t("shopServerTitle")}
       </h2>
       <p className="mt-1 text-ink-soft">{t("shopServerWhat")}</p>
@@ -117,7 +117,7 @@ export function ShopServerSection({
       ) : null}
       {line ? (
         <p
-          className={`mt-3 ${status.state === "payment_failed" ? "border-l-[6px] border-accent bg-paper-raised px-4 py-3" : ""}`}
+          className={`mt-3 ${status.state === "payment_failed" ? "notice-strong" : ""}`}
           role={status.state === "payment_failed" ? "alert" : "status"}
           data-testid="shop-server-state"
         >
@@ -138,12 +138,12 @@ export function ShopServerSection({
         ) : null}
       </div>
       {canBuy && !status.termsAccepted ? (
-        <p className="mt-2 text-sm text-ink-soft" data-testid="shop-server-terms-first">
+        <p className="mt-2 type-hint text-ink-soft" data-testid="shop-server-terms-first">
           {t("shopServerTermsFirst")}
         </p>
       ) : null}
       {message ? (
-        <p className="mt-2 border-l-2 border-accent pl-3 text-sm" role="alert">
+        <p className="mt-2 notice type-hint text-accent-ink" role="alert">
           {message}
         </p>
       ) : null}

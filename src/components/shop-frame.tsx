@@ -132,7 +132,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
             </Button>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">{children}</main>
+        <main className="mx-auto w-full max-w-list px-4 py-8 sm:px-6 sm:py-12">{children}</main>
       </div>
     );
   }
@@ -180,14 +180,14 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         <div className="border-b-[3px] border-ink px-4 pt-5 pb-4">
           <p className="font-display text-2xl leading-tight">{session.shop.name}</p>
           <p className="font-zh text-accent-ink">{session.shop.nameZh}</p>
-          <p className="text-sm text-ink-soft">{session.shop.city}</p>
-          <p className="mt-2 text-sm text-ink-soft" data-testid="signed-in-as">
+          <p className="type-hint text-ink-soft">{session.shop.city}</p>
+          <p className="mt-2 type-hint text-ink-soft" data-testid="signed-in-as">
             {t("signedInAs")}{" "}
             {/* Staff by their own name (DAN-44); the owner as the owner. */}
             <span className="font-display text-ink">{session.support ? session.staff.name : session.staff.role === "owner" ? t("roleOwner") : session.staff.name || t("roleCounter")}</span>
           </p>
           {/* The clock, where the header had it: a screen that is full has no other. */}
-          <p className="mt-2 font-display text-sm tracking-[0.14em] text-ink-soft uppercase">{formatStamp(now)}</p>
+          <p className="mt-2 type-tag text-ink-soft">{formatStamp(now)}</p>
         </div>
         <nav className="flex flex-col px-2 pt-3" aria-label="Dan">
           {links.map((link) => {
@@ -198,9 +198,9 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                 href={link.href}
                 aria-current={active ? "page" : undefined}
                 data-testid={link.sub ? "nav-view" : undefined}
-                className={`flex min-h-11 items-baseline justify-between gap-3 py-2.5 pr-3 ${link.sub ? "ml-5 border-l border-rule pl-4" : "pl-3"} ${active ? "bg-ink text-paper" : "text-ink-soft hover:bg-paper-deep hover:text-ink"}`}
+                className={`flex min-h-control items-baseline justify-between gap-3 py-2.5 pr-3 ${link.sub ? "ml-5 border-l border-rule pl-4" : "pl-3"} ${active ? "bg-ink text-paper" : "text-ink-soft hover:bg-paper-deep hover:text-ink"}`}
               >
-                <span className={`font-display leading-none ${link.sub ? "text-lg" : "text-xl"}`}>{link.name}</span>
+                <span className={`type-sub leading-none ${link.sub ? "text-lg" : ""}`}>{link.name}</span>
                 <span className="font-zh text-xs">{link.gloss}</span>
               </Link>
             );
@@ -244,8 +244,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
               className="flex items-baseline justify-between gap-4 border-b border-rule bg-accent py-3 pr-[calc(var(--corner)+0.75rem)] pl-3 text-on-accent md:pl-8"
               onClick={() => shop.dismissNotice()}
             >
-              <span className="font-display text-sm tracking-[0.16em] uppercase">{t("noticeOnline")}</span>
-              <span className="font-display text-xl tabular-nums">
+              <span className="type-tag">{t("noticeOnline")}</span>
+              <span className="type-sub tabular-nums">
                 {shop.notice.title}
                 <span className="ml-3 font-body text-base">{shop.notice.detail}</span>
               </span>
@@ -308,23 +308,23 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         <div className="flex flex-col">
           {/* Whose counter this is: on a phone the side menu that says so is not there. */}
           <p className="border-b-[3px] border-ink pb-3" data-testid="more-shop">
-            <span className="block font-display text-xl leading-tight">{session.shop.name}</span>
+            <span className="block type-sub leading-tight">{session.shop.name}</span>
             {session.shop.nameZh ? <span className="block font-zh text-accent-ink">{session.shop.nameZh}</span> : null}
-            <span className="mt-1 block text-sm text-ink-soft">
+            <span className="mt-1 block type-hint text-ink-soft">
               {t("signedInAs")} {session.support ? session.staff.name : session.staff.role === "owner" ? t("roleOwner") : session.staff.name || t("roleCounter")}
             </span>
           </p>
           {/* The views first, under the name of what they are views of. */}
-          {viewLinks.length > 0 ? <p className="pt-1 font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{t("navOrders")}</p> : null}
+          {viewLinks.length > 0 ? <p className="pt-1 type-label text-ink-soft">{t("navOrders")}</p> : null}
           {links.filter((link) => inMore(link.href)).map((link) => (
             <Link
               key={link.href}
               href={link.href}
               data-testid={link.sub ? "nav-view" : undefined}
-              className={`flex min-h-11 items-center justify-between border-b border-rule ${link.sub ? "pl-4" : ""}`}
+              className={`flex min-h-control items-center justify-between border-b border-rule ${link.sub ? "pl-4" : ""}`}
               onClick={() => setMore(false)}
             >
-              <span className={`font-display ${link.sub ? "text-lg" : "text-xl"}`}>{link.name}</span>
+              <span className={`type-sub ${link.sub ? "text-lg" : ""}`}>{link.name}</span>
               <span className="font-zh text-accent-ink">{link.gloss}</span>
             </Link>
           ))}
@@ -396,7 +396,7 @@ function LanguageToggle({
       <button
         type="button"
         aria-pressed={locale === "en"}
-        className={`min-h-11 cursor-pointer font-display text-sm ${locale === "en" ? "bg-ink text-paper" : "text-ink-soft"}`}
+        className={`min-h-control cursor-pointer font-display text-sm ${locale === "en" ? "bg-ink text-paper" : "text-ink-soft"}`}
         onClick={() => setLocale("en")}
       >
         {labelEn}
@@ -404,7 +404,7 @@ function LanguageToggle({
       <button
         type="button"
         aria-pressed={locale === "zh-Hant"}
-        className={`min-h-11 cursor-pointer font-zh text-sm ${locale === "zh-Hant" ? "bg-ink text-paper" : "text-ink-soft"}`}
+        className={`min-h-control cursor-pointer font-zh text-sm ${locale === "zh-Hant" ? "bg-ink text-paper" : "text-ink-soft"}`}
         onClick={() => setLocale("zh-Hant")}
       >
         {labelZh}

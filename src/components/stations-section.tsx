@@ -6,7 +6,7 @@ import { messageForError, useI18n } from "@/lib/i18n";
 import { useIsOwner, useShop } from "@/lib/shop-context";
 import { checkRemovals, checkStations, dishesByStation, MAX_STATIONS, MAX_STATION_NAME, newStationId } from "@/lib/stations";
 import type { Station } from "@/lib/types";
-import { Button } from "./ui";
+import { Button, IconButton } from "./ui";
 
 /** A row being edited. A new station has no id until it is saved. */
 type Row = { id: string | null; nameEn: string; nameZh: string };
@@ -67,16 +67,15 @@ export function StationsSection() {
       .finally(() => setBusy(false));
   };
 
-  const small = "min-h-11 min-w-11 cursor-pointer border border-rule px-2 font-display text-sm disabled:cursor-not-allowed disabled:opacity-40";
-  const field = "min-h-11 w-full border border-rule bg-paper-raised px-3 disabled:opacity-70";
+  const field = "field disabled:opacity-70";
 
   return (
-    <section aria-labelledby="stations-title" className="mt-10 max-w-3xl border-t border-rule pt-8" data-testid="stations-section">
-      <h2 id="stations-title" className="font-display text-2xl">
+    <section aria-labelledby="stations-title" className="mt-section max-w-list border-t border-rule pt-8" data-testid="stations-section">
+      <h2 id="stations-title" className="type-section">
         {t("stationsTitle")}
       </h2>
       <p className="mt-1 mb-4 text-ink-soft">{t("stationsLede")}</p>
-      {!isOwner ? <p className="mb-4 text-sm text-ink-soft" data-testid="stations-owner-only">{t("stationsOwnerOnly")}</p> : null}
+      {!isOwner ? <p className="mb-4 type-hint text-ink-soft" data-testid="stations-owner-only">{t("stationsOwnerOnly")}</p> : null}
       {rows.length === 0 ? (
         <p className="border-y border-rule py-6 text-ink-soft" data-testid="stations-none">
           {t("stationsNone")}
@@ -110,11 +109,9 @@ export function StationsSection() {
                 </div>
                 {isOwner ? (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      className={small}
+                    <IconButton
+                      label={`${t("menuCategoryUp")}: ${label}`}
                       disabled={busy || index === 0}
-                      aria-label={`${t("menuCategoryUp")}: ${label}`}
                       onClick={() =>
                         edit((list) => {
                           [list[index - 1], list[index]] = [list[index], list[index - 1]];
@@ -123,12 +120,10 @@ export function StationsSection() {
                       }
                     >
                       ↑
-                    </button>
-                    <button
-                      type="button"
-                      className={small}
+                    </IconButton>
+                    <IconButton
+                      label={`${t("menuCategoryDown")}: ${label}`}
                       disabled={busy || index === rows.length - 1}
-                      aria-label={`${t("menuCategoryDown")}: ${label}`}
                       onClick={() =>
                         edit((list) => {
                           [list[index + 1], list[index]] = [list[index], list[index + 1]];
@@ -137,19 +132,19 @@ export function StationsSection() {
                       }
                     >
                       ↓
-                    </button>
+                    </IconButton>
                     {/* A station still on dishes cannot go: they are moved first. */}
-                    <button
+                    <Button
                       type="button"
-                      className={small}
+                      variant="line"
                       disabled={busy || count > 0}
                       title={count > 0 ? t("stationsInUse") : undefined}
                       aria-label={`${t("menuCategoryRemove")}: ${label}`}
                       onClick={() => edit((list) => list.filter((_, at) => at !== index))}
                     >
                       {t("menuCategoryRemove")}
-                    </button>
-                    <span className="text-sm text-ink-soft" data-testid="station-dishes">
+                    </Button>
+                    <span className="type-hint text-ink-soft" data-testid="station-dishes">
                       {count} {t(count === 1 ? "stationsDish" : "stationsDishes")}
                     </span>
                   </div>
@@ -167,9 +162,9 @@ export function StationsSection() {
           <Button type="button" variant="accent" disabled={busy || draft === null} onClick={save}>
             {t("stationsSave")}
           </Button>
-          {draft !== null && !message ? <span className="text-sm text-ink-soft">{t("stationsUnsaved")}</span> : null}
+          {draft !== null && !message ? <span className="type-hint text-ink-soft">{t("stationsUnsaved")}</span> : null}
           {message ? (
-            <p className={`text-sm ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="stations-status">
+            <p className={`type-hint ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="stations-status">
               {message.text}
             </p>
           ) : null}

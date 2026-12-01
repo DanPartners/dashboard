@@ -73,7 +73,7 @@ export function MakeView({ view }: { view: View }) {
       {locked ? null : <PageTitle title={viewName(view, locale)} gloss={viewGloss(view, locale)} />}
       <TicketSounds place={view.id} />
       {view.columns.length === 0 ? (
-        <p className="mb-4 border-l-2 border-accent pl-3" data-testid="view-no-columns">
+        <p className="mb-4 notice" data-testid="view-no-columns">
           {t("viewNoColumns")}
         </p>
       ) : null}
@@ -84,11 +84,11 @@ export function MakeView({ view }: { view: View }) {
         onAll={() => writePersisted({ kitchenStations: [] })}
       />
       {error ? (
-        <p className="mt-3 border-l-2 border-accent pl-3" role="alert">
+        <p className="mt-3 notice" role="alert">
           {error}
         </p>
       ) : null}
-      {tickets.length === 0 ? <p className="mt-8 font-display text-2xl text-ink-soft">{t("kitchenEmpty")}</p> : null}
+      {tickets.length === 0 ? <p className="mt-section font-display text-2xl text-ink-soft">{t("kitchenEmpty")}</p> : null}
       <div className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] items-start gap-5">
         {tickets.map((ticket) => (
           <KitchenCard key={ticket.order.id} ticket={ticket} board={board} stations={stations} picked={picked} now={now} guard={guard} onError={setError} />
@@ -151,7 +151,7 @@ function KitchenCard({
             return (
               <span
                 key={section.station}
-                className={`font-display uppercase ${picked ? "text-3xl leading-none tracking-[0.06em] text-ink" : "text-base tracking-[0.1em] text-ink-soft"}`}
+                className={picked ? "font-display text-3xl leading-none tracking-[0.06em] text-ink uppercase" : "type-tag text-ink-soft"}
                 data-picked={picked ? "true" : "false"}
               >
                 {stationName(stations, section.station, locale)} <span className="font-zh normal-case">{stationGloss(stations, section.station, locale)}</span>
@@ -162,15 +162,15 @@ function KitchenCard({
 
       <div className="mt-3 flex items-center justify-between gap-3">
         <h3 className={`font-display leading-none ${forPicked ? "text-4xl" : "text-2xl"}`}>{orderLabel(order.number, t("numberWaiting"))}</h3>
-        <span className="px-2 py-1 font-display text-sm tracking-[0.12em] text-white uppercase" style={{ background: colour }}>
+        <span className="px-2 py-1 type-tag text-white" style={{ background: colour }}>
           {word}
         </span>
       </div>
-      <p className="mt-1 text-sm text-ink-soft">
+      <p className="mt-1 type-hint text-ink-soft">
         {ago(order.createdAt, now, locale, t("justNow"))} · {fulfilmentLabel(order, t)}
       </p>
-      {order.notes ? <p className="mt-2 border-l-4 border-accent pl-2 font-display text-lg">{order.notes}</p> : null}
-      {forPicked ? null : <p className="mt-2 text-sm italic text-ink-soft">{t("kitchenNotHere")}</p>}
+      {order.notes ? <p className="mt-2 notice-strong px-2 py-1 font-display text-lg">{order.notes}</p> : null}
+      {forPicked ? null : <p className="mt-2 type-hint italic text-ink-soft">{t("kitchenNotHere")}</p>}
 
       <div className="mt-3 space-y-3">
         {sections.map((section) => {
@@ -178,7 +178,7 @@ function KitchenCard({
           return (
             <section key={section.station} className={picked ? "" : "opacity-50"} data-picked={picked ? "true" : "false"}>
               {section.station ? (
-                <h4 className="font-display text-[0.72rem] tracking-[0.18em] text-ink-soft uppercase">{stationName(stations, section.station, locale)}</h4>
+                <h4 className="type-label text-ink-soft">{stationName(stations, section.station, locale)}</h4>
               ) : null}
               <ul>
                 {section.lines.map((line) => (
@@ -202,7 +202,7 @@ function KitchenCard({
       {next ? (
         <Button
           variant={forPicked ? "accent" : "line"}
-          className={`mt-4 w-full ${forPicked ? "min-h-11 text-lg" : ""}`}
+          className={`mt-4 w-full ${forPicked ? "min-h-control text-lg" : ""}`}
           disabled={busy}
           onClick={() => {
             const done = guard.run(() => shop.advanceOrder(order));

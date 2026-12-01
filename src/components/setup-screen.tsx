@@ -98,11 +98,11 @@ export function SetupScreen() {
 
   if (!view) {
     return (
-      <div className="max-w-2xl" data-testid="setup-loading">
+      <div className="max-w-read" data-testid="setup-loading">
         <PageTitle title={t("setupTitle")} />
         {loadError ? (
-          <div className="space-y-4">
-            <p className="border-l-2 border-accent pl-3" role="alert">
+          <div className="space-y-stack">
+            <p className="notice" role="alert">
               {cloudMessage(loadError, t)}
             </p>
             <Button
@@ -170,7 +170,7 @@ export function SetupScreen() {
     });
 
   return (
-    <div className="max-w-2xl" data-testid="setup" data-step={view}>
+    <div className="max-w-read" data-testid="setup" data-step={view}>
       <PageTitle title={t("setupTitle")} />
       {view === "done" ? null : (
         <div className="mb-6">
@@ -203,7 +203,7 @@ export function SetupScreen() {
         {view === "done" ? <DoneStep flow={flow} skipped={skipped} onFinish={() => void finish()} /> : null}
       </div>
       {error ? (
-        <p className="mt-4 border-l-2 border-accent pl-3 text-sm" role="alert" data-testid="setup-error">
+        <p className="mt-4 notice type-hint" role="alert" data-testid="setup-error">
           {error}
         </p>
       ) : null}
@@ -275,7 +275,7 @@ function TypeStep({ flow }: { flow: SetupFlow }) {
       <div role="radiogroup" aria-label={t("setupFlowTitle")} className="space-y-6">
         {FLOW_GROUPS.map((group) => (
           <section key={group.title} aria-label={t(group.title)}>
-            <h3 className="mb-2 font-display text-sm tracking-[0.16em] text-ink-soft uppercase">{t(group.title)}</h3>
+            <h3 className="mb-2 type-label text-ink-soft">{t(group.title)}</h3>
             <div className="grid gap-3 sm:grid-cols-2">
               {group.flows.map((option) => {
                 const on = selected === option.flow;
@@ -285,7 +285,7 @@ function TypeStep({ flow }: { flow: SetupFlow }) {
                     className={`flex cursor-pointer flex-col border-2 p-4 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${on ? "border-ink bg-paper-deep" : "border-rule bg-paper-raised"} ${locked ? "cursor-not-allowed opacity-60" : ""}`}
                     data-testid={`setup-flow-${option.flow}`}
                   >
-                    <span className="flex items-center gap-3 font-display text-xl leading-tight">
+                    <span className="flex items-center gap-3 type-sub leading-tight">
                       <input
                         type="radio"
                         name="setup-flow"
@@ -302,7 +302,7 @@ function TypeStep({ flow }: { flow: SetupFlow }) {
                     </span>
                     <span className="mt-2 block text-ink-soft">{t(option.hint)}</span>
                     {/* How it is paid, set apart: the part owners choose a template by. */}
-                    <span className="mt-2 block border-t border-rule pt-2 text-sm">{t(option.pays)}</span>
+                    <span className="mt-2 block border-t border-rule pt-2 type-hint">{t(option.pays)}</span>
                   </label>
                 );
               })}
@@ -311,12 +311,12 @@ function TypeStep({ flow }: { flow: SetupFlow }) {
         ))}
       </div>
       {loadError ? (
-        <p className="border-l-2 border-accent pl-3 text-sm" role="alert">
+        <p className="notice type-hint" role="alert">
           {cloudMessage(loadError, t)}
         </p>
       ) : null}
       {note ? (
-        <p className="border-l-2 border-accent pl-3 text-sm" role="status" data-testid="setup-type-note">
+        <p className="notice type-hint" role="status" data-testid="setup-type-note">
           {note}
         </p>
       ) : null}
@@ -350,7 +350,7 @@ function DetailsStep({ flow }: { flow: SetupFlow }) {
 
   return (
     <StepFrame step="details" title={t("setupDetailsTitle")} lede={t("setupDetailsLede")} flow={flow} onContinue={() => void save()} form>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-stack sm:grid-cols-2">
         <TextField name="setup-name" label={t("shopDetailsName")} value={name} maxLength={80} onChange={(event) => setName(event.target.value)} required />
         <TextField name="setup-name-zh" label={t("shopDetailsNameZh")} value={nameZh} maxLength={40} onChange={(event) => setNameZh(event.target.value)} />
         <TextField name="setup-address" label={t("shopDetailsAddress")} value={address} maxLength={200} autoComplete="street-address" onChange={(event) => setAddress(event.target.value)} />
@@ -411,14 +411,14 @@ function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: Setup
           </svg>
         </span>
         <div className="done-words">
-          <h2 className="font-display text-3xl leading-tight">{t("setupDoneNow")}</h2>
-          <p className="mt-1 max-w-xl text-lg text-ink-soft">{t("setupDoneLede")}</p>
+          <h2 className="type-section">{t("setupDoneNow")}</h2>
+          <p className="mt-1 max-w-form type-lede text-ink-soft">{t("setupDoneLede")}</p>
         </div>
       </div>
 
       {steps.length > 0 ? (
         <section aria-labelledby="setup-next" data-testid="setup-next">
-          <h3 id="setup-next" className="step-arrive font-display text-sm tracking-[0.16em] text-ink-soft uppercase" style={delay(0)}>
+          <h3 id="setup-next" className="step-arrive type-label text-ink-soft" style={delay(0)}>
             {t("setupDoneNext")}
           </h3>
           <ol className="mt-2 space-y-2">
@@ -433,7 +433,7 @@ function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: Setup
                     {step.state === "ready" ? "✓" : ""}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="font-display text-xl leading-tight">{t(step.title)}</p>
+                    <p className="type-sub leading-tight">{t(step.title)}</p>
                     <p className="mt-1 text-ink-soft">{t(step.body)}</p>
                     {step.id === "link" ? (
                       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -444,7 +444,7 @@ function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: Setup
                           href={address}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className={`inline-flex min-h-11 items-center px-4 font-display ${step.state === "ready" ? "bg-accent text-on-accent" : "border border-rule"}`}
+                          className={`inline-flex min-h-control items-center px-4 font-display ${step.state === "ready" ? "bg-accent text-on-accent" : "border border-rule"}`}
                           data-testid="next-link-open"
                         >
                           {t("nextOpen")}
@@ -454,7 +454,7 @@ function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: Setup
                         </Button>
                       </div>
                     ) : step.href ? (
-                      <Link href={step.href} className="mt-2 inline-flex min-h-11 items-center font-display text-accent-ink underline" data-testid={`next-${step.id}-go`}>
+                      <Link href={step.href} className="mt-2 inline-flex min-h-control items-center font-display text-accent-ink underline" data-testid={`next-${step.id}-go`}>
                         {t(step.title)} ›
                       </Link>
                     ) : null}
@@ -468,11 +468,11 @@ function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: Setup
 
       {later.length > 0 ? (
         <div className="step-arrive" style={delay(steps.length + 1)} data-testid="setup-later">
-          <p className="font-display text-lg">{t("setupDoneLater")}</p>
+          <p className="type-sub">{t("setupDoneLater")}</p>
           <ul className="mt-2 divide-y divide-rule border-y border-rule">
             {later.map((step) => (
               <li key={step}>
-                <Link href={LATER[step].href} className="flex min-h-11 items-center justify-between gap-3 py-2 text-accent-ink underline">
+                <Link href={LATER[step].href} className="flex min-h-control items-center justify-between gap-3 py-2 text-accent-ink underline">
                   <span>{t(LATER[step].label)}</span>
                   <span aria-hidden>›</span>
                 </Link>
@@ -485,7 +485,7 @@ function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: Setup
         <Button type="button" variant="line" disabled={flow.busy} onClick={() => void flow.run(flow.back)} data-testid="setup-back">
           {t("setupBack")}
         </Button>
-        <Button type="button" variant="accent" className="min-h-11 px-4 sm:min-w-48" disabled={flow.busy} onClick={onFinish} data-testid="setup-finish">
+        <Button type="button" variant="accent" className="min-h-control px-4 sm:min-w-48" disabled={flow.busy} onClick={onFinish} data-testid="setup-finish">
           {flow.busy ? t("setupFinishing") : t("setupDoneButton")}
         </Button>
       </div>

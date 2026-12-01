@@ -37,7 +37,7 @@ export function SettingsReadOnlyNote({ className = "" }: { className?: string })
   const copy = useSettingsReadOnly();
   if (!copy) return null;
   return (
-    <p className={`max-w-xl border-l-2 border-accent pl-3 ${className}`} role="status" data-testid="settings-read-only" data-reason={shop.settingsAccess}>
+    <p className={`max-w-form notice ${className}`} role="status" data-testid="settings-read-only" data-reason={shop.settingsAccess}>
       {t(copy)}
     </p>
   );
@@ -54,19 +54,19 @@ export function SettingsIndex() {
   // Until the guided setup is finished, a way back to it.
   const setupPending = useSetupPending();
   return (
-    <div className="max-w-3xl" data-testid="settings-index">
+    <div className="max-w-list" data-testid="settings-index">
       <PageTitle title={t("settingsTitle")} gloss={locale === "zh-Hant" ? "Settings" : "設定"} />
       <p className="-mt-2 mb-6 text-ink-soft">{t(isOwner ? "settingsLede" : "settingsPinNote")}</p>
       {isOwner ? <SettingsReadOnlyNote className="mb-6" /> : null}
       {setupPending ? (
         <Link
           href={SETUP_ROUTE}
-          className="mb-6 flex min-h-11 items-center gap-4 border-l-[6px] border-accent bg-paper-raised px-4 py-3 hover:bg-paper-deep"
+          className="mb-6 flex min-h-control items-center gap-4 notice-strong hover:bg-paper-deep"
           data-testid="finish-setup-link"
         >
           <span className="min-w-0 flex-1">
-            <span className="block font-display text-xl leading-tight">{t("setupSettingsLink")}</span>
-            <span className="block text-sm text-ink-soft">{t("setupSettingsLinkHint")}</span>
+            <span className="block type-sub leading-tight">{t("setupSettingsLink")}</span>
+            <span className="block type-hint text-ink-soft">{t("setupSettingsLinkHint")}</span>
           </span>
           <span aria-hidden className="font-display text-2xl text-ink-soft">
             ›
@@ -78,16 +78,16 @@ export function SettingsIndex() {
           <li key={section.id}>
             <Link
               href={settingsRoute(section.id)}
-              className="flex min-h-11 items-center gap-4 px-1 py-3 hover:bg-paper-deep active:bg-paper-deep"
+              className="flex min-h-control items-center gap-4 px-1 py-3 hover:bg-paper-deep active:bg-paper-deep"
               data-testid="settings-section"
               data-section={section.id}
             >
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline gap-2">
-                  <span className="font-display text-xl leading-tight">{t(section.label)}</span>
+                  <span className="type-sub leading-tight">{t(section.label)}</span>
                   <span className="font-zh text-sm text-ink-soft">{t(section.gloss)}</span>
                 </span>
-                <span className="block text-sm text-ink-soft">{t(section.hint)}</span>
+                <span className="block type-hint text-ink-soft">{t(section.hint)}</span>
               </span>
               <span aria-hidden className="font-display text-2xl text-ink-soft">
                 ›
@@ -117,7 +117,7 @@ export function SettingsFrame({ section, sub, children }: { section: SettingsSec
     <div data-testid="settings-page" data-section={section}>
       <PageTitle className="mb-4" title={sub ? t(sub.label) : t(entry.label)} gloss={sub ? t(sub.gloss) : t(entry.gloss)} />
       <p className="no-print mb-6">
-        <Link href={parent.href} className="inline-flex min-h-11 items-center font-display text-ink-soft underline" data-testid="settings-back">
+        <Link href={parent.href} className="inline-flex min-h-control items-center font-display text-ink-soft underline" data-testid="settings-back">
           ← {parent.label}
         </Link>
       </p>
@@ -130,7 +130,7 @@ export function SettingsFrame({ section, sub, children }: { section: SettingsSec
           </fieldset>
         </>
       ) : (
-        <p className="max-w-xl border-l-2 border-accent pl-3" data-testid="settings-owner-only">
+        <p className="max-w-form notice" data-testid="settings-owner-only">
           {t("settingsOwnerOnly")}
         </p>
       )}
@@ -144,9 +144,9 @@ export function ShopSettings() {
   const [themeOpen, setThemeOpen] = useState(false);
   const readOnly = useSettingsReadOnly() !== null;
   return (
-    <div className="max-w-3xl">
+    <div className="max-w-list">
       <section aria-labelledby="theme-title" className="no-print" data-testid="theme-section">
-        <h2 id="theme-title" className="font-display text-2xl">
+        <h2 id="theme-title" className="type-section">
           {t("themeSection")}
         </h2>
         <p className="mt-1 mb-4 text-ink-soft">{t("themeSectionLede")}</p>
@@ -184,21 +184,21 @@ export function IntegrationsList() {
     { id: "uber", name: "uberName", what: "uberWhat", state: uber },
   ];
   return (
-    <div className="max-w-3xl">
-      <p className="mb-6 max-w-xl text-ink-soft">{t("integrationsLede")}</p>
+    <div className="max-w-list">
+      <p className="mb-6 max-w-form text-ink-soft">{t("integrationsLede")}</p>
       <ul className="divide-y divide-rule border-y border-rule">
         {rows.map((row) => (
           <li key={row.id}>
             <Link
               href={`${settingsRoute("integrations")}/${row.id}`}
-              className="flex min-h-11 items-center gap-4 px-1 py-3 hover:bg-paper-deep active:bg-paper-deep"
+              className="flex min-h-control items-center gap-4 px-1 py-3 hover:bg-paper-deep active:bg-paper-deep"
               data-testid="integration"
               data-integration={row.id}
               data-state={row.state}
             >
               <span className="min-w-0 flex-1">
-                <span className="block font-display text-xl leading-tight">{t(row.name)}</span>
-                <span className="block text-sm text-ink-soft">{t(row.what)}</span>
+                <span className="block type-sub leading-tight">{t(row.name)}</span>
+                <span className="block type-hint text-ink-soft">{t(row.what)}</span>
               </span>
               <span
                 className={`shrink-0 font-display text-sm ${row.state === "connected" ? "text-ink" : row.state === "attention" ? "text-accent-ink" : "text-ink-soft"}`}
