@@ -121,7 +121,7 @@ The Playwright suites in `e2e/` come in three groups, by what they need. A test 
 | A Dan cloud | A running cloud that allows this dashboard, the dashboard started with `NEXT_PUBLIC_DAN_CLOUD_URL` pointing at it, and the cloud's command (see the top of `e2e/accounts.spec.ts`) | the same, with `DAN_E2E_ACCOUNTS=1 DAN_E2E_CLOUD=… DAN_E2E_CLOUD_BIN=…` |
 | A shop's own machine | A shop server started from a shop's key, and for some a stand-in printer, Stripe or Uber (below) | the same, with `DAN_E2E_SERVER_URL=…` and the rest |
 
-On 1 Dec 2026 (DAN-84) the first two groups were brought up to date with the screens and pass: 38 tests, with `e2e/phone.spec.ts` new for the dashboard on a phone. The third group (28 tests) was updated where it shared stale steps but **was not run**: its notes below still name `dan-server init --demo`, which is gone (a shop server starts from a key, `dan-server setup`), and `e2e/uber.spec.ts`, `e2e/deal.spec.ts` and `e2e/sounds-real.spec.ts` still drive the customer's checkout as one page, which it no longer is (DAN-76).
+On 1 Dec 2026 (DAN-84) the first two groups were brought up to date with the screens and pass: 35 tests, with `e2e/phone.spec.ts` new for the dashboard on a phone. The third group (28 tests) was updated where it shared stale steps but **was not run**: its notes below still name `dan-server init --demo`, which is gone (a shop server starts from a key, `dan-server setup`), and `e2e/uber.spec.ts`, `e2e/deal.spec.ts` and `e2e/sounds-real.spec.ts` still drive the customer's checkout as one page, which it no longer is (DAN-76).
 
 Things to know when running them:
 
