@@ -345,6 +345,7 @@ const ACTIONS: Record<string, CopyKey> = {
  * dish-menu names are what activity recorded before it is stored under.
  */
 const ACTION_WORDS: Record<string, string> = {
+  setBoardPreset: "Change order columns",
   createItem: "Create menu item",
   updateItem: "Update menu item",
   deleteItem: "Delete menu item",

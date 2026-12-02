@@ -5,7 +5,7 @@ import { SoundsSection } from "@/components/sounds-section";
 import { StationsSection } from "@/components/stations-section";
 import { ViewsSection } from "@/components/views-section";
 
-export const metadata: Metadata = { title: "Order flow · Settings" };
+export const metadata: Metadata = { title: "Order columns · Settings" };
 
 export default function FlowSettingsPage() {
   return (

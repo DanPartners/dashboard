@@ -35,7 +35,7 @@ import type {
 import { DAN_PRODUCT, DEFAULT_STATIONS } from "./types";
 import { normalizeTheme, type ThemeChoice } from "./theme";
 import { DEFAULT_SETUP, normalised, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "./ordering";
-import { DEFAULT_BOARD, type Board, type BoardPreview } from "./board";
+import { DEFAULT_BOARD, type Board, type BoardPreset } from "./board";
 import { DEFAULT_TRIGGERS, TRIGGER_FIELDS, type Triggers } from "./triggers";
 import type { PaidWith } from "./paying";
 import { kitchenAndPass, VIEW_FIELDS, type View } from "./views";
@@ -749,8 +749,17 @@ export class GraphQLDanClient implements DanClient {
     return data.resetTriggers;
   }
 
-  /** The owner's board columns. A shop server from before them: the four defaults. */
+  /**
+   * The shop's board: its column preset and the preset's columns (DAN-90).
+   * A cloud from before presets: the columns alone; from before columns: the defaults.
+   */
   async getBoard(): Promise<Board> {
+    try {
+      const data = await this.run<{ board: Board }>(`query Board { board { preset columns { ${BOARD_COLUMN} } } }`);
+      return data.board;
+    } catch (error) {
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+    }
     try {
       const data = await this.run<{ board: Board }>(`query Board { board { columns { ${BOARD_COLUMN} } } }`);
       return data.board;
@@ -760,27 +769,10 @@ export class GraphQLDanClient implements DanClient {
     }
   }
 
-  /** Owner only. What saving these columns would do to the tickets on the board now. */
-  async previewBoard(board: Board): Promise<BoardPreview> {
-    const data = await this.run<{ previewBoard: BoardPreview }>(
-      "query PreviewBoard($columns: [BoardColumnInput!]!) { previewBoard(columns: $columns) { moves { fromColumn toColumn tickets } stuckTickets } }",
-      { columns: board.columns },
-    );
-    return data.previewBoard;
-  }
-
-  /** Owner only. `moveTickets`: the owner agreed to move tickets out of removed columns. */
-  async updateBoard(board: Board, moveTickets: boolean): Promise<Board> {
-    const data = await this.run<{ updateBoard: Board }>(
-      `mutation SaveBoard($columns: [BoardColumnInput!]!, $moveTickets: Boolean) { updateBoard(columns: $columns, moveTickets: $moveTickets) { columns { ${BOARD_COLUMN} } } }`,
-      { columns: board.columns, moveTickets },
-    );
-    return data.updateBoard;
-  }
-
-  async resetBoard(): Promise<Board> {
-    const data = await this.run<{ resetBoard: Board }>(`mutation ResetBoard { resetBoard { columns { ${BOARD_COLUMN} } } }`);
-    return data.resetBoard;
+  /** Owner only. Picks the board's column preset; tickets in the second column move to the new one's (DAN-90). */
+  async setBoardPreset(preset: BoardPreset): Promise<Board> {
+    const data = await this.run<{ setBoardPreset: Board }>(`mutation SetBoardPreset($preset: BoardPreset!) { setBoardPreset(preset: $preset) { preset columns { ${BOARD_COLUMN} } } }`, { preset });
+    return data.setBoardPreset;
   }
 
   /** Moves a ticket to the next column. A shop server from before columns: by status. */

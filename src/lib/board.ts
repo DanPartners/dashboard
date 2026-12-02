@@ -1,11 +1,12 @@
-import { DanError } from "./errors";
 import { CONTRAST, ensureContrast } from "./theme";
 import type { Order, OrderSource, OrderStatus } from "./types";
 
 /**
- * The orders board: the owner's columns, left to right. The shop server
- * holds it and enforces its rules; this mirrors them for the demo and so
- * the screen can say what is wrong before saving.
+ * The orders board: the shop's columns, left to right, from one of two
+ * presets (RK, 1 Dec 2026, DAN-90): New, Preparing, Ready, Served; or, for a
+ * shop working alongside its own till, New, Imported, Ready, Collected.
+ * There is no column editor. The shop's rules hold the preset; this mirrors
+ * them for the demo.
  *
  * An order's status is the role of the furthest column it has reached; its
  * `column` is where it sits. One without a column sits in the first column
@@ -23,26 +24,40 @@ export type BoardColumn = {
   colour: string;
 };
 
-export type Board = { columns: BoardColumn[] };
+/** `standard`: New, Preparing, Ready, Served. `own_till`: New, Imported, Ready, Collected. */
+export type BoardPreset = "standard" | "own_till";
 
-/** What saving a board would do to the tickets on it now. */
-export type BoardPreview = {
-  moves: { fromColumn: string; toColumn: string; tickets: number }[];
-  /** Tickets that would have to go back a step: the save is refused. */
-  stuckTickets: number;
-};
+/** `preset` is left out by a Dan cloud from before presets. */
+export type Board = { columns: BoardColumn[]; preset?: BoardPreset };
 
-export const MAX_COLUMNS = 8;
 export const ROLES: ColumnRole[] = ["incoming", "in_progress", "ready", "completed"];
+export const PRESETS: BoardPreset[] = ["standard", "own_till"];
 
-export const DEFAULT_BOARD: Board = {
-  columns: [
-    { id: "new", nameEn: "New", nameZh: "新單", role: "incoming", colour: "#1f9d55" },
-    { id: "preparing", nameEn: "Preparing", nameZh: "製作中", role: "in_progress", colour: "#2f6fdb" },
-    { id: "ready", nameEn: "Ready", nameZh: "可取", role: "ready", colour: "#d7372a" },
-    { id: "completed", nameEn: "Completed", nameZh: "完成", role: "completed", colour: "#8a8a8a" },
-  ],
-};
+/** A preset's columns, as the shop's rules have them. Only the second column's id differs, so tickets keep their place. */
+export function boardFor(preset: BoardPreset): Board {
+  const ownTill = preset === "own_till";
+  return {
+    preset,
+    columns: [
+      { id: "new", nameEn: "New", nameZh: "新單", role: "incoming", colour: "#1f9d55" },
+      ownTill
+        ? { id: "imported", nameEn: "Imported", nameZh: "已入單", role: "in_progress", colour: "#2f6fdb" }
+        : { id: "preparing", nameEn: "Preparing", nameZh: "製作中", role: "in_progress", colour: "#2f6fdb" },
+      { id: "ready", nameEn: "Ready", nameZh: "可取", role: "ready", colour: "#d7372a" },
+      ownTill
+        ? { id: "completed", nameEn: "Collected", nameZh: "已取", role: "completed", colour: "#8a8a8a" }
+        : { id: "completed", nameEn: "Served", nameZh: "已出餐", role: "completed", colour: "#8a8a8a" },
+    ],
+  };
+}
+
+/** Which preset a board is: the second only with its Imported column. */
+export function presetOf(board: Board): BoardPreset {
+  return board.preset ?? (board.columns.some((column) => column.id === "imported") ? "own_till" : "standard");
+}
+
+/** The first preset: every shop starts with it. */
+export const DEFAULT_BOARD: Board = boardFor("standard");
 
 const RANK: Record<ColumnRole, number> = { incoming: 0, in_progress: 1, ready: 2, completed: 3 };
 
@@ -113,51 +128,11 @@ export function columnGloss(column: BoardColumn, locale: string): string {
   return locale === "zh-Hant" ? en : zh;
 }
 
-/** A new column's id. */
-export function newColumnId(): string {
-  const letters = "abcdefghijklmnopqrstuvwxyz0123456789";
-  let id = "col-";
-  for (let i = 0; i < 6; i++) id += letters[Math.floor(Math.random() * letters.length)];
-  return id;
-}
-
-/** The server's checks on a board, with its codes. Returns it tidied. */
-export function checkBoard(board: Board): Board {
-  const count = board.columns.length;
-  if (count < 2 || count > MAX_COLUMNS) throw new DanError("board_size", `A board has 2 to ${MAX_COLUMNS} columns.`);
-  const seen = new Set<string>();
-  const columns = board.columns.map((column) => {
-    const id = column.id.trim();
-    if (!/^[a-z0-9_-]{1,32}$/.test(id) || seen.has(id)) throw new DanError("board_ids", "Each column needs its own id.");
-    seen.add(id);
-    const tidy = (name: string) => name.trim().split(/\s+/).filter(Boolean).join(" ");
-    const nameEn = tidy(column.nameEn);
-    const nameZh = tidy(column.nameZh);
-    if ((!nameEn && !nameZh) || [...nameEn].length > 24 || [...nameZh].length > 24) {
-      throw new DanError("board_name", "Give each column a name, up to 24 characters.");
-    }
-    const colour = column.colour.trim().toLowerCase();
-    if (!/^#[0-9a-f]{6}$/.test(colour)) throw new DanError("board_colour", "Pick a colour for each column.");
-    return { id, nameEn, nameZh, role: column.role, colour };
-  });
-  const roles = columns.map((column) => column.role);
-  const howMany = (role: ColumnRole) => roles.filter((r) => r === role).length;
-  const flows = roles.every((role, i) => i === 0 || RANK[roles[i - 1]] <= RANK[role]);
-  if (howMany("incoming") !== 1 || howMany("completed") !== 1 || howMany("ready") === 0 || !flows) {
-    throw new DanError("board_roles", "The board runs New first, then any in-progress columns, at least one ready column, and Completed last.");
-  }
-  return { columns };
-}
-
-/** Reads a saved board leniently: anything broken is the default. */
+/** Reads a saved board as the shop's rules do: always one of the presets, an owner's own board from before being the first. */
 export function normalizeBoard(value: unknown): Board {
-  try {
-    const board = value as Board;
-    if (!board || !Array.isArray(board.columns)) return DEFAULT_BOARD;
-    return checkBoard(board);
-  } catch {
-    return DEFAULT_BOARD;
-  }
+  const board = value as Board | null;
+  if (!board || !Array.isArray(board.columns)) return DEFAULT_BOARD;
+  return boardFor(presetOf(board));
 }
 
 export type PlannedMove = { orderId: string; from: string; to: string };
@@ -187,15 +162,6 @@ export function planMoves(old: Board, next: Board, orders: Order[]): { moves: Pl
     else stuck++;
   }
   return { moves, stuck };
-}
-
-export function summarise(moves: PlannedMove[]): BoardPreview["moves"] {
-  const counts = new Map<string, number>();
-  for (const move of moves) counts.set(`${move.from}\u0000${move.to}`, (counts.get(`${move.from}\u0000${move.to}`) ?? 0) + 1);
-  return [...counts.entries()].map(([key, tickets]) => {
-    const [fromColumn, toColumn] = key.split("\u0000");
-    return { fromColumn, toColumn, tickets };
-  });
 }
 
 /**

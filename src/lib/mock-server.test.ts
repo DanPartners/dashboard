@@ -377,17 +377,18 @@ describe("graphql client", () => {
     await expect(server.updateTriggers({ triggers: [{ ...chime, views: ["nowhere"] }] })).rejects.toMatchObject({ code: "triggers_views" });
     await server.updateTriggers({ triggers: [...(await server.getTriggers()).triggers, { ...chime, views: ["packing"] }] });
 
-    // A new in-progress column joins the views that showed the whole of that stage.
-    const board = await server.getBoard();
-    const columns = [...board.columns.slice(0, 2), { id: "plating", nameEn: "Plating", nameZh: "", role: "in_progress" as const, colour: "#7a4fd0" }, ...board.columns.slice(2)];
-    await server.updateBoard({ columns }, false);
+    // The other preset: the views that showed Preparing show Imported instead (DAN-90).
+    await server.setBoardPreset("own_till");
     const after = await server.getViews();
-    expect(after[0].columns).toEqual(["new", "preparing", "plating", "ready"]);
-    expect(after[3].columns).toEqual(["preparing", "plating"]);
+    expect(after[0].columns).toEqual(["new", "imported", "ready"]);
+    expect(after[3].columns).toEqual(["imported"]);
     expect(after[1].columns).toEqual(["ready"]);
+    await server.setBoardPreset("standard");
+    const back = await server.getViews();
+    expect(back[3].columns).toEqual(["preparing"]);
 
     // The packing view goes, and its sound with it.
-    await server.updateViews(after.slice(0, 2));
+    await server.updateViews(back.slice(0, 2));
     expect((await server.getTriggers()).triggers.map((trigger) => trigger.id)).toEqual(["kitchen-ding"]);
     expect((await server.resetViews()).map((view) => view.id)).toEqual(["kitchen", "pass", "checkout"]);
   });

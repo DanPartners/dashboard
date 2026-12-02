@@ -14,7 +14,7 @@ import { GraphQLDanClient, orderFields, pingServer, uploadMenuPhoto, type Courie
 import { shrinkPhoto } from "./photos";
 import { expectMine, noteBoard, seeOrder } from "./arrivals";
 import { normalizeTriggers, onlyOn, type Triggers } from "./triggers";
-import { backStep, columnOf, DEFAULT_BOARD, nextAfter, normalizeBoard, statusAfter, type Board, type BoardPreview } from "./board";
+import { backStep, columnOf, DEFAULT_BOARD, nextAfter, normalizeBoard, statusAfter, type Board, type BoardPreset } from "./board";
 import { normalizeWords, setWordsInUse, type Words, type WordsInput } from "./words";
 import { normalizeSetup, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "./ordering";
 import { live } from "./live";
@@ -150,13 +150,11 @@ type ShopContextValue = {
   advanceOrder: (order: Order) => Promise<void>;
   /** Sends a ticket back one column, within the same stage. */
   sendBack: (order: Order) => Promise<void>;
-  /** Owner only: the board's columns. `moveTickets`: the owner agreed to move tickets out of removed columns. */
-  previewBoard: (board: Board) => Promise<BoardPreview>;
-  saveBoard: (board: Board, moveTickets: boolean) => Promise<Board>;
+  /** Owner only: the board's column preset (DAN-90). */
+  setBoardPreset: (preset: BoardPreset) => Promise<Board>;
   /** Owner only: the ticket sounds. */
   saveTriggers: (triggers: Triggers) => Promise<Triggers>;
   resetTriggers: () => Promise<Triggers>;
-  resetBoard: () => Promise<Board>;
   /** Courier requests and changes to a delivery; cancelling an order. */
   courierAction: (action: CourierAction, id: string) => Promise<void>;
   createCustomer: (input: { phone: string; name: string }) => Promise<Customer>;
@@ -994,17 +992,11 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         await new GraphQLDanClient(end.url, end.token).moveOrder(order.id, back.id, order.status);
         await refreshRemote();
       },
-      async previewBoard(board) {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.previewBoard(board));
+      async setBoardPreset(preset) {
+        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.setBoardPreset(preset));
         const end = settingsEndpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        return new GraphQLDanClient(end.url, end.token).previewBoard(board);
-      },
-      async saveBoard(board, moveTickets) {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.updateBoard(board, moveTickets));
-        const end = settingsEndpointFor(getSnapshot().session);
-        if (!end) throw new Error("Sign in first.");
-        const saved = await new GraphQLDanClient(end.url, end.token).updateBoard(board, moveTickets);
+        const saved = await new GraphQLDanClient(end.url, end.token).setBoardPreset(preset);
         await afterSettings(end);
         return saved;
       },
@@ -1022,14 +1014,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         if (!end) throw new Error("Sign in first.");
         const saved = await new GraphQLDanClient(end.url, end.token).resetTriggers();
         setRemote((current) => (current ? { ...current, triggers: saved } : current));
-        return saved;
-      },
-      async resetBoard() {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.resetBoard());
-        const end = settingsEndpointFor(getSnapshot().session);
-        if (!end) throw new Error("Sign in first.");
-        const saved = await new GraphQLDanClient(end.url, end.token).resetBoard();
-        await afterSettings(end);
         return saved;
       },
       async courierAction(action, id) {

@@ -54,7 +54,7 @@ test("in the demo, the owner adds a view, locks a tablet to it, gives it a sound
   await expect(kitchen.getByLabel("Name: Kitchen")).toHaveValue("Kitchen");
   await expect(kitchen.getByLabel("Make: Kitchen")).toBeChecked();
   for (const column of ["New", "Preparing", "Ready"]) await expect(kitchen.getByLabel(`${column}: Kitchen`)).toBeChecked();
-  await expect(kitchen.getByLabel("Completed: Kitchen")).not.toBeChecked();
+  await expect(kitchen.getByLabel("Served: Kitchen")).not.toBeChecked();
   const pass = section.locator('[data-view="pass"]');
   await expect(pass.getByLabel("Hand over: Pass")).toBeChecked();
   await expect(pass.getByLabel("Ready: Pass")).toBeChecked();
@@ -129,16 +129,14 @@ test("in the demo, the owner adds a view, locks a tablet to it, gives it a sound
   expect(await played(kitchenTablet)).toEqual([]);
   await expect(tablet.getByTestId("kitchen-ticket")).toHaveCount(inPacking + 1);
 
-  // The board gains a second in-progress column. Kitchen and Packing each showed the
-  // whole of that stage, so they take the new column too; the pass does not.
+  // The other column preset (DAN-90): Kitchen and Packing showed Preparing, so they
+  // show Imported instead; the pass does not.
   await openSettings(page, "flow");
-  await page.getByRole("button", { name: "Add a column" }).click();
-  await page.getByLabel("English name 3").fill("Boxing");
-  await page.getByRole("button", { name: "Save board" }).click();
-  await expect(page.getByTestId("board-message")).toHaveText("Board saved. Every tablet follows.");
-  await expect(kitchen.getByLabel("Boxing: Kitchen")).toBeChecked();
-  await expect(section.locator('[data-view="packing"]').getByLabel("Boxing: Packing")).toBeChecked();
-  await expect(pass.getByLabel("Boxing: Pass")).not.toBeChecked();
+  await page.getByTestId("board-preset-own_till").click();
+  await expect(page.getByTestId("board-message")).toHaveText("Saved. Every screen now shows these columns.");
+  await expect(kitchen.getByLabel("Imported: Kitchen")).toBeChecked();
+  await expect(section.locator('[data-view="packing"]').getByLabel("Imported: Packing")).toBeChecked();
+  await expect(pass.getByLabel("Imported: Pass")).not.toBeChecked();
 
   // Packing goes: out of the menu, and its sound with it. A tablet on it is told.
   await section.getByRole("button", { name: "Remove: Packing" }).click();
@@ -169,7 +167,7 @@ test("in the demo, the owner adds a view, locks a tablet to it, gives it a sound
   // Reset gives the three a restaurant starts with, Checkout among them (DAN-75).
   await expect(rows).toHaveCount(3);
   await expect(section.locator('[data-view="checkout"]')).toBeVisible();
-  await expect(kitchen.getByLabel("Boxing: Kitchen")).toBeChecked();
+  await expect(kitchen.getByLabel("Imported: Kitchen")).toBeChecked();
   await expect(page.getByRole("link", { name: /^Kitchen/ })).toBeVisible();
 });
 
@@ -204,7 +202,7 @@ test("a restaurant in the cloud starts with Kitchen, Pass and Checkout", async (
   await expect(page.getByRole("link", { name: /^Kitchen/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /^Pass/ })).toBeVisible();
   await openSettings(page, "flow");
-  await expect(page.getByTestId("board-columns").locator("> li")).toHaveCount(4);
+  await expect(page.getByTestId("board-presets")).toHaveAttribute("data-preset", "standard");
   const section = page.getByTestId("views-section");
   // Checkout came with paying in person (DAN-75): the bills still to pay.
   await expect(page.getByRole("link", { name: /^Checkout/ })).toBeVisible();

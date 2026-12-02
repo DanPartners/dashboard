@@ -4,7 +4,7 @@ import { applyEdit, cancelPlan, courierBooked, type Applied, type OrderEdit, typ
 import { historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
 import { checkPlaces, checkTriggers, DEFAULT_TRIGGERS, normalizeTriggers, onlyOn, type Triggers } from "./triggers";
 import { checkViews, followBoard, normalizeViews, restaurantViews, type View } from "./views";
-import { checkBoard, columnOf, DEFAULT_BOARD, nextAfter, normalizeBoard, planMoves, roleOf, startFor, statusAfter, statusOf, summarise, type Board, type BoardPreview, type PlannedMove } from "./board";
+import { boardFor, columnOf, DEFAULT_BOARD, nextAfter, normalizeBoard, planMoves, roleOf, startFor, statusAfter, statusOf, type Board, type BoardPreset, type PlannedMove } from "./board";
 import { bankIsEmpty, checkedBank, checkOrdering, normalizeSetup, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "./ordering";
 import { checkAddons, checkOptions, checkTargets, normalizeAddons, pruneAddons } from "./addons";
 import { DanError } from "./errors";
@@ -670,46 +670,16 @@ export class MockDanServer implements DanClient {
     return Promise.resolve(clone(normalizeBoard(this.state.board)));
   }
 
-  /** The demo signs in as the owner; the same checks and ticket moves as the shop server. */
-  previewBoard(board: Board): Promise<BoardPreview> {
-    try {
-      const next = checkBoard(board);
-      const { moves, stuck } = planMoves(normalizeBoard(this.state.board), next, this.state.orders);
-      return Promise.resolve({ moves: summarise(moves), stuckTickets: stuck });
-    } catch (error) {
-      return Promise.reject(error);
-    }
-  }
-
-  updateBoard(board: Board, moveTickets: boolean): Promise<Board> {
-    try {
-      const next = checkBoard(board);
-      const { moves, stuck } = planMoves(normalizeBoard(this.state.board), next, this.state.orders);
-      if (stuck > 0) throw new DanError("board_tickets_stuck", `${stuck} tickets are in a column being removed and cannot go back a step. Move them on first.`);
-      if (moves.length && !moveTickets) throw new DanError("board_has_tickets", `${moves.length} tickets are in columns being removed.`);
-      // Saved views keep up with the board; ones never saved are worked out from it each time.
-      if (this.state.views) this.state.views = followBoard(this.views(), normalizeBoard(this.state.board), next);
-      this.state.board = next;
-      this.remap(moves);
-      return Promise.resolve(clone(next));
-    } catch (error) {
-      return Promise.reject(error);
-    }
-  }
-
-  resetBoard(): Promise<Board> {
+  /** The demo signs in as the owner: the same preset change and ticket moves as the shop's rules (DAN-90). */
+  setBoardPreset(preset: BoardPreset): Promise<Board> {
     const current = normalizeBoard(this.state.board);
-    const moves: PlannedMove[] = [];
-    for (const order of this.state.orders) {
-      if (!["new", "preparing", "ready"].includes(order.status)) continue;
-      const at = columnOf(current, order);
-      const target = at ? DEFAULT_BOARD.columns.find((column) => column.role === at.role) : undefined;
-      if (at && target && order.column !== target.id) moves.push({ orderId: order.id, from: at.id, to: target.id });
-    }
-    if (this.state.views) this.state.views = followBoard(this.views(), current, DEFAULT_BOARD);
-    this.state.board = clone(DEFAULT_BOARD);
+    const next = boardFor(preset);
+    const { moves } = planMoves(current, next, this.state.orders);
+    // Saved views keep up with the board; ones never saved are worked out from it each time.
+    if (this.state.views) this.state.views = followBoard(this.views(), current, next);
+    this.state.board = next;
     this.remap(moves);
-    return Promise.resolve(clone(DEFAULT_BOARD));
+    return Promise.resolve(clone(next));
   }
 
   private remap(moves: PlannedMove[]) {

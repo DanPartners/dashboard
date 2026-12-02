@@ -63,14 +63,14 @@ test("the kitchen 叮 plays once per new ticket, once per tablet, and never on a
   expect(await played(kitchen)).toEqual([]);
 });
 
-test("the owner adds a sound for a column kind; a board change that moves tickets stays quiet; reset brings back only the 叮", async ({ context }) => {
+test("the owner adds a sound for a column kind; a preset change that moves tickets stays quiet; reset brings back only the 叮", async ({ context }) => {
   const owner = await context.newPage();
   await owner.goto("/");
   await owner.evaluate(() => localStorage.clear());
   await owner.goto("/shop/orders?demo=1");
   await expect(owner.getByRole("heading", { name: "Orders" })).toBeVisible();
 
-  // A chime in the kitchen when a ticket enters any in-progress column, and a Packing column.
+  // A chime in the kitchen when a ticket enters any in-progress column.
   await owner.goto("/shop/settings/flow");
   await owner.getByRole("button", { name: "Add a sound" }).click();
   await owner.getByLabel("When 2").selectOption("role:in_progress");
@@ -78,10 +78,6 @@ test("the owner adds a sound for a column kind; a board change that moves ticket
   await owner.getByLabel("Pass 2").uncheck();
   await owner.getByRole("button", { name: "Save sounds" }).click();
   await expect(owner.getByTestId("sounds-message")).toHaveText("Sounds saved. Every tablet follows.");
-  await owner.getByRole("button", { name: "Add a column" }).click();
-  await owner.getByLabel("English name 3").fill("Packing");
-  await owner.getByRole("button", { name: "Save board" }).click();
-  await expect(owner.getByTestId("board-message")).toHaveText("Board saved. Every tablet follows.");
   await owner.reload();
   await expect(owner.getByLabel("When 2")).toHaveValue("role:in_progress");
 
@@ -90,20 +86,19 @@ test("the owner adds a sound for a column kind; a board change that moves ticket
   await kitchen.getByTestId("sounds-enable").click();
   await expect(kitchen.getByTestId("sounds-on")).toHaveAttribute("data-unlocked", "true");
 
-  // Staff move a ticket into Packing on the counter: the kitchen hears the chime.
+  // Staff accept a new order on the counter: it enters Preparing, and the kitchen hears the chime.
   await owner.goto("/shop/orders");
-  const ticket = owner.locator("section[data-column='preparing'] article").first();
+  const ticket = owner.locator("section[data-column='new'] article").first();
   const number = (await ticket.getByTestId("docket-number").textContent())!;
-  await ticket.getByRole("button", { name: "Move to Packing" }).click();
+  await ticket.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(owner.locator("section[data-column='preparing'] article", { hasText: number })).toBeVisible();
   await expect(async () => expect((await played(kitchen)).map((entry) => entry.sound)).toEqual(["chime"])).toPass({ timeout: 10_000 });
 
-  // The owner removes Packing: the ticket moves back to Preparing (in progress), silently.
+  // The owner picks the other column preset: the ticket moves to Imported (still in progress), silently.
   await owner.goto("/shop/settings/flow");
-  await owner.getByRole("button", { name: "Remove column 3" }).click();
-  await owner.getByRole("button", { name: "Save board" }).click();
-  await owner.getByRole("button", { name: "Save and move them" }).click();
-  await expect(owner.getByTestId("board-message")).toHaveText("Board saved. Every tablet follows.");
-  await expect(kitchen.getByTestId("kitchen-ticket").filter({ hasText: number })).toHaveAttribute("aria-label", /Preparing/);
+  await owner.getByTestId("board-preset-own_till").click();
+  await expect(owner.getByTestId("board-message")).toHaveText("Saved. Every screen now shows these columns.");
+  await expect(kitchen.getByTestId("kitchen-ticket").filter({ hasText: number })).toHaveAttribute("aria-label", /Imported/);
   await kitchen.waitForTimeout(1500);
   expect((await played(kitchen)).map((entry) => entry.sound)).toEqual(["chime"]);
 

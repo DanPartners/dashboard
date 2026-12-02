@@ -58,8 +58,8 @@ A business joins in the [Dan cloud](https://github.com/DanPartners/cloud), with 
 - **Forgotten password.** Dan sends a one-time link (`dan-cloud shop reset-link <email>`): `/reset#<token>`. Choosing a new password ends the old sign-ins.
 - **A shop that lives in the cloud** has one server. The status corner shows one light, "Dan cloud", and there is nothing to sync or switch to.
 - **Building the menu** (owner): on Menu, **Add dish**, **Edit categories** (add, rename, put in order, remove an empty one), and **Remove dish** inside a dish. One name is enough for a dish or a category; it is used for both languages. The demo does the same in the browser.
-- **Stations** (owner, in Settings, Order flow): add, rename, reorder and remove the shop's stations, or have none. A station with dishes on it cannot be removed. The dish form, the kitchen's filter, tickets and printers follow the list. The counter PIN sees it read-only. `e2e/stations.spec.ts` covers the demo, the PIN and a cloud restaurant with no stations.
-- **Views** (owner, in Settings, Order flow): see [Views](#views) below.
+- **Stations** (owner, in Settings, Order columns): add, rename, reorder and remove the shop's stations, or have none. A station with dishes on it cannot be removed. The dish form, the kitchen's filter, tickets and printers follow the list. The counter PIN sees it read-only. `e2e/stations.spec.ts` covers the demo, the PIN and a cloud restaurant with no stations.
+- **Views** (owner, in Settings, Order columns): see [Views](#views) below.
 - **Settings, Shop** (owner): **Shop details** (name, Chinese name, address, town, phone) and the theme.
 - **Settings, Staff** (owner; RK, 27 Nov 2026, DAN-44): the shop's staff, each with their own name and PIN (add, rename, new PIN, remove; a new PIN or removing someone signs their tablets out). A shop with no shop server is told that PINs need one, with the way to Subscription; its owner can still add staff, ready for it (DAN-79, [`src/lib/staff-pins.ts`](src/lib/staff-pins.ts)). There is no shared counter PIN: a shop has no PIN sign-in until the owner adds the first person, which also ends any old shared PIN. Staff sign in with their name (any capitals) and PIN; five wrong PINs pause that device for five minutes. **Activity** (Settings, Staff, Activity): everything done in the shop, newest first, by person and by day: orders taken, moved, changed and cancelled, couriers, bank transfers, sold out, stamps, printers, sign-ins, online orders and every setting changed. Only the owner sees it, and only the owner sees who took each order (on its page, and in the order list). Staff screens show no names.
 - Passwords are cleared from a form once it has signed in, because a page already visited can stay in memory.
@@ -181,7 +181,7 @@ It also cancels orders as the owner (the refund said first, a card given back wh
 | Ticket | An 80mm bill, by station, in Chinese and English. One slip, or torn by station. What was chosen for a dish is under it; the bill's add-ons are above the total. Print uses the browser. |
 | Stamps | Customers by phone. Ten stamps, then a reward. **Switched off for now** (`FEATURES.stamps` in [`src/lib/features.ts`](src/lib/features.ts)): hidden everywhere, data kept. |
 | Sales | Today and this week. |
-| Settings | At the bottom of the menu (in **More** on a phone): every setting of the shop, one page per section, from a list (DAN-33). **Shop**: details, counter PIN, and **Theme** (the dialog that used to sit beside the menu). **Ordering**: order types, ways to pay, delivery fee and minimum, bank details. **Order flow**: board columns, views, sounds, stations. **Tables & printers**: table QR cards and receipt printers. **Integrations**: Stripe and Uber Direct, each with its state and its own page. **Subscription**: Dan's deal and terms. The counter PIN sees **Tables & printers only**. See [Settings](#settings). |
+| Settings | At the bottom of the menu (in **More** on a phone): every setting of the shop, one page per section, from a list (DAN-33). **Shop**: details, counter PIN, and **Theme** (the dialog that used to sit beside the menu). **Ordering**: order types, ways to pay, delivery fee and minimum, bank details. **Order columns**: the column preset, views, sounds, stations. **QR codes & printers**: the skip-the-queue card, table cards and receipt printers. **Integrations**: Stripe, with its state and its own page. **Subscription**: Dan's deal and terms. The counter PIN sees **QR codes & printers only**. See [Settings](#settings). |
 
 ### Open and closed
 
@@ -233,7 +233,7 @@ Decided 27 Nov 2026 (RK), built in DAN-33. Every setting of the shop in one plac
 |---|---|---|
 | Shop | `/shop/settings/shop` | Shop details, counter PIN, theme. |
 | Ordering | `/shop/settings/ordering` | Open or closed; the one way of service, Collection or Table service (DAN-89; the shop's rules refuse both and neither, `one_service`); the till; delivery by the shop's own driver, with its fee and minimum; ways to pay for each; bank details. While Stripe is not connected, card says so with a link to connect it. Uber Direct is parked (DAN-89): not offered here or anywhere. |
-| Order flow | `/shop/settings/flow` | Board columns, views, sounds, stations. |
+| Order columns | `/shop/settings/flow` | The column preset (RK, 1 Dec 2026, DAN-90): **New, Preparing, Ready, Served**, or, for a shop working alongside its own till, **New, Imported, Ready, Collected**, as two cards with their columns. Picking one saves it; tickets in the second column move to the new one's. There is no column editor. Views, sounds and stations are here too, until they go (DAN-93). |
 | QR codes & printers | `/shop/settings/tables` | Every shop's **skip the queue** card for its ordering address, for the counter or the window, and for a table-service shop a card per table (DAN-89); receipt printers (set up on the shop's machine only). |
 | Integrations | `/shop/settings/integrations` | Stripe (`/stripe`), with its state: Connected, Needs attention, Not connected, or Needs the Dan cloud. Uber Direct's old page (`/uber`) leads here (DAN-89). |
 | Subscription | `/shop/settings/subscription` | The shop's deal on card payments in plain words (DAN-41: Dan's fee comes from Stripe through the cloud; today "Launch offer: your first 100 card orders each month are free of any Dan fee, until ... Otherwise, Dan's fee is 0.5% + 10p of each card payment, at most £1.00 per order.") with this month's free card orders used (or, on a deal accepted before, the free card orders used), Dan's terms and their acceptance, and "Dan charges nothing else today." (hidden while the shop pays for the shop server). The **shop server** (DAN-35): its prices from Stripe, **Get the shop server** (after Dan's terms are accepted) to Stripe Checkout on Dan's own account, then where it stands (paid and waiting for Dan to set the machine up, on, a failed payment, cancelled and when it ends, ended) and **Manage billing** (Stripe's own page: the card, cancelling). |
@@ -246,7 +246,7 @@ Decided 27 Nov 2026 (RK), built in DAN-33. Every setting of the shop in one plac
 
 ### Views
 
-A **view** is a screen for one part of the order flow: a kitchen, a pass, a packing bench. The owner makes them in Settings, Order flow. Each has:
+A **view** is a screen for one part of the order flow: a kitchen, a pass, a packing bench. The owner makes them in Settings, Order columns. Each has:
 
 - **A name**, in one or two languages. One name is used for both.
 - **A look.** **Make**: what to make, large, split by station, oldest first; borders glow in the column's colour (grey once done, kept 15 minutes); a station filter greys and shrinks the rest, nothing is hidden; a tap moves the whole order on. **Hand over**: who it is for, large (the table number, or the name for collection and delivery); served, collected or delivered in one tap.
@@ -254,7 +254,7 @@ A **view** is a screen for one part of the order flow: a kitchen, a pass, a pack
 
 Each view is in the menu after Till, at `/shop/view/<id>`. Kitchen and Pass are views (`/shop/view/kitchen`, `/shop/view/pass`; the old `/shop/kitchen` and `/shop/pass` lead there). The id is made from the name when the view is first saved and never changes, so a rename keeps locked tablets and sounds. Up to 12 views. The orders board is not a view: it always shows every column.
 
-- **Views follow the board.** A removed column leaves every view. A new column joins each view that showed every column of its kind (a kitchen showing every in-progress column takes a new in-progress one), and the owner can untick it.
+- **Views follow the board.** When the owner changes column preset, a view that showed Preparing shows Imported instead, or back (DAN-90).
 - **Removing a view** removes the sounds that played only on it. A tablet open on it says the view is no longer here; a tablet locked to it is unlocked.
 - **Reset to starting views** gives a restaurant Kitchen and Pass on today's board, and an online shop none.
 - Saved on the server (`views`, `updateViews`, `resetViews`); the demo keeps its own copy in this browser. A shop server from before views is treated as having Kitchen and Pass. Logic in [`src/lib/views.ts`](src/lib/views.ts).

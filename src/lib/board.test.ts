@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backStep, checkBoard, columnName, columnOf, DEFAULT_BOARD, nextStep, planMoves, shownColour, startFor, type Board } from "./board";
+import { backStep, boardFor, columnName, columnOf, DEFAULT_BOARD, nextStep, normalizeBoard, planMoves, presetOf, shownColour, startFor, type Board } from "./board";
 import type { Order } from "./types";
 
 const packing: Board = {
@@ -41,10 +41,24 @@ describe("the orders board", () => {
     expect(columnName(DEFAULT_BOARD.columns[0], "zh-Hant")).toBe("新單");
   });
 
-  it("refuses boards that break the flow, like the server", () => {
-    expect(() => checkBoard({ columns: [DEFAULT_BOARD.columns[0], DEFAULT_BOARD.columns[3]] })).toThrow(/at least one ready/);
-    expect(() => checkBoard({ columns: [DEFAULT_BOARD.columns[2], ...DEFAULT_BOARD.columns] })).toThrow();
-    expect(checkBoard(packing).columns).toHaveLength(5);
+  it("has two presets, and reads any other board as the first, like the shop's rules (DAN-90)", () => {
+    const names = (board: Board) => board.columns.map((column) => column.nameEn);
+    expect(names(DEFAULT_BOARD)).toEqual(["New", "Preparing", "Ready", "Served"]);
+    expect(names(boardFor("own_till"))).toEqual(["New", "Imported", "Ready", "Collected"]);
+    expect(presetOf(boardFor("own_till"))).toBe("own_till");
+    // A cloud from before presets sends the columns alone.
+    expect(presetOf({ columns: boardFor("own_till").columns })).toBe("own_till");
+    // An owner's own board from before, or anything broken, is the first preset.
+    expect(normalizeBoard(packing)).toEqual(DEFAULT_BOARD);
+    expect(normalizeBoard(null)).toEqual(DEFAULT_BOARD);
+    // A counter order starts in the second column of either.
+    expect(startFor(boardFor("own_till"), "counter").id).toBe("imported");
+  });
+
+  it("moves the second column's tickets when the preset changes, and no others", () => {
+    const { moves, stuck } = planMoves(DEFAULT_BOARD, boardFor("own_till"), [order("a", "preparing", "preparing"), order("b", "new", "new"), order("c", "ready")]);
+    expect(moves).toEqual([{ orderId: "a", from: "preparing", to: "imported" }]);
+    expect(stuck).toBe(0);
   });
 
   it("moves tickets from a removed column one to the left, never back a step", () => {

@@ -426,7 +426,7 @@ test("the owner changes an order: details and dishes, what was paid, the record,
   await toOrder();
   await open("record");
   await expect(record).toHaveCount(3);
-  await expect(record.first()).toHaveText(/Moved: New → Completed/);
+  await expect(record.first()).toHaveText(/Moved: New → Served/);
   await toOrder();
   await open("move");
   await expect(move.getByTestId("move-column")).toHaveValue("completed");
@@ -436,7 +436,7 @@ test("the owner changes an order: details and dishes, what was paid, the record,
   await toOrder();
   await open("record");
   await expect(record).toHaveCount(4);
-  await expect(record.first()).toHaveText(/Moved: Completed → Ready/);
+  await expect(record.first()).toHaveText(/Moved: Served → Ready/);
   await toOrder();
   await expect(docket.getByRole("button", { name: "Collected", exact: true })).toBeVisible();
 
@@ -568,7 +568,7 @@ test("the owner cancels any order from its page: the refund is said first, a car
   await expect(screen.getByTestId("order-cancelled-note")).toBeVisible();
   await expect(screen.getByTestId("refund-note")).toHaveCount(0);
   await open("record");
-  await expect(record.first()).toContainText("Cancelled (it was in Completed)");
+  await expect(record.first()).toContainText("Cancelled (it was in Served)");
 });
 
 test("the owner's change on the shop server reaches the cloud with its record, a move back in the cloud reaches the shop, a cancel reaches everyone, and the PIN changes nothing", async ({ browser }) => {
@@ -675,7 +675,7 @@ test("the owner's change on the shop server reaches the cloud with its record, a
   await atShop.goto(orderUrl);
   await shopOrder.getByTestId("order-open-record").click();
   await expect(shopRecord).toHaveCount(3, { timeout: 15_000 });
-  await expect(shopRecord.first()).toHaveText(/Moved: Completed → New/);
+  await expect(shopRecord.first()).toHaveText(/Moved: Served → New/);
   await shopOrder.getByTestId("order-back").click();
   // And it carries on from there as ever.
   await shopOrder.locator("article").first().getByRole("button", { name: "Accept", exact: true }).click();

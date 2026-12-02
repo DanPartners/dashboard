@@ -116,7 +116,7 @@ test("a held bank transfer stays quiet, dings once in the kitchen when paid, and
   const pinPage = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
   await signIn(pinPage, "pin");
   await expectPinCannotSee(pinPage, "flow");
-  await expect(pinPage.getByRole("button", { name: "Save board" })).toHaveCount(0);
+  await expect(pinPage.getByTestId("board-presets")).toHaveCount(0);
   await expect(pinPage.getByRole("button", { name: "Save sounds" })).toHaveCount(0);
 
   // Put the shop back as it was.

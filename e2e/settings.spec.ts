@@ -31,7 +31,7 @@ test("the owner finds every setting under Settings, a page per section", async (
     /^Domain網址/,
     /^Staff員工/,
     /^Ordering點餐/,
-    /^Order flow訂單流程/,
+    /^Order columns訂單欄目/,
     /^QR codes & printers二維碼及打印機/,
     /^Integrations整合服務/,
     /^Subscription訂閱/,
@@ -39,7 +39,7 @@ test("the owner finds every setting under Settings, a page per section", async (
   // The menu says where you are, inside a section too.
   await openSettings(page, "flow");
   await expect(nav.getByRole("link", { name: /^Settings/ })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("button", { name: "Save board" })).toBeVisible();
+  await expect(page.getByTestId("board-presets").filter({ visible: true })).toHaveAttribute("data-preset", "standard");
   await expect(page.getByTestId("views-section")).toBeVisible();
   await expect(page.getByTestId("stations-section")).toBeVisible();
   await page.getByTestId("settings-back").filter({ visible: true }).click();
