@@ -12,10 +12,10 @@ import type { Fulfilment, Order, OrderPayment } from "./types";
  * right buttons before the order is sent.
  */
 
-/** How staff say a new order is paid: Not paid yet (`later`), or Paid. */
+/** How the shop says a new order is paid: Not paid yet (`later`), or Paid. */
 export type StaffPay = "later" | "paid";
 
-/** The way of ordering an order staff create belongs to. */
+/** The way of ordering a manual order belongs to. */
 export function wayOf(fulfilment: Fulfilment): Way {
   return fulfilment === "eat_in" ? "table" : fulfilment === "delivery" ? "delivery" : "collection";
 }
@@ -30,7 +30,7 @@ export function mayPayLater(settings: OrderingSettings, fulfilment: Fulfilment):
   return way.inPerson || !takesAny(way);
 }
 
-/** The payment a new staff order starts with. Refused for "later" on a way that is pay first only. */
+/** The payment a new manual order starts with. Refused for "later" on a way that is pay first only. */
 export function staffPayment(settings: OrderingSettings, fulfilment: Fulfilment, pay: StaffPay): OrderPayment {
   if (pay === "paid") return { method: "at_shop", status: "paid" };
   if (!mayPayLater(settings, fulfilment)) {

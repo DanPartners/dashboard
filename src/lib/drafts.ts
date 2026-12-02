@@ -7,8 +7,8 @@ export function countDrafts(items: Pick<MenuItem, "draft">[]): number {
 
 /**
  * The items that can be sold: drafts left out. The server refuses a draft
- * (`unknown_item`) for every order, the till's included, so staff are never
- * offered one.
+ * (`unknown_item`) for every order, the till's included, so New order never
+ * offers one.
  */
 export function sellable<T extends Pick<MenuItem, "draft">>(items: T[]): T[] {
   return items.some((item) => item.draft) ? items.filter((item) => !item.draft) : items;

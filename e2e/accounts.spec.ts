@@ -6,8 +6,9 @@ import { chooseServiceAndSkipSetup, finishJoining } from "./cloud-join";
 
 /**
  * Accounts in the Dan cloud, end to end: the waiting list, an invite link made
- * by command, joining, building a menu, taking an order, signing in again with
- * an email and with the counter PIN, and a password-reset link.
+ * by command, joining, building a menu, taking an order, signing in again
+ * with the owner's email (the only way in: there are no staff PINs, DAN-94),
+ * what was done in Settings, Activity, and a password-reset link.
  *
  * Needs a running Dan cloud that allows this dashboard's address, the
  * dashboard built with NEXT_PUBLIC_DAN_CLOUD_URL pointing at it, and the
@@ -127,7 +128,11 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await expect(page.getByRole("heading", { name: "Menu" })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId("menu-empty")).toBeVisible();
   await expect(page.getByTestId("draft-badge")).toHaveCount(0);
-  await expect(page.getByTestId("connection-status").first()).toHaveAttribute("data-home", "cloud");
+  // One light, the Dan cloud's (DAN-94).
+  const light = page.getByTestId("connection-status").filter({ visible: true });
+  await expect(light).toHaveCount(1);
+  await expect(light).toHaveAttribute("data-cloud", "connected");
+  await expect(light).toContainText("Dan cloud: Connected");
   await expect(page.getByTestId("signed-in-as").first()).toContainText("Owner");
   await expect(page.getByText(shopName).first()).toBeVisible();
 
@@ -192,29 +197,8 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await details.getByLabel("Town or city").fill("London");
   await details.getByRole("button", { name: "Save details" }).click();
   await expect(page.getByTestId("shop-details-status")).toHaveText("Saved.");
-  await expect(page.getByTestId("counter-pin")).toHaveCount(0);
 
-  // Staff, each with their own name and PIN (DAN-44). There is no shared PIN.
-  await openSettings(page, "staff");
-  const staff = page.getByTestId("staff-settings").filter({ visible: true });
-  // A PIN works only in a shop that has the shop server (DAN-79). This shop has none:
-  // the page says so, with the way to buy it, and staff can still be added ready for then.
-  await expect(staff.getByTestId("staff-needs-server")).toContainText("Staff PINs need the shop server");
-  await expect(staff.getByTestId("staff-to-subscription")).toBeVisible();
-  await expect(staff.getByTestId("staff-empty")).toBeVisible();
-  page.once("dialog", (dialog) => void dialog.accept());
-  await staff.getByLabel("Name", { exact: true }).fill("Kit Chan");
-  await staff.getByLabel("Their PIN").fill("2468");
-  await staff.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.getByTestId("staff-status")).toContainText("Kit Chan is added. They can sign in once your shop has the shop server.");
-  await expect(staff.getByTestId("staff-name")).toHaveText(["Kit Chan"]);
-  page.once("dialog", (dialog) => void dialog.accept());
-  await staff.getByLabel("Name", { exact: true }).fill("kit chan");
-  await staff.getByLabel("Their PIN").fill("1111");
-  await staff.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.getByTestId("staff-status")).toContainText("already has that name");
-
-  // An order at the till: with no shop machine, the cloud numbers it at once, from 1.
+  // An order at the till: the cloud numbers it at once, from 1.
   await openTill(page);
   await addDish(page, Number(loaf));
   await expect(page.getByText("Sourdough loaf").first()).toBeVisible();
@@ -245,48 +229,27 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
   await expect(page.getByTestId("docket-number").first()).toContainText("1");
 
-  // Staff do not sign in here (RK, 1 Dec 2026, DAN-79): a PIN is for a shop that has the
-  // shop server, and staff use it on the tablets in the shop. The page says so.
+  // Only the owner signs in (RK, 1 Dec 2026, DAN-94): the page offers no staff PIN.
   await signOut(page);
   await expect(signIn.getByRole("button", { name: "Staff PIN" })).toHaveCount(0);
   await expect(signIn.getByLabel("Shop address name")).toHaveCount(0);
-  await expect(page.getByTestId("staff-where").filter({ visible: true })).toContainText("tablets in your shop");
-  const staffIn = async (pin: string) => {
-    const answer = await request.post(`${cloud}/graphql`, {
-      headers: { origin: "http://localhost:3000" },
-      data: {
-        query: "mutation($s: String!, $n: String!, $p: String!) { signInStaff(shop: $s, name: $n, pin: $p) { staff { name role } } }",
-        variables: { s: address, n: "KIT CHAN", p: pin },
-      },
-    });
-    return (await answer.json()) as { data?: { signInStaff?: { staff: { name: string; role: string } } } | null; errors?: { extensions?: { code?: string } }[] };
-  };
-  // With no shop server the cloud refuses the right PIN, and says why.
-  expect((await staffIn("2468")).errors?.[0]?.extensions?.code).toBe("shop_server_needed");
-  // Dan switches the shop server on: the PIN is taken, so a tablet at the shop's machine can
-  // carry on through the cloud. A wrong PIN is still refused, and a name is any capitals.
-  danCloud("shop", "activate", address, "--without-payment");
-  expect((await staffIn("0000")).errors?.[0]?.extensions?.code).toBe("unauthorized");
-  expect((await staffIn("2468")).data?.signInStaff?.staff).toEqual({ name: "Kit Chan", role: "counter" });
-  // What staff can and cannot do once signed in is checked where they sign in, at a shop's
-  // machine: e2e/real-server.spec.ts and e2e/settings.spec.ts.
-
-  // The owner sees who did what: the activity log, and who took each order.
   await signIn.getByLabel("Email", { exact: true }).fill(email);
   await signIn.getByLabel("Password").fill(password);
   await signIn.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-  // With the shop server on, Settings, Staff no longer says one is needed.
-  await openSettings(page, "staff");
-  await expect(page.getByTestId("staff-settings").filter({ visible: true }).getByTestId("staff-where")).toBeVisible();
-  await expect(page.getByTestId("staff-needs-server")).toHaveCount(0);
-  await openSettings(page, "staff");
-  await page.getByTestId("activity-link").filter({ visible: true }).click();
+
+  // The owner sees what was done in Settings, Activity (DAN-94): each sign-in and the order taken.
+  await openSettings(page, "activity");
   const log = page.getByTestId("activity").filter({ visible: true });
-  // The owner signed in since, so Kit's sign-in is not the newest.
-  await expect(log.locator('[data-testid="activity-entry"][data-action="signed_in"]').filter({ hasText: "Kit Chan" }).first()).toBeVisible();
-  await expect(log.locator('[data-testid="activity-entry"][data-action="order_taken"]').first()).toBeVisible();
-  await expect(log.locator('[data-testid="activity-entry"][data-action="addStaff"]').first()).toBeVisible();
+  await expect(log.locator('[data-testid="activity-entry"][data-action="signed_in"]')).not.toHaveCount(0);
+  await expect(log.locator('[data-testid="activity-entry"][data-action="signed_in"]').first().getByTestId("activity-who")).toHaveText("Mei Chan");
+  await expect(log.locator('[data-testid="activity-entry"][data-action="order_taken"]').first()).toContainText("#1");
+  // Who: the owner, or online customers. This shop has had no online order yet.
+  await expect(log.getByTestId("activity-by").locator("option")).toHaveText(["Everyone", "Owner", "Online customer"]);
+  await log.getByTestId("activity-by").selectOption({ label: "Owner" });
+  await expect(log.locator('[data-testid="activity-entry"][data-action="order_taken"]')).toHaveCount(1);
+  await log.getByTestId("activity-by").selectOption({ label: "Online customer" });
+  await expect(log.getByTestId("activity-empty")).toBeVisible();
 
   // The invite is spent.
   const stranger = await (await browser.newContext()).newPage();
@@ -325,6 +288,8 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await stranger.goto(reset);
   await expect(stranger.getByTestId("link-invalid")).toBeVisible();
 
-  // Its shop server was switched on above, so the list says both.
-  expect(danCloud("shop", "list")).toMatch(new RegExp(`${shopName}\\s+${address}\\s+cloud \\+ shop server\\s+${email}`));
+  // Dan's list of shops has it, with its owner. There is no shop server to list (DAN-94).
+  const shops = danCloud("shop", "list");
+  expect(shops).toMatch(new RegExp(`${shopName}\\s+${address}\\s.*${email}`));
+  expect(shops).not.toContain("shop server");
 });

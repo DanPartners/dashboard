@@ -7,39 +7,36 @@ import { FEATURES } from "@/lib/features";
 import { formatStamp } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { CREATE_ORDER_ROUTE } from "@/lib/focus";
-import { useIsOwner, useSessionRedirect, useShop } from "@/lib/shop-context";
+import { useSessionRedirect, useShop } from "@/lib/shop-context";
 import { SETTINGS_ROUTE } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
 import { useSetupGate } from "@/lib/use-setup";
 import { useTermsGate } from "@/lib/use-terms-gate";
 import { SupportBanner } from "./support-banner";
 import { TermsGateScreen } from "./terms-gate";
-import { CloudNotice, KeyRefusedNotice, ServerUpdateNotice } from "./cloud-notice";
 import { CornerTools } from "./corner-tools";
 import { FocusDialog } from "./focus-dialog";
 import { FocusFrame } from "./focus-frame";
 import { DanGlyph } from "./mark";
-import { ServerSwitchNotice } from "./server-switch-notice";
 import { ClosedBand, OpenSwitch, useLeaveWarning } from "./open-switch";
 import { Button, Dialog, Splash } from "./ui";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
 
-type NavLink = { href: string; label: CopyKey; gloss: CopyKey; ownerOnly?: boolean; cloudOnly?: boolean };
+type NavLink = { href: string; label: CopyKey; gloss: CopyKey };
 
 const LINKS: NavLink[] = [
   { href: "/shop/orders", label: "navOrders", gloss: "navOrdersZh" },
   { href: "/shop/menu", label: "navMenu", gloss: "navMenuZh" },
   ...(FEATURES.stamps ? [{ href: "/shop/loyalty", label: "navStamps" as CopyKey, gloss: "navStampsZh" as CopyKey }] : []),
-  { href: "/shop/sales", label: "navSales", gloss: "navSalesZh", ownerOnly: true },
+  { href: "/shop/sales", label: "navSales", gloss: "navSalesZh" },
   // Last, at the bottom of the menu: setting-up tools.
-  // Every setting, one place (DAN-33). The counter PIN finds QR codes there.
+  // Every setting, one place (DAN-33).
   { href: SETTINGS_ROUTE, label: "navSettings", gloss: "navSettingsZh" },
 ];
 
 export function ShopFrame({ children }: { children: React.ReactNode }) {
   const { t, locale, setLocale } = useI18n();
   const shop = useShop();
-  const isOwner = useIsOwner();
   const { ready, session } = useSessionRedirect("home");
   const pathname = usePathname();
   const [more, setMore] = useState(false);
@@ -53,7 +50,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const terms = useTermsGate();
   // Nothing but the guided setup until it is finished (RK, 29 Nov 2026).
   const gate = useSetupGate();
-  const toSetup = gate === "pending" && isOwner && pathname !== SETUP_ROUTE;
+  const toSetup = gate === "pending" && pathname !== SETUP_ROUTE;
   useEffect(() => {
     if (toSetup) router.replace(SETUP_ROUTE);
   }, [toSetup, router]);
@@ -82,7 +79,6 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           shopName={shop.snapshot?.shop.name ?? session.shop.name}
           onAccepted={terms.accepted}
           onSignOut={() => shop.logout()}
-          signOutLabel={t(session.home === "cloud" ? "signOut" : "disconnect")}
           languageToggle={<LanguageToggle locale={locale} setLocale={setLocale} labelEn={t("langEn")} labelZh={t("langZh")} />}
         />
         <div hidden>{children}</div>
@@ -95,17 +91,6 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         <Splash />
         <div hidden>{children}</div>
       </>
-    );
-  }
-  if (gate === "pending" && !isOwner) {
-    return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-paper px-6 text-center text-ink" data-testid="setup-wait">
-        <DanGlyph />
-        <p className="max-w-md font-display text-2xl">{t("setupStaffWait")}</p>
-        <Button variant="line" onClick={() => shop.logout()} data-testid="sign-out">
-          {t(session.home === "cloud" ? "signOut" : "disconnect")}
-        </Button>
-      </div>
     );
   }
 
@@ -125,7 +110,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
               <LanguageToggle locale={locale} setLocale={setLocale} labelEn={t("langEn")} labelZh={t("langZh")} />
             </div>
             <Button variant="line" onClick={() => shop.logout()} data-testid="sign-out">
-              {t(session.home === "cloud" ? "signOut" : "disconnect")}
+              {t("signOut")}
             </Button>
           </div>
         </header>
@@ -147,7 +132,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const whole = pathname === CREATE_ORDER_ROUTE;
   // What a link shows: its name, and the name in the other language.
   type Shown = { href: string; name: string; gloss: string };
-  const links: Shown[] = LINKS.filter((link) => (isOwner || !link.ownerOnly) && (!link.cloudOnly || Boolean(session.cloudUrl))).map((link) => ({
+  const links: Shown[] = LINKS.map((link) => ({
     href: link.href,
     name: t(link.label),
     gloss: t(link.gloss),
@@ -159,7 +144,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
 
   return (
     // --corner: the room the corner tools take, so a page's title does not run under them (DAN-78).
-    // On a phone it is their widest form: the two lights of a shop with a shop server, or the demo's word.
+    // On a phone it is their widest form: the Dan cloud's light, or the demo's word.
     <div className={`min-h-dvh [--corner:9.5rem] md:[--corner:13rem] ${whole ? "" : "md:grid md:grid-cols-[13.75rem_minmax(0,1fr)]"}`} data-whole={whole ? "true" : undefined}>
       <aside className={`chrome no-print hidden border-r border-rule bg-paper text-ink ${whole ? "" : "md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-y-auto"}`}>
         {/* The seal: white on vermilion, as on the icon, in every theme. */}
@@ -176,8 +161,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           <p className="type-hint text-ink-soft">{session.shop.city}</p>
           <p className="mt-2 type-hint text-ink-soft" data-testid="signed-in-as">
             {t("signedInAs")}{" "}
-            {/* Staff by their own name (DAN-44); the owner as the owner. */}
-            <span className="font-display text-ink">{session.support ? session.staff.name : session.staff.role === "owner" ? t("roleOwner") : session.staff.name || t("roleCounter")}</span>
+            {/* The owner as the owner; a support session as Dan support. */}
+            <span className="font-display text-ink">{session.support ? session.staff.name : t("roleOwner")}</span>
           </p>
           {/* The clock, where the header had it: a screen that is full has no other. */}
           <p className="mt-2 type-tag text-ink-soft">{formatStamp(now)}</p>
@@ -208,7 +193,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
             </Button>
           ) : null}
           <Button variant="line" className="w-full" onClick={() => shop.logout()} data-testid="sign-out">
-            {t(session.home === "cloud" ? "signOut" : "disconnect")}
+            {t("signOut")}
           </Button>
         </div>
       </aside>
@@ -249,10 +234,9 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
 
         {/* While the shop is closed, every screen says so (DAN-88). */}
         <ClosedBand />
-        <ServerSwitchNotice />
 
-        {/* While the cloud stands in, the strip above says so; no alarm as well. */}
-        {shop.remoteError && shop.servers.inUse === "shop" ? (
+        {/* The live channel or a load could not reach the Dan cloud. */}
+        {shop.remoteError ? (
           <div className="no-print flex items-center justify-between gap-4 border-b border-rule py-2 pr-[calc(var(--corner)+0.75rem)] pl-3 md:pl-8" role="alert">
             <p>{t("serverDown")}</p>
             <Button variant="line" onClick={() => void shop.retryRemote()}>
@@ -260,10 +244,6 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
             </Button>
           </div>
         ) : null}
-
-        <KeyRefusedNotice />
-        <CloudNotice session={session} />
-        <ServerUpdateNotice session={session} />
 
         <main id="main" className={`px-3 pt-2.5 pb-24 ${whole ? "md:px-4 md:pt-3 md:pb-4" : "md:px-8 md:pt-5 md:pb-10"}`}>
           {children}
@@ -301,12 +281,12 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
 
       <Dialog open={more} title={t("moreTitle")} onClose={() => setMore(false)}>
         <div className="flex flex-col">
-          {/* Whose counter this is: on a phone the side menu that says so is not there. */}
+          {/* Whose shop this is: on a phone the side menu that says so is not there. */}
           <p className="border-b-[3px] border-ink pb-3" data-testid="more-shop">
             <span className="block type-sub leading-tight">{session.shop.name}</span>
             {session.shop.nameZh ? <span className="block font-zh text-accent-ink">{session.shop.nameZh}</span> : null}
             <span className="mt-1 block type-hint text-ink-soft">
-              {t("signedInAs")} {session.support ? session.staff.name : session.staff.role === "owner" ? t("roleOwner") : session.staff.name || t("roleCounter")}
+              {t("signedInAs")} {session.support ? session.staff.name : t("roleOwner")}
             </span>
           </p>
           <div className="border-b border-rule pb-3">
@@ -341,7 +321,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
               shop.logout();
             }}
           >
-            {t(session.home === "cloud" ? "signOut" : "disconnect")}
+            {t("signOut")}
           </Button>
         </div>
       </Dialog>

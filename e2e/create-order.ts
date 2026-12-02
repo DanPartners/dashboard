@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
 /**
- * Opens New order, as staff do: Orders, then Create order. Items are picked
+ * Opens New order, as the owner does: Orders, then Create order. Items are picked
  * from the menu: there is no number keypad (DAN-91).
  */
 export async function openTill(page: Page) {

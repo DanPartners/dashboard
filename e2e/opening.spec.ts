@@ -90,8 +90,8 @@ test("on a new shop in the cloud, closing stops customers' orders, and it is in 
   await expect(page.getByTestId("closed-band")).toHaveCount(0);
   expect((await customers()).open).toBe(true);
 
-  // Both moves are in the owner's activity log.
-  await page.goto("/shop/settings/staff/activity");
+  // Both moves are in the owner's activity log: Settings, Activity (DAN-94).
+  await page.goto("/shop/settings/activity");
   const what = page.getByTestId("activity-what");
   await expect(what.filter({ hasText: "Closed the shop" })).toHaveCount(1);
   await expect(what.filter({ hasText: "Opened the shop" })).toHaveCount(1);

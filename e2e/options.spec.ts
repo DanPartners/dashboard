@@ -1,20 +1,18 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { placeOrder } from "./create-order";
-import { STAFF_NAME } from "./settings";
 
 /**
  * Item options and add-ons. In the demo: the owner gives an item its options
- * and the shop its add-ons on the Menu page; staff take an order with them
+ * and the shop its add-ons on the Menu page; a new order takes them
  * (the chooser, the slip, the bill's add-ons); the order's page and the board
  * show what was chosen; and the owner changes the bill's add-ons afterwards, on
  * the order's page, where it is recorded.
  *
- * Then, with a real shop server (DAN_E2E_SERVER_URL, the owner's sign-in and
- * DAN_E2E_PIN): the owner sets them up there, the counter PIN takes an order,
- * and the bill the dashboard showed is the bill the server made.
+ * Then, with a real shop server (DAN_E2E_SERVER_URL and the owner's sign-in):
+ * the owner sets them up there, takes an order, and the bill the dashboard
+ * showed is the bill the server made.
  */
 const server = process.env.DAN_E2E_SERVER_URL;
-const pin = process.env.DAN_E2E_PIN ?? "";
 const ownerEmail = process.env.DAN_E2E_OWNER_EMAIL ?? "";
 const ownerPassword = process.env.DAN_E2E_OWNER_PASSWORD ?? "";
 
@@ -26,7 +24,7 @@ async function openDemo(page: Page) {
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
 }
 
-async function signIn(page: Page, address: string, who: "owner" | "pin") {
+async function signIn(page: Page, address: string) {
   await page.setViewportSize({ width: 1280, height: 1000 });
   await page.goto("/connect");
   await page.evaluate(() => localStorage.clear());
@@ -34,14 +32,8 @@ async function signIn(page: Page, address: string, who: "owner" | "pin") {
   await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
   await page.getByLabel("Shop server").fill(address);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
-  if (who === "owner") {
-    await page.getByLabel("Email").fill(ownerEmail);
-    await page.getByLabel("Password").fill(ownerPassword);
-  } else {
-    await page.getByRole("button", { name: "PIN", exact: true }).click();
-    await page.getByLabel("Your name").fill(STAFF_NAME);
-    await page.getByLabel("PIN").fill(pin);
-  }
+  await page.getByLabel("Email").fill(ownerEmail);
+  await page.getByLabel("Password").fill(ownerPassword);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
 }
@@ -348,21 +340,12 @@ test("an extra is set on an item or on a category, and is offered there and nowh
 });
 
 test("on a real shop server: the bill the counter saw is the bill the server made", async ({ page }) => {
-  test.skip(!server || !ownerEmail || !pin, "needs DAN_E2E_SERVER_URL, the owner's sign-in and DAN_E2E_PIN");
-  // Three sign-ins and every save goes to the server.
+  test.skip(!server || !ownerEmail, "needs DAN_E2E_SERVER_URL and the owner's sign-in");
+  // Every save goes to the server.
   test.setTimeout(120_000);
-  await signIn(page, server!, "owner");
+  await signIn(page, server!);
   await giveRiceSizes(page);
   await setAddons(page);
-
-  // The counter PIN reads the add-ons and cannot change them.
-  await signIn(page, server!, "pin");
-  await nav(page, /^Menu/);
-  const section = page.getByTestId("addons-section").filter({ visible: true });
-  await expect(section.getByTestId("addons-owner-only")).toBeVisible();
-  await expect(section.getByTestId("addon-row")).toHaveCount(3);
-  await expect(section.getByTestId("addons-save")).toHaveCount(0);
-  await expect(section.locator('input[name="addon-name"]').first()).toBeDisabled();
 
   const bill = await takeOrder(page);
   const sent = page.getByTestId("order-sent").filter({ visible: true });
@@ -374,7 +357,7 @@ test("on a real shop server: the bill the counter saw is the bill the server mad
   await expect(own.getByTestId("docket-total")).toContainText(bill);
 
   // Left as it was found, so the other tests meet a shop with no options and no add-ons.
-  await signIn(page, server!, "owner");
+  await signIn(page, server!);
   await nav(page, /^Menu/);
   const owners = page.getByTestId("addons-section").filter({ visible: true });
   await expect(owners.getByTestId("addon-row")).toHaveCount(3);

@@ -5,10 +5,9 @@ import { amountLabel, categoryExtras, checkAddons, MAX_ADDON_NAME, MAX_ADDONS, n
 import { isDanError } from "@/lib/errors";
 import { parsePoundsToPence, primaryName } from "@/lib/format";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
-import { useIsOwner, useShop } from "@/lib/shop-context";
+import { useShop } from "@/lib/shop-context";
 import type { Addon, Category, MenuItem } from "@/lib/types";
 import { Button, IconButton } from "./ui";
-import { useSettingsReadOnly } from "./settings-view";
 
 /**
  * What the add-ons being edited are on (DAN-86): the whole bill, one
@@ -97,9 +96,9 @@ function merged(saved: Addon[], rows: Addon[], place: AddonPlace): Addon[] {
 }
 
 /** The words for charges and discounts, and for extras. */
-const COPY: Record<"bill" | "extras", { none: CopyKey; add: CopyKey; save: CopyKey; fresh: CopyKey; ownerOnly: CopyKey; invalid: CopyKey }> = {
-  bill: { none: "addonsNone", add: "addonsAdd", save: "addonsSave", fresh: "addonsNew", ownerOnly: "addonsOwnerOnly", invalid: "addonsInvalid" },
-  extras: { none: "extrasNone", add: "extrasAdd", save: "extrasSave", fresh: "extrasNew", ownerOnly: "extrasOwnerOnly", invalid: "extrasInvalid" },
+const COPY: Record<"bill" | "extras", { none: CopyKey; add: CopyKey; save: CopyKey; fresh: CopyKey; invalid: CopyKey }> = {
+  bill: { none: "addonsNone", add: "addonsAdd", save: "addonsSave", fresh: "addonsNew", invalid: "addonsInvalid" },
+  extras: { none: "extrasNone", add: "extrasAdd", save: "extrasSave", fresh: "extrasNew", invalid: "extrasInvalid" },
 };
 
 /** What a row's amount is in the server's units: pence, or hundredths of a percent. Null when it cannot be read. */
@@ -112,8 +111,7 @@ function valueOf(row: Row): number | null {
 
 /**
  * The catalog page's charges and discounts: named amounts on the whole
- * bill, plus or minus, fixed or a percentage. The counter PIN sees the
- * list, read-only.
+ * bill, plus or minus, fixed or a percentage.
  */
 export function AddonsSection() {
   const { t } = useI18n();
@@ -177,10 +175,6 @@ export function CategoryExtras({ category }: { category: Pick<Category, "id"> })
 function AddonsEditor({ place }: { place: AddonPlace }) {
   const { t } = useI18n();
   const shop = useShop();
-  // While the shop's settings cannot be saved (DAN-34) the owner sees the add-ons as the counter does.
-  const owner = useIsOwner();
-  const readOnly = useSettingsReadOnly() !== null;
-  const isOwner = owner && !readOnly;
   const all = shop.snapshot?.addons ?? [];
   const saved = all.filter((addon) => belongs(addon, place));
   const copy = COPY[place.level === "bill" ? "bill" : "extras"];
@@ -247,7 +241,6 @@ function AddonsEditor({ place }: { place: AddonPlace }) {
 
   return (
     <div data-testid="addons-editor" data-level={place.level}>
-      {!owner ? <p className="mb-4 type-hint text-ink-soft" data-testid="addons-owner-only">{t(copy.ownerOnly)}</p> : null}
       {rows.length === 0 ? (
         <p className="border-y border-rule py-6 text-ink-soft" data-testid="addons-none">
           {t(copy.none)}
@@ -259,7 +252,7 @@ function AddonsEditor({ place }: { place: AddonPlace }) {
             const value = valueOf(row);
             return (
               <li key={row.id ?? `new-${index}`} className="py-4" data-testid="addon-row" data-addon={row.id ?? ""}>
-                <fieldset disabled={!isOwner} className="grid gap-3 sm:grid-cols-2">
+                <fieldset className="grid gap-3 sm:grid-cols-2">
                   <legend className="sr-only">{name}</legend>
                   <label>
                     <span className={label}>{t("menuCategoryName")}</span>
@@ -331,37 +324,33 @@ function AddonsEditor({ place }: { place: AddonPlace }) {
                   </div>
                 </fieldset>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  {isOwner ? (
-                    <>
-                      <IconButton
-                        label={`${t("menuCategoryUp")}: ${name}`}
-                        disabled={busy || index === 0}
-                        onClick={() =>
-                          edit((list) => {
-                            [list[index - 1], list[index]] = [list[index], list[index - 1]];
-                            return list;
-                          })
-                        }
-                      >
-                        ↑
-                      </IconButton>
-                      <IconButton
-                        label={`${t("menuCategoryDown")}: ${name}`}
-                        disabled={busy || index === rows.length - 1}
-                        onClick={() =>
-                          edit((list) => {
-                            [list[index + 1], list[index]] = [list[index], list[index + 1]];
-                            return list;
-                          })
-                        }
-                      >
-                        ↓
-                      </IconButton>
-                      <Button type="button" variant="line" disabled={busy} aria-label={`${t("menuCategoryRemove")}: ${name}`} onClick={() => edit((list) => list.filter((_, at) => at !== index))}>
-                        {t("menuCategoryRemove")}
-                      </Button>
-                    </>
-                  ) : null}
+                  <IconButton
+                    label={`${t("menuCategoryUp")}: ${name}`}
+                    disabled={busy || index === 0}
+                    onClick={() =>
+                      edit((list) => {
+                        [list[index - 1], list[index]] = [list[index], list[index - 1]];
+                        return list;
+                      })
+                    }
+                  >
+                    ↑
+                  </IconButton>
+                  <IconButton
+                    label={`${t("menuCategoryDown")}: ${name}`}
+                    disabled={busy || index === rows.length - 1}
+                    onClick={() =>
+                      edit((list) => {
+                        [list[index + 1], list[index]] = [list[index], list[index + 1]];
+                        return list;
+                      })
+                    }
+                  >
+                    ↓
+                  </IconButton>
+                  <Button type="button" variant="line" disabled={busy} aria-label={`${t("menuCategoryRemove")}: ${name}`} onClick={() => edit((list) => list.filter((_, at) => at !== index))}>
+                    {t("menuCategoryRemove")}
+                  </Button>
                   {/* The amount as an order will show it, so a slip of the keys is seen before it is saved. */}
                   <span className="font-display text-ink-soft" data-testid="addon-amount-shown">
                     {value === null ? "" : amountLabel({ kind: row.kind, value })}
@@ -373,28 +362,26 @@ function AddonsEditor({ place }: { place: AddonPlace }) {
         </ul>
       )}
       <p className="mt-3 type-hint text-ink-soft">{t("addonsKept")}</p>
-      {isOwner ? (
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button
-            type="button"
-            variant="line"
-            disabled={busy || all.length - saved.length + rows.length >= MAX_ADDONS}
-            onClick={() => edit((list) => [...list, { id: null, nameEn: "", nameZh: "", kind: "fixed", minus: false, amount: "", auto: false, required: false, channels: "both", where: "this", targets: [] }])}
-            data-testid="addons-add"
-          >
-            {t(copy.add)}
-          </Button>
-          <Button type="button" variant="accent" disabled={busy || draft === null} onClick={save} data-testid="addons-save">
-            {t(copy.save)}
-          </Button>
-          {draft !== null && !message ? <span className="type-hint text-ink-soft">{t("changesUnsaved")}</span> : null}
-          {message ? (
-            <p className={`type-hint ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="addons-status">
-              {message.text}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <Button
+          type="button"
+          variant="line"
+          disabled={busy || all.length - saved.length + rows.length >= MAX_ADDONS}
+          onClick={() => edit((list) => [...list, { id: null, nameEn: "", nameZh: "", kind: "fixed", minus: false, amount: "", auto: false, required: false, channels: "both", where: "this", targets: [] }])}
+          data-testid="addons-add"
+        >
+          {t(copy.add)}
+        </Button>
+        <Button type="button" variant="accent" disabled={busy || draft === null} onClick={save} data-testid="addons-save">
+          {t(copy.save)}
+        </Button>
+        {draft !== null && !message ? <span className="type-hint text-ink-soft">{t("changesUnsaved")}</span> : null}
+        {message ? (
+          <p className={`type-hint ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="addons-status">
+            {message.text}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }

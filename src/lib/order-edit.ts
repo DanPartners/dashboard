@@ -5,9 +5,9 @@ import type { Addon, AppliedAddon, CreateOrderLine, MenuItem, Order, OrderLine }
 
 /**
  * The owner changing an order after it was placed, and the record of it.
- * The shop server decides (`editOrder`, `moveOrderTo`) and keeps the record
- * for good; this file is the same rules for the demo, and for showing the
- * owner what a change will do before it is saved.
+ * The shop's rules in the Dan cloud decide (`editOrder`, `moveOrderTo`) and
+ * keep the record for good; this file is the same rules for the demo, and for
+ * showing the owner what a change will do before it is saved.
  */
 
 /** What the owner wants changed. Anything left out stays as it is. */
@@ -232,7 +232,7 @@ export function applyEdit(order: Order, input: OrderEditInput, menu: MenuItem[],
     } else {
       // An eat-in order may have no table (RK, 1 Dec 2026, DAN-78), so an empty
       // one is "none", not a mistake: an order placed without a table can still
-      // be changed, and a table can be taken off. As the shop server has it.
+      // be changed, and a table can be taken off. As the shop's rules have it.
       const value = input.table.trim() ? tableName(input.table) : "";
       if (value !== current) {
         note("table", current, value);

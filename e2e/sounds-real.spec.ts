@@ -1,12 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectPinCannotSee, openSettings, STAFF_NAME } from "./settings";
+import { openSettings } from "./settings";
 
 /**
  * The new-order sound (DAN-93) with a real shop server syncing to a cloud,
  * and the customer site (same environment as ordering.spec.ts):
  *
  *   DAN_E2E_SERVER_URL=… DAN_E2E_CLOUD_URL=… DAN_E2E_OWNER_EMAIL=… DAN_E2E_OWNER_PASSWORD=… \
- *   DAN_E2E_PIN=… DAN_E2E_CUSTOMER_ORIGIN=http://localhost:3001 npx playwright test sounds-real
+ *   DAN_E2E_CUSTOMER_ORIGIN=http://localhost:3001 npx playwright test sounds-real
  *
  * It changes the shop's settings and puts them back at the end.
  */
@@ -14,7 +14,6 @@ const server = process.env.DAN_E2E_SERVER_URL;
 const cloud = process.env.DAN_E2E_CLOUD_URL;
 const ownerEmail = process.env.DAN_E2E_OWNER_EMAIL ?? "";
 const ownerPassword = process.env.DAN_E2E_OWNER_PASSWORD ?? "";
-const pin = process.env.DAN_E2E_PIN ?? "";
 const customerSite = process.env.DAN_E2E_CUSTOMER_ORIGIN;
 
 const played = (page: Page) => page.evaluate(() => ((window as unknown as { __danSounds?: { key: string }[] }).__danSounds ?? []).slice());
@@ -24,31 +23,25 @@ async function turn(page: Page, key: string, on: boolean) {
   await expect(sw(page, key)).toHaveAttribute("aria-checked", String(on));
 }
 
-async function signIn(page: Page, who: "owner" | "pin") {
+async function signIn(page: Page) {
   await page.goto("/connect");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
   await page.getByLabel("Shop server").fill(server!);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
-  if (who === "owner") {
-    await page.getByLabel("Email").fill(ownerEmail);
-    await page.getByLabel("Password").fill(ownerPassword);
-  } else {
-    await page.getByRole("button", { name: "PIN", exact: true }).click();
-    await page.getByLabel("Your name").fill(STAFF_NAME);
-    await page.getByLabel("PIN").fill(pin);
-  }
+  await page.getByLabel("Email").fill(ownerEmail);
+  await page.getByLabel("Password").fill(ownerPassword);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
 }
 
 test("a held bank transfer stays quiet, dings once on the Orders page when paid, and a reload replays nothing", async ({ browser }) => {
-  test.skip(!server || !cloud || !ownerEmail || !pin || !customerSite, "Set the shop server, cloud, owner, PIN and customer site to run this.");
+  test.skip(!server || !cloud || !ownerEmail || !customerSite, "Set the shop server, cloud, owner and customer site to run this.");
   test.setTimeout(180_000);
   const staffContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const counter = await staffContext.newPage();
-  await signIn(counter, "owner");
+  await signIn(counter);
 
   // Collection paid by bank transfer.
   await openSettings(counter, "ordering");
@@ -103,12 +96,6 @@ test("a held bank transfer stays quiet, dings once on the Orders page when paid,
   await expect(board.getByTestId("sounds-mute").filter({ visible: true })).toHaveAttribute("data-unlocked", "true");
   await board.waitForTimeout(3000);
   expect(await played(board)).toEqual([]);
-
-  // The counter PIN does not see the board's set-up (RK, 27 Nov 2026), and there is no sounds editor anywhere (DAN-93).
-  const pinPage = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
-  await signIn(pinPage, "pin");
-  await expectPinCannotSee(pinPage, "flow");
-  await expect(pinPage.getByTestId("board-presets")).toHaveCount(0);
 
   // Put the shop back as it was.
   await openSettings(counter, "ordering");

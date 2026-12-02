@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GraphQLDanClient } from "./graphql-client";
-import { choiceFilter, historyPage, listTime, mergeRows, withLive } from "./history";
+import { choiceFilter, historyPage, listTime, mergeRows, takenByName, withLive } from "./history";
 import type { Order } from "./types";
 
 function order(number: number, patch: Partial<Order> = {}): Order {
@@ -120,5 +120,23 @@ describe("the To pay list", () => {
     expect(sent[0].filter.toPay).toBe(true);
     expect(sent[0].filter.status).toBeNull();
     expect(sent[1].filter.toPay).toBeNull();
+  });
+});
+
+describe("who took an order, in the list (DAN-94)", () => {
+  const owner = { id: "owner", name: "Mei" };
+
+  it("says nothing of the owner's own orders, or an online one", () => {
+    expect(takenByName(order(1, { takenBy: { id: "owner", name: "Mei" } }), owner)).toBeNull();
+    expect(takenByName(order(2, { source: "online", takenBy: null }), owner)).toBeNull();
+    expect(takenByName(order(3), owner)).toBeNull();
+  });
+
+  it("names Dan support, and staff on an old order", () => {
+    // A support session acts as the owner, by the owner's id, under its own name.
+    expect(takenByName(order(1, { takenBy: { id: "owner", name: "Dan support" } }), owner)).toBe("Dan support");
+    expect(takenByName(order(2, { takenBy: { id: "staff_amy", name: "Amy" } }), owner)).toBe("Amy");
+    // In a support session, the owner's own orders are named.
+    expect(takenByName(order(3, { takenBy: { id: "owner", name: "Mei" } }), { id: "owner", name: "Dan support" })).toBe("Mei");
   });
 });

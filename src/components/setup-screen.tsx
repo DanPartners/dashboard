@@ -43,8 +43,8 @@ const LATER: Record<SetupStep, { href: string; label: CopyKey }> = {
  * service), shop details, how customers order and each way is paid, card
  * payments (only if a way takes card), and the shop's items (it starts with
  * none). Where the owner got to is kept in the Dan cloud after every step,
- * so it can be left and picked up later, on any device. Only the owner has
- * it: the counter PIN and the demo are sent to the orders screen.
+ * so it can be left and picked up later, on any device. The demo is sent to
+ * the orders screen.
  */
 export function SetupScreen() {
   const { t } = useI18n();
@@ -61,7 +61,7 @@ export function SetupScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Not for staff, the demo, or a sign-in with no Dan cloud behind it.
+  // Not for the demo, or a sign-in with no Dan cloud behind it.
   useEffect(() => {
     if (shop.ready && !access) router.replace("/shop/orders");
   }, [shop.ready, access, router]);

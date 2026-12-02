@@ -1,14 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectPinCannotSee, openSettings, STAFF_NAME } from "./settings";
+import { openSettings } from "./settings";
 
 /**
  * Settings (DAN-33): every setting in one place, a page per section. In the
- * demo (the owner): the eight sections (Staff since DAN-44), each page, Integrations,
- * Subscription, and the old pages forwarding. With a real shop server
- * (DAN_E2E_SERVER_URL, DAN_E2E_PIN): what staff see.
+ * demo (the owner, the only person who signs in): the eight sections
+ * (Activity its own since DAN-94), each page, Integrations, Subscription, and
+ * the old pages forwarding.
  */
 const server = process.env.DAN_E2E_SERVER_URL;
-const pin = process.env.DAN_E2E_PIN ?? "";
 
 async function openDemo(page: Page, width = 1280) {
   await page.setViewportSize({ width, height: 900 });
@@ -29,10 +28,10 @@ test("the owner finds every setting under Settings, a page per section", async (
   await expect(index.getByTestId("settings-section")).toHaveText([
     /^Shop店舖Name, address, colour and logo/,
     /^Domain網址/,
-    /^Staff員工/,
     /^Ordering點餐/,
     /^Order columns訂單欄目/,
     /^QR codes二維碼/,
+    /^Activity活動記錄Everything done in the shop/,
     /^Integrations整合服務/,
     /^Subscription訂閱/,
   ]);
@@ -96,6 +95,34 @@ test("the owner finds every setting under Settings, a page per section", async (
   await expect(page.getByTestId("nothing-else").filter({ visible: true })).toHaveText("Dan charges nothing else today.");
 });
 
+test("Activity is a page of its own: what was done, by the owner or by online customers (DAN-94)", async ({ page }) => {
+  await openDemo(page);
+  // The owner moves an order on: that is in the log.
+  const ticket = page.locator("section[data-column='preparing'] article").first();
+  const number = (await ticket.getByTestId("docket-number").textContent())!.replace(/\D/g, "");
+  await ticket.getByRole("button", { name: "Ready", exact: true }).click();
+
+  await openSettings(page, "activity");
+  await expect(page).toHaveURL(/\/shop\/settings\/activity$/);
+  const activity = page.getByTestId("activity").filter({ visible: true });
+  // Who: everyone, the owner, or online customers. There are no staff to choose.
+  await expect(activity.getByTestId("activity-by").locator("option")).toHaveText(["Everyone", "Owner", "Online customer"]);
+  const moved = activity.locator('[data-testid="activity-entry"][data-action="order_moved"]').first();
+  await expect(moved).toContainText(`#${number}`);
+  await expect(moved.getByTestId("activity-who")).toHaveText("Mei");
+  await activity.getByTestId("activity-by").selectOption({ label: "Owner" });
+  await expect(activity.locator('[data-testid="activity-entry"][data-action="order_moved"]').first()).toContainText(`#${number}`);
+  await activity.getByTestId("activity-by").selectOption({ label: "Online customer" });
+  await expect(activity.getByTestId("activity-empty")).toHaveText("Nothing yet.");
+
+  // The old addresses of Settings, Staff and its activity log come here.
+  for (const from of ["/shop/settings/staff", "/shop/settings/staff/activity"]) {
+    await page.goto(from);
+    await expect(page).toHaveURL(/\/shop\/settings\/activity$/);
+    await expect(page.getByTestId("activity").filter({ visible: true })).toBeVisible();
+  }
+});
+
 test("the old pages forward to their place in Settings, the address's details with them", async ({ page }) => {
   await openDemo(page);
   for (const [from, to] of [
@@ -130,34 +157,6 @@ test("on a phone, Settings is under More", async ({ page }) => {
   await page.getByRole("button", { name: /^More/ }).click();
   await page.getByRole("link", { name: /^Settings/ }).filter({ visible: true }).click();
   await expect(page.getByTestId("settings-section").filter({ visible: true })).toHaveCount(8);
-});
-
-test("staff see QR codes only, and still print a table card", async ({ page }) => {
-  test.skip(!server || !pin, "needs DAN_E2E_SERVER_URL and DAN_E2E_PIN");
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/connect");
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
-  await page.getByLabel("Shop server").fill(server!);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await page.getByRole("button", { name: "PIN", exact: true }).click();
-  await page.getByLabel("Your name").fill(STAFF_NAME);
-  await page.getByLabel("PIN").fill(pin);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-
-  await page.getByRole("link", { name: /^Settings/ }).first().click();
-  await expect(page.getByTestId("settings-index").filter({ visible: true })).toContainText("On the counter PIN you can print table cards.");
-  for (const section of ["shop", "staff", "ordering", "flow", "integrations", "subscription"] as const) await expectPinCannotSee(page, section);
-  // An old address forwards, and says the same.
-  await page.goto("/shop/payments");
-  await expect(page.getByTestId("settings-owner-only").filter({ visible: true })).toBeVisible();
-
-  await openSettings(page, "tables");
-  await page.getByLabel("Ordering address").fill("https://order.goldendragon.example");
-  await page.getByLabel("Tables").fill("1-2");
-  await expect(page.getByTestId("qr-card")).toHaveCount(2);
 });
 
 test("Integrations says when Stripe holds the shop's payouts, and points the owner to Stripe", async ({ page }) => {

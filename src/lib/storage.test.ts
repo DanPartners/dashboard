@@ -43,7 +43,7 @@ describe("a support session is this tab's own (DAN-62)", () => {
     expect(storage.getSnapshot().session?.shop.name).toBe("theirs");
     expect(storage.getSnapshot().session?.support?.endsAt).toBe("2026-11-30T12:30:00Z");
     // What the tab saves stays in the tab: the theme it adopts, the language, the shop's details.
-    storage.writePersisted({ locale: "en", lastShopName: "theirs", session: { ...session("theirs"), token: "token-again" } });
+    storage.writePersisted({ locale: "en", orderingAddress: "https://theirs.example", session: { ...session("theirs"), token: "token-again" } });
     expect(storage.getSnapshot().locale).toBe("en");
     expect(storage.getSnapshot().session?.token).toBe("token-again");
     expect(storage.getSnapshot().session?.support?.endsAt).toBe("2026-11-30T12:30:00Z");
@@ -107,5 +107,69 @@ describe("what a device saved before DAN-93", () => {
     tab.kept.set("dan.support", JSON.stringify({ session: { ...session("theirs"), support: { endsAt: "2026-11-30T12:30:00Z" } }, saved: { focus: { position: "pass" } } }));
     const storage = await import("./storage");
     expect(storage.getSnapshot().focus).toEqual({ position: "board" });
+  });
+});
+
+describe("what a device saved before DAN-94", () => {
+  let device: ReturnType<typeof fakeStore>;
+
+  beforeEach(() => {
+    device = fakeStore();
+    vi.resetModules();
+    vi.stubGlobal("window", { localStorage: device, sessionStorage: fakeStore(), addEventListener: () => undefined });
+  });
+
+  /** An old `dan.v1` with this sign-in, and what came with it then. */
+  async function savedBefore(saved: Record<string, unknown> | null) {
+    device.kept.set(
+      "dan.v1",
+      JSON.stringify({
+        version: 1,
+        session: saved,
+        recentServers: ["http://192.168.1.20:2283"],
+        lastCloudUrl: "https://cloud.dan.partners",
+        lastShopName: "goldendragon",
+        lastWay: "server",
+        locale: "zh-Hant",
+      }),
+    );
+    return import("./storage");
+  }
+
+  it("reads a sign-in to a shop server by its address as signed out", async () => {
+    const storage = await savedBefore({ ...session("machine"), home: undefined, serverUrl: "http://192.168.1.20:2283", cloudUrl: "https://cloud.dan.partners" });
+    expect(storage.getSnapshot().session).toBeNull();
+    // The rest of what the device saved stays.
+    expect(storage.getSnapshot().locale).toBe("zh-Hant");
+  });
+
+  it("reads a staff member's PIN sign-in as signed out, at a shop server or in the cloud", async () => {
+    const counter = { id: "staff_amy", name: "Amy", role: "counter" };
+    expect((await savedBefore({ ...session("cloud"), staff: counter })).getSnapshot().session).toBeNull();
+    vi.resetModules();
+    expect((await savedBefore({ ...session("machine"), home: undefined, staff: counter })).getSnapshot().session).toBeNull();
+  });
+
+  it("keeps the owner's sign-in in the cloud, and the demo", async () => {
+    expect((await savedBefore(session("mine"))).getSnapshot().session?.shop.name).toBe("mine");
+    vi.resetModules();
+    const demo = { mode: "demo", serverUrl: null, token: "dan-demo-token", shop: session("demo").shop, staff: { id: "owner", name: "Mei", role: "owner" } };
+    expect((await savedBefore(demo)).getSnapshot().session?.mode).toBe("demo");
+  });
+
+  it("drops the shop server's addresses and how the device last signed in, for good with the next save", async () => {
+    const storage = await savedBefore(session("mine"));
+    const saved = storage.getSnapshot();
+    for (const gone of ["recentServers", "lastCloudUrl", "lastShopName", "lastWay"]) expect(gone in saved).toBe(false);
+    storage.writePersisted({ locale: "en" });
+    const written = JSON.parse(device.kept.get(storage.STORAGE_KEY)!) as Record<string, unknown>;
+    for (const gone of ["recentServers", "lastCloudUrl", "lastShopName", "lastWay"]) expect(gone in written).toBe(false);
+    expect(written.session).toMatchObject({ home: "cloud", shop: { name: "mine" } });
+  });
+
+  it("reads storage it cannot use as nothing saved", async () => {
+    const storage = await import("./storage");
+    expect(storage.normalizePersisted(null)).toEqual(storage.EMPTY_PERSISTED);
+    expect(storage.normalizePersisted({ session: { mode: "remote", home: "cloud" } }).session).toBeNull();
   });
 });

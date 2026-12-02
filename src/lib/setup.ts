@@ -3,7 +3,6 @@ import { graphql } from "./graphql-client";
 /**
  * The guided setup for a new owner (DAN-55). The Dan cloud keeps where the
  * owner got to (`setup`, `saveSetup`), so the setup resumes on any device.
- * Everything here is about the cloud's own address, never a shop's machine.
  * The step logic is pure, so it can be tested without a screen.
  */
 
@@ -136,11 +135,10 @@ export async function saveSetup(cloudUrl: string, token: string, progress: Setup
 
 /**
  * Where a sign-in or a new shop goes first: the setup while the owner's has
- * not been finished, otherwise `fallback`. Only the owner has a setup. If the
- * cloud cannot say, the owner is not held back.
+ * not been finished, otherwise `fallback`. If the cloud cannot say, the owner
+ * is not held back.
  */
-export async function afterSignInRoute(cloud: { cloudUrl: string; token: string; staff: { role: string } }, fallback: string): Promise<string> {
-  if (cloud.staff.role !== "owner") return fallback;
+export async function afterSignInRoute(cloud: { cloudUrl: string; token: string }, fallback: string): Promise<string> {
   try {
     return (await getSetup(cloud.cloudUrl, cloud.token)).done ? fallback : SETUP_ROUTE;
   } catch {

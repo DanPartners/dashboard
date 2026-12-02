@@ -5,8 +5,10 @@ import type { Shop, Staff } from "./types";
 
 /**
  * The Dan cloud's one address (RK, 27 Nov 2026, DAN-42, DAN-43): joining,
- * signing in, and from then on the shop itself, owner and staff alike, at
+ * signing in, and from then on the shop itself, at
  * `https://cloud.dan.partners/graphql`. A sign-in's token says which shop.
+ * Every shop runs there, and the owner is the one who signs in (RK, 1 Dec
+ * 2026, DAN-94).
  *
  * Set NEXT_PUBLIC_DAN_CLOUD_URL at build time for a cloud somewhere else
  * (local work, a test stack).
@@ -118,27 +120,14 @@ export async function joinShop(input: JoinInput, options?: Options): Promise<Clo
   return session(data.join, options);
 }
 
-/**
- * Email and password: finds the owner's shop and signs in. `shop`, its
- * address name, when known (a tablet on the shop's machine): that shop.
- */
-export async function cloudLogin(email: string, password: string, options?: Options & { shop?: string | null }): Promise<CloudSession> {
+/** The owner's email and password: finds their shop and signs in. */
+export async function cloudLogin(email: string, password: string, options?: Options): Promise<CloudSession> {
   const data = await ask<{ signIn: SessionAnswer }>(
-    `mutation($email: String!, $password: String!, $shop: String) { signIn(email: $email, password: $password, shop: $shop) { ${SESSION} } }`,
-    { email, password, shop: options?.shop ?? null },
+    `mutation($email: String!, $password: String!) { signIn(email: $email, password: $password) { ${SESSION} } }`,
+    { email, password },
     options,
   );
   return session(data.signIn, options);
-}
-
-/** The shop's address name, then a staff member's name and PIN (DAN-44). */
-export async function cloudPinLogin(addressName: string, name: string, pin: string, options?: Options): Promise<CloudSession> {
-  const data = await ask<{ signInStaff: SessionAnswer }>(
-    `mutation($shop: String!, $name: String!, $pin: String!) { signInStaff(shop: $shop, name: $name, pin: $pin) { ${SESSION} } }`,
-    { shop: addressName.trim().toLowerCase(), name: name.trim(), pin },
-    options,
-  );
-  return session(data.signInStaff, options);
 }
 
 /**

@@ -3,14 +3,13 @@
 import { useEffect, useState } from "react";
 import { formatPence, primaryName, secondaryName } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
-import { useIsOwner, useShop } from "@/lib/shop-context";
+import { useShop } from "@/lib/shop-context";
 import type { SalesRange, SalesSummary } from "@/lib/types";
 import { PageTitle, Toggle } from "./ui";
 
 export function SalesView() {
   const { t, locale } = useI18n();
   const shop = useShop();
-  const isOwner = useIsOwner();
   const [range, setRange] = useState<SalesRange>("today");
   const [summary, setSummary] = useState<SalesSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -19,7 +18,6 @@ export function SalesView() {
   const loadSales = shop.loadSales;
 
   useEffect(() => {
-    if (!isOwner) return;
     let cancelled = false;
     loadSales(range)
       .then((next) => {
@@ -31,15 +29,14 @@ export function SalesView() {
     return () => {
       cancelled = true;
     };
-  }, [range, orderCount, loadSales, isOwner]);
+  }, [range, orderCount, loadSales]);
 
   const maxQty = summary?.topItems[0]?.qty ?? 1;
 
   return (
     <div>
       <PageTitle title={t("salesTitle")} gloss={locale === "zh-Hant" ? "Sales" : "營業"} />
-      {!isOwner ? <p className="max-w-form text-ink-soft" data-testid="sales-owner-only">{t("salesOwnerOnly")}</p> : null}
-      <div className={isOwner ? "flex gap-2" : "hidden"}>
+      <div className="flex gap-2">
         <Toggle pressed={range === "today"} onClick={() => setRange("today")}>
           {t("salesToday")}
         </Toggle>

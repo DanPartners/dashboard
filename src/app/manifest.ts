@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Dan",
     short_name: "Dan",
-    description: "The counter for a small shop, connected to the shop server.",
+    description: "The counter for a small shop, in the Dan cloud.",
     start_url: "/",
     display: "standalone",
     background_color: "#F5EEDC",

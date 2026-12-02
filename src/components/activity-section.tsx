@@ -1,0 +1,232 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { isDanError } from "@/lib/errors";
+import { formatClock } from "@/lib/format";
+import { type CopyKey, messageForError, useI18n } from "@/lib/i18n";
+import { useShop } from "@/lib/shop-context";
+import type { ActivityEntry } from "@/lib/types";
+import { Button } from "./ui";
+
+/*
+ * Settings, Activity (RK, 1 Dec 2026, DAN-94): everything done in the shop,
+ * newest first, written once and kept for good (DAN-44). The owner is the
+ * only person who signs in; a Dan support session acts as the owner and is
+ * named "Dan support". Lines from before DAN-94 still read as they were:
+ * staff by their own name, and the staff and printer changes in their words.
+ */
+
+type Note = { text: string; failed: boolean } | null;
+
+function useFailure() {
+  const { t } = useI18n();
+  return (caught: unknown): Note => ({
+    text: messageForError(isDanError(caught) ? caught.code : undefined, t, caught instanceof Error ? caught.message : undefined),
+    failed: true,
+  });
+}
+
+function NoteLine({ note, testId }: { note: Note; testId: string }) {
+  if (!note) return null;
+  return (
+    <p className={`type-hint ${note.failed ? "text-accent-ink" : "text-ink-soft"}`} role={note.failed ? "alert" : "status"} data-testid={testId}>
+      {note.text}
+    </p>
+  );
+}
+
+/**
+ * What an entry says was done, in the page's language; a change without words
+ * of its own by its name. The staff and printer actions stay for the lines
+ * written while shops had them (before DAN-93 and DAN-94).
+ */
+const ACTIONS: Record<string, CopyKey> = {
+  signed_in: "actSignedIn",
+  support_opened: "actSupportOpened",
+  logout: "actSignedOut",
+  order_taken: "actOrderTaken",
+  order_placed_online: "actOrderOnline",
+  order_moved: "actOrderMoved",
+  order_changed: "actOrderChanged",
+  order_cancelled: "actOrderCancelled",
+  sold_out_on: "actSoldOutOn",
+  sold_out_off: "actSoldOutOff",
+  dish_changed: "actDishChanged",
+  courier_booked: "actCourierBooked",
+  courier_called_off: "actCourierCalledOff",
+  changed_to_collection: "actToCollection",
+  delivery_by_set: "actDeliveryBy",
+  bank_transfer_paid: "actBankPaid",
+  order_paid: "actOrderPaid",
+  order_unpaid: "actOrderUnpaid",
+  rejectBankTransfer: "actBankRejected",
+  addStaff: "actStaffAdded",
+  renameStaff: "actStaffRenamed",
+  setStaffPin: "actStaffPin",
+  removeStaff: "actStaffRemoved",
+  createCustomer: "actCustomer",
+  addStamp: "actStamp",
+  redeemReward: "actReward",
+  reprintOrder: "actReprint",
+  testPrint: "actTestPrint",
+  savePrinter: "actPrinterSaved",
+  removePrinter: "actPrinterRemoved",
+  shop_opened: "actShopOpened",
+  shop_closed: "actShopClosed",
+  shop_closed_unwatched: "actShopClosedUnwatched",
+};
+
+/**
+ * Words for changes the page has no translated copy for, kept as the page has
+ * always shown them. The item names are the API's since the rename; the
+ * dish-menu names are what activity recorded before it is stored under.
+ */
+const ACTION_WORDS: Record<string, string> = {
+  setBoardPreset: "Change order columns",
+  createItem: "Create menu item",
+  updateItem: "Update menu item",
+  deleteItem: "Delete menu item",
+  removeItemPhoto: "Remove menu item photo",
+  createMenuItem: "Create menu item",
+  updateMenuItem: "Update menu item",
+  deleteMenuItem: "Delete menu item",
+  removeMenuItemPhoto: "Remove menu item photo",
+};
+
+/** "updateBoard" as "Update board", for a change with no words of its own. */
+export function actionWords(action: string): string {
+  if (ACTION_WORDS[action]) return ACTION_WORDS[action];
+  const spaced = action.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+/** The start and end of a day, as typed in a date field (this device's time). */
+export function dayBounds(day: string): { from: string; to: string } | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const [year, month, date] = day.split("-").map(Number);
+  const from = new Date(year, month - 1, date);
+  const to = new Date(year, month - 1, date + 1);
+  return { from: from.toISOString(), to: to.toISOString() };
+}
+
+/**
+ * Settings, Activity: everything done in the shop. Who: everyone, the owner
+ * (Dan support's lines share the owner's id, so they show there too), or
+ * online customers.
+ */
+export function ActivityView() {
+  const { t, locale } = useI18n();
+  const shop = useShop();
+  const failure = useFailure();
+  const [by, setBy] = useState("");
+  const [day, setDay] = useState("");
+  const [entries, setEntries] = useState<ActivityEntry[] | null>(null);
+  const [more, setMore] = useState(false);
+  const [note, setNote] = useState<Note>(null);
+  const [busy, setBusy] = useState(false);
+  const owner = shop.persisted.session?.staff.id ?? null;
+
+  // Per sign-in: the context's helpers change with every update of the shop.
+  const signedIn = shop.persisted.session?.token ?? "";
+  const fetchPage = useCallback(
+    (before: string | null) => {
+      const bounds = dayBounds(day);
+      return shop.loadActivity({ by: by || null, from: bounds?.from ?? null, to: bounds?.to ?? null, before, limit: 50 });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [by, day, signedIn],
+  );
+
+  // The newest page, again whenever the filters change.
+  useEffect(() => {
+    let gone = false;
+    fetchPage(null)
+      .then((page) => {
+        if (gone) return;
+        setEntries(page.entries);
+        setMore(page.more);
+        setNote(null);
+      })
+      .catch((caught: unknown) => {
+        if (!gone) setNote(failure(caught));
+      });
+    return () => {
+      gone = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fetchPage]);
+
+  async function older() {
+    setBusy(true);
+    try {
+      const page = await fetchPage(entries?.at(-1)?.at ?? null);
+      setEntries((current) => [...(current ?? []), ...page.entries]);
+      setMore(page.more);
+    } catch (caught) {
+      setNote(failure(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="max-w-4xl" data-testid="activity">
+      <p className="max-w-form text-ink-soft">{t("activityLede")}</p>
+      <div className="mt-4 flex flex-wrap items-end gap-4">
+        <label className="block">
+          <span className="block type-label text-ink-soft">{t("activityWho")}</span>
+          <select className="mt-1 field w-auto" value={by} onChange={(event) => setBy(event.target.value)} data-testid="activity-by">
+            <option value="">{t("activityEveryone")}</option>
+            {owner ? <option value={owner}>{t("roleOwner")}</option> : null}
+            <option value="online">{t("activityOnline")}</option>
+          </select>
+        </label>
+        <label className="block">
+          <span className="block type-label text-ink-soft">{t("activityDay")}</span>
+          <input type="date" className="mt-1 field w-auto" value={day} onChange={(event) => setDay(event.target.value)} data-testid="activity-day" />
+        </label>
+      </div>
+      <NoteLine note={note} testId="activity-status" />
+      {entries === null ? (
+        <p className="mt-6 text-ink-soft">{t("activityLoading")}</p>
+      ) : entries.length === 0 ? (
+        <p className="mt-6 text-ink-soft" data-testid="activity-empty">
+          {t("activityEmpty")}
+        </p>
+      ) : (
+        <ol className="mt-6 divide-y divide-rule border-y border-rule">
+          {entries.map((entry) => (
+            <li key={entry.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-3" data-testid="activity-entry" data-action={entry.action}>
+              <time className="w-32 shrink-0 type-hint text-ink-soft" dateTime={entry.at}>
+                {new Date(entry.at).toLocaleDateString(locale, { day: "numeric", month: "short" })} {formatClock(new Date(entry.at))}
+              </time>
+              <span className="w-32 shrink-0 font-display" data-testid="activity-who">
+                {entry.byRole === "online" ? t("activityOnline") : entry.byName}
+              </span>
+              <span className="min-w-0 flex-1" data-testid="activity-what">
+                {ACTIONS[entry.action] ? t(ACTIONS[entry.action]) : actionWords(entry.action)}
+                {entry.orderNumber && entry.orderId ? (
+                  <>
+                    {" "}
+                    <Link href={`/shop/orders/${entry.orderId}`} className="underline">
+                      #{entry.orderNumber}
+                    </Link>
+                  </>
+                ) : null}
+                {entry.detail ? <span className="text-ink-soft"> · {entry.detail}</span> : null}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {more ? (
+        <div className="mt-4">
+          <Button type="button" variant="line" disabled={busy} onClick={() => void older()}>
+            {t("activityOlder")}
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

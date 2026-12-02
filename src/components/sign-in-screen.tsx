@@ -1,11 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { cloudLogin, joinWaitlist } from "@/lib/cloud";
 import { isDanError } from "@/lib/errors";
-import { pingServer } from "@/lib/graphql-client";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { afterSignInRoute } from "@/lib/setup";
 import { useSessionRedirect, useShop } from "@/lib/shop-context";
@@ -15,11 +13,9 @@ import { Button, Kicker, LinkButton, Splash, TextField } from "./ui";
 
 /**
  * The first page: the owner signs in to their shop in the Dan cloud, with
- * their email. From here one can also join the waiting list or try the demo.
- *
- * Staff do not sign in here (RK, 1 Dec 2026, DAN-79). A PIN is for a shop
- * that has the shop server, and staff use it on the tablets in the shop,
- * which open at /connect.
+ * their email, on any device. The owner is the only one who signs in (RK,
+ * 1 Dec 2026, DAN-94). From here one can also join the waiting list or try
+ * the demo.
  */
 const SCREENS = ["signin", "waitlist"] as const;
 /** One of the other ways in: a line to tap, with where it leads. */
@@ -35,27 +31,6 @@ export function SignInScreen() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // A device that last used a shop server by its address goes back to that page.
-  // So does one opened from the shop's own machine, which is the shop server.
-  const lastWay = shop.persisted.lastWay;
-  useEffect(() => {
-    if (!ready || session) return;
-    if (lastWay === "server") {
-      router.replace("/connect");
-      return;
-    }
-    if (lastWay === "cloud" || typeof window === "undefined" || !/^https?:$/.test(window.location.protocol)) return;
-    let cancelled = false;
-    pingServer(window.location.origin)
-      .then(() => {
-        if (!cancelled) router.replace("/connect");
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [ready, session, lastWay, router]);
 
   if (ready && session) return <Splash />;
 
@@ -138,11 +113,6 @@ export function SignInScreen() {
         </Button>
       </form>
 
-      {/* Staff look for their PIN here: say where it is used (DAN-79). */}
-      <p className="mt-4 type-hint text-ink-soft" data-testid="staff-where">
-        {t("signInStaffWhere")}
-      </p>
-
       {/* The other ways in, each one line: none of them crowds the sign-in. */}
       <nav className="mt-section border-t border-rule pt-2" aria-label={t("connectOr")} data-testid="other-ways">
         <ul className="divide-y divide-rule">
@@ -177,14 +147,6 @@ export function SignInScreen() {
                 →
               </span>
             </button>
-          </li>
-          <li>
-            <Link href="/connect" className={WAY_ROW} data-testid="use-shop-server">
-              <span className="type-sub leading-tight">{t("signInUseServer")}</span>
-              <span className="font-display text-2xl text-ink-soft" aria-hidden>
-                →
-              </span>
-            </Link>
           </li>
         </ul>
       </nav>

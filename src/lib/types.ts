@@ -5,13 +5,13 @@ import type { OrderEdit, OrderEditInput } from "./order-edit";
 import type { Board } from "./board";
 import type { OrderingSetup } from "./ordering";
 /**
- * Dan shop-server contract.
+ * The shop's contract.
  *
- * A Dan server (the box in the shop) implements these shapes.
- * The dashboard never invents a second protocol: both the browser demo
- * and {@link import("./graphql-client").GraphQLDanClient} speak this
- * interface. The shop server's wire contract is `schema.graphql` in
- * https://github.com/DanPartners/server.
+ * Every shop runs in the Dan cloud (RK, 1 Dec 2026, DAN-94), which answers
+ * these shapes with the shop's rules (the dan-server crate). The dashboard
+ * never invents a second protocol: both the browser demo and
+ * {@link import("./graphql-client").GraphQLDanClient} speak this interface.
+ * The wire contract is the shop's schema (`dan-server schema`).
  */
 
 
@@ -37,7 +37,7 @@ export const ALLERGENS = [
 export type Allergen = (typeof ALLERGENS)[number];
 
 export const ORDER_STATUSES = ["new", "preparing", "ready", "completed"] as const;
-/** The board's four steps, and `cancelled`: called off by staff, final, off the board. */
+/** The board's four steps, and `cancelled`: called off by the shop, final, off the board. */
 export type OrderStatus = (typeof ORDER_STATUSES)[number] | "cancelled";
 
 export const ORDER_SOURCES = ["counter", "phone", "online"] as const;
@@ -56,38 +56,23 @@ export type Shop = {
   phone: string;
 };
 
+/**
+ * Who is signed in: the owner, the only person who signs in (DAN-94). A Dan
+ * support session is the owner too, named "Dan support".
+ */
 export type Staff = {
   id: string;
   name: string;
-  role: "owner" | "counter";
+  role: "owner";
 };
 
+/** The Dan cloud's answer to the shop's ping: it is there, and this is the shop. */
 export type ServerPing = {
   ok: true;
   product: typeof DAN_PRODUCT;
   version: string;
   shop: Shop;
-  auth: {
-    password: boolean;
-    pin: boolean;
-  };
-  /**
-   * A shop server whose shop lives in the Dan cloud (DAN-34): the cloud's
-   * one address (DAN-43), where the shop's settings are saved. Null until the
-   * machine has reached the cloud once; missing from older servers.
-   */
-  cloudUrl?: string | null;
-  /** With cloudUrl: the shop's address name there, for a tablet's PIN sign-in (DAN-43). */
-  cloudAddressName?: string | null;
 };
-
-/** The owner's email and password, or a staff member's name and PIN (DAN-44). */
-export type LoginInput =
-  | { email: string; password: string; pin?: undefined; name?: undefined }
-  | { name: string; pin: string; email?: undefined; password?: undefined };
-
-/** A staff member as the owner sees them (DAN-44). Never the PIN. */
-export type StaffMember = { id: string; name: string; createdAt: string };
 
 /** One line of the shop's activity log: who did what, when. Owner only. */
 export type ActivityEntry = {
@@ -95,7 +80,7 @@ export type ActivityEntry = {
   at: string;
   byId: string;
   byName: string;
-  /** owner, staff or online. */
+  /** owner, support, online, or staff on lines from before DAN-94. */
   byRole: string;
   action: string;
   orderId: string | null;
@@ -189,7 +174,7 @@ export type Addon = {
   auto: boolean;
   /** Always applied: whoever creates the order cannot take it off. */
   required: boolean;
-  /** Orders customers place online, orders staff create, or both. */
+  /** Orders customers place online, the shop's own orders, or both. */
   channels: "online" | "local" | "both";
 };
 
@@ -315,7 +300,7 @@ export type Order = {
   payment?: OrderPayment | null;
   /** A delivery's fee, already in the total. */
   deliveryFeePence?: number | null;
-  /** Who carries a delivery: the shop's own driver, or Uber Direct. Empty: staff choose. */
+  /** Who carries a delivery: the shop's own driver, or Uber Direct. Empty: the shop chooses. */
   deliveryBy?: "shop" | "uber_direct" | null;
   /** The Uber courier, as the Dan cloud last heard. */
   courier?: Courier | null;
@@ -325,13 +310,13 @@ export type Order = {
   column?: string | null;
   /** When it entered that column. */
   columnAt?: string | null;
-  /** True when a change to the board moved it there, not staff (no sound). */
+  /** True when a change to the board moved it there, not someone in the shop (no sound). */
   columnRemap?: boolean | null;
   /** How many times the owner has changed its details or items. Each change is recorded for good. */
   editCount?: number | null;
   /** What was taken when it was paid, once a change has made the bill differ from it. */
   paidPence?: number | null;
-  /** Owner only (DAN-44): who took it at the counter or by phone. Null for staff, and for an online order. */
+  /** Who took it at the counter or by phone (DAN-44): the owner, Dan support, or on an old order a member of staff. Null for an online order. */
   takenBy?: { id: string; name: string } | null;
 };
 
@@ -345,7 +330,7 @@ export type Courier = {
   pickupEta: string;
   dropoffEta: string;
   courierName: string;
-  /** Set when staff must decide what next. */
+  /** Set when the shop must decide what next. */
   problem: string;
 };
 
@@ -419,34 +404,10 @@ export type SalesSummary = {
 };
 
 /**
- * What a shop server implements, and what the dashboard calls. Each method
- * is one GraphQL operation; see graphql-client.ts.
+ * What the shop answers, and what the dashboard calls. Each method is one
+ * GraphQL operation; see graphql-client.ts.
  */
-/** Whether the shop's changes are in step with the Dan cloud. Any signed-in staff. */
-export type SyncStatus = {
-  /** `key_refused`: the cloud no longer accepts the shop's key (DAN-34). */
-  mode: "not_running" | "synced" | "waiting" | "key_refused";
-  pending: number;
-  lastSyncedAt: string | null;
-  /**
-   * The machine's last round with the cloud worked, in the last 30 seconds:
-   * the shop's settings can be saved now. Missing from older shop servers,
-   * whose settings are their own.
-   */
-  connected?: boolean;
-  /** This shop server's version (DAN-49). Missing from older shop servers. */
-  version?: string;
-  /** The newest shop server version, as the cloud last said. */
-  latestVersion?: string | null;
-  /** A newer shop server is published: Dan updates the machine. */
-  updateAvailable?: boolean;
-  /** The cloud no longer syncs with this version until it is updated. */
-  updateRequired?: boolean;
-};
-
 export interface DanClient {
-  ping(): Promise<ServerPing>;
-  login(input: LoginInput): Promise<LoginResult>;
   logout(): Promise<void>;
   getMenu(): Promise<MenuPayload>;
   updateMenuItem(id: string, patch: MenuItemPatch): Promise<MenuItem>;
@@ -462,16 +423,6 @@ export interface DanClient {
   reorderCategories(ids: string[]): Promise<Category[]>;
   /** Owner only: the shop's name, address and phone. */
   updateShop(patch: ShopPatch): Promise<Shop>;
-  /** Owner only (DAN-44): the shop's staff, in the order they were added. */
-  getStaff(): Promise<StaffMember[]>;
-  /** Owner only: a staff member with their own PIN (4 to 6 digits). The first ends the old shared PIN. */
-  addStaff(name: string, pin: string): Promise<StaffMember>;
-  /** Owner only. Their sign-ins carry on. */
-  renameStaff(id: string, name: string): Promise<StaffMember>;
-  /** Owner only. Their sign-ins end. */
-  setStaffPin(id: string, pin: string): Promise<StaffMember>;
-  /** Owner only. Their sign-ins end. */
-  removeStaff(id: string): Promise<void>;
   /** Owner only: everything people did in the shop, newest first. */
   getActivity(query?: ActivityQuery): Promise<ActivityPage>;
   /** The shop's groups of constraints (DAN-69): allergens first, then its own. A shop server from before them has the allergens alone. */
@@ -510,19 +461,22 @@ export interface DanClient {
 
 export type SessionMode = "demo" | "remote";
 
+/**
+ * A sign-in: the owner's, to their shop in the Dan cloud, or the demo's. A
+ * real one has `home` "cloud", and `serverUrl` and `cloudUrl` are both the
+ * cloud's one address with the one token (the names stay, so a sign-in a
+ * device saved still reads).
+ */
 export type Session = {
   mode: SessionMode;
-  /** The shop server: the counter's first choice, always. */
+  /** The Dan cloud's one address (https://cloud.dan.partners). Null in the demo. */
   serverUrl: string | null;
   token: string | null;
-  /** The Dan cloud's one address (https://cloud.dan.partners), the counter's second server. Optional. */
+  /** The same address as `serverUrl`. */
   cloudUrl?: string | null;
-  /** Signed in to the cloud too, with the same details. Missing when it could not be reached. */
+  /** The same token as `token`. */
   cloudToken?: string | null;
-  /**
-   * "cloud": the shop lives in the Dan cloud and has no shop server. Then
-   * `serverUrl` and `cloudUrl` are both the cloud's one address.
-   */
+  /** Every shop lives in the Dan cloud (DAN-94). Missing in the demo. */
   home?: "cloud";
   /** The shop's address name in the cloud (goldendragon), when known. */
   addressName?: string | null;
@@ -557,7 +511,7 @@ export type ShopSnapshot = {
   customers: Customer[];
 };
 
-/** A bank transfer waiting for staff to see it arrive (held in the Dan cloud). */
+/** A bank transfer waiting for the shop to see it arrive (held in the Dan cloud). */
 export type AwaitingPayment = {
   id: string;
   reference: string;

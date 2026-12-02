@@ -17,10 +17,6 @@ import type {
   TicketComponent,
 } from "./types";
 
-export const DEMO_EMAIL = "mei@goldendragon.example";
-export const DEMO_PASSWORD = "dragon";
-export const DEMO_PIN = "2580";
-export const API_VERSION = "0.1.0";
 export const STAMP_GOAL = 10;
 
 export const shop: Shop = {
@@ -636,26 +632,13 @@ export type DemoState = {
    * The demo shop's own groups of constraints, and whether and when allergens
    * are asked (DAN-69, DAN-93). Kept in this browser; allergens alone, asked on
    * every order, when missing. A demo saved before keeps other fields (its
-   * words, views, stations, sounds), which nothing reads any more.
+   * words, views, stations, sounds, and its staff from before DAN-94), which
+   * nothing reads any more.
    */
   constraints?: { groups: ConstraintGroup[]; allergensAsk?: AskWhen; allergensOn?: boolean };
-  /** The demo shop's staff (DAN-44), with their PINs: it is only a demo. Amy and Ben when missing. */
-  team?: DemoMember[];
   /** What was done in the demo, newest last (DAN-44). Kept in this browser. */
   activity?: ActivityEntry[];
 };
-
-/** A demo staff member. The demo keeps the PIN as typed: nothing real is behind it. */
-export type DemoMember = { id: string; name: string; pin: string; createdAt: string };
-
-/** The demo's staff when nothing is saved: Amy signs in with the demo PIN. */
-export function demoTeam(now: Date): DemoMember[] {
-  const at = now.toISOString();
-  return [
-    { id: "staff_amy", name: "Amy", pin: DEMO_PIN, createdAt: at },
-    { id: "staff_ben", name: "Ben", pin: "1357", createdAt: at },
-  ];
-}
 
 function buildItems(): MenuItem[] {
   return items.map((item) => ({

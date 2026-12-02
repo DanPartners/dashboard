@@ -1,6 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openTill } from "./create-order";
-import { hasCloud } from "./settings";
 
 /**
  * Dish photos, end to end: the owner adds one through the Dan cloud; it is
@@ -103,23 +102,4 @@ test("the owner adds a dish photo through the cloud; the menu, till and customer
   await picker.getByRole("button", { name: "Remove photo" }).click();
   await expect(page.getByTestId("photo-status")).toHaveText("Photo removed.");
   await expect(picker.getByTestId("dish-photo")).toHaveCount(0);
-});
-
-test("without the cloud, a photo cannot be added and the owner is told why", async ({ page }) => {
-  test.skip(await hasCloud(server!), "needs a shop server with no Dan cloud key (a keyed one gives its tablets the cloud)");
-  await page.goto("/connect");
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
-  await page.getByLabel("Shop server").fill(server!);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await page.getByLabel("Email").fill(ownerEmail);
-  await page.getByLabel("Password").fill(ownerPassword);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-  await page.getByRole("link", { name: /^Menu/ }).first().click();
-  await page.getByRole("button", { name: /Rice/ }).first().click();
-  await page.getByRole("button", { name: /Egg fried rice/ }).first().click();
-  await expect(page.getByTestId("photo-picker").getByRole("button", { name: "Add photo" })).toBeDisabled();
-  await expect(page.getByTestId("photo-status")).toHaveText(/through the Dan cloud, which is not connected/);
 });

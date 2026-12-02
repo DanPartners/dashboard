@@ -179,7 +179,7 @@ describe("asking the cloud", () => {
 });
 
 describe("where a sign-in goes", () => {
-  const owner = { cloudUrl: "https://cloud.test", token: "tok", staff: { role: "owner" } };
+  const owner = { cloudUrl: "https://cloud.test", token: "tok" };
 
   it("goes to the setup while the owner's is not finished", async () => {
     const stand = cloud({ data: { setup: { done: false, step: "type", skipped: [] } } });
@@ -194,16 +194,6 @@ describe("where a sign-in goes", () => {
     const stand = cloud({ data: { setup: { done: true, step: "type", skipped: [] } } });
     try {
       expect(await afterSignInRoute(owner, "/shop/orders")).toBe("/shop/orders");
-    } finally {
-      stand.restore();
-    }
-  });
-
-  it("never asks for staff, who have no setup", async () => {
-    const stand = cloud({ data: { setup: { done: false, step: "type", skipped: [] } } });
-    try {
-      expect(await afterSignInRoute({ ...owner, staff: { role: "counter" } }, "/shop/orders")).toBe("/shop/orders");
-      expect(stand.calls).toHaveLength(0);
     } finally {
       stand.restore();
     }

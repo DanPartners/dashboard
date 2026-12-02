@@ -6,7 +6,7 @@ import { isDanError } from "@/lib/errors";
 import { formatPence, parsePoundsToPence, primaryName, secondaryName } from "@/lib/format";
 import { carried, labels } from "@/lib/constraints";
 import { messageForError, useI18n } from "@/lib/i18n";
-import { useIsOwner, useShop } from "@/lib/shop-context";
+import { useShop } from "@/lib/shop-context";
 import type { Category, DanClient, MenuItem } from "@/lib/types";
 import { categoryExtras, checkOptions } from "@/lib/addons";
 import { AddonsSection, CategoryExtras, ItemExtras } from "./addons-section";
@@ -14,15 +14,10 @@ import { ConstraintPicker } from "./constraint-picker";
 import { DishPhoto } from "./dish-photo";
 import { fromOptionRows, OptionsEditor, toOptionRows, type GroupRow } from "./options-editor";
 import { Button, Dialog, IconButton, PageTitle, Toggle } from "./ui";
-import { SettingsReadOnlyNote, useSettingsReadOnly } from "./settings-view";
 
 export function MenuBoard() {
   const { t, locale } = useI18n();
   const shop = useShop();
-  const isOwner = useIsOwner();
-  // The items are settings: while they cannot be saved (DAN-34) the owner sees the menu as the counter does.
-  const readOnly = useSettingsReadOnly() !== null;
-  const canEdit = isOwner && !readOnly;
   const categories = shop.snapshot?.categories ?? [];
   const items = shop.snapshot?.items ?? [];
   // What an item carries, named from the shop's groups of constraints (DAN-69): allergens first.
@@ -49,20 +44,16 @@ export function MenuBoard() {
           {withCount(t(drafts === 1 ? "menuDraftsNoticeOne" : "menuDraftsNotice"), drafts)}
         </p>
       ) : null}
-      {!isOwner ? <p className="mb-4 max-w-form type-hint text-ink-soft" data-testid="menu-counter-note">{t("menuCounterNote")}</p> : null}
-      {isOwner ? <SettingsReadOnlyNote className="mb-4" /> : null}
-      {canEdit ? (
-        <div className="mb-4 flex flex-wrap gap-2" data-testid="menu-tools">
-          {categories.length > 0 ? (
-            <Button type="button" variant="accent" onClick={() => setAdding(true)}>
-              {t("menuAddDish")}
-            </Button>
-          ) : null}
-          <Button type="button" variant="line" onClick={() => setArranging(true)}>
-            {categories.length > 0 ? t("menuEditCategories") : t("menuAddCategory")}
+      <div className="mb-4 flex flex-wrap gap-2" data-testid="menu-tools">
+        {categories.length > 0 ? (
+          <Button type="button" variant="accent" onClick={() => setAdding(true)}>
+            {t("menuAddDish")}
           </Button>
-        </div>
-      ) : null}
+        ) : null}
+        <Button type="button" variant="line" onClick={() => setArranging(true)}>
+          {categories.length > 0 ? t("menuEditCategories") : t("menuAddCategory")}
+        </Button>
+      </div>
       {notice ? (
         <p className="mb-4 type-hint text-accent-ink" role="status" data-testid="menu-notice">
           {notice}
@@ -71,7 +62,7 @@ export function MenuBoard() {
       {categories.length === 0 ? (
         <div className="border-y border-rule py-10 text-center" data-testid="menu-empty">
           <p className="type-section">{t("menuEmptyTitle")}</p>
-          <p className="mt-2 text-ink-soft">{t(isOwner ? "menuEmptyLede" : "menuEmptyCounter")}</p>
+          <p className="mt-2 text-ink-soft">{t("menuEmptyLede")}</p>
         </div>
       ) : (
         <>
@@ -93,11 +84,9 @@ export function MenuBoard() {
               <li key={item.id} className={item.soldOut ? "opacity-70" : undefined}>
                 {/* On a phone the name and price take the row, and the switches sit beneath them (DAN-78). */}
                 <div className="flex flex-wrap items-start gap-x-3 gap-y-1 py-3 sm:flex-nowrap">
-                  {/* Only the owner edits an item. With the PIN the row is read-only, and the sold-out switch still works. */}
                   <button
                     type="button"
-                    className={`min-w-0 basis-full text-left sm:flex-1 sm:basis-0 ${canEdit ? "cursor-pointer" : "cursor-default"}`}
-                    disabled={!canEdit}
+                    className="min-w-0 basis-full cursor-pointer text-left sm:flex-1 sm:basis-0"
                     onClick={() => setEditing(item)}
                     data-testid="menu-row-open"
                   >
@@ -134,24 +123,21 @@ export function MenuBoard() {
                   </button>
                   <div className="flex shrink-0 items-start gap-2 max-sm:pl-[3.25rem] sm:gap-3">
                   <DishPhoto photo={item.photo} size="thumb" className="mt-1 size-control shrink-0 border border-rule" />
-                  {/* Publishing is the owner's: staff with the PIN only mark items sold out. */}
-                  {canEdit ? (
-                    <Button
-                      type="button"
-                      variant="line"
-                      className="mt-1 min-w-24 text-sm"
-                      data-testid="publish-toggle"
-                      aria-label={`${item.draft ? t("menuPublish") : t("menuUnpublish")} ${item.number} ${item.nameEn}`}
-                      onClick={() => {
-                        setNotice(null);
-                        void shop.updateItem(item.id, publishPatch(item)).catch((error: unknown) => {
-                          setNotice(isDanError(error) ? error.message : t("errGeneric"));
-                        });
-                      }}
-                    >
-                      {item.draft ? t("menuPublish") : t("menuUnpublish")}
-                    </Button>
-                  ) : null}
+                  <Button
+                    type="button"
+                    variant="line"
+                    className="mt-1 min-w-24 text-sm"
+                    data-testid="publish-toggle"
+                    aria-label={`${item.draft ? t("menuPublish") : t("menuUnpublish")} ${item.number} ${item.nameEn}`}
+                    onClick={() => {
+                      setNotice(null);
+                      void shop.updateItem(item.id, publishPatch(item)).catch((error: unknown) => {
+                        setNotice(isDanError(error) ? error.message : t("errGeneric"));
+                      });
+                    }}
+                  >
+                    {item.draft ? t("menuPublish") : t("menuUnpublish")}
+                  </Button>
                   <button
                     type="button"
                     role="switch"
@@ -289,7 +275,7 @@ function DishForm({
       setError(t(named ? "errBadOptions" : "optionsInvalid"));
       return;
     }
-    // An item that has no options, and had none, says nothing of them: every shop server understands that.
+    // An item that has no options, and had none, says nothing of them: the cloud has always understood that.
     const withOptions = options.length > 0 || (item?.options?.length ?? 0) > 0 ? { options } : {};
     setBusy(true);
     setError(null);
@@ -583,9 +569,9 @@ function CategoryRow({
 }
 
 /**
- * The item's photo: added or replaced through the Dan cloud (taken with the
- * tablet's camera or chosen from its photos), removed on any server. It
- * saves at once, apart from the form below.
+ * The item's photo: added, replaced or removed through the Dan cloud (taken
+ * with the tablet's camera or chosen from its photos), while its light is
+ * green. It saves at once, apart from the form below.
  */
 function PhotoPicker({ itemId }: { itemId: string }) {
   const { t } = useI18n();
@@ -595,7 +581,7 @@ function PhotoPicker({ itemId }: { itemId: string }) {
   const input = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<{ busy: boolean; message: string | null; failed: boolean }>({ busy: false, message: null, failed: false });
   const demo = session?.mode === "demo";
-  const cloudReady = Boolean(session?.cloudUrl && session.cloudToken) && shop.servers.cloud === "connected";
+  const cloudReady = session?.mode === "remote" && shop.cloud === "connected";
   const why = demo ? t("menuPhotoDemo") : cloudReady ? null : t("menuPhotoNeedsCloud");
 
   const run = (work: () => Promise<void>, done: string) => {

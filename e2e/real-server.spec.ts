@@ -1,7 +1,4 @@
-import { expectPinCannotSee, STAFF_NAME } from "./settings";
 import { expect, test, type Page } from "@playwright/test";
-import { addDish, openTill, placeOrder } from "./create-order";
-import { hasCloud } from "./settings";
 
 /**
  * Runs the dashboard against a real Dan shop server, not the demo.
@@ -11,18 +8,14 @@ import { hasCloud } from "./settings";
  * http://localhost:3000:
  *
  *   DAN_E2E_SERVER_URL=http://127.0.0.1:2283 DAN_E2E_OWNER_EMAIL=… \
- *   DAN_E2E_OWNER_PASSWORD=… DAN_E2E_PIN=… npx playwright test real-server
+ *   DAN_E2E_OWNER_PASSWORD=… npx playwright test real-server
  *
- * It changes data on that server (an order, a sold-out flag, a price), so
- * never point it at a shop in service.
- *
- * The no-cloud warning test expects a server with no Dan cloud set up (no
- * DAN_CLOUD_URL), so the owner is told the data is on that machine only.
+ * It changes data on that server (an order, a price), so never point it at a
+ * shop in service. Only the owner signs in: there are no staff PINs (DAN-94).
  */
 const server = process.env.DAN_E2E_SERVER_URL;
 const ownerEmail = process.env.DAN_E2E_OWNER_EMAIL ?? "";
 const ownerPassword = process.env.DAN_E2E_OWNER_PASSWORD ?? "";
-const pin = process.env.DAN_E2E_PIN ?? "";
 /** The shop's public API and the customer site's address, for placing an online order. */
 const publicApi = process.env.DAN_E2E_PUBLIC_URL;
 /** The shop the customer's calls name on the cloud's one address (DAN-45). */
@@ -40,54 +33,6 @@ async function connect(page: Page) {
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Golden Dragon" })).toBeVisible();
 }
-
-test("the counter PIN runs service but cannot see sales or edit dishes", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await connect(page);
-  await page.getByRole("button", { name: "PIN", exact: true }).click();
-
-  await page.getByLabel("Your name").fill(STAFF_NAME);
-
-  await page.getByLabel("PIN").fill("0000");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByTestId("connect-error")).toContainText("not recognised");
-
-  await page.getByLabel("Your name").fill(STAFF_NAME);
-
-  await page.getByLabel("PIN").fill(pin);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-  await expect(page.getByTestId("signed-in-as")).toContainText("Counter");
-  await expect(page.getByRole("link", { name: /^Sales/ })).toHaveCount(0);
-
-  await page.getByRole("link", { name: /^Menu/ }).click();
-  await expect(page.getByTestId("menu-counter-note")).toBeVisible();
-  await page.getByRole("button", { name: /Rice/ }).first().click();
-  const dish = page.getByRole("button", { name: /Egg fried rice/ }).first();
-  await expect(dish).toBeDisabled();
-  const toggle = page.getByRole("switch", { name: "81 Egg fried rice" });
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", "false");
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
-
-  await openTill(page);
-  await addDish(page, 81, 2);
-  await expect(page.getByText("Egg fried rice").first()).toBeVisible();
-  // Saying whether it is paid sends it (DAN-75, DAN-91).
-  await placeOrder(page);
-  await expect(page.getByText(/Order placed/)).toBeVisible();
-  // View ticket opens the order's own page (DAN-93).
-  await page.getByRole("link", { name: "View ticket" }).click();
-  await expect(page.getByTestId("order-screen")).toContainText("蛋炒飯");
-
-  await page.goto("/shop/sales");
-  await expect(page.getByTestId("sales-owner-only")).toBeVisible();
-
-  // The shop's details are the owner's: with the PIN, Settings has no Shop section (DAN-33).
-  await page.goto("/shop/orders");
-  await expectPinCannotSee(page, "shop");
-});
 
 test("the owner sees sales and edits a dish", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -116,9 +61,8 @@ test("an online order reaches an open tablet live, with no refresh", async ({ pa
   test.skip(!publicApi, "Set DAN_E2E_PUBLIC_URL to the shop's public API to run this.");
   await page.setViewportSize({ width: 1280, height: 900 });
   await connect(page);
-  await page.getByRole("button", { name: "PIN", exact: true }).click();
-  await page.getByLabel("Your name").fill(STAFF_NAME);
-  await page.getByLabel("PIN").fill(pin);
+  await page.getByLabel("Email").fill(ownerEmail);
+  await page.getByLabel("Password").fill(ownerPassword);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
   // Let the live channel open.
@@ -148,9 +92,8 @@ test("an order from a table's link shows its table and is marked served", async 
   test.skip(!publicApi, "Set DAN_E2E_PUBLIC_URL to the shop's public API to run this.");
   await page.setViewportSize({ width: 1280, height: 900 });
   await connect(page);
-  await page.getByRole("button", { name: "PIN", exact: true }).click();
-  await page.getByLabel("Your name").fill(STAFF_NAME);
-  await page.getByLabel("PIN").fill(pin);
+  await page.getByLabel("Email").fill(ownerEmail);
+  await page.getByLabel("Password").fill(ownerPassword);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
   await page.waitForTimeout(1000);
@@ -174,52 +117,4 @@ test("an order from a table's link shows its table and is marked served", async 
   await page.waitForTimeout(1500);
   await docket.getByRole("button", { name: "Ready", exact: true }).click();
   await expect(docket.getByRole("button", { name: "Served", exact: true })).toBeVisible();
-});
-
-test("the owner is warned when there is no Dan cloud, the counter is not", async ({ page }) => {
-  test.skip(await hasCloud(server!), "needs a shop server with no Dan cloud key (a keyed one gives its tablets the cloud)");
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await connect(page);
-  await page.getByRole("button", { name: "PIN", exact: true }).click();
-  await page.getByLabel("Your name").fill(STAFF_NAME);
-  await page.getByLabel("PIN").fill(pin);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-  await page.waitForTimeout(1000);
-  await expect(page.getByTestId("cloud-notice")).toHaveCount(0);
-
-  await connect(page);
-  await page.getByLabel("Email").fill(ownerEmail);
-  await page.getByLabel("Password").fill(ownerPassword);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  const notice = page.getByTestId("cloud-notice");
-  await expect(notice).toContainText("No Dan cloud: this shop's data is only on the shop server");
-
-  // Hidden for the rest of the day, even after a reload.
-  await notice.getByRole("button", { name: "Hide for today" }).click();
-  await expect(notice).toHaveCount(0);
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-  await page.waitForTimeout(1000);
-  await expect(page.getByTestId("cloud-notice")).toHaveCount(0);
-});
-
-test("the status corner shows the shop server connected, no cloud yet, and stamps are off", async ({ page }) => {
-  test.skip(await hasCloud(server!), "needs a shop server with no Dan cloud key (a keyed one gives its tablets the cloud)");
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await connect(page);
-  await page.getByRole("button", { name: "PIN", exact: true }).click();
-  await page.getByLabel("Your name").fill(STAFF_NAME);
-  await page.getByLabel("PIN").fill(pin);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-  const status = page.getByTestId("connection-status");
-  await expect(status).toHaveAttribute("data-shop", "connected");
-  await expect(status).toHaveAttribute("data-cloud", "not_set");
-  await expect(page.getByTestId("sync-line")).toHaveText("Sync not running yet");
-  await status.click();
-  await expect(page.getByTestId("connection-details")).toContainText(server!);
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("link", { name: /^Stamps/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Stamp", exact: true })).toHaveCount(0);
 });

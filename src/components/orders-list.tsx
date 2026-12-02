@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { columnName, columnOf, DEFAULT_BOARD, type Board } from "@/lib/board";
 import { isDanError } from "@/lib/errors";
 import { dayKey, formatPence, fulfilmentLabel, orderLabel, paymentLabel } from "@/lib/format";
-import { choiceFilter, listTime, mergeRows, STATUS_CHOICES, withLive, type OrderHistoryFilter, type StatusChoice } from "@/lib/history";
+import { choiceFilter, listTime, mergeRows, STATUS_CHOICES, takenByName, withLive, type OrderHistoryFilter, type StatusChoice } from "@/lib/history";
 import { isToPay } from "@/lib/paying";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
@@ -219,6 +219,7 @@ function Row({
   onError: (message: string | null) => void;
 }) {
   const { t, locale } = useI18n();
+  const shop = useShop();
   const shown = useBoardColour();
   const column = order.status === "cancelled" ? null : columnOf(board, order);
   const where = order.status === "cancelled" ? t("statusCancelled") : column ? columnName(column, locale) : t("statusCompleted");
@@ -229,6 +230,7 @@ function Row({
   const payment = paymentLabel(order, t)?.text ?? "";
   const time = listTime(order.createdAt, now, locale);
   const number = orderLabel(order.number, t("numberWaiting"));
+  const takenBy = takenByName(order, shop.persisted.session?.staff);
 
   return (
     <li data-testid="list-row" data-order={order.id} data-status={order.status}>
@@ -250,10 +252,10 @@ function Row({
         <span className="order-6 col-span-3 min-w-0 truncate text-sm text-ink-soft md:order-none md:col-span-1 md:text-base md:text-ink">
           {type}
           <span className="ml-2 text-sm text-ink-soft">{source}</span>
-          {/* Who took it: the server says only to the owner (DAN-44). */}
-          {order.takenBy ? (
+          {/* Who took it, unless it was whoever is signed in (DAN-94). */}
+          {takenBy ? (
             <span className="ml-2 text-sm text-ink-soft" data-testid="list-taken-by">
-              · {order.takenBy.name}
+              · {takenBy}
             </span>
           ) : null}
         </span>

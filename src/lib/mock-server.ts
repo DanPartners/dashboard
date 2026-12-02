@@ -10,16 +10,7 @@ import { phoneDigits } from "./format";
 import { price } from "./pricing";
 import { takesOnline } from "./online-drafts";
 import { summarizeSales } from "./sales";
-import {
-  API_VERSION,
-  createSeedState,
-  DEMO_EMAIL,
-  DEMO_PASSWORD,
-  type DemoMember,
-  type DemoState,
-  demoTeam,
-  STAMP_GOAL,
-} from "./seed";
+import { createSeedState, type DemoState, STAMP_GOAL } from "./seed";
 import type {
   ActivityEntry,
   ActivityPage,
@@ -31,7 +22,6 @@ import type {
   CreateOrderInput,
   Customer,
   DanClient,
-  LoginInput,
   LoginResult,
   MenuItem,
   MenuItemPatch,
@@ -39,10 +29,8 @@ import type {
   Order,
   OrderStatus,
   SalesRange,
-  ServerPing,
   Shop,
   ShopPatch,
-  StaffMember,
 } from "./types";
 import { ALLERGENS, FULFILMENTS, ORDER_SOURCES, ORDER_STATUSES } from "./types";
 
@@ -88,31 +76,6 @@ export class MockDanServer implements DanClient {
     };
   }
 
-  ping(): Promise<ServerPing> {
-    return Promise.resolve({
-      ok: true,
-      product: "dan",
-      version: API_VERSION,
-      shop: clone(this.state.shop),
-      auth: { password: true, pin: true },
-    });
-  }
-
-  login(input: LoginInput): Promise<LoginResult> {
-    // A staff member's name (any capitals) and their PIN (DAN-44).
-    const pinOk =
-      "pin" in input &&
-      this.team().some((member) => member.name.toLowerCase() === input.name?.trim().toLowerCase() && member.pin === input.pin);
-    const passwordOk =
-      "email" in input &&
-      input.email?.trim().toLowerCase() === DEMO_EMAIL &&
-      input.password === DEMO_PASSWORD;
-    if (!pinOk && !passwordOk) {
-      return Promise.reject(new DanError("unauthorized", "Those details were not recognised."));
-    }
-    return Promise.resolve(this.demoSession());
-  }
-
   logout(): Promise<void> {
     return Promise.resolve();
   }
@@ -154,7 +117,7 @@ export class MockDanServer implements DanClient {
     if (next.allergens.some((allergen) => !ALLERGENS.includes(allergen))) {
       return Promise.reject(new DanError("invalid", "Unknown allergen."));
     }
-    // What it carries (DAN-69), by the shop server's rule: `constraints` sets
+    // What it carries (DAN-69), by the shop's rule in the cloud: `constraints` sets
     // everything; `allergens` alone leaves what it carries from other groups.
     const wanted = patch.constraints ?? (patch.allergens ? [...carried({ allergens: patch.allergens }), ...carried(current).filter((ref) => !ref.startsWith(`${ALLERGENS_GROUP}/`))] : carried(current));
     if (patch.constraints && known(wanted, this.constraintGroups()).length !== wanted.length) {
@@ -346,26 +309,7 @@ export class MockDanServer implements DanClient {
     }
   }
 
-  // ------------------------------------------------------------ staff and the activity log (DAN-44)
-
-  private team(): DemoMember[] {
-    if (!this.state.team) this.state.team = demoTeam(this.now());
-    return this.state.team;
-  }
-
-  private static shown(member: DemoMember): StaffMember {
-    return { id: member.id, name: member.name, createdAt: member.createdAt };
-  }
-
-  private checkStaff(name: string, pin: string | null, except: string | null): string {
-    const clean = name.split(/\s+/).filter(Boolean).join(" ");
-    if (!clean || clean.length > 40) throw new DanError("staff_name", "A name is 1 to 40 characters.");
-    if (pin !== null && !/^\d{4,6}$/.test(pin)) throw new DanError("staff_pin", "A PIN is 4 to 6 digits.");
-    if (this.team().some((member) => member.id !== except && member.name.toLowerCase() === clean.toLowerCase())) {
-      throw new DanError("staff_name_taken", "Someone on the staff already has that name.");
-    }
-    return clean;
-  }
+  // ------------------------------------------------------------ the activity log (DAN-44)
 
   /** Writes one line of the demo's activity log, as the demo's owner. */
   private log(action: string, order: Order | null = null, detail = "") {
@@ -374,58 +318,13 @@ export class MockDanServer implements DanClient {
       at: this.now().toISOString(),
       byId: this.state.staff.id,
       byName: this.state.staff.name,
-      byRole: this.state.staff.role === "owner" ? "owner" : "staff",
+      byRole: "owner",
       action,
       orderId: order?.id ?? null,
       orderNumber: order?.number ?? null,
       detail,
     };
     this.state.activity = [...(this.state.activity ?? []), entry].slice(-500);
-  }
-
-  getStaff(): Promise<StaffMember[]> {
-    return Promise.resolve(this.team().map(MockDanServer.shown));
-  }
-
-  addStaff(name: string, pin: string): Promise<StaffMember> {
-    try {
-      const clean = this.checkStaff(name, pin, null);
-      const member: DemoMember = { id: `staff_${this.now().getTime().toString(36)}`, name: clean, pin, createdAt: this.now().toISOString() };
-      this.team().push(member);
-      this.log("addStaff", null, clean);
-      return Promise.resolve(MockDanServer.shown(member));
-    } catch (error) {
-      return Promise.reject(error);
-    }
-  }
-
-  renameStaff(id: string, name: string): Promise<StaffMember> {
-    try {
-      const member = this.team().find((entry) => entry.id === id);
-      if (!member) throw new DanError("not_found", "No such staff member.");
-      member.name = this.checkStaff(name, null, id);
-      this.log("renameStaff", null, member.name);
-      return Promise.resolve(MockDanServer.shown(member));
-    } catch (error) {
-      return Promise.reject(error);
-    }
-  }
-
-  setStaffPin(id: string, pin: string): Promise<StaffMember> {
-    const member = this.team().find((entry) => entry.id === id);
-    if (!member) return Promise.reject(new DanError("not_found", "No such staff member."));
-    if (!/^\d{4,6}$/.test(pin)) return Promise.reject(new DanError("staff_pin", "A PIN is 4 to 6 digits."));
-    member.pin = pin;
-    this.log("setStaffPin", null, member.name);
-    return Promise.resolve(MockDanServer.shown(member));
-  }
-
-  removeStaff(id: string): Promise<void> {
-    const member = this.team().find((entry) => entry.id === id);
-    if (!member) return Promise.reject(new DanError("not_found", "No such staff member."));
-    this.state.team = this.team().filter((entry) => entry.id !== id);
-    this.log("removeStaff", null, member.name);
-    return Promise.resolve();
   }
 
   getActivity(query: ActivityQuery = {}): Promise<ActivityPage> {
@@ -470,7 +369,7 @@ export class MockDanServer implements DanClient {
     return Promise.resolve(clone(this.state.opening));
   }
 
-  /** The demo signs in as the owner, so it may change them; the same checks as the shop server. */
+  /** The demo signs in as the owner, so it may change them; the same checks as the cloud. */
   updateOrderingSettings(settings: OrderingSettings, bank?: BankDetails | null): Promise<OrderingSetup> {
     try {
       const current = normalizeSetup(this.state.ordering);
@@ -499,7 +398,7 @@ export class MockDanServer implements DanClient {
     if (table && ([...table].length > 10 || !/^[\p{L}\p{N} -]+$/u.test(table))) {
       return Promise.reject(new DanError("bad_table", "A table name is up to 10 letters, numbers, spaces or hyphens."));
     }
-    // How it is paid, by the shop's rule for this way of ordering (DAN-75), as the shop server checks it.
+    // How it is paid, by the shop's rule for this way of ordering (DAN-75), as the cloud checks it.
     let payment: Order["payment"] = null;
     if (input.source !== "online" && input.pay) {
       try {
@@ -508,7 +407,7 @@ export class MockDanServer implements DanClient {
         return Promise.reject(error);
       }
     }
-    // Priced by the one rule, as the shop server does: options, then add-ons on items, then on the bill.
+    // Priced by the one rule, as the cloud does: options, then add-ons on items, then on the bill.
     let priced;
     try {
       priced = price(input.lines, input.addons, this.state.items, this.addons(), input.source === "online" ? "online" : "local");
@@ -592,7 +491,7 @@ export class MockDanServer implements DanClient {
     return Promise.resolve(clone((this.state.orderEdits ?? []).filter((edit) => edit.orderId === orderId)));
   }
 
-  /** The record is added to, never rewritten: the demo keeps it as the shop server does. */
+  /** The record is added to, never rewritten: the demo keeps it as the cloud does. */
   private record(order: Order, kind: OrderEdit["kind"], applied: Pick<Applied, "changes" | "lines">, totalAfterPence: number) {
     this.state.orderEdits = [
       ...(this.state.orderEdits ?? []),
@@ -611,7 +510,7 @@ export class MockDanServer implements DanClient {
     ];
   }
 
-  /** The demo signs in as the owner. The same rules as the shop server's `editOrder`. */
+  /** The demo signs in as the owner. The same rules as the cloud's `editOrder`. */
   editOrder(id: string, input: OrderEditInput): Promise<Order> {
     const at = this.state.orders.findIndex((entry) => entry.id === id);
     if (at < 0) return Promise.reject(new DanError("not_found", "That order is not here."));

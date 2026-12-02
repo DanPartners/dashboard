@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { messageForError, useI18n } from "@/lib/i18n";
-import { useIsOwner, useShop } from "@/lib/shop-context";
+import { useShop } from "@/lib/shop-context";
 import { Button, TextField } from "./ui";
 
 type Saving = { busy: boolean; message: string | null; failed: boolean };
@@ -19,13 +19,12 @@ function Status({ state, testId }: { state: Saving; testId: string }) {
 }
 
 /**
- * Owner only: the shop's name, address and phone, as the ordering site shows
+ * The shop's name, address and phone, as the ordering site shows
  * them. A shop that joined through the Dan cloud starts with only its name.
  */
 export function ShopDetailsSection() {
   const { t } = useI18n();
   const shop = useShop();
-  const isOwner = useIsOwner();
   const current = shop.persisted.session?.shop;
   const [name, setName] = useState(current?.name ?? "");
   const [nameZh, setNameZh] = useState(current?.nameZh ?? "");
@@ -33,7 +32,7 @@ export function ShopDetailsSection() {
   const [city, setCity] = useState(current?.city ?? "");
   const [phone, setPhone] = useState(current?.phone ?? "");
   const [state, setState] = useState<Saving>(IDLE);
-  if (!isOwner || !current) return null;
+  if (!current) return null;
 
   async function save(event: React.FormEvent) {
     event.preventDefault();

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getAddresses, followMainAddress, isValidMain, mainAfterSubdomain, mainChoices, saveAddresses, type ShopAddresses } from "@/lib/domain";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
-import { useIsOwner, useShop } from "@/lib/shop-context";
+import { useShop } from "@/lib/shop-context";
 import { getSnapshot, writePersisted } from "@/lib/storage";
 import { Button } from "./ui";
 
@@ -14,14 +14,13 @@ function adoptMain(addresses: ShopAddresses) {
 }
 
 /**
- * Settings, Domain (owner only, with the Dan cloud): the shop's always-on
+ * Settings, Domain (with the Dan cloud): the shop's always-on
  * address, the free subdomain, the shop's own domains (Dan adds those), and
  * which address is the main one. QR codes and links use the main address.
  */
 export function DomainSettings() {
   const { t } = useI18n();
   const shop = useShop();
-  const isOwner = useIsOwner();
   const session = shop.persisted.session;
   const cloudUrl = session?.cloudUrl ?? null;
   const cloudToken = session?.cloudToken ?? null;
@@ -41,7 +40,7 @@ export function DomainSettings() {
   }, [t]);
 
   useEffect(() => {
-    if (!isOwner || !cloudUrl || !cloudToken) return;
+    if (!cloudUrl || !cloudToken) return;
     let cancelled = false;
     getAddresses(cloudUrl, cloudToken)
       .then((next) => {
@@ -58,7 +57,7 @@ export function DomainSettings() {
     return () => {
       cancelled = true;
     };
-  }, [isOwner, cloudUrl, cloudToken]);
+  }, [cloudUrl, cloudToken]);
 
   useEffect(
     () => () => {
@@ -67,7 +66,8 @@ export function DomainSettings() {
     [],
   );
 
-  const why: CopyKey | null = !isOwner ? "settingsOwnerOnly" : !cloudUrl ? "domainNeedCloud" : !cloudToken ? "domainSignInAgain" : null;
+  // Only the demo has no cloud.
+  const why: CopyKey | null = !cloudUrl || !cloudToken ? "domainNeedCloud" : null;
   if (why) {
     return (
       <div className="max-w-read" data-testid="domain-settings">

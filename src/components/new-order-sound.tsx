@@ -73,7 +73,7 @@ export function useNewOrderSound(): NewOrderSound {
     writePersisted({ soundMuted: false });
     void unlockAudio().then((ok) => {
       setUnlocked(ok);
-      // A quiet sample, so staff know it works.
+      // A quiet sample, so the shop knows it works.
       if (ok) playSound();
     });
   };

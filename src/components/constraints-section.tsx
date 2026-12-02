@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ALLERGENS_GROUP, draftOf, MAX_ENTRIES, MAX_GROUPS, MAX_NAME, MAX_SENTENCE, nameOf, newDraft, problemOf, type AskWhen, type ConstraintGroup, type GroupDraft, type GroupProblem } from "@/lib/constraints";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
-import { useIsOwner, useShop } from "@/lib/shop-context";
+import { useShop } from "@/lib/shop-context";
 import { Button, LinkButton, TextField } from "./ui";
 
 type Note = { text: string; failed: boolean } | null;
@@ -17,32 +17,30 @@ const PROBLEM: Record<GroupProblem, CopyKey> = {
 };
 
 /**
- * Settings, Shop, Constraints (owner only, DAN-69): the groups of things a
+ * Settings, Shop, Constraints (DAN-69): the groups of things a
  * customer reads and confirms before ordering. Allergens are every shop's,
  * with a fixed list: the owner says whether and when they are asked. The
  * owner's own groups (an age limit, the shop's terms) are made here, and
  * items are tagged with their entries on the menu.
  */
-export function ConstraintsSection({ readOnly = false }: { readOnly?: boolean }) {
+export function ConstraintsSection() {
   const shop = useShop();
-  const isOwner = useIsOwner();
   const groups = shop.snapshot?.constraints;
   const [note, setNote] = useState<Note>(null);
-  if (!isOwner || !groups) return null;
+  if (!groups) return null;
   // Starts again when the groups change (a save, or the owner's change from another tablet).
-  return <ConstraintsForm key={JSON.stringify(groups)} groups={groups} readOnly={readOnly} note={note} setNote={setNote} />;
+  return <ConstraintsForm key={JSON.stringify(groups)} groups={groups} note={note} setNote={setNote} />;
 }
 
-function Switch({ on, label, disabled, onChange, testId }: { on: boolean; label: string; disabled: boolean; onChange: (on: boolean) => void; testId: string }) {
+function Switch({ on, label, onChange, testId }: { on: boolean; label: string; onChange: (on: boolean) => void; testId: string }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
       aria-label={label}
-      disabled={disabled}
       data-testid={testId}
-      className={`relative h-control w-20 shrink-0 cursor-pointer border transition-colors active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${on ? "border-ink bg-ink" : "border-rule bg-paper-deep"}`}
+      className={`relative h-control w-20 shrink-0 cursor-pointer border transition-colors active:scale-[0.97] ${on ? "border-ink bg-ink" : "border-rule bg-paper-deep"}`}
       onClick={() => onChange(!on)}
     >
       <span className={`absolute top-1 size-8 bg-paper transition-[left] ${on ? "left-[calc(100%-2.25rem)]" : "left-1"}`} aria-hidden />
@@ -50,7 +48,7 @@ function Switch({ on, label, disabled, onChange, testId }: { on: boolean; label:
   );
 }
 
-function ConstraintsForm({ groups, readOnly, note, setNote }: { groups: ConstraintGroup[]; readOnly: boolean; note: Note; setNote: (note: Note) => void }) {
+function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[]; note: Note; setNote: (note: Note) => void }) {
   const { t, locale } = useI18n();
   const shop = useShop();
   const [drafts, setDrafts] = useState<GroupDraft[]>(() => groups.map(draftOf));
@@ -87,7 +85,7 @@ function ConstraintsForm({ groups, readOnly, note, setNote }: { groups: Constrai
   const askPicker = (at: number, draft: GroupDraft) => (
     <label className="block">
       <span className={label}>{t("constraintsAsk")}</span>
-      <select value={draft.ask} disabled={readOnly} name="constraint-ask" className={field} onChange={(event) => change(at, { ask: event.target.value as AskWhen })} data-testid="constraint-ask">
+      <select value={draft.ask} name="constraint-ask" className={field} onChange={(event) => change(at, { ask: event.target.value as AskWhen })} data-testid="constraint-ask">
         <option value="every_order">{t("constraintsAskEvery")}</option>
         <option value="when_tagged">{t("constraintsAskTagged")}</option>
       </select>
@@ -109,7 +107,7 @@ function ConstraintsForm({ groups, readOnly, note, setNote }: { groups: Constrai
               <p className="mt-2 type-hint">{draft.entries.map((entry) => nameOf(entry, locale)).join(" · ")}</p>
               <div className="mt-4 flex items-center justify-between gap-4 border-y border-rule py-3">
                 <p className="min-w-0">{t("constraintsOn")}</p>
-                <Switch on={draft.on} label={`${nameOf(draft, locale)}: ${t("constraintsOn")}`} disabled={readOnly} onChange={(on) => change(at, { on })} testId="constraint-on" />
+                <Switch on={draft.on} label={`${nameOf(draft, locale)}: ${t("constraintsOn")}`} onChange={(on) => change(at, { on })} testId="constraint-on" />
               </div>
               <div className="mt-3">{askPicker(at, draft)}</div>
               <p className="mt-3 type-hint text-ink-soft">
@@ -120,8 +118,8 @@ function ConstraintsForm({ groups, readOnly, note, setNote }: { groups: Constrai
             <fieldset key={keys[at]} className="min-w-0 border border-rule p-4" data-testid="constraint-group" data-group={draft.id ?? "new"}>
               <legend className="px-2 type-sub">{nameOf(draft, locale) || t("constraintsNewGroup")}</legend>
               <div className="grid gap-4 md:grid-cols-2">
-                <TextField name={`constraint-name-${at}`} label={t("constraintsName")} value={draft.nameEn} maxLength={MAX_NAME} disabled={readOnly} placeholder={t("constraintsNameExample")} onChange={(event) => change(at, { nameEn: event.target.value })} />
-                <TextField name={`constraint-name-zh-${at}`} label={t("constraintsNameZh")} value={draft.nameZh} maxLength={MAX_NAME} disabled={readOnly} lang="zh-Hant" onChange={(event) => change(at, { nameZh: event.target.value })} />
+                <TextField name={`constraint-name-${at}`} label={t("constraintsName")} value={draft.nameEn} maxLength={MAX_NAME} placeholder={t("constraintsNameExample")} onChange={(event) => change(at, { nameEn: event.target.value })} />
+                <TextField name={`constraint-name-zh-${at}`} label={t("constraintsNameZh")} value={draft.nameZh} maxLength={MAX_NAME} lang="zh-Hant" onChange={(event) => change(at, { nameZh: event.target.value })} />
               </div>
               <p className={`mt-5 ${label}`}>{t("constraintsEntries")}</p>
               <p className="type-hint text-ink-soft">{t("constraintsEntriesHint")}</p>
@@ -130,14 +128,13 @@ function ConstraintsForm({ groups, readOnly, note, setNote }: { groups: Constrai
                   <li key={entry.id ?? `new-${entryAt}`} className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end" data-testid="constraint-entry">
                     <label>
                       <span className={label}>{t("constraintsEntry")}</span>
-                      <input value={entry.nameEn} maxLength={MAX_NAME} disabled={readOnly} name="constraint-entry" placeholder={t("constraintsEntryExample")} className={field} onChange={(event) => changeEntry(at, entryAt, { nameEn: event.target.value })} />
+                      <input value={entry.nameEn} maxLength={MAX_NAME} name="constraint-entry" placeholder={t("constraintsEntryExample")} className={field} onChange={(event) => changeEntry(at, entryAt, { nameEn: event.target.value })} />
                     </label>
                     <label>
                       <span className={label}>{t("constraintsEntryZh")}</span>
-                      <input value={entry.nameZh} maxLength={MAX_NAME} disabled={readOnly} name="constraint-entry-zh" lang="zh-Hant" className={`${field} font-zh`} onChange={(event) => changeEntry(at, entryAt, { nameZh: event.target.value })} />
+                      <input value={entry.nameZh} maxLength={MAX_NAME} name="constraint-entry-zh" lang="zh-Hant" className={`${field} font-zh`} onChange={(event) => changeEntry(at, entryAt, { nameZh: event.target.value })} />
                     </label>
                     <LinkButton
-                      disabled={readOnly}
                       className="px-2 disabled:cursor-not-allowed disabled:opacity-50"
                       aria-label={`${t("constraintsRemoveEntry")}: ${entry.nameEn || entry.nameZh}`}
                       onClick={() => change(at, { entries: draft.entries.filter((_, index) => index !== entryAt) })}
@@ -151,7 +148,7 @@ function ConstraintsForm({ groups, readOnly, note, setNote }: { groups: Constrai
                 type="button"
                 variant="line"
                 className="mt-3"
-                disabled={readOnly || draft.entries.length >= MAX_ENTRIES}
+                disabled={draft.entries.length >= MAX_ENTRIES}
                 onClick={() => change(at, { entries: [...draft.entries, { id: null, nameEn: "", nameZh: "" }] })}
                 data-testid="constraint-add-entry"
               >
@@ -163,20 +160,18 @@ function ConstraintsForm({ groups, readOnly, note, setNote }: { groups: Constrai
                   label={t("constraintsSentence")}
                   value={draft.confirmEn}
                   maxLength={MAX_SENTENCE}
-                  disabled={readOnly}
                   placeholder={t("constraintsSentenceExample")}
                   onChange={(event) => change(at, { confirmEn: event.target.value })}
                 />
-                <TextField name={`constraint-sentence-zh-${at}`} label={t("constraintsSentenceZh")} value={draft.confirmZh} maxLength={MAX_SENTENCE} disabled={readOnly} lang="zh-Hant" onChange={(event) => change(at, { confirmZh: event.target.value })} />
+                <TextField name={`constraint-sentence-zh-${at}`} label={t("constraintsSentenceZh")} value={draft.confirmZh} maxLength={MAX_SENTENCE} lang="zh-Hant" onChange={(event) => change(at, { confirmZh: event.target.value })} />
               </div>
               <div className="mt-4">{askPicker(at, draft)}</div>
               <div className="mt-4 flex items-center justify-between gap-4 border-y border-rule py-3">
                 <p className="min-w-0">{t("constraintsOn")}</p>
-                <Switch on={draft.on} label={`${nameOf(draft, locale)}: ${t("constraintsOn")}`} disabled={readOnly} onChange={(on) => change(at, { on })} testId="constraint-on" />
+                <Switch on={draft.on} label={`${nameOf(draft, locale)}: ${t("constraintsOn")}`} onChange={(on) => change(at, { on })} testId="constraint-on" />
               </div>
               <button
                 type="button"
-                disabled={readOnly}
                 className="mt-2 min-h-control cursor-pointer font-display text-accent-ink underline disabled:cursor-not-allowed disabled:opacity-50"
                 onClick={() => {
                   setNote(null);
@@ -193,7 +188,7 @@ function ConstraintsForm({ groups, readOnly, note, setNote }: { groups: Constrai
         <Button
           type="button"
           variant="line"
-          disabled={readOnly || own >= MAX_GROUPS}
+          disabled={own >= MAX_GROUPS}
           onClick={() => {
             setNote(null);
             setDrafts((current) => [...current, newDraft()]);
@@ -208,7 +203,7 @@ function ConstraintsForm({ groups, readOnly, note, setNote }: { groups: Constrai
           {t("constraintsSelfDeclared")}
         </p>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" variant="accent" disabled={busy || readOnly} data-testid="constraints-save">
+          <Button type="submit" variant="accent" disabled={busy} data-testid="constraints-save">
             {t("constraintsSave")}
           </Button>
           {note ? (

@@ -29,4 +29,9 @@ export const MOVED_PAGES: MovedPage[] = [
   { from: "/shop/kitchen", to: "/shop/orders" },
   { from: "/shop/pass", to: "/shop/orders" },
   { from: "/shop/view/:id", to: "/shop/orders" },
+  // There is no shop server (RK, 1 Dec 2026, DAN-94): the page that connected to one by its address goes, and the owner signs in on the first page.
+  { from: "/connect", to: "/" },
+  // Nor staff: the activity log that was under Settings, Staff is a section of its own (DAN-94).
+  { from: "/shop/settings/staff", to: "/shop/settings/activity" },
+  { from: "/shop/settings/staff/activity", to: "/shop/settings/activity" },
 ];

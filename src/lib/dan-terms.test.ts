@@ -72,11 +72,6 @@ describe("the owner's standing with Dan's terms (DAN-73)", () => {
     expect(asked).toHaveLength(1);
   });
 
-  it("asks nobody on a shop's own machine", async () => {
-    const { fetchImpl } = cloud(() => ({ data: null, errors: [{ message: "Managed through the Dan cloud.", extensions: { code: "cloud_only" } }] }));
-    expect(await getDanTerms("http://shop.local:2283", "token", { fetchImpl })).toBeNull();
-  });
-
   it("passes on any other refusal", async () => {
     const { fetchImpl } = cloud(() => ({ data: null, errors: [{ message: "Sign in again.", extensions: { code: "signed_out" } }] }));
     await expect(getDanTerms("https://cloud.test", "dst_shop_token", { fetchImpl })).rejects.toMatchObject({ code: "signed_out" });

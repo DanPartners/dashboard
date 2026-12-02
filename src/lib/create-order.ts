@@ -73,13 +73,13 @@ export type Slip = {
 };
 
 /**
- * The slip priced for staff, by the server's own rule (./pricing.ts). Each
+ * The slip priced for the shop, by the cloud's own rule (./pricing.ts). Each
  * line is priced by itself, so one item that has sold out since does not
  * blank the bill. `billTicked` null: the bill add-ons ticked by default.
  *
  * A shop with no options and no add-ons sends plain lines (an item and how
- * many), as every shop server understands. Otherwise each line says exactly
- * what was chosen, so the server never has to guess.
+ * many), as the cloud has always understood. Otherwise each line says exactly
+ * what was chosen, so the cloud never has to guess.
  */
 export function priceSlip(drafts: Draft[], billTicked: string[] | null, menu: MenuItem[], all: Addon[]): Slip {
   const billAddons = offered(all, "bill", "local");

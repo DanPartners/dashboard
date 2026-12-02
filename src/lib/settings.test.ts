@@ -1,15 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { MOVED_PAGES } from "./old-addresses";
-import { SETTINGS_SECTIONS, sectionsFor, settingsRoute, stripeState } from "./settings";
+import { SETTINGS_SECTIONS, settingsRoute, stripeState } from "./settings";
 
 describe("Settings", () => {
-  it("lists eight sections for the owner, in the owner's order of need", () => {
-    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(["shop", "domain", "staff", "ordering", "flow", "tables", "integrations", "subscription"]);
-    expect(sectionsFor(true)).toHaveLength(8);
-  });
-
-  it("shows staff QR codes only", () => {
-    expect(sectionsFor(false)).toEqual(["tables"]);
+  it("lists eight sections, in the owner's order of need", () => {
+    // As the wiki's Settings table has them: Activity between QR codes and Integrations (DAN-94).
+    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(["shop", "domain", "ordering", "flow", "tables", "activity", "integrations", "subscription"]);
   });
 
   it("forwards every page that moved into Settings to a section that exists", () => {
@@ -18,7 +14,15 @@ describe("Settings", () => {
     for (const { from, to } of intoSettings) {
       expect(sections.some((route) => to === route || to.startsWith(`${route}/`)), `${from} → ${to}`).toBe(true);
     }
-    expect(intoSettings.map((page) => page.from).sort()).toEqual(["/shop/board", "/shop/ordering", "/shop/payments", "/shop/settings/integrations/uber", "/shop/tools"]);
+    expect(intoSettings.map((page) => page.from).sort()).toEqual([
+      "/shop/board",
+      "/shop/ordering",
+      "/shop/payments",
+      "/shop/settings/integrations/uber",
+      "/shop/settings/staff",
+      "/shop/settings/staff/activity",
+      "/shop/tools",
+    ]);
   });
 
   it("says how Stripe stands, and that a payout hold needs the owner", () => {

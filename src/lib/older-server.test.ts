@@ -269,7 +269,7 @@ describe("a shop server from before Uber couriers", () => {
   });
 });
 
-describe("a shop server from before named staff", () => {
+describe("a shop server from before who took each order (DAN-44)", () => {
   it("still gives the board, asked again without who took each order", async () => {
     vi.resetModules();
     const { GraphQLDanClient: Fresh } = await import("./graphql-client");

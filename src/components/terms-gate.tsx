@@ -20,7 +20,7 @@ export function TermsBox({ text, label }: { text: string; label: string }) {
  * The owner reads Dan's terms and accepts them before carrying on (RK, 30 Nov
  * 2026, DAN-73): shown in place of the dashboard to an owner whose shop has
  * not accepted the terms in force. Nothing else opens until they accept;
- * signing out is always there. Staff with a PIN never see this.
+ * signing out is always there.
  */
 export function TermsGateScreen({
   status,
@@ -29,7 +29,6 @@ export function TermsGateScreen({
   shopName,
   onAccepted,
   onSignOut,
-  signOutLabel,
   languageToggle,
 }: {
   status: DanTerms;
@@ -38,7 +37,6 @@ export function TermsGateScreen({
   shopName: string;
   onAccepted: () => void;
   onSignOut: () => void;
-  signOutLabel: string;
   languageToggle: React.ReactNode;
 }) {
   const { t } = useI18n();
@@ -86,7 +84,7 @@ export function TermsGateScreen({
         <div className="flex shrink-0 items-center gap-2">
           <div className="w-36">{languageToggle}</div>
           <Button variant="line" onClick={onSignOut} data-testid="sign-out">
-            {signOutLabel}
+            {t("signOut")}
           </Button>
         </div>
       </header>
@@ -115,7 +113,6 @@ export function TermsGateScreen({
           <Button type="submit" variant="accent" className="min-h-control px-4" disabled={busy} data-testid="terms-accept">
             {busy ? t("termsAccepting") : t("termsAccept")}
           </Button>
-          <p className="type-hint text-ink-soft">{t("termsGateStaff")}</p>
         </form>
       </main>
     </div>

@@ -1,57 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { backToOrders, placeOrder } from "./create-order";
-import { STAFF_NAME } from "./settings";
 
 /**
  * The Orders page: the board or a list, and New order (picked from the
- * menu: there is no keypad, DAN-91). In the demo first; then, with a real
- * shop server (DAN_E2E_SERVER_URL, DAN_E2E_PIN), the counter PIN takes an
- * order from the menu and finds it in the shop's own order history.
- *
- * Then the owner's changes to an order: in the demo, and (with the owner's
- * sign-in, DAN_E2E_OWNER_EMAIL and DAN_E2E_OWNER_PASSWORD, and the shop's
- * staff API in the cloud, DAN_E2E_CLOUD_URL) on a real shop server and a real
- * cloud at once, each following the other.
+ * menu: there is no keypad, DAN-91). Then the owner's changes to an order,
+ * and cancelling one. All in the demo.
  */
-const server = process.env.DAN_E2E_SERVER_URL;
-const cloud = process.env.DAN_E2E_CLOUD_URL;
-const pin = process.env.DAN_E2E_PIN ?? "";
-const ownerEmail = process.env.DAN_E2E_OWNER_EMAIL ?? "";
-const ownerPassword = process.env.DAN_E2E_OWNER_PASSWORD ?? "";
-
-/** Signs in to the shop server by its address. */
-async function signIn(page: Page, address: string, who: "owner" | "pin") {
-  await page.setViewportSize({ width: 1280, height: 1000 });
-  await page.goto("/connect");
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
-  await page.getByLabel("Shop server").fill(address);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-  if (who === "owner") {
-    await page.getByLabel("Email").fill(ownerEmail);
-    await page.getByLabel("Password").fill(ownerPassword);
-  } else {
-    await page.getByRole("button", { name: "PIN", exact: true }).click();
-    await page.getByLabel("Your name").fill(STAFF_NAME);
-    await page.getByLabel("PIN").fill(pin);
-  }
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-}
-
-/** The owner in the cloud: the sign-in page, which finds the shop by its owner's email (DAN-43). */
-async function signInCloud(page: Page) {
-  await page.setViewportSize({ width: 1280, height: 1000 });
-  await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
-  await page.getByLabel("Email", { exact: true }).fill(ownerEmail);
-  await page.getByLabel("Password").fill(ownerPassword);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-}
 
 async function openDemo(page: Page) {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -229,6 +183,8 @@ test("new order: picked from the menu, placed Paid or Not paid yet, and To pay f
   await page.getByTestId("list-search").fill("picker test");
   await expect(page.getByTestId("list-row")).toHaveCount(1);
   await expect(page.getByTestId("list-number")).toHaveText(`#${picked}`);
+  // The owner took it, and is the one signed in: the list does not name them (DAN-94).
+  await expect(page.getByTestId("list-row").getByTestId("list-taken-by")).toHaveCount(0);
   await page.getByTestId("list-search").fill("");
 
   // To pay on the list finds the order still to pay, and not the paid one (DAN-91).
@@ -254,79 +210,6 @@ test("new order: picked from the menu, placed Paid or Not paid yet, and To pay f
   await page.getByTestId("step-next").click();
   await expect(page.getByTestId("order-slip").getByTestId("slip-line")).toHaveCount(1);
   await expect(page.getByTestId("pay-paid")).toBeInViewport();
-});
-
-test("the counter PIN takes an order from the menu and finds it in the shop's order history", async ({ page }) => {
-  test.skip(!server || !pin, "Set DAN_E2E_SERVER_URL and DAN_E2E_PIN to run against a real shop server.");
-  test.setTimeout(60_000);
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/connect");
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
-  await page.getByLabel("Shop server").fill(server!);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await page.getByRole("button", { name: "PIN", exact: true }).click();
-  await page.getByLabel("Your name").fill(STAFF_NAME);
-  await page.getByLabel("PIN").fill(pin);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-
-  const stamp = Date.now().toString(36);
-  const name = `List ${stamp}`;
-  const phone = `07700 ${String(Date.now()).slice(-6)}`;
-  await page.getByTestId("create-order").click();
-  await page.getByTestId("menu-picker-search").fill("81");
-  await page.getByTestId("menu-picker-dish").first().click();
-  // A table-service shop takes Eat in or Takeaway and nothing else: there is no Phone order to choose (DAN-78).
-  await page.getByTestId("order-kind").getByTestId("kind-collection").click();
-  // The name and the number are not asked for: they are behind a link in the order's panel.
-  const slip = page.getByTestId("till-order").getByTestId("order-slip");
-  await slip.getByTestId("order-add-note").click();
-  await slip.getByTestId("order-name").fill(name);
-  await slip.getByTestId("order-phone").fill(phone);
-  // There is no Send button: Paid or Not paid yet places the order (DAN-75, DAN-91).
-  await placeOrder(page, "paid");
-  const sent = page.getByTestId("order-sent").filter({ visible: true });
-  await expect(sent).toContainText("Order placed");
-  const number = (await sent.textContent())!.match(/#(\d+)/)![1];
-
-  // The till screen has no side menu: Back to orders leaves it (DAN-82).
-  await backToOrders(page);
-  await page.getByTestId("orders-layout-list").filter({ visible: true }).click();
-  const rows = page.getByTestId("list-row");
-  // The newest order is the first row.
-  await expect(rows.first().getByTestId("list-number")).toHaveText(`#${number}`);
-  // This shop has taken hundreds of test orders: older pages come 50 at a time.
-  if (await page.getByTestId("list-more").isVisible()) {
-    const before = await rows.count();
-    expect(before).toBe(50);
-    await page.getByTestId("list-more").click();
-    await expect(async () => expect(await rows.count()).toBeGreaterThan(before)).toPass();
-  }
-
-  const search = page.getByTestId("list-search");
-  await search.fill(name.toUpperCase());
-  await expect(rows).toHaveCount(1);
-  await expect(rows.getByTestId("list-number")).toHaveText(`#${number}`);
-  await search.fill(phone.replace(/\D/g, "").slice(-8));
-  await expect(rows).toHaveCount(1);
-  await expect(rows.getByTestId("list-customer")).toContainText(name);
-  await search.fill(`#${number}`);
-  await expect(rows.first().getByTestId("list-number")).toHaveText(`#${number}`);
-  // A name is text, never a pattern.
-  await search.fill(".*");
-  await expect(page.getByTestId("list-none")).toBeVisible();
-
-  // Narrowed to completed orders it is not there; moved on from its docket, it follows.
-  await search.fill(name);
-  await page.getByTestId("list-which").selectOption("completed");
-  await expect(page.getByTestId("list-none")).toBeVisible();
-  await page.getByTestId("list-which").selectOption("open");
-  await expect(rows).toHaveCount(1);
-  await rows.getByRole("button").first().click();
-  await rows.getByTestId("list-docket").getByRole("button", { name: "Ready", exact: true }).click();
-  await expect(rows.getByTestId("list-where")).toHaveText("Ready");
 });
 
 test("the owner changes an order: details and dishes, what was paid, the record, and a move back", async ({ page }) => {
@@ -573,138 +456,4 @@ test("the owner cancels any order from its page: the refund is said first, a car
   await expect(screen.getByTestId("refund-note")).toHaveCount(0);
   await open("record");
   await expect(record.first()).toContainText("Cancelled (it was in Served)");
-});
-
-test("the owner's change on the shop server reaches the cloud with its record, a move back in the cloud reaches the shop, a cancel reaches everyone, and the PIN changes nothing", async ({ browser }) => {
-  test.skip(!server || !cloud || !pin || !ownerEmail, "Set the shop server, the cloud's staff API, the PIN and the owner's sign-in to run this.");
-  test.setTimeout(120_000);
-  const atShop = await (await browser.newContext()).newPage();
-  const inCloud = await (await browser.newContext()).newPage();
-  const counter = await (await browser.newContext()).newPage();
-  await signIn(atShop, server!, "owner");
-
-  // A takeaway order, taken on the shop's own server.
-  // (A table-service shop takes Eat in or Takeaway and nothing else: there is no Phone order to choose, DAN-78.)
-  const name = `Edit ${Date.now().toString(36)}`;
-  await atShop.getByTestId("create-order").click();
-  await atShop.getByTestId("menu-picker-search").fill("81");
-  await atShop.getByTestId("menu-picker-dish").first().click();
-  await atShop.getByTestId("order-kind").getByTestId("kind-collection").click();
-  // The name is not asked for: it is behind a link in the order's panel.
-  const slip = atShop.getByTestId("till-order").getByTestId("order-slip");
-  await slip.getByTestId("order-add-note").click();
-  await slip.getByTestId("order-name").fill(name);
-  // There is no Send button: Paid or Not paid yet places the order (DAN-75, DAN-91).
-  await placeOrder(atShop, "paid");
-  const sent = atShop.getByTestId("order-sent").filter({ visible: true });
-  await expect(sent).toContainText("Order placed");
-  const number = (await sent.textContent())!.match(/#(\d+)/)![1];
-
-  // The owner adds a note and a dish. Each is a page of its own on the order's page, saved by itself (DAN-77).
-  // (The till screen has no side menu: Back to orders leaves it, DAN-82.)
-  await backToOrders(atShop);
-  const docket = atShop.locator("article").filter({ visible: true }).filter({ hasText: name });
-  await docket.getByTestId("docket-edit").click();
-  const shopOrder = atShop.getByTestId("order-screen").filter({ visible: true });
-  const editor = shopOrder.getByTestId("order-editor");
-  await shopOrder.getByTestId("order-open-details").click();
-  await editor.locator('input[name="edit-notes"]').fill("No onions");
-  await editor.getByRole("button", { name: "Save changes" }).click();
-  await expect(editor.getByTestId("edit-status")).toHaveText("Saved. The change is in the record of changes.");
-  await shopOrder.getByTestId("order-back").click();
-  await shopOrder.getByTestId("order-open-items").click();
-  await editor.getByTestId("edit-add-search").fill("prawn toast");
-  await editor.getByTestId("edit-add-dish").first().click();
-  await editor.getByRole("button", { name: "Save changes" }).click();
-  await expect(editor.getByTestId("edit-status")).toHaveText("Saved. The change is in the record of changes.");
-  await shopOrder.getByTestId("order-back").click();
-  // Two pages saved, so two entries in the record, the newest first.
-  await shopOrder.getByTestId("order-open-record").click();
-  const shopRecord = shopOrder.getByTestId("order-record").getByTestId("record-entry");
-  await expect(shopRecord).toHaveCount(2);
-  await expect(shopRecord.first()).toContainText("+1 × 3 Prawn toast (now 1)");
-  await shopOrder.getByTestId("order-back").click();
-  const orderUrl = new URL(atShop.url()).pathname;
-
-  // The counter PIN sees that it was changed, and can change nothing.
-  await signIn(counter, server!, "pin");
-  const theirs = counter.locator("article").filter({ hasText: name });
-  await expect(theirs.getByTestId("docket-changed")).toHaveText("Changed");
-  await expect(theirs.getByTestId("docket-edit")).toHaveCount(0);
-  await counter.goto(orderUrl);
-  await expect(counter.getByTestId("order-owner-only")).toHaveText("Only the owner can change an order.");
-  // None of the owner's pages is offered: not the changes, the move, the cancel or the record (DAN-77).
-  await expect(counter.getByTestId("order-actions")).toHaveCount(0);
-  for (const section of ["items", "details", "move", "cancel", "record"]) await expect(counter.getByTestId(`order-open-${section}`)).toHaveCount(0);
-
-  // In the cloud, a moment later: the order as changed, and its record.
-  await signInCloud(inCloud);
-  await inCloud.getByTestId("orders-layout-list").click();
-  await inCloud.getByTestId("list-search").fill(name);
-  const row = inCloud.getByTestId("list-row");
-  await expect(row).toHaveCount(1, { timeout: 15_000 });
-  await expect(row.getByTestId("list-number")).toHaveText(`#${number}`);
-  await row.getByRole("button").first().click();
-  await expect(row.getByTestId("docket-changed")).toBeVisible({ timeout: 15_000 });
-  await row.getByTestId("docket-edit").click();
-  const cloudOrder = inCloud.getByTestId("order-screen").filter({ visible: true });
-  await cloudOrder.getByTestId("order-open-record").click();
-  const cloudRecord = cloudOrder.getByTestId("order-record").getByTestId("record-entry");
-  await expect(cloudRecord).toHaveCount(2, { timeout: 15_000 });
-  await expect(cloudRecord.last()).toContainText("Note: (empty) → No onions");
-  await cloudOrder.getByTestId("order-back").click();
-
-  // The shop finishes the order; the owner, in the cloud, takes it back to New.
-  await cloudOrder.getByTestId("order-open-move").click();
-  await shopOrder.getByRole("link", { name: "← Back to orders" }).click();
-  const moving = atShop.locator("article").filter({ visible: true }).filter({ hasText: name });
-  await moving.getByRole("button", { name: "Ready", exact: true }).click();
-  await atShop.waitForTimeout(1500);
-  await moving.getByRole("button", { name: "Collected", exact: true }).click();
-  await expect(atShop.locator("section[data-column='completed'] article").filter({ hasText: name })).toBeVisible();
-  const move = cloudOrder.getByTestId("order-move");
-  await expect(move.getByTestId("move-column")).toHaveValue("completed", { timeout: 15_000 });
-  await move.getByTestId("move-column").selectOption("new");
-  await move.getByRole("button", { name: "Move", exact: true }).click();
-  await expect(move.getByTestId("move-status")).toHaveText("Moved. It is in the record of changes.");
-  await cloudOrder.getByTestId("order-back").click();
-  await cloudOrder.getByTestId("order-open-record").click();
-  await expect(cloudRecord).toHaveCount(3);
-  // The cloud's page is left on the move, to watch where the ticket is.
-  await cloudOrder.getByTestId("order-back").click();
-  await cloudOrder.getByTestId("order-open-move").click();
-
-  // The shop's tablets follow, with no reload; the record is on the shop server too.
-  await expect(atShop.locator("section[data-column='new'] article").filter({ hasText: name })).toBeVisible({ timeout: 20_000 });
-  await atShop.goto(orderUrl);
-  await shopOrder.getByTestId("order-open-record").click();
-  await expect(shopRecord).toHaveCount(3, { timeout: 15_000 });
-  await expect(shopRecord.first()).toHaveText(/Moved: Served → New/);
-  await shopOrder.getByTestId("order-back").click();
-  // And it carries on from there as ever.
-  await shopOrder.locator("article").first().getByRole("button", { name: "Accept", exact: true }).click();
-  await expect(move.getByTestId("move-column")).toHaveValue("preparing", { timeout: 20_000 });
-
-  // The owner cancels it, on the shop server: it leaves the counter's board with no reload,
-  // and in the cloud it is cancelled, with the cancel on record.
-  // (On the board itself: the order's own page, visited above, can stay in the document, hidden.)
-  await counter.getByRole("link", { name: /^Orders/ }).first().click();
-  const onCounter = counter.locator("section[data-column] article").filter({ hasText: name });
-  await expect(onCounter).toBeVisible({ timeout: 15_000 });
-  // (It was paid by cash at the till, not online: nothing for a cancel to refund.)
-  await shopOrder.getByTestId("order-open-cancel").click();
-  const cancel = shopOrder.getByTestId("order-cancel");
-  await expect(cancel.getByTestId("cancel-plan")).toHaveAttribute("data-refund", "none");
-  await cancel.getByTestId("cancel-start").click();
-  await cancel.getByTestId("cancel-confirm").click();
-  // A cancelled order's page is the order again; its record is all that is left to open (DAN-77).
-  await expect(shopOrder.getByTestId("order-cancelled-note")).toBeVisible();
-  await shopOrder.getByTestId("order-open-record").click();
-  await expect(shopRecord).toHaveCount(4);
-  await expect(shopRecord.first()).toContainText("Cancelled (it was in Preparing)");
-  await expect(onCounter).toHaveCount(0, { timeout: 15_000 });
-  await expect(cloudOrder.getByTestId("order-cancelled-note")).toBeVisible({ timeout: 20_000 });
-  await expect(cloudOrder.getByTestId("order-open-cancel")).toHaveCount(0);
-  await cloudOrder.getByTestId("order-open-record").click();
-  await expect(cloudRecord).toHaveCount(4, { timeout: 15_000 });
 });

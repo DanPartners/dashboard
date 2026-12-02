@@ -2,9 +2,8 @@ import { graphql } from "./graphql-client";
 import type { Persisted } from "./storage";
 
 /**
- * The shop's web addresses, through the Dan cloud. Owner only, signed in to
- * the cloud. Not part of DanClient: only the cloud answers these fields; a
- * shop's own machine says `cloud_only`, so the dashboard always asks the cloud.
+ * The shop's web addresses, through the Dan cloud. Owner only. Not part of
+ * DanClient: they are the cloud's own fields, not the shop's rules.
  */
 export type ShopAddresses = {
   /** https://order.dan.partners/<shop>. Always works. */

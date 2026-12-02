@@ -5,10 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { getDanTerms, type DanTerms } from "@/lib/dan-terms";
 import { isDanError } from "@/lib/errors";
-import { acceptTerms, connectPayments, dealSentences, getPayments, sameDeal, type Deal, type PaymentsStatus, type ShopServerStatus } from "@/lib/payments";
+import { acceptTerms, connectPayments, dealSentences, getPayments, sameDeal, type Deal, type PaymentsStatus } from "@/lib/payments";
 import { settingsRoute } from "@/lib/settings";
-import { useIsOwner, useShop } from "@/lib/shop-context";
-import { ShopServerSection } from "./shop-server-section";
+import { useShop } from "@/lib/shop-context";
 import { TermsBox } from "./terms-gate";
 import { Button } from "./ui";
 
@@ -16,14 +15,13 @@ import { Button } from "./ui";
 export const STRIPE_RETURN = `${settingsRoute("integrations")}/stripe`;
 
 /**
- * The shop's card payments as the Dan cloud sees them (owner only, signed in
- * to the cloud). `why` says why there is no status: no cloud, not signed in
- * to it, or it could not be reached.
+ * The shop's card payments as the Dan cloud sees them. `why` says why there
+ * is no status: the demo, which has no cloud. `error`: it could not be
+ * reached.
  */
 export function usePaymentsStatus() {
   const { t } = useI18n();
   const shop = useShop();
-  const isOwner = useIsOwner();
   const session = shop.persisted.session;
   const cloudUrl = session?.cloudUrl ?? null;
   const cloudToken = session?.cloudToken ?? null;
@@ -36,7 +34,7 @@ export function usePaymentsStatus() {
   });
 
   useEffect(() => {
-    if (!isOwner || !cloudUrl || !cloudToken) return;
+    if (!cloudUrl || !cloudToken) return;
     let cancelled = false;
     getPayments(cloudUrl, cloudToken)
       .then((next) => {
@@ -48,9 +46,9 @@ export function usePaymentsStatus() {
     return () => {
       cancelled = true;
     };
-  }, [isOwner, cloudUrl, cloudToken]);
+  }, [cloudUrl, cloudToken]);
 
-  const why: CopyKey | null = !isOwner ? "paymentsOwnerOnly" : !cloudUrl ? "paymentsNeedCloud" : !cloudToken ? "paymentsSignInAgain" : null;
+  const why: CopyKey | null = !cloudUrl || !cloudToken ? "paymentsNeedCloud" : null;
   return { status, setStatus, error, setError, why, cloudUrl, cloudToken };
 }
 
@@ -219,19 +217,17 @@ export function StripeIntegration() {
 }
 
 /**
- * Subscription: what the shop has agreed with Dan. Today that is the deal on
- * card payments and Dan's terms; Dan charges nothing else (RK, 27 Nov 2026).
+ * Subscription: what the shop has agreed with Dan. That is the deal on card
+ * payments and Dan's terms; Dan charges nothing else (RK, 27 Nov 2026). There
+ * is no shop server to buy (RK, 1 Dec 2026, DAN-94).
  */
 export function SubscriptionView() {
   const { t } = useI18n();
   const { status, setStatus, error, why, cloudUrl, cloudToken } = usePaymentsStatus();
-  // The shop server, when the shop has it, is something Dan charges for (DAN-35).
-  const [server, setServer] = useState<ShopServerStatus | null>(null);
-  const paysForServer = Boolean(server && !server.withoutPayment && (server.state === "paid" || server.state === "payment_failed" || server.state === "cancelling"));
   return (
     <div className="max-w-read space-y-stack" data-testid="subscription">
       {why ? (
-        <p className="text-ink-soft">{t(why === "paymentsOwnerOnly" ? "settingsOwnerOnly" : why)}</p>
+        <p className="text-ink-soft">{t(why)}</p>
       ) : !status ? (
         error ? null : <p className="text-ink-soft">{t("paymentsChecking")}</p>
       ) : (
@@ -245,14 +241,9 @@ export function SubscriptionView() {
           {cloudUrl && cloudToken ? <TermsSection cloudUrl={cloudUrl} cloudToken={cloudToken} /> : null}
         </>
       )}
-      {paysForServer ? null : (
-        <p className="font-display text-lg" data-testid="nothing-else">
-          {t("subscriptionNothingElse")}
-        </p>
-      )}
-      {!why && cloudUrl && cloudToken ? (
-        <ShopServerSection cloudUrl={cloudUrl} cloudToken={cloudToken} refreshKey={status?.agreement?.acceptedAt ?? null} onStatus={setServer} />
-      ) : null}
+      <p className="font-display text-lg" data-testid="nothing-else">
+        {t("subscriptionNothingElse")}
+      </p>
       {error ? (
         <p className="notice type-hint text-accent-ink" role="alert">
           {error}

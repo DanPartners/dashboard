@@ -2,7 +2,7 @@ import { DanError } from "./errors";
 import { parsePoundsToPence } from "./format";
 
 /**
- * How a shop takes orders and payment, set by the owner. The shop server
+ * How a shop takes orders and payment, set by the owner. The Dan cloud
  * holds it and refuses what is off; this mirrors its checks for the demo and
  * so the screen can say what is wrong before saving.
  */
@@ -12,7 +12,7 @@ export type WayPayments = {
   inPerson: boolean;
   /** Paid by card online before the shop sees the order. */
   card: boolean;
-  /** Paid by bank transfer: held until staff see it arrive. */
+  /** Paid by bank transfer: held until the shop sees it arrive. */
   bankTransfer: boolean;
 };
 
@@ -115,7 +115,7 @@ export function byWay(settings: OrderingSettings): PaymentsByWay {
 }
 
 /**
- * The settings with their two halves agreeing, as the shop server keeps them:
+ * The settings with their two halves agreeing, as the cloud keeps them:
  * `payments` always there, and the shop-wide switches saying whether any way
  * that is on takes each payment. With no online way on, the switches stay.
  */

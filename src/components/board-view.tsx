@@ -5,7 +5,7 @@ import { useBoardPaper } from "@/lib/use-board-colour";
 import { boardFor, columnName, DEFAULT_BOARD, presetOf, PRESETS, shownColour, type BoardPreset } from "@/lib/board";
 import { isDanError } from "@/lib/errors";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
-import { useIsOwner, useShop } from "@/lib/shop-context";
+import { useShop } from "@/lib/shop-context";
 
 const PRESET_WORDS: Record<BoardPreset, { name: CopyKey; hint: CopyKey }> = {
   standard: { name: "presetStandard", hint: "presetStandardHint" },
@@ -15,12 +15,11 @@ const PRESET_WORDS: Record<BoardPreset, { name: CopyKey; hint: CopyKey }> = {
 /**
  * The board's columns: one of two presets, picked by the owner (RK, 1 Dec
  * 2026, DAN-90). There is no column editor. Picking one saves it; tickets in
- * the second column move to the new one's. Anyone else reads it.
+ * the second column move to the new one's.
  */
 export function BoardView() {
   const { t, locale } = useI18n();
   const shop = useShop();
-  const isOwner = useIsOwner();
   const paper = useBoardPaper();
   const current = presetOf(shop.snapshot?.board ?? DEFAULT_BOARD);
   const [busy, setBusy] = useState(false);
@@ -44,11 +43,6 @@ export function BoardView() {
           {t("boardColumns")}
         </h2>
         <p className="mt-1 mb-4 max-w-read text-ink-soft">{t("boardLede")}</p>
-        {!isOwner ? (
-          <p className="mb-4 notice" data-testid="board-owner-only">
-            {t("boardOwnerOnly")}
-          </p>
-        ) : null}
         <fieldset className="grid max-w-list gap-3 md:grid-cols-2" data-testid="board-presets" data-preset={current}>
           <legend className="sr-only">{t("boardColumns")}</legend>
           {PRESETS.map((preset) => {
@@ -56,11 +50,11 @@ export function BoardView() {
             return (
               <label
                 key={preset}
-                className={`flex flex-col border-2 p-4 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${on ? "border-ink bg-paper-deep" : "border-rule bg-paper-raised"} ${isOwner ? "cursor-pointer" : "cursor-not-allowed opacity-70"}`}
+                className={`flex flex-col border-2 p-4 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${on ? "border-ink bg-paper-deep" : "border-rule bg-paper-raised"} cursor-pointer`}
                 data-testid={`board-preset-${preset}`}
               >
                 <span className="flex items-center gap-3 type-sub leading-tight">
-                  <input type="radio" name="board-preset" value={preset} checked={on} disabled={!isOwner || busy} onChange={() => pick(preset)} className="size-5 shrink-0" />
+                  <input type="radio" name="board-preset" value={preset} checked={on} disabled={busy} onChange={() => pick(preset)} className="size-5 shrink-0" />
                   {t(PRESET_WORDS[preset].name)}
                 </span>
                 <span className="mt-2 block type-hint text-ink-soft">{t(PRESET_WORDS[preset].hint)}</span>

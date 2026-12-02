@@ -23,7 +23,7 @@ export const metadata: Metadata = {
     default: "Dan",
     template: "%s · Dan",
   },
-  description: "Dan is the counter for a small shop: orders, the menu and the bill, connected to the shop server.",
+  description: "Dan is the counter for a small shop: orders, the menu and the bill, in the Dan cloud.",
   applicationName: "Dan",
 };
 

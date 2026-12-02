@@ -40,7 +40,7 @@ export function RefundNote({ order, className = "" }: { order: Pick<Order, "stat
   );
 }
 
-/** Cancelled card orders whose refund Stripe would not make: staff refund them in Stripe. */
+/** Cancelled card orders whose refund Stripe would not make: the owner refunds them in Stripe. */
 export function RefundFailures({ orders }: { orders: Order[] }) {
   const { t } = useI18n();
   const failed = orders.filter((order) => order.status === "cancelled" && order.refund === "failed");

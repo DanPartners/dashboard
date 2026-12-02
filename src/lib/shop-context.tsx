@@ -15,32 +15,29 @@ import { expectMine, noteBoard, seeOrder } from "./arrivals";
 import { backStep, columnOf, DEFAULT_BOARD, nextAfter, normalizeBoard, statusAfter, type Board, type BoardPreset } from "./board";
 import { normalizeSetup, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "./ordering";
 import { live } from "./live";
-import { endpointFor, settingsAccess, settingsEndpointFor, useServerHealth, type Endpoint, type Servers, type SettingsAccess } from "./server-health";
-import type { ServerName } from "./server-links";
+import { useCloudLight, type Link } from "./cloud-light";
 import { nextOnlineDraft } from "./online-drafts";
 import {
-  forgetServer,
   getServerSnapshot,
   getSnapshot,
-  rememberServer,
   startSupport,
   subscribe,
   writePersisted,
   type Persisted,
 } from "./storage";
 import type {
+  ActivityPage,
+  ActivityQuery,
   Brand,
   Addon,
   CreateOrderInput,
   Customer,
   DanClient,
-  LoginInput,
   MenuItemPatch,
   Order,
   OrderStatus,
   SalesRange,
   SalesSummary,
-  ServerPing,
   Session,
   ShopPatch,
   ShopSnapshot,
@@ -48,7 +45,7 @@ import type {
 import { normalizeAddons } from "./addons";
 import { allergensGroup, normalizeGroups, type ConstraintGroup, type GroupDraft } from "./constraints";
 import { afterFetch, newLiveOrders, tellOrder } from "./live-orders";
-import { cloudLogin, cloudPinLogin, type CloudSession } from "./cloud";
+import type { CloudSession } from "./cloud";
 
 export type Notice = {
   id: string;
@@ -62,26 +59,18 @@ type ShopContextValue = {
   persisted: Persisted;
   snapshot: ShopSnapshot | null;
   remoteError: string | null;
-  /** Both servers' state, and which one the counter is using. */
-  servers: Servers;
+  /** The Dan cloud light (DAN-94): whether the cloud answered its last checks. Checking in the demo. */
+  cloud: Link;
   notice: Notice | null;
   dismissNotice: () => void;
-  rememberServer: (url: string) => void;
-  forgetServer: (url: string) => void;
-  loginRemote: (baseUrl: string, input: LoginInput, ping: ServerPing, cloudUrl?: string | null) => Promise<void>;
   /** Opens a sign-in the Dan cloud gave (email and password, an invite, a reset link). */
   adoptCloudSession: (cloud: CloudSession) => Promise<void>;
   /** Opens a support session Dan started from the admin app, in this tab only (DAN-62). */
   adoptSupportSession: (cloud: CloudSession, endsAt: string) => Promise<void>;
-  /** A staff member's name and PIN at a shop that lives in the cloud, by its address name (DAN-44). */
   /** Owner only: adds, removes and arranges items and categories. */
   editMenu: <T>(work: (client: DanClient) => Promise<T>) => Promise<T>;
-  /**
-   * Owner only (DAN-44): staff and the activity log. Changes go where the
-   * shop's settings are saved (the cloud); reading, to the server in use.
-   * The demo keeps both in this browser.
-   */
-  onOwner: <T>(work: (client: DanClient) => Promise<T>, change: boolean) => Promise<T>;
+  /** The shop's activity log (DAN-44), newest first, a page at a time. The demo keeps its own in this browser. */
+  loadActivity: (query: ActivityQuery) => Promise<ActivityPage>;
   /** Owner only: the shop's name, address and phone. */
   saveShop: (patch: ShopPatch) => Promise<void>;
   /** Owner only: the shop's add-ons, the whole list in order. */
@@ -106,8 +95,6 @@ type ShopContextValue = {
   saveOrdering: (settings: OrderingSettings, bank?: BankDetails | null) => Promise<OrderingSetup>;
   /** Owner only: opens or closes the shop (DAN-88). */
   setOpen: (open: boolean) => Promise<Opening>;
-  /** Whether the owner's settings can be changed now, and where they go (DAN-34). */
-  settingsAccess: SettingsAccess;
   removeItemPhoto: (id: string) => Promise<void>;
   placeOrder: (input: CreateOrderInput) => Promise<Order>;
   /** One order, wherever it is (the board has only the latest). */
@@ -197,23 +184,16 @@ async function pullRemote(baseUrl: string, token: string): Promise<Omit<ShopSnap
   };
 }
 
-/** The shop's settings and menu alone, without its orders or customers. */
-async function pullSettings(baseUrl: string, token: string) {
-  const client = new GraphQLDanClient(baseUrl, token);
-  const [menu, ordering, board, addons, constraints] = await Promise.all([
-    client.getMenu(),
-    client.getOrderingSettings(),
-    client.getBoard(),
-    client.getAddons(),
-    client.getConstraintGroups(),
-  ]);
-  return { categories: menu.categories, items: menu.items, ordering, board, addons, constraints };
+/** Where a sign-in's requests go: the Dan cloud's one address, with its token. Null in the demo. */
+function endpointFor(session: Session | null | undefined): { url: string; token: string } | null {
+  if (session?.mode !== "remote" || !session.serverUrl || !session.token) return null;
+  return { url: session.serverUrl, token: session.token };
 }
 
-/** What the shop server's live channel sends. */
+/** What the Dan cloud's live channel sends about the shop. */
 type ShopEvent = { kind: "order" | "catalog" | "customers" | "theme" | "settings" | "resync"; order: Order | null };
 
-/** Asked when the live channel opens, with the order fields this server knows. */
+/** Asked when the live channel opens, with the order fields the cloud knows. */
 const shopEvents = () => `subscription ShopEvents { shopEvents { kind order { ${orderFields()} } } }`;
 
 /** What the live channel has told of, so a full fetch does not put an older copy of an order back. */
@@ -231,8 +211,8 @@ function getRemoteOrders() {
 }
 
 /**
- * The session for a shop that lives in the Dan cloud: the cloud's one address
- * is both the server and the cloud, with one sign-in.
+ * The session for a sign-in at the Dan cloud, where every shop lives: the
+ * cloud's one address, with one token.
  */
 function cloudHome(cloud: CloudSession): Session {
   return {
@@ -257,19 +237,10 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const session = ready ? persisted.session : null;
-  const servers = useServerHealth(session);
+  const cloud = useCloudLight(session);
 
-  /*
-   * A server refused this tablet's sign-in. The shop server's refusal signs
-   * the tablet out. The cloud's only drops the cloud sign-in, which sends the
-   * counter back to the shop server and stops it switching until the next login.
-   */
-  const signInRefused = useCallback((server: ServerName) => {
-    const current = getSnapshot().session;
-    if (server === "cloud" && current) {
-      writePersisted({ session: { ...current, cloudToken: null } });
-      return;
-    }
+  /** The cloud refused this device's sign-in (it ended, or the password changed): signed out. */
+  const signInRefused = useCallback(() => {
     writePersisted({ session: null });
     setRemote(null);
   }, []);
@@ -305,13 +276,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   /** Opens a sign-in at the cloud's one address. */
-  const openCloudSession = useCallback(
-    async (cloud: CloudSession) => {
-      writePersisted({ lastShopName: cloud.addressName, lastWay: "cloud" });
-      await openSession(cloudHome(cloud));
-    },
-    [openSession],
-  );
+  const openCloudSession = useCallback((signedIn: CloudSession) => openSession(cloudHome(signedIn)), [openSession]);
 
   const refreshRemote = useCallback(async () => {
     const current = getSnapshot().session;
@@ -330,42 +295,23 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       setRemoteError(null);
     } catch (error) {
       if (isDanError(error) && error.code === "unauthorized") {
-        signInRefused(end.server);
+        signInRefused();
         return;
       }
-      setRemoteError(error instanceof Error ? error.message : "The shop server stopped answering.");
+      setRemoteError(error instanceof Error ? error.message : english("serverDown"));
       throw error;
     }
   }, [signInRefused]);
 
   /*
-   * After an owner's setting was saved. Saved to the cloud while the counter
-   * is on the machine (DAN-34), the shop's settings and menu are read back
-   * from the cloud, which has them now; the orders and customers stay the
-   * machine's. The machine follows within seconds and tells every tablet.
-   */
-  const afterSettings = useCallback(
-    async (end: Endpoint) => {
-      const current = getSnapshot().session;
-      if (end.server !== "cloud" || endpointFor(current)?.server === "cloud") return refreshRemote();
-      const settings = await pullSettings(end.url, end.token);
-      boardNow = settings.board;
-      setRemote((snapshot) => (snapshot ? { ...snapshot, ...settings } : snapshot));
-    },
-    [refreshRemote],
-  );
-
-  /*
-   * The live channel of the server in use (the shop server, or the cloud while
-   * it stands in; switching reconnects). Each (re)connection fetches everything
-   * once, so nothing is missed while it was down. After that, an order change
-   * arrives in full and is put on the board; a menu, stamp card or theme
-   * notice fetches just that part. Nothing polls.
+   * The shop's live channel at the Dan cloud. Each (re)connection fetches
+   * everything once, so nothing is missed while it was down. After that, an
+   * order change arrives in full and is put on the board; a menu, stamp card
+   * or settings notice fetches just that part. Nothing polls.
    */
   const liveMode = session?.mode;
-  const liveOn = servers.inUse;
-  const liveServer = liveOn === "cloud" ? session?.cloudUrl : session?.serverUrl;
-  const liveToken = liveOn === "cloud" ? session?.cloudToken : session?.token;
+  const liveServer = session?.serverUrl;
+  const liveToken = session?.token;
   useEffect(() => {
     if (!ready || liveMode !== "remote" || !liveServer || !liveToken) return;
     const serverUrl = liveServer;
@@ -391,7 +337,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         if (status === "live") setRemoteError(null);
       },
       onRefused: (code) => {
-        if (code === "unauthorized") signInRefused(liveOn);
+        if (code === "unauthorized") signInRefused();
       },
       onData: ({ shopEvents: event }) => {
         if (event.kind === "order" && event.order) {
@@ -447,7 +393,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       },
     });
     return stop;
-  }, [ready, liveMode, liveOn, liveServer, liveToken, refreshRemote, signInRefused]);
+  }, [ready, liveMode, liveServer, liveToken, refreshRemote, signInRefused]);
 
   useEffect(() => {
     if (!ready || session?.mode !== "demo") return;
@@ -531,69 +477,37 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       persisted,
       snapshot,
       remoteError,
-      servers,
-      settingsAccess: settingsAccess(session, servers),
+      cloud,
       notice,
       dismissNotice: () => setNotice(null),
-      rememberServer,
-      forgetServer,
-      async loginRemote(baseUrl, input, ping, cloudUrl = null) {
-        const client = new GraphQLDanClient(baseUrl);
-        const result = await client.login(input);
-        // The same details sign in to the cloud as well (staff accounts sync), at
-        // its one address, by the shop's address name for the PIN. Not being
-        // able to reach it is fine: the counter works on the shop server.
-        const shop = result.shop ?? ping.shop;
-        const cloud = cloudUrl
-          ? await (input.pin
-              ? cloudPinLogin(ping.cloudAddressName ?? shop.id, input.name, input.pin, { base: cloudUrl })
-              : cloudLogin(input.email ?? "", input.password ?? "", { base: cloudUrl, shop: ping.cloudAddressName ?? null })
-            ).catch(() => null)
-          : null;
-        writePersisted({ lastCloudUrl: cloudUrl, lastWay: "server" });
-        await openSession(
-          {
-            mode: "remote",
-            serverUrl: baseUrl,
-            cloudUrl,
-            cloudToken: cloud?.token ?? null,
-            shopAddress: cloud?.shopAddress || null,
-            addressName: cloud?.addressName || null,
-            token: result.token,
-            shop,
-            staff: result.staff,
-          },
-        );
+      async adoptCloudSession(signedIn) {
+        await openCloudSession(signedIn);
       },
-      async adoptCloudSession(cloud) {
-        await openCloudSession(cloud);
-      },
-      async adoptSupportSession(cloud, endsAt) {
+      async adoptSupportSession(signedIn, endsAt) {
         // From here this tab saves to itself: the device's own sign-in is untouched.
-        startSupport(cloudHome(cloud), endsAt);
+        startSupport(cloudHome(signedIn), endsAt);
         setRemote(null);
-        await openCloudSession(cloud);
+        await openCloudSession(signedIn);
       },
       async editMenu(work) {
         if (getSnapshot().session?.mode === "demo") {
           return demoMutate((server) => work(server));
         }
-        const end = settingsEndpointFor(getSnapshot().session);
+        const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const result = await work(new GraphQLDanClient(end.url, end.token));
-        await afterSettings(end);
+        await refreshRemote();
         return result;
       },
-      async onOwner(work, change) {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => work(server));
-        const session = getSnapshot().session;
-        const end = change ? settingsEndpointFor(session) : endpointFor(session);
+      async loadActivity(query) {
+        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.getActivity(query));
+        const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        return work(new GraphQLDanClient(end.url, end.token));
+        return new GraphQLDanClient(end.url, end.token).getActivity(query);
       },
       async saveAddons(addons) {
         if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.updateAddons(addons));
-        const end = settingsEndpointFor(getSnapshot().session);
+        const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const saved = await new GraphQLDanClient(end.url, end.token).updateAddons(addons);
         setRemote((current) => (current ? { ...current, addons: saved } : current));
@@ -601,7 +515,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       },
       async saveConstraintGroups(groups) {
         if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.saveConstraintGroups(groups));
-        const end = settingsEndpointFor(getSnapshot().session);
+        const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const client = new GraphQLDanClient(end.url, end.token);
         const saved = await client.saveConstraintGroups(groups);
@@ -617,7 +531,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           writePersisted({ session: { ...current, shop: saved } });
           return;
         }
-        const end = settingsEndpointFor(current);
+        const end = endpointFor(current);
         if (!current || !end) throw new Error("Sign in first.");
         const saved = await new GraphQLDanClient(end.url, end.token).updateShop(patch);
         writePersisted({ session: { ...current, shop: saved } });
@@ -629,13 +543,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         setRemoteError(null);
       },
       logout() {
-        const current = getSnapshot().session;
-        if (current?.mode === "remote" && current.serverUrl && current.token) {
-          void new GraphQLDanClient(current.serverUrl, current.token).logout().catch(() => undefined);
-        }
-        if (current?.cloudUrl && current.cloudToken) {
-          void new GraphQLDanClient(current.cloudUrl, current.cloudToken).logout().catch(() => undefined);
-        }
+        const end = endpointFor(getSnapshot().session);
+        if (end) void new GraphQLDanClient(end.url, end.token).logout().catch(() => undefined);
         // Signing out also unlocks the tablet.
         writePersisted({ session: null, focus: null });
         setRemote(null);
@@ -649,18 +558,16 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           await demoMutate((server) => server.updateMenuItem(id, patch));
           return;
         }
-        // Sold out is the shop's own, on the machine; everything else about an item is a setting.
-        const soldOutOnly = Object.keys(patch).every((key) => key === "soldOut");
-        const end = soldOutOnly ? endpointFor(getSnapshot().session) : settingsEndpointFor(getSnapshot().session);
+        const end = endpointFor(getSnapshot().session);
         if (!end) return;
         await new GraphQLDanClient(end.url, end.token).updateMenuItem(id, patch);
-        await afterSettings(end);
+        await refreshRemote();
       },
       async saveOrdering(settings, bank) {
         if (getSnapshot().session?.mode === "demo") {
           return demoMutate((server) => server.updateOrderingSettings(settings, bank));
         }
-        const end = settingsEndpointFor(getSnapshot().session);
+        const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const saved = await new GraphQLDanClient(end.url, end.token).updateOrderingSettings(settings, bank);
         // Saving the settings says nothing about open or closed: keep what is known.
@@ -669,7 +576,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       },
       async setOpen(open) {
         if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.setOpen(open));
-        const end = settingsEndpointFor(getSnapshot().session);
+        const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const opening = await new GraphQLDanClient(end.url, end.token).setOpen(open);
         setRemote((current) => (current ? { ...current, ordering: { ...current.ordering, opening } } : current));
@@ -680,46 +587,45 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         if (current?.mode === "demo") {
           throw new DanError("photos_demo", english("menuPhotoDemo"));
         }
-        if (!current?.cloudUrl || !current.cloudToken) {
-          throw new DanError("photos_cloud_only", english("menuPhotoNeedsCloud"));
-        }
-        const photo = await uploadMenuPhoto(current.cloudUrl, current.cloudToken, id, await shrinkPhoto(file));
-        // Shown at once; the shop server has it after its next sync.
+        const end = endpointFor(current);
+        if (!end) throw new Error("Sign in first.");
+        const photo = await uploadMenuPhoto(end.url, end.token, id, await shrinkPhoto(file));
+        // Shown at once; every other device has it with the menu notice.
         setRemote((snapshot) =>
           snapshot ? { ...snapshot, items: snapshot.items.map((item) => (item.id === id ? { ...item, photo } : item)) } : snapshot,
         );
       },
       async loadBrand() {
         if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.getBrand());
-        const end = settingsEndpointFor(getSnapshot().session);
+        const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         return new GraphQLDanClient(end.url, end.token).getBrand();
       },
       async setBrandColour(colour) {
         if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.setBrandColour(colour));
-        const end = settingsEndpointFor(getSnapshot().session);
+        const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         return new GraphQLDanClient(end.url, end.token).setBrandColour(colour);
       },
       async uploadLogo(file) {
         const current = getSnapshot().session;
         if (current?.mode === "demo") throw new DanError("photos_demo", english("brandLogoDemo"));
-        if (!current?.cloudUrl || !current.cloudToken) throw new DanError("photos_cloud_only", english("menuPhotoNeedsCloud"));
-        const logo = await uploadLogo(current.cloudUrl, current.cloudToken, await shrinkPhoto(file));
-        const end = settingsEndpointFor(current);
-        const now = end ? await new GraphQLDanClient(end.url, end.token).getBrand() : null;
+        const end = endpointFor(current);
+        if (!end) throw new Error("Sign in first.");
+        const logo = await uploadLogo(end.url, end.token, await shrinkPhoto(file));
+        const now = await new GraphQLDanClient(end.url, end.token).getBrand();
         return now ?? { colour: null, logo };
       },
       async removeLogo() {
-        const end = settingsEndpointFor(getSnapshot().session);
+        const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         return new GraphQLDanClient(end.url, end.token).removeBrandLogo();
       },
       async removeItemPhoto(id) {
-        const end = settingsEndpointFor(getSnapshot().session);
+        const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         await new GraphQLDanClient(end.url, end.token).removeMenuItemPhoto(id);
-        await afterSettings(end);
+        await refreshRemote();
       },
       async placeOrder(input) {
         if (getSnapshot().session?.mode === "demo") {
@@ -844,10 +750,10 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       },
       async setBoardPreset(preset) {
         if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.setBoardPreset(preset));
-        const end = settingsEndpointFor(getSnapshot().session);
+        const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const saved = await new GraphQLDanClient(end.url, end.token).setBoardPreset(preset);
-        await afterSettings(end);
+        await refreshRemote();
         return saved;
       },
       async courierAction(action, id) {
@@ -904,7 +810,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return refreshRemote();
       },
     };
-  }, [afterSettings, notice, openCloudSession, openSession, persisted, ready, refreshRemote, remoteError, servers, session, snapshot]);
+  }, [cloud, notice, openCloudSession, persisted, ready, refreshRemote, remoteError, snapshot]);
 
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;
 }
@@ -913,16 +819,6 @@ export function useShop() {
   const value = useContext(ShopContext);
   if (!value) throw new Error("useShop must be used inside ShopProvider");
   return value;
-}
-
-/**
- * True when the owner is signed in. The counter PIN runs service but cannot
- * change the menu or see sales; the shop server enforces this, and screens
- * use this to hide what a PIN user cannot do. The demo signs in as the owner.
- */
-export function useIsOwner(): boolean {
-  const { ready, persisted } = useShop();
-  return ready && persisted.session?.staff.role === "owner";
 }
 
 /** A link that should open the demo straight away (the website's "Try the demo"). */

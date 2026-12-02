@@ -6,7 +6,7 @@ import { GraphQLDanClient, pingServer } from "./graphql-client";
 import { MockDanServer } from "./mock-server";
 import { DEFAULT_ORDERING } from "./ordering";
 import { nextOnlineDraft } from "./online-drafts";
-import { DEMO_EMAIL, DEMO_PASSWORD, DEMO_PIN, STAMP_GOAL } from "./seed";
+import { STAMP_GOAL } from "./seed";
 import { normalizePersisted } from "./storage";
 import { normalizeServerUrl } from "./url";
 
@@ -17,9 +17,9 @@ function server() {
 }
 
 describe("server url", () => {
-  it("accepts a bare shop address and a trailing slash", () => {
-    expect(normalizeServerUrl("192.168.1.20:2283")).toBe("http://192.168.1.20:2283");
-    expect(normalizeServerUrl("https://goldendragon.dan.partners/")).toBe("https://goldendragon.dan.partners");
+  it("accepts the cloud's address bare and with a trailing slash", () => {
+    expect(normalizeServerUrl("localhost:2290")).toBe("http://localhost:2290");
+    expect(normalizeServerUrl("https://cloud.dan.partners/")).toBe("https://cloud.dan.partners");
   });
 
   it("rejects empty, non-http, and credentialed addresses", () => {
@@ -30,19 +30,12 @@ describe("server url", () => {
 });
 
 describe("mock shop", () => {
-  it("answers a Dan ping and signs in with the demo password or PIN", async () => {
+  it("is entered as its owner, with no sign-in (DAN-94)", () => {
     const shop = server();
-    const ping = await shop.ping();
-    expect(ping.product).toBe("dan");
-    expect(ping.shop.name).toBe("Golden Dragon");
-    expect(ping.shop.nameZh).toBe("金龍");
-
-    const byPassword = await shop.login({ email: DEMO_EMAIL, password: DEMO_PASSWORD });
-    expect(byPassword.staff.name).toBe("Mei");
-    const byPin = await shop.login({ name: "amy", pin: DEMO_PIN });
-    expect(byPin.token).toBeTruthy();
-    await expect(shop.login({ name: "Amy", pin: "0000" })).rejects.toMatchObject({ code: "unauthorized" });
-    await expect(shop.login({ name: "Nobody", pin: DEMO_PIN })).rejects.toMatchObject({ code: "unauthorized" });
+    const session = shop.demoSession();
+    expect(session.token).toBeTruthy();
+    expect(session.staff).toMatchObject({ name: "Mei", role: "owner" });
+    expect(session.shop).toMatchObject({ name: "Golden Dragon", nameZh: "金龍" });
   });
 
   it("prices an order from the menu and refuses a sold-out dish", async () => {
@@ -223,7 +216,7 @@ describe("graphql client", () => {
 
   it("treats a refused connection as unreachable and a foreign page as not Dan", async () => {
     await expect(
-      pingServer("http://192.168.1.20:2283", () => Promise.reject(new TypeError("failed to fetch"))),
+      pingServer("https://cloud.example", () => Promise.reject(new TypeError("failed to fetch"))),
     ).rejects.toMatchObject({ code: "unreachable" });
 
     const html = () =>
@@ -233,34 +226,30 @@ describe("graphql client", () => {
     const otherGraphQL = fake({ body: { errors: [{ message: "Cannot query field ping" }] }, status: 400 });
     await expect(pingServer("https://example.com", otherGraphQL.fetchImpl)).rejects.toMatchObject({ code: "not_dan" });
 
-    const wrongProduct = fake({ body: { data: { ping: { ok: true, product: "immich", version: "1", shop, auth: { password: true, pin: true } } } } });
+    const wrongProduct = fake({ body: { data: { ping: { ok: true, product: "immich", version: "1", shop } } } });
     await expect(pingServer("https://example.com", wrongProduct.fetchImpl)).rejects.toMatchObject({ code: "not_dan" });
+    // Whatever code the cloud answers with, the ping did not find the shop.
+    const refused = fake({ body: { data: null, errors: [{ message: "Sign in first.", extensions: { code: "unauthorized" } }] } });
+    await expect(pingServer("https://cloud.example", refused.fetchImpl)).rejects.toMatchObject({ code: "not_dan" });
   });
 
-  it("pings at /graphql, under a base path too, and says when a server is not set up", async () => {
-    const ok = fake({ body: { data: { ping: { ok: true, product: "dan", version: "0.1.0", shop, auth: { password: true, pin: true } } } } });
-    const ping = await pingServer("https://shop.example/dan/", ok.fetchImpl);
-    expect(ok.seen[0].url).toBe("https://shop.example/dan/graphql");
-    expect(ok.seen[0].query).toContain("ping");
+  it("pings the Dan cloud at /graphql with the shop's token, asking only what the light needs (DAN-94)", async () => {
+    const ok = fake({ body: { data: { ping: { ok: true, product: "dan", version: "0.1.0", shop } } } });
+    const ping = await pingServer("https://cloud.example/", ok.fetchImpl, "tok");
+    expect(ok.seen).toHaveLength(1);
+    expect(ok.seen[0].url).toBe("https://cloud.example/graphql");
+    expect(ok.seen[0].headers.authorization).toBe("Bearer tok");
+    expect(ok.seen[0].query.replace(/\s+/g, " ")).toBe("query Ping { ping { ok product version shop { id name nameZh address city phone } } }");
     expect(ping.shop.name).toBe("Golden Dragon");
-
-    const fresh = fake({ body: { data: null, errors: [{ message: "Run dan-server init.", extensions: { code: "not_set_up" } }] } });
-    await expect(pingServer("http://192.168.1.20:2283", fresh.fetchImpl)).rejects.toMatchObject({ code: "not_set_up" });
   });
 
-  it("signs in with the PIN alone, then sends the token", async () => {
-    const { fetchImpl, seen } = fake(
-      { body: { data: { login: { token: "tok", staff: { id: "counter", name: "Counter", role: "counter" }, shop } } } },
-      { body: { data: { orders: [] } } },
-    );
-    const result = await new GraphQLDanClient("https://goldendragon.dan.partners", null, fetchImpl).login({ name: "Amy", pin: "2580" });
-    expect(seen[0].url).toBe("https://goldendragon.dan.partners/graphql");
-    expect(seen[0].variables).toEqual({ input: { name: "Amy", pin: "2580" } });
-    expect(seen[0].headers.authorization).toBeUndefined();
-    expect(result).toMatchObject({ token: "tok", staff: { role: "counter" } });
-
-    await new GraphQLDanClient("https://goldendragon.dan.partners", result.token, fetchImpl).getOrders();
-    expect(seen[1].headers.authorization).toBe("Bearer tok");
+  it("sends the token with every request, and none without one", async () => {
+    const { fetchImpl, seen } = fake({ body: { data: { orders: [] } } }, { body: { data: { orders: [] } } });
+    await new GraphQLDanClient("https://cloud.example", "tok", fetchImpl).getOrders();
+    expect(seen[0].url).toBe("https://cloud.example/graphql");
+    expect(seen[0].headers.authorization).toBe("Bearer tok");
+    await new GraphQLDanClient("https://cloud.example", null, fetchImpl).getOrders();
+    expect(seen[1].headers.authorization).toBeUndefined();
   });
 
   it("passes the server's error code through", async () => {
@@ -341,27 +330,20 @@ describe("graphql client", () => {
     const server = new MockDanServer();
     const saved = await server.updateShop({ name: " Golden  Dragon Two ", phone: "01923 000000" });
     expect(saved).toMatchObject({ name: "Golden Dragon Two", phone: "01923 000000" });
-    expect((await server.ping()).shop.name).toBe("Golden Dragon Two");
+    expect(server.getState().shop.name).toBe("Golden Dragon Two");
     await expect(server.updateShop({ name: "  " })).rejects.toMatchObject({ code: "invalid" });
   });
 
-  it("keeps the demo's staff, each with a name and PIN, and logs what is done (DAN-44)", async () => {
+  it("logs what is done in the demo, as its owner (DAN-44)", async () => {
     const server = new MockDanServer();
-    expect((await server.getStaff()).map((member) => member.name)).toEqual(["Amy", "Ben"]);
-    await expect(server.addStaff("amy", "1111")).rejects.toMatchObject({ code: "staff_name_taken" });
-    await expect(server.addStaff("Cat", "12")).rejects.toMatchObject({ code: "staff_pin" });
-    await expect(server.addStaff("  ", "1234")).rejects.toMatchObject({ code: "staff_name" });
-    const cat = await server.addStaff("  Cat  Lee ", "2468");
-    expect(cat.name).toBe("Cat Lee");
-    await expect(server.login({ name: "cat lee", pin: "2468" })).resolves.toBeTruthy();
-    await server.setStaffPin(cat.id, "1357");
-    await expect(server.login({ name: "Cat Lee", pin: "2468" })).rejects.toMatchObject({ code: "unauthorized" });
-    await server.removeStaff(cat.id);
-    await expect(server.login({ name: "Cat Lee", pin: "1357" })).rejects.toMatchObject({ code: "unauthorized" });
     const order = await server.createOrder({ source: "counter", fulfilment: "collection", lines: [{ number: 81, qty: 1 }] });
-    expect(order.takenBy?.name).toBe("Mei");
+    expect(order.takenBy).toEqual({ id: "mei", name: "Mei" });
+    await server.updateMenuItem("item-81", { soldOut: true });
     const log = await server.getActivity();
-    expect(log.entries[0]).toMatchObject({ action: "order_taken", orderNumber: order.number, byName: "Mei" });
-    expect(log.entries.map((entry) => entry.action)).toContain("addStaff");
+    expect(log.entries.map((entry) => entry.action)).toEqual(["sold_out_on", "order_taken"]);
+    expect(log.entries[1]).toMatchObject({ action: "order_taken", orderNumber: order.number, byId: "mei", byName: "Mei", byRole: "owner" });
+    // The Who filter: the owner, or online customers.
+    expect((await server.getActivity({ by: "mei" })).entries).toHaveLength(2);
+    expect((await server.getActivity({ by: "online" })).entries).toHaveLength(0);
   });
 });

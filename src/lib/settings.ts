@@ -3,36 +3,28 @@ import type { CopyKey } from "./i18n";
 /**
  * Settings: every setting of the shop in one place, one page per section
  * (RK, 27 Nov 2026, DAN-33). Order of the list is the owner's order of need:
- * who the shop is, how it takes orders, how orders flow, its QR codes, the
- * outside services, and what the shop has agreed with Dan.
+ * who the shop is, how it takes orders, how orders flow, its QR codes, what
+ * was done in the shop, the outside services, and what the shop has agreed
+ * with Dan. Every section is the owner's: the owner is the only person who
+ * signs in (DAN-94).
  */
-export type SettingsSection = "shop" | "domain" | "staff" | "ordering" | "flow" | "tables" | "integrations" | "subscription";
+export type SettingsSection = "shop" | "domain" | "ordering" | "flow" | "tables" | "activity" | "integrations" | "subscription";
 
 export const SETTINGS_ROUTE = "/shop/settings";
 export const settingsRoute = (section: SettingsSection) => `${SETTINGS_ROUTE}/${section}`;
 
 export const SETTINGS_SECTIONS: { id: SettingsSection; label: CopyKey; gloss: CopyKey; hint: CopyKey }[] = [
   { id: "shop", label: "settingsShop", gloss: "settingsShopZh", hint: "settingsShopHint" },
-  // The shop's web addresses and which one QR codes use: the owner's only, with the cloud.
+  // The shop's web addresses and which one QR codes use, with the cloud.
   { id: "domain", label: "settingsDomain", gloss: "settingsDomainZh", hint: "settingsDomainHint" },
-  // Named staff and the activity log (RK, 27 Nov 2026, DAN-44): the owner's only.
-  { id: "staff", label: "settingsStaff", gloss: "settingsStaffZh", hint: "settingsStaffHint" },
   { id: "ordering", label: "settingsOrdering", gloss: "settingsOrderingZh", hint: "settingsOrderingHint" },
   { id: "flow", label: "settingsFlow", gloss: "settingsFlowZh", hint: "settingsFlowHint" },
   { id: "tables", label: "settingsTables", gloss: "settingsTablesZh", hint: "settingsTablesHint" },
+  // The activity log (DAN-44), its own page since there are no staff (RK, 1 Dec 2026, DAN-94).
+  { id: "activity", label: "activityTitle", gloss: "activityTitleZh", hint: "settingsActivityHint" },
   { id: "integrations", label: "settingsIntegrations", gloss: "settingsIntegrationsZh", hint: "settingsIntegrationsHint" },
   { id: "subscription", label: "settingsSubscription", gloss: "settingsSubscriptionZh", hint: "settingsSubscriptionHint" },
 ];
-
-/**
- * What the counter PIN sees: QR codes only, where it prints table cards
- * (RK, 27 Nov 2026). The rest is the owner's. This is
- * what the dashboard shows; the server still refuses every owner-only change
- * from the PIN whatever the page.
- */
-export function sectionsFor(owner: boolean): SettingsSection[] {
-  return owner ? SETTINGS_SECTIONS.map((section) => section.id) : ["tables"];
-}
 
 export type IntegrationState = "connected" | "attention" | "not_connected" | "needs_cloud" | "checking";
 

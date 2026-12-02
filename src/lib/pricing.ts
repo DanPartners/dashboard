@@ -3,10 +3,11 @@ import { DanError } from "./errors";
 import type { Addon, AppliedAddon, ChosenOption, CreateOrderLine, MenuItem, OrderLine, TicketComponent } from "./types";
 
 /**
- * What an order comes to. The shop server decides (`src/pricing.rs` there);
- * this file is the same rule, step for step, for the demo and for showing
- * staff a bill before it is sent. If the two ever disagree, the server is
- * right: an order's own figures always come from it.
+ * What an order comes to. The shop's rules in the Dan cloud decide
+ * (`src/pricing.rs` in the dan-server crate); this file is the same rule,
+ * step for step, for the demo and for showing the shop a bill before it is
+ * sent. If the two ever disagree, the cloud is right: an order's own figures
+ * always come from it.
  *
  * 1. An item costs its menu price plus the prices of the options chosen. In a
  *    "choose one" group with nothing chosen, the first choice is taken.
@@ -23,7 +24,7 @@ import type { Addon, AppliedAddon, ChosenOption, CreateOrderLine, MenuItem, Orde
 export const MAX_LINES = 200;
 export const MAX_QTY = 99;
 
-/** Where an order is being created: by a customer online, or by staff. */
+/** Where an order is being created: by a customer online, or by the shop. */
 export type Channel = "online" | "local";
 
 export type Priced = { lines: OrderLine[]; addons: AppliedAddon[]; totalPence: number };

@@ -27,7 +27,7 @@ import { Button, IconButton, LinkButton, TextField, Toggle } from "./ui";
 type Choosing = { item: MenuItem; editing: string | null; start?: DishChoice };
 
 /**
- * Create order: staff take an order, one section a page (RK, 30 Nov 2026,
+ * Create order: the shop takes an order, one section a page (RK, 30 Nov 2026,
  * DAN-77). It is two pages: the items, then the bill and how it is paid.
  *
  * A manual order follows the shop's way of service (RK, 1 Dec 2026,
@@ -60,7 +60,7 @@ export function CreateOrder() {
   const [billTicked, setBillTicked] = useState<string[] | null>(null);
   const [choosing, setChoosing] = useState<Choosing | null>(null);
   const allAddons = useMemo(() => shop.snapshot?.addons ?? [], [shop.snapshot?.addons]);
-  // What staff are offered on an item: its own extras and its category's, for orders created here, not the online-only ones.
+  // What a manual order is offered on an item: its own extras and its category's, for orders created here, not the online-only ones.
   const extrasFor = (item: MenuItem) => offered(allAddons, item, "local");
   const choosingExtras = useMemo(() => (choosing ? offered(allAddons, choosing.item, "local") : []), [allAddons, choosing]);
   const billAddons = useMemo(() => offered(allAddons, "bill", "local"), [allAddons]);
@@ -151,14 +151,14 @@ export function CreateOrder() {
     setLines((current) => mergeDraft(current.filter((line) => draftKey(line) !== editing), { number: item.number, qty: choice.qty, options: choice.options, addons: choice.addons }));
   }
 
-  // The slip priced by the server's own rule, so staff see the bill before it is sent. The server still decides.
+  // The slip priced by the cloud's own rule, so the bill shows before it is sent. The cloud still decides.
   const slip = useMemo(() => priceSlip(lines, billTicked, items, allAddons), [lines, billTicked, items, allAddons]);
   const total = slip.totalPence;
   const count = lines.reduce((sum, line) => sum + line.qty, 0);
   // Where the shop's rule for this way of ordering is pay first, the order cannot wait to be paid (DAN-75).
   const later = mayPayLater(ordering, fulfilment);
 
-  /** Places the order, paid as staff said: the one tap that ends the flow. */
+  /** Places the order, paid as the shop said: the one tap that ends the flow. */
   async function send(pay: StaffPay) {
     if (!lines.length) {
       setError(t("tillNeedLines"));
@@ -585,7 +585,7 @@ function MenuPicker({ items, lines, onPick, grid = false }: { items: MenuItem[];
           ))}
         </div>
       ) : null}
-      {items.length === 0 ? <p className="mt-4 text-ink-soft">{t("menuEmptyCounter")}</p> : shown.length === 0 ? <p className="mt-4 text-ink-soft">{t("createNoDishes")}</p> : null}
+      {items.length === 0 ? <p className="mt-4 text-ink-soft">{t("createNoItems")}</p> : shown.length === 0 ? <p className="mt-4 text-ink-soft">{t("createNoDishes")}</p> : null}
       {grid ? (
         // As many tiles to a row as fit, none narrower than a name needs.
         <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2" data-testid="menu-picker-tiles">
@@ -650,7 +650,7 @@ function DishTile({ item, inSlip, onPick }: { item: MenuItem; inSlip: number; on
       {/*
         The photo is a thumb beside the number, not a band across the tile:
         more rows fit a screen, and the name keeps the tile's whole width,
-        since the name is what staff read (DAN-83).
+        since the name is what the shop reads (DAN-83).
       */}
       <span className="flex items-start justify-between gap-2">
         <span className="font-display text-xl leading-none text-accent-ink">{item.number}</span>
@@ -679,7 +679,7 @@ function CategoryChip({ pressed, onClick, name, gloss }: { pressed: boolean; onC
   );
 }
 
-/** What staff call a kind of order: a shop that serves tables says Takeaway, any other Collection. */
+/** What the shop calls a kind of order: a shop that serves tables says Takeaway, any other Collection. */
 function kindLabel(kind: "collection" | "eat_in", tables: boolean): CopyKey {
   if (kind === "eat_in") return "fulfilEatIn";
   return tables ? "fulfilTakeaway" : "fulfilCollection";

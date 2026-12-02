@@ -1,12 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectPinCannotSee, openSettings, STAFF_NAME } from "./settings";
+import { openSettings } from "./settings";
 
 /**
  * Order and payment methods. The first test runs on the demo. The second
  * needs a shop server syncing to a cloud, and the shop's customer site:
  *
  *   DAN_E2E_SERVER_URL=… DAN_E2E_CLOUD_URL=… DAN_E2E_OWNER_EMAIL=… DAN_E2E_OWNER_PASSWORD=… \
- *   DAN_E2E_PIN=… DAN_E2E_CUSTOMER_ORIGIN=http://localhost:3001 npx playwright test ordering
+ *   DAN_E2E_CUSTOMER_ORIGIN=http://localhost:3001 npx playwright test ordering
  *
  * It changes the shop's settings and puts them back at the end.
  */
@@ -14,7 +14,6 @@ const server = process.env.DAN_E2E_SERVER_URL;
 const cloud = process.env.DAN_E2E_CLOUD_URL;
 const ownerEmail = process.env.DAN_E2E_OWNER_EMAIL ?? "";
 const ownerPassword = process.env.DAN_E2E_OWNER_PASSWORD ?? "";
-const pin = process.env.DAN_E2E_PIN ?? "";
 const customerSite = process.env.DAN_E2E_CUSTOMER_ORIGIN;
 
 // Pages visited before stay in the page, hidden, so only what is visible counts.
@@ -119,31 +118,25 @@ async function onTo(customer: Page, step: string) {
   await expect(shown).toHaveAttribute("data-step", step);
 }
 
-async function signIn(page: Page, who: "owner" | "pin") {
+async function signIn(page: Page) {
   await page.goto("/connect");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
   await page.getByLabel("Shop server").fill(server!);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
-  if (who === "owner") {
-    await page.getByLabel("Email").fill(ownerEmail);
-    await page.getByLabel("Password").fill(ownerPassword);
-  } else {
-    await page.getByRole("button", { name: "PIN", exact: true }).click();
-    await page.getByLabel("Your name").fill(STAFF_NAME);
-    await page.getByLabel("PIN").fill(pin);
-  }
+  await page.getByLabel("Email").fill(ownerEmail);
+  await page.getByLabel("Password").fill(ownerPassword);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
 }
 
 test("a customer's delivery paid by bank transfer waits until staff mark it paid; a table link falls back to collection", async ({ page, browser }) => {
-  test.skip(!server || !cloud || !ownerEmail || !pin || !customerSite, "Set the shop server, cloud, owner, PIN and customer site to run this.");
+  test.skip(!server || !cloud || !ownerEmail || !customerSite, "Set the shop server, cloud, owner and customer site to run this.");
   test.setTimeout(150_000);
   const who = `Grace ${String(Date.now()).slice(-6)}`;
   await page.setViewportSize({ width: 1280, height: 900 });
-  await signIn(page, "owner");
+  await signIn(page);
   await openSettings(page, "ordering");
   await turn(page, "table", true);
   await turn(page, "collection", true);
@@ -235,13 +228,7 @@ test("a customer's delivery paid by bank transfer waits until staff mark it paid
   await customer.getByRole("button", { name: /Rice/ }).first().click();
   await expect(customer.getByRole("button", { name: /^Add: 81/ })).toBeVisible();
 
-  // The counter PIN does not see them (RK, 27 Nov 2026: Settings shows it QR codes only).
-  await signIn(page, "pin");
-  await expectPinCannotSee(page, "ordering");
-  await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
-
   // Put the shop back as it was.
-  await signIn(page, "owner");
   await openSettings(page, "ordering");
   // Delivery's tick first: a way's payments are only shown while it is on (DAN-63).
   await pay(page, "delivery", "bankTransfer").uncheck();

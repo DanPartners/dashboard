@@ -6,7 +6,6 @@ import { graphql } from "./graphql-client";
  * 2026, DAN-73). The owner accepts the terms as they join, and before
  * carrying on whenever the terms in force are ones they have not accepted.
  * The terms alone: the card fee is accepted apart, in Settings, Subscription.
- * Everything here is about the Dan cloud, never a shop's own machine.
  */
 
 /** One version of the terms. */
@@ -29,15 +28,14 @@ const DAN_TERMS = "needsAcceptance terms { version text } accepted { termsVersio
 type Options = { fetchImpl?: typeof fetch };
 
 /**
- * Where the owner stands, or null when this server cannot say: a Dan cloud
- * from before DAN-73 (it does not know the field) or a shop's own machine
- * (`cloud_only`). Null means nobody is asked.
+ * Where the owner stands, or null when the cloud cannot say: a Dan cloud
+ * from before DAN-73 (it does not know the field). Null means nobody is asked.
  */
 export async function getDanTerms(cloudUrl: string, token: string, options: Options = {}): Promise<DanTerms | null> {
   try {
     return (await graphql<{ danTerms: DanTerms }>(cloudUrl, `query { danTerms { ${DAN_TERMS} } }`, {}, { token, fetchImpl: options.fetchImpl })).danTerms;
   } catch (error) {
-    if (error instanceof DanError && (error.code === "bad_response" || error.code === "cloud_only")) return null;
+    if (error instanceof DanError && error.code === "bad_response") return null;
     throw error;
   }
 }

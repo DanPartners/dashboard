@@ -7,8 +7,8 @@ const t = (key: CopyKey) => `[${key}]`;
 
 describe("cloudMessage (DAN-51)", () => {
   it("says the cloud could not be reached only when it really could not", () => {
-    expect(cloudMessage(new DanError("unreachable", "No Dan server answered at that address."), t)).toBe("[paymentsCloudDown]");
-    expect(cloudMessage(new DanError("timeout", "The server took too long to answer."), t)).toBe("[paymentsCloudDown]");
+    expect(cloudMessage(new DanError("unreachable", "The Dan cloud could not be reached. Check the internet connection."), t)).toBe("[paymentsCloudDown]");
+    expect(cloudMessage(new DanError("timeout", "The Dan cloud took too long to answer."), t)).toBe("[paymentsCloudDown]");
   });
 
   it("shows the cloud's own message when the cloud answered", () => {

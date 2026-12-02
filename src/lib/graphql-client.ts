@@ -13,8 +13,6 @@ import type {
   CreateOrderInput,
   Customer,
   DanClient,
-  LoginInput,
-  LoginResult,
   MenuItem,
   MenuItemPatch,
   MenuPayload,
@@ -23,11 +21,9 @@ import type {
   OrderStatus,
   SalesRange,
   SalesSummary,
-  SyncStatus,
   ServerPing,
   Shop,
   ShopPatch,
-  StaffMember,
 } from "./types";
 import { DAN_PRODUCT } from "./types";
 import { DEFAULT_SETUP, normalised, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "./ordering";
@@ -37,16 +33,16 @@ import { orderEditFields, type OrderEdit, type OrderEditInput } from "./order-ed
 import { DEFAULT_UBER, UBER_FIELDS, type UberKeys, type UberOptions, type UberOptionsInput } from "./uber";
 
 /**
- * Talks to a Dan shop server over GraphQL. The wire contract is
- * `schema.graphql` in https://github.com/DanPartners/server; this file asks
- * for exactly the fields the types in ./types.ts declare.
+ * Talks to the shop over GraphQL, at the Dan cloud's one address, which runs
+ * every shop's rules (RK, 1 Dec 2026, DAN-94: there is no shop server). The
+ * wire contract is the shop's schema (`dan-server schema`, from the dan-server
+ * crate in the cloud's repository); this file asks for exactly the fields the
+ * types in ./types.ts declare.
  */
 
 const PING_TIMEOUT_MS = 6000;
 
 const SHOP = "id name nameZh address city phone";
-const STAFF = "id name role";
-const STAFF_MEMBER = "id name createdAt";
 const ACTIVITY_ENTRY = "id at byId byName byRole action orderId orderNumber detail";
 const CATEGORY = "id nameEn nameZh sort";
 const MENU_ITEM_BASE =
@@ -58,7 +54,7 @@ const MENU_ITEM_OPTIONS = `${MENU_ITEM_PHOTO} options { id nameEn nameZh kind ch
 const MENU_ITEM = `${MENU_ITEM_OPTIONS} draft`;
 /** With what the item and each choice carry from the shop's groups of constraints (DAN-69). */
 const MENU_ITEM_CONSTRAINTS = MENU_ITEM.replace("allergens soldOut", "allergens constraints soldOut").replace("pricePence allergens }", "pricePence allergens constraints }");
-/** What a shop server may know of an item, newest first: asked in turn until one is read. */
+/** What the server may know of an item, newest first: asked in turn until one is read. */
 const MENU_ITEM_LEVELS = [MENU_ITEM_CONSTRAINTS, MENU_ITEM, MENU_ITEM_OPTIONS, MENU_ITEM_PHOTO, MENU_ITEM_BASE];
 const CONSTRAINT_GROUP = "id nameEn nameZh entries { id nameEn nameZh } confirmEn confirmZh ask on locked";
 
@@ -123,7 +119,7 @@ const ORDER_FIELDS_PRICED = `${ORDER_HEAD}
 const BOARD_COLUMN = "id nameEn nameZh role colour";
 const COURIER = "courier { deliveryId status trackingUrl feePence pickupEta dropoffEta courierName problem } refund";
 /**
- * What the shop server knows: 6 with who took it (DAN-44), 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31),
+ * What the server knows: 6 with who took it (DAN-44), 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31),
  * 3 with board columns (DAN-25), 2 with couriers (DAN-23), 1 with delivery fees, 0 before them. How an order was paid in person
  * (`paidWith`, DAN-75) is no longer asked: an order is Paid or Not paid yet (DAN-91).
  */
@@ -194,29 +190,17 @@ export async function graphql<T>(
   return body.data;
 }
 
+/**
+ * Is the Dan cloud there, with this shop? Asked with the shop's token: on the
+ * cloud's one address a call without one is nobody's, and nobody's schema has
+ * no ping. Feeds the Dan cloud light (DAN-94).
+ */
 export async function pingServer(input: string, fetchImpl: typeof fetch = fetch, token?: string | null): Promise<ServerPing> {
   const base = normalizeServerUrl(input);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), PING_TIMEOUT_MS);
   try {
-    const ask = (extra: string) =>
-      graphql<{ ping: ServerPing }>(
-        base,
-        `query Ping { ping { ok product version shop { ${SHOP} } auth { password pin }${extra} } }`,
-        {},
-        { fetchImpl, signal: controller.signal, token },
-      );
-    // A shop server from before DAN-43 does not know `cloudAddressName`, and
-    // one from before DAN-34 not `cloudUrl`: asked again without them.
-    const data = await ask(" cloudUrl cloudAddressName")
-      .catch((error: unknown) => {
-        if (error instanceof DanError && error.code === "bad_response") return ask(" cloudUrl");
-        throw error;
-      })
-      .catch((error: unknown) => {
-        if (error instanceof DanError && error.code === "bad_response") return ask("");
-        throw error;
-      });
+    const data = await graphql<{ ping: ServerPing }>(base, `query Ping { ping { ok product version shop { ${SHOP} } } }`, {}, { fetchImpl, signal: controller.signal, token });
     const ping = data.ping;
     if (!ping || ping.ok !== true || ping.product !== DAN_PRODUCT || !ping.shop?.name) {
       throw new DanError("not_dan", "That address answered, but it is not a Dan server.");
@@ -224,26 +208,11 @@ export async function pingServer(input: string, fetchImpl: typeof fetch = fetch,
     return ping;
   } catch (error) {
     if (error instanceof DanError) {
-      // A Dan server that is not set up yet says so. Anything else that answered is not Dan.
-      if (["unreachable", "timeout", "not_set_up", "not_dan"].includes(error.code)) throw error;
+      // Not there, or too slow. Anything else that answered is not Dan.
+      if (["unreachable", "timeout", "not_dan"].includes(error.code)) throw error;
       throw new DanError("not_dan", "That address answered, but it is not a Dan server.");
     }
     throw asDanError(error);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/** Is the Dan cloud there? Its one address answers `/healthz` as the Dan cloud (DAN-43). */
-export async function checkCloud(base: string, fetchImpl: typeof fetch = fetch): Promise<boolean> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), PING_TIMEOUT_MS);
-  try {
-    const response = await fetchImpl(`${normalizeServerUrl(base)}/healthz`, { cache: "no-store", signal: controller.signal });
-    const body = (await response.json().catch(() => null)) as { product?: string } | null;
-    return response.ok && body?.product === "dan-cloud";
-  } catch {
-    return false;
   } finally {
     clearTimeout(timer);
   }
@@ -258,19 +227,6 @@ export class GraphQLDanClient implements DanClient {
 
   private run<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
     return graphql<T>(this.baseUrl, query, variables, { token: this.token, fetchImpl: this.fetchImpl });
-  }
-
-  ping() {
-    return pingServer(this.baseUrl, this.fetchImpl, this.token);
-  }
-
-  async login(input: LoginInput): Promise<LoginResult> {
-    const variables = input.pin ? { input: { name: input.name, pin: input.pin } } : { input: { email: input.email, password: input.password } };
-    const data = await this.run<{ login: LoginResult }>(
-      `mutation Login($input: LoginInput!) { login(input: $input) { token staff { ${STAFF} } shop { ${SHOP} } } }`,
-      variables,
-    );
-    return data.login;
   }
 
   async logout(): Promise<void> {
@@ -421,26 +377,6 @@ export class GraphQLDanClient implements DanClient {
       addons: addons.map(({ id, nameEn, nameZh, scope, kind, value, auto, required, channels }) => ({ id, nameEn, nameZh, scope, kind, value, auto, required, channels })),
     });
     return normalizeAddons(data.updateAddons);
-  }
-
-  async getStaff(): Promise<StaffMember[]> {
-    return (await this.run<{ staff: StaffMember[] }>(`query Staff { staff { ${STAFF_MEMBER} } }`)).staff;
-  }
-
-  async addStaff(name: string, pin: string): Promise<StaffMember> {
-    return (await this.run<{ addStaff: StaffMember }>(`mutation AddStaff($name: String!, $pin: String!) { addStaff(name: $name, pin: $pin) { ${STAFF_MEMBER} } }`, { name, pin })).addStaff;
-  }
-
-  async renameStaff(id: string, name: string): Promise<StaffMember> {
-    return (await this.run<{ renameStaff: StaffMember }>(`mutation RenameStaff($id: String!, $name: String!) { renameStaff(id: $id, name: $name) { ${STAFF_MEMBER} } }`, { id, name })).renameStaff;
-  }
-
-  async setStaffPin(id: string, pin: string): Promise<StaffMember> {
-    return (await this.run<{ setStaffPin: StaffMember }>(`mutation SetStaffPin($id: String!, $pin: String!) { setStaffPin(id: $id, pin: $pin) { ${STAFF_MEMBER} } }`, { id, pin })).setStaffPin;
-  }
-
-  async removeStaff(id: string): Promise<void> {
-    await this.run<{ removeStaff: boolean }>(`mutation RemoveStaff($id: String!) { removeStaff(id: $id) }`, { id });
   }
 
   async getActivity(query: ActivityQuery = {}): Promise<ActivityPage> {
@@ -666,7 +602,7 @@ export class GraphQLDanClient implements DanClient {
     return data.result;
   }
 
-  /** Bank transfers waiting for staff (on the Dan cloud, where customers' orders are taken). */
+  /** Bank transfers waiting for the shop to see the money arrive. */
   async getAwaitingPayments(): Promise<AwaitingPayment[]> {
     const data = await this.run<{ awaitingPayments: AwaitingPayment[] }>(
       "query Awaiting { awaitingPayments { id reference customerName phone fulfilment table address totalPence createdAt expiresAt lines { number nameEn nameZh qty unitPricePence } } }",
@@ -761,21 +697,6 @@ export class GraphQLDanClient implements DanClient {
     return data.redeemReward;
   }
 
-  /** Any signed-in staff. For the status corner; not part of DanClient. */
-  async getSyncStatus(): Promise<SyncStatus> {
-    // The versions are new with DAN-49 and `connected` with DAN-34: an older shop server is asked without them.
-    const ask = (fields: string) => this.run<{ syncStatus: SyncStatus }>(`query SyncStatus { syncStatus { ${fields} } }`);
-    const older = (error: unknown) => error instanceof DanError && error.code === "bad_response";
-    const data = await ask("mode pending lastSyncedAt connected version latestVersion updateAvailable updateRequired").catch((error: unknown) => {
-      if (!older(error)) throw error;
-      return ask("mode pending lastSyncedAt connected").catch((again: unknown) => {
-        if (older(again)) return ask("mode pending lastSyncedAt");
-        throw again;
-      });
-    });
-    return data.syncStatus;
-  }
-
   /** The shop's colour and logo for its ordering site (DAN-92). A cloud from before: null. */
   async getBrand(): Promise<Brand | null> {
     try {
@@ -841,12 +762,9 @@ export async function uploadLogo(base: string, token: string, logo: Blob, fetchI
   return body.logo;
 }
 
-/**
- * Sends an item photo to the shop's staff API on the Dan cloud (owner only).
- * Photos are added only there: a shop's own server answers photos_cloud_only.
- */
 export type CourierAction = "book" | "cancelCourier" | "toCollection" | "cancelOrder" | "byShop" | "byUber";
 
+/** Sends an item photo to the Dan cloud, kept with the shop's menu (owner only). */
 export async function uploadMenuPhoto(base: string, token: string, itemId: string, photo: Blob, fetchImpl: typeof fetch = fetch): Promise<string> {
   let response: Response;
   try {

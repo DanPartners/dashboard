@@ -14,7 +14,7 @@ import { applyEdit, cancelPlan, courierBooked, newLines, paidDifference, type Or
 import { isPaidInPerson, isToPay } from "@/lib/paying";
 import { chosen, lineSignature, lineTotal, optionsFor } from "@/lib/pricing";
 import { lineDetails } from "@/lib/ticket";
-import { useIsOwner, useShop } from "@/lib/shop-context";
+import { useShop } from "@/lib/shop-context";
 import { useSteps } from "@/lib/steps";
 import { useTapGuard } from "@/lib/tap-guard";
 import { useBoardColour } from "@/lib/use-board-colour";
@@ -65,7 +65,7 @@ const draftOf = (order: Order): Draft => ({
  * What the owner's draft asks for: only what an order of that kind has.
  * `explicit`: the shop has options or add-ons, or the order carries some, so
  * each line says exactly how it is taken. Otherwise a line is an item and how
- * many, as every shop server understands.
+ * many, as the cloud has always understood.
  */
 function inputOf(order: Order, draft: Draft, explicit: boolean): OrderEditInput {
   const sold = (order.addons ?? []).map((addon) => addon.id);
@@ -85,14 +85,13 @@ function inputOf(order: Order, draft: Draft, explicit: boolean): OrderEditInput 
 const FIELD_LABEL: Record<string, CopyKey> = { customerName: "editName", phone: "editPhone", address: "editAddress", notes: "editNote", table: "table", column: "moveColumn", addons: "editAddons" };
 
 /**
- * One order on its own page. Anyone signed in sees it. The owner can change
- * its details and items and move the ticket to any column; every change is
- * recorded, and the record is shown here.
+ * One order on its own page. The owner can change its details and items and
+ * move the ticket to any column; every change is recorded, and the record is
+ * shown here.
  */
 export function OrderScreen({ id }: { id: string }) {
   const { t, locale } = useI18n();
   const shop = useShop();
-  const isOwner = useIsOwner();
   const board = shop.snapshot?.board ?? DEFAULT_BOARD;
   const shown = useBoardColour();
   const guard = useTapGuard();
@@ -174,7 +173,7 @@ export function OrderScreen({ id }: { id: string }) {
   const title = `${t("orderTitle")} ${orderLabel(order.number, t("numberWaiting"))}`;
 
   // One of the owner's sections, as the whole page, with the way back to the order.
-  if (section !== "order" && isOwner && actions.some((action) => action.section === section)) {
+  if (section !== "order" && actions.some((action) => action.section === section)) {
     return (
       <div data-testid="order-screen" data-order={order.id} data-section={section}>
         <p className="mb-4">
@@ -237,7 +236,7 @@ export function OrderScreen({ id }: { id: string }) {
             </section>
           ) : null}
           {/* The owner's correction for a payment in person marked by mistake. */}
-          {isOwner && isPaidInPerson(order) && !cancelled ? (
+          {isPaidInPerson(order) && !cancelled ? (
             <p data-testid="order-paid-in-person">
               <LinkButton
                 className="disabled:opacity-50"
@@ -257,49 +256,41 @@ export function OrderScreen({ id }: { id: string }) {
               </LinkButton>
             </p>
           ) : null}
-          {/* Who took it: the owner's only (DAN-44). */}
-          {isOwner && (order.takenBy || order.source === "online") ? (
+          {/* Who took it (DAN-44): the owner, Dan support, a member of staff on an old order, or Online. */}
+          {order.takenBy || order.source === "online" ? (
             <p className="font-display" data-testid="order-taken-by">
               <span className="text-ink-soft">{t("orderTakenBy")}</span> {order.takenBy?.name ?? t("orderTakenOnline")}
             </p>
           ) : null}
-          {!isOwner ? (
-            <p className="notice" data-testid="order-owner-only">
-              {t("orderOwnerOnly")}
+          {cancelled ? (
+            // Where its money stands is on the docket beside this.
+            <p className="notice" data-testid="order-cancelled-note">
+              {t("orderCancelledNote")}
             </p>
-          ) : (
-            <>
-              {cancelled ? (
-                // Where its money stands is on the docket beside this.
-                <p className="notice" data-testid="order-cancelled-note">
-                  {t("orderCancelledNote")}
-                </p>
-              ) : null}
-              {/* Each thing the owner can do opens as a page of its own. */}
-              <nav aria-label={t("orderDo")} data-testid="order-actions">
-                <ul className="divide-y divide-rule border-y border-rule">
-                  {actions.map((action) => (
-                    <li key={action.section}>
-                      <button
-                        type="button"
-                        className="flex min-h-control w-full cursor-pointer items-center justify-between gap-4 px-1 py-3 text-left active:bg-paper-deep"
-                        onClick={() => open(action.section)}
-                        data-testid={`order-open-${action.section}`}
-                      >
-                        <span className="min-w-0">
-                          <span className="block type-sub leading-tight">{t(action.label)}</span>
-                          <span className="block type-hint text-ink-soft">{t(action.hint)}</span>
-                        </span>
-                        <span className="font-display text-2xl text-ink-soft" aria-hidden>
-                          →
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </nav>
-            </>
-          )}
+          ) : null}
+          {/* Each thing the owner can do opens as a page of its own. */}
+          <nav aria-label={t("orderDo")} data-testid="order-actions">
+            <ul className="divide-y divide-rule border-y border-rule">
+              {actions.map((action) => (
+                <li key={action.section}>
+                  <button
+                    type="button"
+                    className="flex min-h-control w-full cursor-pointer items-center justify-between gap-4 px-1 py-3 text-left active:bg-paper-deep"
+                    onClick={() => open(action.section)}
+                    data-testid={`order-open-${action.section}`}
+                  >
+                    <span className="min-w-0">
+                      <span className="block type-sub leading-tight">{t(action.label)}</span>
+                      <span className="block type-hint text-ink-soft">{t(action.hint)}</span>
+                    </span>
+                    <span className="font-display text-2xl text-ink-soft" aria-hidden>
+                      →
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
         </div>
       </div>
     </div>

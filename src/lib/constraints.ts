@@ -173,7 +173,7 @@ const both = (en: string, zh: string): [string, string] => {
 };
 
 /**
- * The owner's groups as they will be kept, by the shop server's rule (the demo
+ * The owner's groups as they will be kept, by the cloud's rule (the demo
  * keeps them in this browser). An id the shop had is kept, so items stay
  * tagged; anything else is new. Returns the own groups, and what was said of
  * allergens.

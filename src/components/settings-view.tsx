@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import { useI18n, type CopyKey } from "@/lib/i18n";
-import { SETTINGS_ROUTE, SETTINGS_SECTIONS, sectionsFor, settingsRoute, stripeState, type IntegrationState, type SettingsSection } from "@/lib/settings";
-import type { SettingsAccess } from "@/lib/server-health";
+import { SETTINGS_ROUTE, SETTINGS_SECTIONS, settingsRoute, stripeState, type IntegrationState, type SettingsSection } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
-import { useIsOwner, useShop } from "@/lib/shop-context";
+import { useShop } from "@/lib/shop-context";
 import { useSetupPending } from "@/lib/use-setup";
 import { usePaymentsStatus } from "./payments-view";
 import { BrandSection } from "./brand-section";
@@ -13,49 +12,18 @@ import { ShopDetailsSection } from "./shop-settings-section";
 import { ConstraintsSection } from "./constraints-section";
 import { PageTitle } from "./ui";
 
-const READ_ONLY_COPY: Partial<Record<SettingsAccess, CopyKey>> = {
-  offline: "settingsInCloudOffline",
-  key_refused: "settingsInCloudKey",
-  sign_in_again: "settingsInCloudSignIn",
-};
-
-/**
- * Why the shop's settings can only be looked at now, or null when they can
- * be changed (RK, 27 Nov 2026, DAN-34: a shop server's settings are the Dan
- * cloud's, saved only while the machine is connected with a valid key).
- */
-export function useSettingsReadOnly(): CopyKey | null {
-  return READ_ONLY_COPY[useShop().settingsAccess] ?? null;
-}
-
-/** Says why the settings below can only be looked at. Nothing when they can be changed. */
-export function SettingsReadOnlyNote({ className = "" }: { className?: string }) {
-  const { t } = useI18n();
-  const shop = useShop();
-  const copy = useSettingsReadOnly();
-  if (!copy) return null;
-  return (
-    <p className={`max-w-form notice ${className}`} role="status" data-testid="settings-read-only" data-reason={shop.settingsAccess}>
-      {t(copy)}
-    </p>
-  );
-}
-
 /**
  * Settings: one list of sections, each its own page (RK, 27 Nov 2026,
- * DAN-33). The counter PIN sees QR codes only.
+ * DAN-33). All of them are the owner's, who is the only person who signs in.
  */
 export function SettingsIndex() {
   const { t, locale } = useI18n();
-  const isOwner = useIsOwner();
-  const shown = sectionsFor(isOwner);
   // Until the guided setup is finished, a way back to it.
   const setupPending = useSetupPending();
   return (
     <div className="max-w-list" data-testid="settings-index">
       <PageTitle title={t("settingsTitle")} gloss={locale === "zh-Hant" ? "Settings" : "設定"} />
-      <p className="-mt-2 mb-6 text-ink-soft">{t(isOwner ? "settingsLede" : "settingsPinNote")}</p>
-      {isOwner ? <SettingsReadOnlyNote className="mb-6" /> : null}
+      <p className="-mt-2 mb-6 text-ink-soft">{t("settingsLede")}</p>
       {setupPending ? (
         <Link
           href={SETUP_ROUTE}
@@ -72,7 +40,7 @@ export function SettingsIndex() {
         </Link>
       ) : null}
       <ul className="divide-y divide-rule border-y border-rule">
-        {SETTINGS_SECTIONS.filter((section) => shown.includes(section.id)).map((section) => (
+        {SETTINGS_SECTIONS.map((section) => (
           <li key={section.id}>
             <Link
               href={settingsRoute(section.id)}
@@ -100,16 +68,11 @@ export function SettingsIndex() {
 
 /**
  * One section's page: its title, the way back to Settings, and its settings.
- * A section the viewer may not see says so instead (the server refuses the
- * PIN's changes either way). `sub` names an integration's own page.
+ * `sub` names an integration's own page.
  */
 export function SettingsFrame({ section, sub, children }: { section: SettingsSection; sub?: { label: CopyKey; gloss: CopyKey }; children: React.ReactNode }) {
   const { t } = useI18n();
-  const isOwner = useIsOwner();
   const entry = SETTINGS_SECTIONS.find((candidate) => candidate.id === section)!;
-  const allowed = sectionsFor(isOwner).includes(section);
-  // QR codes save nothing to the shop's settings, so that page is never read only.
-  const readOnly = useSettingsReadOnly() !== null && section !== "tables";
   const parent = sub ? { href: settingsRoute(section), label: t(entry.label) } : { href: SETTINGS_ROUTE, label: t("settingsBack") };
   return (
     <div data-testid="settings-page" data-section={section}>
@@ -119,19 +82,7 @@ export function SettingsFrame({ section, sub, children }: { section: SettingsSec
           ← {parent.label}
         </Link>
       </p>
-      {allowed ? (
-        <>
-          {readOnly ? <SettingsReadOnlyNote className="mb-6" /> : null}
-          {/* Every control in the section is off while the settings cannot be saved. */}
-          <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0" data-testid="settings-fields">
-            {children}
-          </fieldset>
-        </>
-      ) : (
-        <p className="max-w-form notice" data-testid="settings-owner-only">
-          {t("settingsOwnerOnly")}
-        </p>
-      )}
+      {children}
     </div>
   );
 }
@@ -139,16 +90,14 @@ export function SettingsFrame({ section, sub, children }: { section: SettingsSec
 /**
  * Settings, Shop: the shop's details, its colour and logo for the ordering
  * site (DAN-92) and the constraints. The dashboard itself is
- * always in Dan's look: there is no theme. Staff and their PINs are under
- * Settings, Staff (DAN-44).
+ * always in Dan's look: there is no theme.
  */
 export function ShopSettings() {
-  const readOnly = useSettingsReadOnly() !== null;
   return (
     <div className="max-w-list">
       <ShopDetailsSection />
       <BrandSection />
-      <ConstraintsSection readOnly={readOnly} />
+      <ConstraintsSection />
     </div>
   );
 }

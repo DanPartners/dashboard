@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { photoSrc } from "@/lib/photos";
-import { useIsOwner, useShop } from "@/lib/shop-context";
+import { useShop } from "@/lib/shop-context";
 import { BRAND, resolveTheme } from "@/lib/theme";
 import type { Brand } from "@/lib/types";
 import { Button, LinkButton } from "./ui";
@@ -22,7 +22,6 @@ const IDLE: Saving = { busy: false, message: null, failed: false };
 export function BrandSection() {
   const { t } = useI18n();
   const shop = useShop();
-  const isOwner = useIsOwner();
   const session = shop.persisted.session;
   // Undefined while it loads; null where the cloud is from before the shop's colour and logo.
   const [brand, setBrand] = useState<Brand | null | undefined>(undefined);
@@ -49,7 +48,7 @@ export function BrandSection() {
     };
   }, []);
 
-  if (!isOwner || !session) return null;
+  if (!session) return null;
   const failed = (error: unknown) => messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined);
   // The sample paints as the ordering site will: Dan's paper and ink, the shop's colour, its text kept readable.
   const sample = resolveTheme({ paper: BRAND.ivory, ink: BRAND.ink, accent: colour, chrome: "paper" }).page;

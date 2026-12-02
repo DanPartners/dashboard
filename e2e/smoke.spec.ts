@@ -7,18 +7,17 @@ test.beforeEach(async ({ page }) => {
   await page.reload();
 });
 
-test("an unreachable server gets a clear error, then the demo can take an order", async ({ page }) => {
+test("the first page is the owner's sign-in, and the demo takes an order", async ({ page }) => {
   await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
-  // The first page signs in through the Dan cloud; a shop's own server is one link away.
+  // The first page signs in to the shop in the Dan cloud. Only the owner signs in:
+  // there is no staff PIN and no shop server to connect to (RK, 1 Dec 2026, DAN-94).
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
-  // It is the owner's page: staff sign in with their PIN on the tablets in the shop (DAN-79).
   await expect(page.getByRole("button", { name: "Staff PIN" })).toHaveCount(0);
-  await expect(page.getByTestId("staff-where")).toContainText("tablets in your shop");
-  await page.getByTestId("use-shop-server").click();
-  await expect(page.getByRole("heading", { name: "Connect" })).toBeVisible();
-  await page.getByLabel("Shop server").fill("http://127.0.0.1:9");
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await expect(page.getByText(/No Dan server answered/i)).toBeVisible();
+  // The page that connected to a shop server by its address forwards here.
+  await page.goto("/connect");
+  await expect(page).toHaveURL(/localhost:3000\/$/);
+  await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 
   // (The page a link left behind can stay in the document, hidden: take the button on show.)
   await page.getByTestId("demo-button").filter({ visible: true }).click();
@@ -37,6 +36,12 @@ test("an unreachable server gets a clear error, then the demo can take an order"
   const own = page.getByTestId("order-screen");
   await expect(own).toContainText("Egg fried rice");
   await expect(own).toContainText("蛋炒飯");
+
+  // Leaving the demo is signing out, as everywhere (DAN-94).
+  const signOut = page.getByTestId("sign-out").filter({ visible: true });
+  await expect(signOut).toHaveText("Sign out");
+  await signOut.click();
+  await expect(page.getByTestId("sign-in").filter({ visible: true })).toBeVisible();
 });
 
 test("a link with ?demo=1 opens the demo straight on the orders board", async ({ page }) => {
@@ -49,35 +54,4 @@ test("a link with ?demo=1 opens the demo straight on the orders board", async ({
   await page.evaluate(() => localStorage.clear());
   await page.goto("/shop/orders");
   await expect(page.getByTestId("sign-in")).toBeVisible();
-});
-
-test("opened from the shop's own machine, the first page goes to its shop server", async ({ page }) => {
-  // On the shop's machine the dashboard and the shop server share one address,
-  // so a ping at this page's own address answers. (Stood in for here.)
-  await page.route("http://localhost:3000/graphql", (route) =>
-    route.fulfill({
-      json: {
-        data: {
-          ping: {
-            ok: true,
-            product: "dan",
-            version: "0.1.0",
-            shop: { id: "golden-dragon", name: "Golden Dragon", nameZh: "金龍", address: "1 High St", city: "Leeds", phone: "" },
-            auth: { password: true, pin: true },
-            theme: null,
-          },
-        },
-      },
-    }),
-  );
-  await page.goto("/");
-  await expect(page).toHaveURL(/\/connect$/);
-  await expect(page.getByRole("heading", { name: "Connect" })).toBeVisible();
-  await expect(page.getByLabel("Shop server")).toHaveValue("http://localhost:3000");
-
-  // Choosing the Dan cloud there is remembered: the first page stays put.
-  await page.getByTestId("use-cloud").click();
-  await expect(page.getByTestId("sign-in").filter({ visible: true })).toBeVisible();
-  await page.waitForTimeout(1500);
-  await expect(page).toHaveURL(/localhost:3000\/$/);
 });

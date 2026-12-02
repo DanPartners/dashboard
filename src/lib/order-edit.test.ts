@@ -144,7 +144,7 @@ describe("the owner's change to an order, by the server's rules", () => {
   });
 });
 
-describe("the demo keeps the record as the shop server does", () => {
+describe("the demo keeps the record as the cloud does", () => {
   it("records each change and each move, oldest first, and never the changes that changed nothing", async () => {
     const server = new MockDanServer({ state: createSeedState(new Date("2026-11-26T19:00:00Z")) });
     const { orders } = await server.getOrders();

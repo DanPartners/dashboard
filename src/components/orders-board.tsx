@@ -7,7 +7,7 @@ import { isToPay } from "@/lib/paying";
 import { FEATURES } from "@/lib/features";
 import { ago, formatPence, fulfilmentLabel, paymentLabel, orderLabel, phoneDigits, primaryName, secondaryName } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
-import { useIsOwner, useShop } from "@/lib/shop-context";
+import { useShop } from "@/lib/shop-context";
 import { useTapGuard, type TapGuard } from "@/lib/tap-guard";
 import { useBoardColour } from "@/lib/use-board-colour";
 import { useBoardTravel } from "@/lib/use-board-travel";
@@ -275,7 +275,6 @@ export function Docket({
   /** The bill's charges and discounts above the total: on the order's own page. */
   bill?: boolean;
 }) {
-  const isOwner = useIsOwner();
   const { t, locale } = useI18n();
   const shop = useShop();
   const [busy, setBusy] = useState(false);
@@ -377,7 +376,7 @@ export function Docket({
         </p>
         <PaidDifference order={order} className="mt-2" />
         <RefundNote order={order} className="mt-2" />
-        {/* What staff do to the order, then the quiet ways to look at it: two rows, so nothing wraps by chance. */}
+        {/* What the shop does to the order, then the quiet ways to look at it: two rows, so nothing wraps by chance. */}
         <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
           {next ? (
             <Button
@@ -453,7 +452,7 @@ export function Docket({
           ) : null}
         </div>
         <div className="-mb-1 -ml-2 flex flex-wrap items-center empty:hidden">
-          {isOwner && editLink && !locked && order.status !== "cancelled" ? (
+          {editLink && !locked && order.status !== "cancelled" ? (
             <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-control items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline" data-testid="docket-edit">
               {t("editLink")}
             </Link>

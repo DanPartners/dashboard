@@ -1,12 +1,12 @@
 import { dayKey, formatClock } from "./format";
 import { DanError } from "./errors";
 import { isToPay } from "./paying";
-import type { Order, OrderStatus } from "./types";
+import type { Order, OrderStatus, Staff } from "./types";
 
 /**
  * The order list: looking back through the shop's orders, newest first, a
- * page at a time. The shop server answers `orderHistory`; the demo, and a
- * shop server from before the list, answer from the orders in hand with
+ * page at a time. The Dan cloud answers `orderHistory`; the demo, and a
+ * server from before the list, answer from the orders in hand with
  * {@link historyPage}, by the same rules.
  */
 export type OrderHistoryFilter = {
@@ -115,4 +115,17 @@ export function listTime(iso: string, now: Date, locale: string): string {
     ...(dayKey(at).slice(0, 4) === dayKey(now).slice(0, 4) ? {} : { year: "numeric" }),
   }).format(at);
   return `${date}, ${formatClock(at)}`;
+}
+
+/**
+ * Who took an order, as the order list names it (DAN-94): nobody when it was
+ * the person signed in, as they are now. The owner's own orders would
+ * otherwise all carry the owner's name. Dan support (the owner's id under its
+ * own name) and a member of staff on an old order are named.
+ */
+export function takenByName(order: Pick<Order, "takenBy">, signedIn: Pick<Staff, "id" | "name"> | null | undefined): string | null {
+  const by = order.takenBy;
+  if (!by) return null;
+  if (signedIn && by.id === signedIn.id && by.name === signedIn.name) return null;
+  return by.name;
 }

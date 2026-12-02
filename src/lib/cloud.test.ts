@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressNameFrom, cloudLogin, cloudPinLogin, joinWaitlist, linkToken } from "./cloud";
+import { addressNameFrom, cloudLogin, joinWaitlist, linkToken } from "./cloud";
 
 const base = "https://cloud.test";
 
@@ -24,8 +24,10 @@ describe("the Dan cloud's account calls, at its one address (DAN-43)", () => {
     const session = await cloudLogin("mei@example.com", "three small words", { base, fetchImpl: answering(200, { data: { signIn: signedIn } }, seen) });
     expect(seen.url).toBe("https://cloud.test/graphql");
     const sent = JSON.parse(String(seen.init?.body));
-    expect(sent.query).toContain("signIn(email: $email, password: $password, shop: $shop)");
-    expect(sent.variables).toEqual({ email: "mei@example.com", password: "three small words", shop: null });
+    // The owner's email and password, and nothing else: no shop to choose (DAN-94).
+    expect(sent.query).toContain("signIn(email: $email, password: $password)");
+    expect(sent.query).not.toContain("$shop");
+    expect(sent.variables).toEqual({ email: "mei@example.com", password: "three small words" });
     expect(session).toMatchObject({
       token: "dst_0123456789abcdef_t",
       cloudUrl: "https://cloud.test",
@@ -36,17 +38,10 @@ describe("the Dan cloud's account calls, at its one address (DAN-43)", () => {
     expect(session.shop).not.toHaveProperty("addressName");
   });
 
-  it("signs the counter in by the shop's address name, whatever the capitals", async () => {
-    const seen: { init?: RequestInit } = {};
-    await cloudPinLogin(" Corner-Bakery ", " Amy ", "2468", { base, fetchImpl: answering(200, { data: { signInStaff: { ...signedIn, staff: { id: "counter", name: "Counter", role: "counter" } } } }, seen) });
-    expect(JSON.parse(String(seen.init?.body)).variables).toEqual({ shop: "corner-bakery", name: "Amy", pin: "2468" });
-  });
-
   it("turns the cloud's refusals into errors with their code", async () => {
     const refused = (code: string) => answering(200, { data: null, errors: [{ message: "No.", extensions: { code } }] });
     await expect(cloudLogin("mei@example.com", "wrong", { base, fetchImpl: refused("unauthorized") })).rejects.toMatchObject({ code: "unauthorized" });
     await expect(joinWaitlist("x@example.com", { base, fetchImpl: refused("rate_limited") })).rejects.toMatchObject({ code: "rate_limited" });
-    await expect(cloudPinLogin("nowhere", "Amy", "2468", { base, fetchImpl: refused("not_found") })).rejects.toMatchObject({ code: "not_found" });
   });
 
   it("says so when the cloud cannot be reached, or answers with something else", async () => {

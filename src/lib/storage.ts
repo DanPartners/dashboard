@@ -6,14 +6,8 @@ export type Locale = "en" | "zh-Hant";
 
 export type Persisted = {
   version: 1;
+  /** The owner's sign-in to their shop in the Dan cloud, or the demo. */
   session: Session | null;
-  recentServers: string[];
-  /** The Dan cloud address last used on this device, to fill the sign-in page. */
-  lastCloudUrl: string | null;
-  /** The shop's address name last signed in to through the cloud, to fill the counter PIN form. */
-  lastShopName: string | null;
-  /** How this device last signed in: through the Dan cloud, or to a shop server by its address. */
-  lastWay: "cloud" | "server" | null;
   locale: Locale;
   demoState: DemoState | null;
   /** Focus mode: this tablet locked to one position. */
@@ -38,10 +32,6 @@ export const SUPPORT_KEY = "dan.support";
 export const EMPTY_PERSISTED: Persisted = {
   version: 1,
   session: null,
-  recentServers: [],
-  lastCloudUrl: null,
-  lastShopName: null,
-  lastWay: null,
   locale: "en",
   demoState: null,
   focus: null,
@@ -104,6 +94,25 @@ function isLocale(value: unknown): value is Locale {
   return value === "en" || value === "zh-Hant";
 }
 
+/**
+ * A sign-in this dashboard can still use (RK, 1 Dec 2026, DAN-94): the demo,
+ * or the owner's sign-in to their shop in the Dan cloud. A device may still
+ * hold one from before: a sign-in to a shop server by its address (no `home`),
+ * or a staff member's PIN (`counter`). There is no shop server and no PIN any
+ * more, so those read as signed out.
+ */
+function usableSession(session: Session | null | undefined): Session | null {
+  if (!session?.shop || !session.staff || session.staff.role !== "owner") return null;
+  if (session.mode === "demo") return session;
+  if (session.mode !== "remote" || session.home !== "cloud" || !session.serverUrl || !session.token) return null;
+  return session;
+}
+
+/**
+ * What the device saved, as this version reads it. Anything it no longer
+ * keeps (a shop server's recent addresses, how the device last signed in) is
+ * left out, and leaves storage with the next save.
+ */
 export function normalizePersisted(value: unknown): Persisted {
   if (!value || typeof value !== "object") return EMPTY_PERSISTED;
   const record = value as Partial<Persisted>;
@@ -113,13 +122,7 @@ export function normalizePersisted(value: unknown): Persisted {
       : null;
   return {
     version: 1,
-    session: record.session?.shop && record.session.staff ? record.session : null,
-    recentServers: Array.isArray(record.recentServers)
-      ? record.recentServers.filter((entry): entry is string => typeof entry === "string").slice(0, 5)
-      : [],
-    lastCloudUrl: typeof record.lastCloudUrl === "string" ? record.lastCloudUrl : null,
-    lastShopName: typeof record.lastShopName === "string" && record.lastShopName.length <= 40 ? record.lastShopName : null,
-    lastWay: record.lastWay === "cloud" || record.lastWay === "server" ? record.lastWay : null,
+    session: usableSession(record.session),
     locale: isLocale(record.locale) ? record.locale : "en",
     demoState: demo,
     focus: normalizeFocus(record.focus),
@@ -196,13 +199,4 @@ export function writePersisted(patch: Partial<Persisted>) {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   }
   emit();
-}
-
-export function rememberServer(url: string) {
-  const recentServers = [url, ...getSnapshot().recentServers.filter((entry) => entry !== url)].slice(0, 5);
-  writePersisted({ recentServers });
-}
-
-export function forgetServer(url: string) {
-  writePersisted({ recentServers: getSnapshot().recentServers.filter((entry) => entry !== url) });
 }

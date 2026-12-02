@@ -17,13 +17,13 @@ const rules: OrderingSettings = {
 };
 
 describe("paying in person (DAN-75)", () => {
-  it("puts a staff order under the rule of its way of ordering", () => {
+  it("puts a manual order under the rule of its way of ordering", () => {
     expect(wayOf("eat_in")).toBe("table");
     expect(wayOf("collection")).toBe("collection");
     expect(wayOf("delivery")).toBe("delivery");
     expect(mayPayLater(rules, "eat_in")).toBe(true);
     expect(mayPayLater(rules, "collection")).toBe(false);
-    // A way with no payment set is one the shop does not offer online: staff can still take it to pay.
+    // A way with no payment set is one the shop does not offer online: the shop can still take it to pay.
     expect(mayPayLater(rules, "delivery")).toBe(true);
   });
 

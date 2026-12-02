@@ -9,9 +9,9 @@ import { billLines, lineDetails } from "./ticket";
 import type { Addon, CreateOrderLine, MenuItem, OptionGroup } from "./types";
 
 /**
- * The same cases, with the same figures, as the shop server's own tests in
- * `src/pricing.rs`. The server decides every bill; these prove the demo and
- * the previews work it out the same way.
+ * The same cases, with the same figures, as the shop's rules' own tests in
+ * `src/pricing.rs` (the dan-server crate). The cloud decides every bill;
+ * these prove the demo and the previews work it out the same way.
  */
 
 const choice = (id: string, name: string, pricePence: number) => ({ id, nameEn: name, nameZh: name, pricePence, allergens: [] });
@@ -285,7 +285,7 @@ describe("an add-on on the bill, on a category, or on an item (DAN-86)", () => {
   });
 });
 
-describe("the slip staff build, priced before it is sent", () => {
+describe("the slip the shop builds, priced before it is sent", () => {
   const all = [
     addon("service", "bill", "percent", 1_000, { nameEn: "Service charge", required: true, auto: true }),
     addon("bag", "bill", "fixed", 10, { nameEn: "Carrier bag" }),
@@ -301,7 +301,7 @@ describe("the slip staff build, priced before it is sent", () => {
     expect(draftKey(slip[0])).toBe("81|egg,large|sauce");
 
     const priced = priceSlip(slip, null, menu(), all);
-    // Two large with egg at £6.20 and a sauce each, one regular; 10% service on £17.30; the online offer is not for staff.
+    // Two large with egg at £6.20 and a sauce each, one regular; 10% service on £17.30; the online offer is not for a manual order.
     expect(priced.rows.map((row) => lineTotal(row.line!))).toEqual([1_340, 390]);
     expect(priced.addons.map((applied) => [applied.id, applied.amountPence])).toEqual([["service", 173]]);
     expect(priced.totalPence).toBe(1_903);
@@ -333,7 +333,7 @@ describe("the slip staff build, priced before it is sent", () => {
     expect(priced.totalPence).toBe(390);
   });
 
-  it("sends plain lines from a shop with no options and no add-ons, as every shop server understands", () => {
+  it("sends plain lines from a shop with no options and no add-ons, as the cloud has always understood", () => {
     const plain = createSeedState(new Date("2026-11-27T12:00:00Z")).items;
     const priced = priceSlip([{ number: 81, qty: 2, options: [], addons: [] }], null, plain, []);
     expect(priced.input).toEqual({ lines: [{ number: 81, qty: 2 }] });
@@ -356,7 +356,7 @@ describe("the demo shop, with options and add-ons", () => {
   }
   const order = { source: "phone" as const, fulfilment: "collection" as const };
 
-  it("prices an order like the shop server, and keeps it as sold when the menu changes", async () => {
+  it("prices an order like the cloud, and keeps it as sold when the menu changes", async () => {
     const { server, rice } = await shop();
     expect((await server.getAddons())[0].auto).toBe(true);
     const placed = await server.createOrder({ ...order, lines: [wanted(81, 2, ["large", "egg"], ["sauce"]), { number: 81, qty: 1 }] });
@@ -366,7 +366,7 @@ describe("the demo shop, with options and add-ons", () => {
     ]);
     expect(placed.addons).toEqual([{ id: "service", nameEn: "Service charge", nameZh: "service", kind: "percent", value: 1_000, amountPence: 173 }]);
     expect(placed.totalPence).toBe(1_903);
-    // An online order gets the web offer by default; a staff order cannot have it.
+    // An online order gets the web offer by default; a manual order cannot have it.
     const online = await server.createOrder({ source: "online", fulfilment: "collection", lines: [{ number: 81, qty: 1 }] });
     expect(online.addons!.map((applied) => [applied.id, applied.amountPence])).toEqual([
       ["service", 39],

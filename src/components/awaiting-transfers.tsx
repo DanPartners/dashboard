@@ -12,7 +12,7 @@ import { Button } from "./ui";
 const CHECK_EVERY_MS = 10_000;
 
 /**
- * Bank transfers waiting for staff to see the money arrive. They are held in
+ * Bank transfers waiting for the shop to see the money arrive. They are held in
  * the Dan cloud, where customers' orders are taken, so the list comes from
  * there. Paid sends the order to the board; Not received tells the customer.
  */
@@ -51,14 +51,8 @@ export function AwaitingTransfers() {
     };
   }, [on, cloudUrl, cloudToken, load]);
 
-  if (!on || session?.mode !== "remote") return null;
-  if (!cloudUrl || !cloudToken) {
-    return (
-      <p className="mb-5 notice text-sm" data-testid="awaiting-no-cloud">
-        {t("awaitingNoCloud")}
-      </p>
-    );
-  }
+  // The demo has no bank transfers waiting: they are the Dan cloud's.
+  if (!on || session?.mode !== "remote" || !cloudUrl || !cloudToken) return null;
   if (list.length === 0 && !error) return null;
 
   const act = (id: string, work: (client: GraphQLDanClient) => Promise<void>) => {

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { formatClock } from "@/lib/format";
 import { messageForError, useI18n } from "@/lib/i18n";
-import { useIsOwner, useShop } from "@/lib/shop-context";
+import { useShop } from "@/lib/shop-context";
 import { Button } from "./ui";
 
 /**
@@ -22,13 +22,11 @@ function useOpening() {
 
 /**
  * The switch: under the shop's name in the side menu, at the top of More on
- * a phone, and in Settings, Ordering. Only the owner can flip it; anyone else
- * reads it.
+ * a phone, and in Settings, Ordering.
  */
 export function OpenSwitch({ place }: { place: "menu" | "more" | "settings" }) {
   const { t } = useI18n();
   const shop = useShop();
-  const owner = useIsOwner();
   const opening = useOpening();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -53,7 +51,7 @@ export function OpenSwitch({ place }: { place: "menu" | "more" | "settings" }) {
           role="switch"
           aria-checked={opening.open}
           aria-label={t("shopOpenLabel")}
-          disabled={!owner || busy}
+          disabled={busy}
           data-testid="open-switch"
           className={`relative h-control w-20 shrink-0 cursor-pointer border transition-colors active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${opening.open ? "border-ink bg-ink" : "border-rule bg-paper-deep"}`}
           onClick={flip}
@@ -74,7 +72,6 @@ export function OpenSwitch({ place }: { place: "menu" | "more" | "settings" }) {
 export function ClosedBand() {
   const { t } = useI18n();
   const shop = useShop();
-  const owner = useIsOwner();
   const opening = useOpening();
   const [busy, setBusy] = useState(false);
   if (!opening || opening.open) return null;
@@ -89,22 +86,20 @@ export function ClosedBand() {
           </span>
         ) : null}
       </p>
-      {owner ? (
-        <Button
-          variant="accent"
-          disabled={busy}
-          data-testid="closed-band-open"
-          onClick={() => {
-            setBusy(true);
-            void shop
-              .setOpen(true)
-              .catch(() => undefined)
-              .finally(() => setBusy(false));
-          }}
-        >
-          {t("openShop")}
-        </Button>
-      ) : null}
+      <Button
+        variant="accent"
+        disabled={busy}
+        data-testid="closed-band-open"
+        onClick={() => {
+          setBusy(true);
+          void shop
+            .setOpen(true)
+            .catch(() => undefined)
+            .finally(() => setBusy(false));
+        }}
+      >
+        {t("openShop")}
+      </Button>
     </div>
   );
 }

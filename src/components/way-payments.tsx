@@ -21,14 +21,12 @@ function kindLabel(way: Way, kind: PayKind): CopyKey {
 export function WayPaymentsFields({
   settings,
   onChange,
-  disabled = false,
   cardReady,
   bankReady,
   idPrefix,
 }: {
   settings: OrderingSettings;
   onChange: (payments: PaymentsByWay) => void;
-  disabled?: boolean;
   /** Card payments are connected. */
   cardReady: boolean;
   /** The bank details are filled in (as typed now, before saving). */
@@ -66,13 +64,12 @@ export function WayPaymentsFields({
                 {PAY_KINDS.map((kind) => {
                   const id = `${idPrefix}-${way}-${kind}`;
                   return (
-                    <label key={kind} htmlFor={id} className={`flex min-h-control items-center gap-2 ${disabled ? "" : "cursor-pointer"}`}>
+                    <label key={kind} htmlFor={id} className="flex min-h-control cursor-pointer items-center gap-2">
                       <input
                         id={id}
                         type="checkbox"
                         className="size-5 shrink-0"
                         checked={takes[kind]}
-                        disabled={disabled}
                         onChange={(event) => onChange({ ...payments, [way]: { ...takes, [kind]: event.target.checked } })}
                         data-testid={id}
                       />

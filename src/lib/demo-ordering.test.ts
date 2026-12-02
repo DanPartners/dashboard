@@ -5,7 +5,7 @@ import { DEFAULT_ORDERING } from "./ordering";
 const counterOrder = { source: "counter" as const, fulfilment: "collection" as const, lines: [{ number: 81, qty: 1 }] };
 
 describe("the demo shop's order and payment methods", () => {
-  it("start as v0.1's offer and keep the shop server's rules", async () => {
+  it("start as v0.1's offer and keep the shop's rules", async () => {
     const server = new MockDanServer();
     expect((await server.getOrderingSettings()).settings).toEqual(DEFAULT_ORDERING);
     await expect(server.updateOrderingSettings({ ...DEFAULT_ORDERING, payInPerson: false, stripe: false })).rejects.toMatchObject({ code: "no_payment_method" });

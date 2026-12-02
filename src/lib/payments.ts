@@ -3,8 +3,8 @@ import { graphql } from "./graphql-client";
 
 /**
  * Card payments for the shop, through the Dan cloud (Stripe Connect). Owner
- * only, signed in to the cloud. Not part of DanClient: only the cloud answers
- * these fields (DAN-43); a shop's own machine says `cloud_only`.
+ * only. Not part of DanClient: they are the cloud's own fields (DAN-43), not
+ * the shop's rules.
  */
 export type PaymentsStatus = {
   /** Dan's platform is set up, so the shop can connect. */
@@ -145,45 +145,4 @@ function stripeLink(url: string | null | undefined): string {
 export async function connectPayments(cloudUrl: string, token: string, returnTo: string): Promise<string> {
   const data = await ask<{ connectStripe: string }>(cloudUrl, token, "mutation($returnTo: String!) { connectStripe(returnTo: $returnTo) }", { returnTo });
   return stripeLink(data.connectStripe);
-}
-
-/**
- * The shop server, bought by the owner (RK, 27 Nov 2026, DAN-35): the setup
- * once and a monthly fee, at Stripe's prices, on Dan's own Stripe account.
- * Paying does not switch it on: Dan does, once the machine is set up.
- */
-export type ShopServerStatus = {
-  /** The owner can buy it here (Dan's billing is set up and the shop lives in the cloud). */
-  available: boolean;
-  prices: { setupPence: number; setupWasPence: number | null; monthlyPence: number } | null;
-  state: "none" | "paid" | "payment_failed" | "cancelling" | "ended";
-  /** Switched on by Dan. */
-  on: boolean;
-  /** Switched on by Dan without the owner buying it. */
-  withoutPayment: boolean;
-  /** Set up on its own machine before DAN-34: nothing to buy. */
-  ownMachine: boolean;
-  periodEnd: string | null;
-  endsAt: string | null;
-  endedAt: string | null;
-  /** The owner accepted the terms in force: needed to buy. */
-  termsAccepted: boolean;
-};
-
-const SHOP_SERVER = "available prices { setupPence setupWasPence monthlyPence } state on withoutPayment ownMachine periodEnd endsAt endedAt termsAccepted";
-
-export async function getShopServer(cloudUrl: string, token: string): Promise<ShopServerStatus> {
-  return (await ask<{ shopServer: ShopServerStatus }>(cloudUrl, token, `query { shopServer { ${SHOP_SERVER} } }`)).shopServer;
-}
-
-/** Stripe Checkout for the setup and the first month; Stripe sends the owner back to `returnTo`. */
-export async function buyShopServer(cloudUrl: string, token: string, returnTo: string): Promise<string> {
-  const data = await ask<{ buyShopServer: string }>(cloudUrl, token, "mutation($returnTo: String!) { buyShopServer(returnTo: $returnTo) }", { returnTo });
-  return stripeLink(data.buyShopServer);
-}
-
-/** Stripe's own billing page: the card, cancelling. */
-export async function manageShopServer(cloudUrl: string, token: string, returnTo: string): Promise<string> {
-  const data = await ask<{ manageBilling: string }>(cloudUrl, token, "mutation($returnTo: String!) { manageBilling(returnTo: $returnTo) }", { returnTo });
-  return stripeLink(data.manageBilling);
 }
