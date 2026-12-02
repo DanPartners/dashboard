@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   afterSignInRoute,
-  applyTemplate,
   cardChosen,
   cardStepReady,
   cleanSkipped,
@@ -173,25 +172,6 @@ describe("asking the cloud", () => {
       expect(saved.step).toBe("ordering");
       expect(stand.calls[0].variables).toEqual({ s: "ordering", d: false, k: ["details"] });
       expect(stand.calls[0].query).toContain("saveSetup(step: $s, done: $d, skipped: $k)");
-    } finally {
-      stand.restore();
-    }
-  });
-
-  it("applies a template with the cloud's own names", async () => {
-    const stand = cloud({ data: { applyTemplate: "online_shop" } });
-    try {
-      await applyTemplate("https://cloud.test", "tok", "online_shop");
-      expect(stand.calls[0].variables).toEqual({ t: "online_shop" });
-    } finally {
-      stand.restore();
-    }
-  });
-
-  it("says template_locked with the cloud's code and message", async () => {
-    const stand = cloud({ errors: [{ message: "The shop has an order.", extensions: { code: "template_locked" } }] });
-    try {
-      await expect(applyTemplate("https://cloud.test", "tok", "restaurant")).rejects.toMatchObject({ code: "template_locked", message: "The shop has an order." });
     } finally {
       stand.restore();
     }

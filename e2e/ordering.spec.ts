@@ -235,7 +235,7 @@ test("a customer's delivery paid by bank transfer waits until staff mark it paid
   await customer.getByRole("button", { name: /Rice/ }).first().click();
   await expect(customer.getByRole("button", { name: /^Add: 81/ })).toBeVisible();
 
-  // The counter PIN does not see them (RK, 27 Nov 2026: Settings shows it Tables & printers only).
+  // The counter PIN does not see them (RK, 27 Nov 2026: Settings shows it QR codes only).
   await signIn(page, "pin");
   await expectPinCannotSee(page, "ordering");
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);

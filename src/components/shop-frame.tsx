@@ -8,7 +8,6 @@ import { formatStamp } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { CREATE_ORDER_ROUTE } from "@/lib/focus";
 import { useIsOwner, useSessionRedirect, useShop } from "@/lib/shop-context";
-import { viewGloss, viewName, viewRoute } from "@/lib/views";
 import { SETTINGS_ROUTE } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
 import { useSetupGate } from "@/lib/use-setup";
@@ -20,7 +19,6 @@ import { CornerTools } from "./corner-tools";
 import { FocusDialog } from "./focus-dialog";
 import { FocusFrame } from "./focus-frame";
 import { DanGlyph } from "./mark";
-import { PrintStrip } from "./print-strip";
 import { ServerSwitchNotice } from "./server-switch-notice";
 import { ClosedBand, OpenSwitch, useLeaveWarning } from "./open-switch";
 import { Button, Dialog, Splash } from "./ui";
@@ -28,17 +26,13 @@ import { Collapse } from "@/stageshow/kit/motion/Collapse";
 
 type NavLink = { href: string; label: CopyKey; gloss: CopyKey; ownerOnly?: boolean; cloudOnly?: boolean };
 
-/** Before the owner's views in the menu. */
-const FIRST_LINKS: NavLink[] = [{ href: "/shop/orders", label: "navOrders", gloss: "navOrdersZh" }];
-
-/** After them. */
 const LINKS: NavLink[] = [
+  { href: "/shop/orders", label: "navOrders", gloss: "navOrdersZh" },
   { href: "/shop/menu", label: "navMenu", gloss: "navMenuZh" },
-  { href: "/shop/ticket", label: "navTicket", gloss: "navTicketZh" },
   ...(FEATURES.stamps ? [{ href: "/shop/loyalty", label: "navStamps" as CopyKey, gloss: "navStampsZh" as CopyKey }] : []),
   { href: "/shop/sales", label: "navSales", gloss: "navSalesZh", ownerOnly: true },
   // Last, at the bottom of the menu: setting-up tools.
-  // Every setting, one place (DAN-33). The counter PIN finds Tables & printers there.
+  // Every setting, one place (DAN-33). The counter PIN finds QR codes there.
   { href: SETTINGS_ROUTE, label: "navSettings", gloss: "navSettingsZh" },
 ];
 
@@ -152,19 +146,16 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   // New order is a till screen, and takes the whole of a tablet or desktop: no side menu (RK, 1 Dec 2026, DAN-82).
   const whole = pathname === CREATE_ORDER_ROUTE;
   // What a link shows: its name, and the name in the other language.
-  // `sub`: one of the owner's views, which sit under Orders (RK, 30 Nov 2026, DAN-77).
-  type Shown = { href: string; name: string; gloss: string; sub?: boolean };
-  const fixed = (list: NavLink[]): Shown[] =>
-    list
-      .filter((link) => (isOwner || !link.ownerOnly) && (!link.cloudOnly || Boolean(session.cloudUrl)))
-      .map((link) => ({ href: link.href, name: t(link.label), gloss: t(link.gloss) }));
-  // The owner's views are ways of looking at the orders: they sit beneath Orders, set in from it.
-  const viewLinks: Shown[] = (shop.snapshot?.views ?? []).map((view) => ({ href: viewRoute(view.id), name: viewName(view, locale), gloss: viewGloss(view, locale), sub: true }));
-  const links: Shown[] = [...fixed(FIRST_LINKS), ...viewLinks, ...fixed(LINKS)];
+  type Shown = { href: string; name: string; gloss: string };
+  const links: Shown[] = LINKS.filter((link) => (isOwner || !link.ownerOnly) && (!link.cloudOnly || Boolean(session.cloudUrl))).map((link) => ({
+    href: link.href,
+    name: t(link.label),
+    gloss: t(link.gloss),
+  }));
   // On a phone, creating an order is one tap from anywhere: it sits in the bar where the till was.
   const newOrder: Shown[] = [{ href: CREATE_ORDER_ROUTE, name: t("navNewOrder"), gloss: t("navNewOrderZh") }];
   const mobile = [...links.filter((link) => link.href === "/shop/orders"), ...newOrder, ...links.filter((link) => ["/shop/menu", "/shop/loyalty"].includes(link.href))];
-  const inMore = (href: string) => href.startsWith("/shop/view/") || ["/shop/ticket", "/shop/sales", SETTINGS_ROUTE].includes(href);
+  const inMore = (href: string) => ["/shop/sales", SETTINGS_ROUTE].includes(href);
 
   return (
     // --corner: the room the corner tools take, so a page's title does not run under them (DAN-78).
@@ -201,10 +192,9 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                 key={link.href}
                 href={link.href}
                 aria-current={active ? "page" : undefined}
-                data-testid={link.sub ? "nav-view" : undefined}
-                className={`flex min-h-control items-baseline justify-between gap-3 py-2.5 pr-3 ${link.sub ? "ml-5 border-l border-rule pl-4" : "pl-3"} ${active ? "bg-ink text-paper" : "text-ink-soft hover:bg-paper-deep hover:text-ink"}`}
+                className={`flex min-h-control items-baseline justify-between gap-3 py-2.5 pr-3 pl-3 ${active ? "bg-ink text-paper" : "text-ink-soft hover:bg-paper-deep hover:text-ink"}`}
               >
-                <span className={`type-sub leading-none ${link.sub ? "text-lg" : ""}`}>{link.name}</span>
+                <span className="type-sub leading-none">{link.name}</span>
                 <span className="font-zh text-xs">{link.gloss}</span>
               </Link>
             );
@@ -260,7 +250,6 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         {/* While the shop is closed, every screen says so (DAN-88). */}
         <ClosedBand />
         <ServerSwitchNotice />
-        <PrintStrip />
 
         {/* While the cloud stands in, the strip above says so; no alarm as well. */}
         {shop.remoteError && shop.servers.inUse === "shop" ? (
@@ -323,17 +312,9 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           <div className="border-b border-rule pb-3">
             <OpenSwitch place="more" />
           </div>
-          {/* The views first, under the name of what they are views of. */}
-          {viewLinks.length > 0 ? <p className="pt-1 type-label text-ink-soft">{t("navOrders")}</p> : null}
           {links.filter((link) => inMore(link.href)).map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              data-testid={link.sub ? "nav-view" : undefined}
-              className={`flex min-h-control items-center justify-between border-b border-rule ${link.sub ? "pl-4" : ""}`}
-              onClick={() => setMore(false)}
-            >
-              <span className={`type-sub ${link.sub ? "text-lg" : ""}`}>{link.name}</span>
+            <Link key={link.href} href={link.href} className="flex min-h-control items-center justify-between border-b border-rule" onClick={() => setMore(false)}>
+              <span className="type-sub">{link.name}</span>
               <span className="font-zh text-accent-ink">{link.gloss}</span>
             </Link>
           ))}

@@ -1,4 +1,4 @@
-import { allergensGroup, allergensOf, carried, groupsInput, normalizeGroups, type ConstraintGroup, type GroupDraft } from "./constraints";
+import { allergensOf, carried, groupsInput, normalizeGroups, type ConstraintGroup, type GroupDraft } from "./constraints";
 import { normalizeAddons } from "./addons";
 import { asDanError, DanError } from "./errors";
 import { normalizeServerUrl } from "./url";
@@ -21,9 +21,6 @@ import type {
   NewMenuItem,
   Order,
   OrderStatus,
-  Printer,
-  PrinterInput,
-  PrinterStatus,
   SalesRange,
   SalesSummary,
   SyncStatus,
@@ -31,17 +28,12 @@ import type {
   Shop,
   ShopPatch,
   StaffMember,
-  Station,
 } from "./types";
-import { DAN_PRODUCT, DEFAULT_STATIONS } from "./types";
+import { DAN_PRODUCT } from "./types";
 import { DEFAULT_SETUP, normalised, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "./ordering";
 import { DEFAULT_BOARD, type Board, type BoardPreset } from "./board";
-import { DEFAULT_TRIGGERS, TRIGGER_FIELDS, type Triggers } from "./triggers";
-import { kitchenAndPass, VIEW_FIELDS, type View } from "./views";
 import { HISTORY_PAGE, historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
 import { orderEditFields, type OrderEdit, type OrderEditInput } from "./order-edit";
-import { normalizeWords, wordsForTemplate, type Words, type WordsInput } from "./words";
-import type { ShopTemplate } from "./cloud";
 import { DEFAULT_UBER, UBER_FIELDS, type UberKeys, type UberOptions, type UberOptionsInput } from "./uber";
 
 /**
@@ -57,24 +49,23 @@ const STAFF = "id name role";
 const STAFF_MEMBER = "id name createdAt";
 const ACTIVITY_ENTRY = "id at byId byName byRole action orderId orderNumber detail";
 const CATEGORY = "id nameEn nameZh sort";
-const STATION = "id nameEn nameZh";
 const MENU_ITEM_BASE =
-  "id number categoryId nameEn nameZh descriptionEn pricePence station allergens soldOut kind includes { number qty }";
+  "id number categoryId nameEn nameZh descriptionEn pricePence allergens soldOut kind includes { number qty }";
 const MENU_ITEM_PHOTO = `${MENU_ITEM_BASE} photo`;
-/** With a dish's options (DAN-32). */
+/** With an item's options (DAN-32). */
 const MENU_ITEM_OPTIONS = `${MENU_ITEM_PHOTO} options { id nameEn nameZh kind choices { id nameEn nameZh pricePence allergens } }`;
-/** With whether the dish is a draft. */
+/** With whether the item is a draft. */
 const MENU_ITEM = `${MENU_ITEM_OPTIONS} draft`;
-/** With what the dish and each choice carry from the shop's groups of constraints (DAN-69). */
-const MENU_ITEM_CONSTRAINTS = MENU_ITEM.replace("station allergens", "station allergens constraints").replace("pricePence allergens }", "pricePence allergens constraints }");
-/** What a shop server may know of a dish, newest first: asked in turn until one is read. */
+/** With what the item and each choice carry from the shop's groups of constraints (DAN-69). */
+const MENU_ITEM_CONSTRAINTS = MENU_ITEM.replace("allergens soldOut", "allergens constraints soldOut").replace("pricePence allergens }", "pricePence allergens constraints }");
+/** What a shop server may know of an item, newest first: asked in turn until one is read. */
 const MENU_ITEM_LEVELS = [MENU_ITEM_CONSTRAINTS, MENU_ITEM, MENU_ITEM_OPTIONS, MENU_ITEM_PHOTO, MENU_ITEM_BASE];
 const CONSTRAINT_GROUP = "id nameEn nameZh entries { id nameEn nameZh } confirmEn confirmZh ask on locked";
 
 /**
- * A shop server from before drafts does not say: every dish it has is for
+ * A shop server from before drafts does not say: every item it has is for
  * sale. One from before constraints sends allergens only: they are what the
- * dish carries.
+ * item carries.
  */
 function withDraft(item: MenuItem): MenuItem {
   return {
@@ -85,7 +76,7 @@ function withDraft(item: MenuItem): MenuItem {
   };
 }
 
-/** A dish as a shop server from before constraints takes it: its allergens, and nothing from other groups. */
+/** An item as a shop server from before constraints takes it: its allergens, and nothing from other groups. */
 function beforeConstraints<T extends { allergens?: MenuItem["allergens"]; constraints?: string[]; options?: MenuItem["options"] }>(sent: T): T {
   const next = { ...sent };
   if (next.constraints) {
@@ -101,17 +92,15 @@ function beforeConstraints<T extends { allergens?: MenuItem["allergens"]; constr
   return next;
 }
 
-/** A dish as it is sent now: each choice says what it carries in the one field, so an old list of allergens cannot bring one back. */
+/** An item as it is sent now: each choice says what it carries in the one field, so an old list of allergens cannot bring one back. */
 function withConstraints<T extends { options?: MenuItem["options"] }>(sent: T): T {
   if (!sent.options) return sent;
   return { ...sent, options: sent.options.map((group) => ({ ...group, choices: group.choices.map((choice) => (choice.constraints ? { ...choice, allergens: allergensOf(choice.constraints) } : choice)) })) };
 }
-const WORDS = "catalogEn catalogZh itemEn itemZh itemsEn itemsZh preparingEn preparingZh allergenCheck custom";
 const ADDON_BEFORE_LEVELS = "id nameEn nameZh scope kind value auto required channels";
 // What each is on, and which items or categories (DAN-86).
 const ADDON = `${ADDON_BEFORE_LEVELS} level targets`;
 const APPLIED_ADDON = "id nameEn nameZh kind value amountPence";
-const PRINTER = "id name host port paper stations copies enabled";
 /** A shop server from before payment per way (DAN-63): the shop-wide switches only. */
 const ORDERING_BEFORE =
   "settings { till table collection delivery uberDirect payInPerson stripe bankTransfer deliveryFeePence deliveryMinimumPence } bank { accountName sortCode accountNumber referencePrefix } uberReady";
@@ -125,10 +114,10 @@ const withWays = (setup: OrderingSetup): OrderingSetup => ({ ...setup, settings:
 const OPENING = "open reason since";
 /** The order fields a shop server from before delivery and bank transfer knows. */
 const ORDER_HEAD = "id number createdAt source fulfilment status customerName phone address notes table totalPence payment { method status }";
-const LINE_FIELDS = "itemId number nameEn nameZh qty unitPricePence station kind components { number nameEn nameZh qty station }";
+const LINE_FIELDS = "itemId number nameEn nameZh qty unitPricePence kind components { number nameEn nameZh qty }";
 const ORDER_FIELDS_BASE = `${ORDER_HEAD}
   lines { ${LINE_FIELDS} }`;
-/** With the options chosen for each dish, and the add-ons on dishes and on the bill (DAN-32). */
+/** With the options chosen for each item, and the add-ons on items and on the bill (DAN-32). */
 const ORDER_FIELDS_PRICED = `${ORDER_HEAD}
   lines { ${LINE_FIELDS} options { groupId choiceId groupEn groupZh nameEn nameZh pricePence } addons { ${APPLIED_ADDON} } } addons { ${APPLIED_ADDON} }`;
 const BOARD_COLUMN = "id nameEn nameZh role colour";
@@ -289,7 +278,7 @@ export class GraphQLDanClient implements DanClient {
   }
 
   /**
-   * Runs a query that asks for dish photos. A shop server from before them
+   * Runs a query that asks for item photos. A shop server from before them
    * does not know the field and says so without a code (a query it cannot
    * read), so the query is asked once more without it.
    */
@@ -311,54 +300,7 @@ export class GraphQLDanClient implements DanClient {
     return { ...data.catalog, items: data.catalog.items.map(withDraft) };
   }
 
-  // ------------------------------------------------------------ printers (the shop server's)
-
-  async getPrinters(): Promise<Printer[]> {
-    const data = await this.run<{ printers: Printer[] }>(`query Printers { printers { ${PRINTER} } }`);
-    return data.printers;
-  }
-
-  /** How each printer is doing. A shop server from before printing has none. */
-  async getPrintStatus(): Promise<PrinterStatus[]> {
-    const data = await this.run<{ printStatus: PrinterStatus[] }>(
-      "query PrintStatus { printStatus { printerId name waiting failed failing lastError } }",
-    );
-    return data.printStatus;
-  }
-
-  /** Owner only. */
-  async savePrinter(input: PrinterInput): Promise<Printer> {
-    const data = await this.run<{ savePrinter: Printer }>(
-      `mutation SavePrinter($input: PrinterInput!) { savePrinter(input: $input) { ${PRINTER} } }`,
-      { input },
-    );
-    return data.savePrinter;
-  }
-
-  /** Owner only. */
-  async removePrinter(id: string): Promise<void> {
-    await this.run("mutation RemovePrinter($id: ID!) { removePrinter(id: $id) }", { id });
-  }
-
-  async testPrint(printerId: string): Promise<void> {
-    await this.run("mutation TestPrint($id: ID!) { testPrint(printerId: $id) }", { id: printerId });
-  }
-
-  /** Prints an order again on every printer that takes it. Says how many. */
-  async reprintOrder(orderId: string): Promise<number> {
-    const data = await this.run<{ reprintOrder: number }>("mutation Reprint($id: ID!) { reprintOrder(orderId: $id) }", { id: orderId });
-    return data.reprintOrder;
-  }
-
-  async retryPrinting(): Promise<void> {
-    await this.run("mutation { retryPrinting }");
-  }
-
-  async dismissPrintFailures(): Promise<void> {
-    await this.run("mutation { dismissPrintFailures }");
-  }
-
-  /** Owner only. Takes a dish's photo off (any server). */
+  /** Owner only. Takes an item's photo off (any server). */
   async removeMenuItemPhoto(id: string): Promise<MenuItem> {
     const data = await this.run<{ removeItemPhoto: MenuItem }>(
       `mutation RemoveItemPhoto($id: ID!) { removeItemPhoto(id: $id) { ${MENU_ITEM} } }`,
@@ -421,106 +363,18 @@ export class GraphQLDanClient implements DanClient {
     return data.updateShop;
   }
 
-  /** The owner's views. A server from before views has the kitchen and the pass. */
-  async getViews(board: Board = DEFAULT_BOARD): Promise<View[]> {
-    try {
-      const data = await this.run<{ views: View[] }>(`query Views { views { ${VIEW_FIELDS} } }`);
-      return data.views;
-    } catch (error) {
-      if (error instanceof DanError && error.code === "bad_response") return kitchenAndPass(board);
-      throw error;
-    }
-  }
-
-  /** Owner only. */
-  async updateViews(views: View[]): Promise<View[]> {
-    const data = await this.run<{ updateViews: View[] }>(
-      `mutation UpdateViews($views: [ViewInput!]!) { updateViews(views: $views) { ${VIEW_FIELDS} } }`,
-      { views: views.map(({ id, nameEn, nameZh, look, columns }) => ({ id, nameEn, nameZh, look, columns })) },
-    );
-    return data.updateViews;
-  }
-
-  /** Owner only. */
-  async resetViews(): Promise<View[]> {
-    const data = await this.run<{ resetViews: View[] }>(`mutation ResetViews { resetViews { ${VIEW_FIELDS} } }`);
-    return data.resetViews;
-  }
-
-  /** The shop's stations. A server from before stations could be named has the four fixed ones. */
-  async getStations(): Promise<Station[]> {
-    try {
-      const data = await this.run<{ stations: Station[] }>(`query Stations { stations { ${STATION} } }`);
-      return data.stations;
-    } catch (error) {
-      if (error instanceof DanError && error.code === "bad_response") return DEFAULT_STATIONS;
-      throw error;
-    }
-  }
-
-  /** Owner only. */
-  async updateStations(stations: Station[]): Promise<Station[]> {
-    const data = await this.run<{ updateStations: Station[] }>(
-      `mutation UpdateStations($stations: [StationInput!]!) { updateStations(stations: $stations) { ${STATION} } }`,
-      { stations: stations.map(({ id, nameEn, nameZh }) => ({ id, nameEn, nameZh })) },
-    );
-    return data.updateStations;
-  }
-
-  /**
-   * The words the shop shows (DAN-56). A shop server from before them does
-   * not know the field and says so without a code, so its business type's own
-   * words are used: the restaurant's for a `restaurant`, the online shop's for an
-   * `online_shop`, and the restaurant's when the server cannot say which it is.
-   */
-  async getWords(): Promise<Words> {
-    try {
-      const data = await this.run<{ words: Words }>(`query Words { words { ${WORDS} } }`);
-      return normalizeWords(data.words);
-    } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
-      return wordsForTemplate(await this.shopTemplate());
-    }
-  }
-
-  /** The business type, where the server knows it; null when it does not say. */
-  private async shopTemplate(): Promise<ShopTemplate | null> {
-    try {
-      return (await this.run<{ shopTemplate: ShopTemplate }>("query ShopTemplate { shopTemplate }")).shopTemplate;
-    } catch (error) {
-      if (error instanceof DanError && error.code === "bad_response") return null;
-      throw error;
-    }
-  }
-
-  /** Owner only. A word left out is unchanged; an empty one goes back to the business type's. */
-  async updateWords(input: WordsInput): Promise<Words> {
-    const data = await this.run<{ updateWords: Words }>(
-      `mutation UpdateWords($i: WordsInput!) { updateWords(input: $i) { ${WORDS} } }`,
-      { i: input },
-    );
-    return normalizeWords(data.updateWords);
-  }
-
-  /** Owner only. Back to the business type's words and allergen check. */
-  async resetWords(): Promise<Words> {
-    const data = await this.run<{ resetWords: Words }>(`mutation ResetWords { resetWords { ${WORDS} } }`);
-    return normalizeWords(data.resetWords);
-  }
-
   /** The shop's add-ons. A server from before add-ons has none. */
   /**
    * The shop's groups of constraints (DAN-69). A shop server from before them
-   * does not know the field: it has the allergens alone, asked when its
-   * allergen check is on.
+   * does not know the field: it has the allergens alone, asked.
    */
   async getConstraintGroups(): Promise<ConstraintGroup[]> {
     try {
       const data = await this.run<{ constraintGroups: ConstraintGroup[] }>(`query ConstraintGroups { constraintGroups { ${CONSTRAINT_GROUP} } }`);
-      return normalizeGroups(data.constraintGroups, true);
+      return normalizeGroups(data.constraintGroups);
     } catch (error) {
       if (!(error instanceof DanError && error.code === "bad_response")) throw error;
-      return [allergensGroup((await this.getWords()).allergenCheck)];
+      return normalizeGroups(undefined);
     }
   }
 
@@ -529,7 +383,7 @@ export class GraphQLDanClient implements DanClient {
       `mutation SaveConstraintGroups($groups: [ConstraintGroupInput!]!) { saveConstraintGroups(groups: $groups) { ${CONSTRAINT_GROUP} } }`,
       { groups: groupsInput(groups) },
     );
-    return normalizeGroups(data.saveConstraintGroups, true);
+    return normalizeGroups(data.saveConstraintGroups);
   }
 
   async getAddons(): Promise<Addon[]> {
@@ -651,7 +505,7 @@ export class GraphQLDanClient implements DanClient {
     try {
       return (await ask(true)).orderEdits;
     } catch (error) {
-      // A shop server from before dish options keeps the record without each line's detail.
+      // A shop server from before item options keeps the record without each line's detail.
       if (error instanceof DanError && error.code === "bad_response") return (await ask(false)).orderEdits;
       throw error;
     }
@@ -665,7 +519,7 @@ export class GraphQLDanClient implements DanClient {
     try {
       const data = await this.run<{ orderHistory: OrderPage }>(
         `query OrderHistory($filter: OrderHistoryFilter, $before: String, $limit: Int) { orderHistory(filter: $filter, before: $before, limit: $limit) { orders { ${orderFields()} } next } }`,
-        { filter: { search: filter.search ?? null, day: filter.day || null, status: filter.status?.length ? filter.status : null }, before: before ?? null, limit },
+        { filter: { search: filter.search ?? null, day: filter.day || null, status: filter.status?.length ? filter.status : null, toPay: filter.toPay ? true : null }, before: before ?? null, limit },
       );
       return data.orderHistory;
     } catch (error) {
@@ -721,32 +575,6 @@ export class GraphQLDanClient implements DanClient {
     const before = { ...settings };
     delete before.payments;
     return withWays((await save(ORDERING_BEFORE, before)).updateOrderingSettings);
-  }
-
-  /** The ticket sounds. A shop server from before them: the kitchen 叮. */
-  async getTriggers(): Promise<Triggers> {
-    try {
-      const data = await this.run<{ triggers: Triggers }>(`query Triggers { triggers { triggers { ${TRIGGER_FIELDS} } } }`);
-      return data.triggers;
-    } catch (error) {
-      if (error instanceof DanError && error.code === "bad_response") return DEFAULT_TRIGGERS;
-      throw error;
-    }
-  }
-
-  /** Owner only. */
-  async updateTriggers(triggers: Triggers): Promise<Triggers> {
-    const data = await this.run<{ updateTriggers: Triggers }>(
-      `mutation SaveTriggers($triggers: [TriggerInput!]!) { updateTriggers(triggers: $triggers) { triggers { ${TRIGGER_FIELDS} } } }`,
-      { triggers: triggers.triggers },
-    );
-    return data.updateTriggers;
-  }
-
-  /** Owner only: back to the kitchen 叮. */
-  async resetTriggers(): Promise<Triggers> {
-    const data = await this.run<{ resetTriggers: Triggers }>(`mutation ResetTriggers { resetTriggers { triggers { ${TRIGGER_FIELDS} } } }`);
-    return data.resetTriggers;
   }
 
   /**
@@ -894,16 +722,6 @@ export class GraphQLDanClient implements DanClient {
     return data.markOrderUnpaid;
   }
 
-  /** The bills still open. A shop server from before paying in person (DAN-75) has none to list. */
-  async getOrdersToPay(): Promise<Order[]> {
-    try {
-      return (await this.run<{ ordersToPay: Order[] }>(`query OrdersToPay { ordersToPay { ${orderFields()} } }`)).ordersToPay;
-    } catch (error) {
-      if (error instanceof DanError && error.code === "bad_response") return [];
-      throw error;
-    }
-  }
-
   async updateOrder(id: string, patch: { status: OrderStatus }): Promise<Order> {
     const data = await this.run<{ updateOrder: Order }>(
       `mutation UpdateOrder($id: ID!, $status: OrderStatus!) { updateOrder(id: $id, status: $status) { ${orderFields()} } }`,
@@ -1001,7 +819,7 @@ export class GraphQLDanClient implements DanClient {
 }
 
 /**
- * Sends the shop's logo to the Dan cloud (owner only, DAN-92), kept as a dish
+ * Sends the shop's logo to the Dan cloud (owner only, DAN-92), kept as an item
  * photo is. Answers its path, `images/<hash>`.
  */
 export async function uploadLogo(base: string, token: string, logo: Blob, fetchImpl: typeof fetch = fetch): Promise<string> {
@@ -1024,7 +842,7 @@ export async function uploadLogo(base: string, token: string, logo: Blob, fetchI
 }
 
 /**
- * Sends a dish photo to the shop's staff API on the Dan cloud (owner only).
+ * Sends an item photo to the shop's staff API on the Dan cloud (owner only).
  * Photos are added only there: a shop's own server answers photos_cloud_only.
  */
 export type CourierAction = "book" | "cancelCourier" | "toCollection" | "cancelOrder" | "byShop" | "byUber";

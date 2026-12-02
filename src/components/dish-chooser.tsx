@@ -10,10 +10,10 @@ import { asApplied, lineFromMenu, lineTotal, optionsFor, withAddons } from "@/li
 import type { Addon, MenuItem } from "@/lib/types";
 import { Button, Dialog, IconButton } from "./ui";
 
-/** What was chosen for a dish: the ids of its option choices and of the add-ons on it, and how many. */
+/** What was chosen for an item: the ids of its option choices and of the add-ons on it, and how many. */
 export type DishChoice = { options: string[]; addons: string[]; qty: number };
 
-/** The choices a dish starts with: the first of each "choose one" group, and the add-ons ticked by default or required. */
+/** The choices an item starts with: the first of each "choose one" group, and the add-ons ticked by default or required. */
 export function defaultChoice(item: MenuItem, dishAddons: Addon[]): Omit<DishChoice, "qty"> {
   return {
     options: optionsFor(item, []).map((option) => option.choiceId),
@@ -22,8 +22,8 @@ export function defaultChoice(item: MenuItem, dishAddons: Addon[]): Omit<DishCho
 }
 
 /**
- * Choosing how a dish is taken: one of each "choose one" group, any of each
- * "choose any" group, and the add-ons offered on a dish. `lockRequired`:
+ * Choosing how an item is taken: one of each "choose one" group, any of each
+ * "choose any" group, and the add-ons offered on an item. `lockRequired`:
  * whoever creates an order cannot take a required add-on off (the owner,
  * changing an order afterwards, can).
  */
@@ -39,7 +39,7 @@ export function DishChooser({
 }: {
   item: MenuItem;
   menu: MenuItem[];
-  /** The add-ons that may go on a dish here, in the owner's order. */
+  /** The add-ons that may go on an item here, in the owner's order. */
   dishAddons: Addon[];
   lockRequired: boolean;
   /** What is chosen to begin with. Left out: the defaults. */

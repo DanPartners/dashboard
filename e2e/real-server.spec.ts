@@ -76,11 +76,10 @@ test("the counter PIN runs service but cannot see sales or edit dishes", async (
   await expect(page.getByText("Egg fried rice").first()).toBeVisible();
   // Saying whether it is paid sends it (DAN-75, DAN-91).
   await placeOrder(page);
-  await expect(page.getByText(/Sent to the kitchen/)).toBeVisible();
+  await expect(page.getByText(/Order placed/)).toBeVisible();
+  // View ticket opens the order's own page (DAN-93).
   await page.getByRole("link", { name: "View ticket" }).click();
-  const slip = page.getByTestId("ticket-slip");
-  await expect(slip).toContainText("GOLDEN DRAGON");
-  await expect(slip).toContainText("蛋炒飯");
+  await expect(page.getByTestId("order-screen")).toContainText("蛋炒飯");
 
   await page.goto("/shop/sales");
   await expect(page.getByTestId("sales-owner-only")).toBeVisible();

@@ -2,22 +2,21 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { cloudMessage, useI18n } from "@/lib/i18n";
-import { formatPence, primaryName, secondaryName } from "@/lib/format";
-import { countDrafts, publishPatch, withCount } from "@/lib/drafts";
+import { useI18n } from "@/lib/i18n";
+import { countDrafts, withCount } from "@/lib/drafts";
 import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings } from "@/lib/ordering";
 import { cardStepReady, SETUP_ROUTE } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
-import { BankFields, DeliveryFields, ORDER_ROWS, ServiceChoice, withService, type Flag } from "./ordering-view";
+import { BankFields, DeliveryFields, ORDER_ROWS, type Flag } from "./ordering-view";
 import { DealSection, StripeConnect, usePaymentsStatus } from "./payments-view";
 import { ChoiceRow, StepFrame, type SetupFlow } from "./setup-frame";
-import { Button } from "./ui";
 import { WayPaymentsFields } from "./way-payments";
 
 /**
- * Step 3: how customers order and how each way is paid, as the template
- * picked in step 1 set it, for the owner to change. It saves the same
- * ordering settings as Settings, Ordering (same checks, same method).
+ * Step 3: delivery beside the way of serving, and how each way is paid, as
+ * the way picked in step 1 set them, for the owner to change. Step 1 asks
+ * collection or table service, so this step does not ask it again. It saves
+ * the same ordering settings as Settings, Ordering (same checks, same method).
  */
 export function OrderingStep({ flow }: { flow: SetupFlow }) {
   const { t } = useI18n();
@@ -47,9 +46,8 @@ export function OrderingStep({ flow }: { flow: SetupFlow }) {
   return (
     <StepFrame step="ordering" title={t("setupOrderingTitle")} lede={t("setupOrderingLede")} flow={flow} onContinue={() => void save()} form>
       <fieldset className="space-y-2">
-        <legend className="mb-2 type-sub">{t("serviceTitle")}</legend>
-        <ServiceChoice idPrefix="setup" settings={settings} onChange={(service) => setSettings((current) => withService(current, service))} />
-        <div className="pt-2">{rows(ORDER_ROWS)}</div>
+        <legend className="mb-2 type-sub">{t("wayDelivery")}</legend>
+        {rows(ORDER_ROWS)}
         {settings.delivery ? (
           <div className="pt-2">
             <DeliveryFields fee={fee} minimum={minimum} onFee={setFee} onMinimum={setMinimum} />
@@ -139,29 +137,15 @@ export function PaymentsStep({ flow }: { flow: SetupFlow }) {
 }
 
 /**
- * Step 5: the shop's starter items, all drafts. Publish and Unpublish are the
- * Menu screen's own change (`updateItem` with `draft`), Delete is its remove.
+ * Step 5: what the shop sells. Every shop starts with no items (DAN-93), so
+ * this step says so and points to the Menu screen, where items are added.
+ * Items added there meanwhile are counted here.
  */
 export function ItemsStep({ flow }: { flow: SetupFlow }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const shop = useShop();
-  const items = [...(shop.snapshot?.items ?? [])].sort((a, b) => a.number - b.number);
-  const published = items.length - countDrafts(items);
-  const [pending, setPending] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<string | null>(null);
-
-  const change = async (id: string, work: () => Promise<void>) => {
-    setPending(id);
-    flow.setError(null);
-    try {
-      await work();
-      setConfirming(null);
-    } catch (error) {
-      flow.setError(cloudMessage(error, t));
-    } finally {
-      setPending(null);
-    }
-  };
+  const items = shop.snapshot?.items ?? [];
+  const drafts = countDrafts(items);
 
   return (
     <StepFrame step="items" title={t("setupItemsTitle")} lede={t("setupItemsLede")} flow={flow} onContinue={() => void flow.run(() => flow.leave("continue"))}>
@@ -170,78 +154,15 @@ export function ItemsStep({ flow }: { flow: SetupFlow }) {
           {t("setupItemsEmpty")}
         </p>
       ) : (
-        <div>
-          <p className="mb-2 type-sub" role="status" data-testid="setup-items-count">
-            {t("setupItemsCount").replace("{published}", String(published)).replace("{total}", String(items.length))}
+        <div className="border-y border-rule py-4">
+          <p className="type-sub" role="status" data-testid="setup-items-count">
+            {t("setupItemsCount")
+              .replace("{published}", String(items.length - drafts))
+              .replace("{total}", String(items.length))}
           </p>
-          <ul className="divide-y divide-rule border-y border-rule" data-testid="setup-items">
-            {items.map((item) => {
-              const name = primaryName(item.nameEn, item.nameZh, locale);
-              const other = secondaryName(item.nameEn, item.nameZh, locale);
-              const working = pending === item.id;
-              return (
-                <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3" data-testid="setup-item" data-draft={item.draft}>
-                  <div className="min-w-0 flex-1 basis-56">
-                    <p className="flex flex-wrap items-baseline gap-x-2">
-                      <span className="type-sub leading-tight">{name}</span>
-                      {other ? <span className="font-zh text-sm text-ink-soft">{other}</span> : null}
-                    </p>
-                    <p className="mt-1 flex flex-wrap items-center gap-2 type-hint text-ink-soft">
-                      <span>{formatPence(item.pricePence)}</span>
-                      <span
-                        className={`border px-1.5 type-tag ${item.draft ? "border-accent-ink text-accent-ink" : "border-ink text-ink"}`}
-                        data-testid="setup-item-state"
-                      >
-                        {item.draft ? t("menuDraft") : t("setupItemsPublished")}
-                      </span>
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant={item.draft ? "accent" : "line"}
-                      disabled={working || flow.busy}
-                      aria-label={`${item.draft ? t("menuPublish") : t("menuUnpublish")} ${item.number} ${item.nameEn}`}
-                      data-testid="setup-publish"
-                      onClick={() => void change(item.id, () => shop.updateItem(item.id, publishPatch(item)))}
-                    >
-                      {item.draft ? t("menuPublish") : t("menuUnpublish")}
-                    </Button>
-                    {confirming === item.id ? (
-                      <>
-                        <Button
-                          type="button"
-                          variant="ink"
-                          disabled={working || flow.busy}
-                          data-testid="setup-delete-confirm"
-                          onClick={() => void change(item.id, () => shop.editMenu((client) => client.deleteMenuItem(item.id)))}
-                        >
-                          {t("setupItemsDeleteSure")}
-                        </Button>
-                        <Button type="button" variant="ghost" disabled={working} onClick={() => setConfirming(null)}>
-                          {t("setupItemsKeep")}
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="line"
-                        disabled={working || flow.busy}
-                        aria-label={`${t("setupItemsDelete")} ${item.number} ${item.nameEn}`}
-                        data-testid="setup-delete"
-                        onClick={() => setConfirming(item.id)}
-                      >
-                        {t("setupItemsDelete")}
-                      </Button>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          {countDrafts(items) > 0 ? (
-            <p className="mt-3 type-hint text-ink-soft" data-testid="setup-items-drafts">
-              {withCount(t(countDrafts(items) === 1 ? "menuDraftsNoticeOne" : "menuDraftsNotice"), countDrafts(items))}
+          {drafts > 0 ? (
+            <p className="mt-1 type-hint text-ink-soft" data-testid="setup-items-drafts">
+              {withCount(t(drafts === 1 ? "menuDraftsNoticeOne" : "menuDraftsNotice"), drafts)}
             </p>
           ) : null}
         </div>

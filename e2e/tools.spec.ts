@@ -7,7 +7,7 @@ test("every shop gets a skip-the-queue QR card, and a shop with table service a 
   await page.goto("/shop/orders?demo=1");
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
 
-  // Settings is at the bottom of the menu, for everyone; the cards are under QR codes & printers.
+  // Settings is at the bottom of the menu, for everyone; the cards are under QR codes.
   const links = page.getByRole("navigation", { name: "Dan" }).first().getByRole("link");
   await expect(links.last()).toHaveText(/^Settings/);
   await openSettings(page, "tables");

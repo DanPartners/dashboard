@@ -5,7 +5,7 @@ import { photoSrc, type PhotoSize } from "@/lib/photos";
 import { useShop } from "@/lib/shop-context";
 
 /**
- * A dish's photo from the Dan cloud. Nothing at all when there is none, or
+ * An item's photo from the Dan cloud. Nothing at all when there is none, or
  * when it cannot load (no internet at the counter): never a broken image.
  */
 export function DishPhoto({ photo, size, className = "", alt = "" }: { photo: string | null | undefined; size: PhotoSize; className?: string; alt?: string }) {

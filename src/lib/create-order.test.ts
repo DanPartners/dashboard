@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dishesFor, hasKitchen } from "./create-order";
+import { dishesFor } from "./create-order";
 import type { Category, MenuItem } from "./types";
 
 const categories: Category[] = [
@@ -14,7 +14,6 @@ const dish = (number: number, categoryId: string, nameEn: string, nameZh = nameE
   nameZh,
   descriptionEn: "",
   pricePence: 100,
-  station: "",
   allergens: [],
   soldOut: false,
   draft: false,
@@ -37,13 +36,5 @@ describe("the menu picker", () => {
     expect(numbers(dishesFor(items, categories, null, "8"))).toEqual([8, 80, 81]);
     expect(numbers(dishesFor(items, categories, null, "81"))).toEqual([81]);
     expect(dishesFor(items, categories, null, "pizza")).toEqual([]);
-  });
-});
-
-describe("a shop with no kitchen places an order", () => {
-  it("has a kitchen when one of its views is a make view", () => {
-    expect(hasKitchen([{ look: "make" }, { look: "hand_over" }])).toBe(true);
-    expect(hasKitchen([{ look: "hand_over" }])).toBe(false);
-    expect(hasKitchen([])).toBe(false);
   });
 });

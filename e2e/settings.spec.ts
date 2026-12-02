@@ -32,7 +32,7 @@ test("the owner finds every setting under Settings, a page per section", async (
     /^Staff員工/,
     /^Ordering點餐/,
     /^Order columns訂單欄目/,
-    /^QR codes & printers二維碼及打印機/,
+    /^QR codes二維碼/,
     /^Integrations整合服務/,
     /^Subscription訂閱/,
   ]);
@@ -40,8 +40,10 @@ test("the owner finds every setting under Settings, a page per section", async (
   await openSettings(page, "flow");
   await expect(nav.getByRole("link", { name: /^Settings/ })).toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("board-presets").filter({ visible: true })).toHaveAttribute("data-preset", "standard");
-  await expect(page.getByTestId("views-section")).toBeVisible();
-  await expect(page.getByTestId("stations-section")).toBeVisible();
+  // The column preset only: no views, sounds or stations (DAN-93).
+  await expect(page.getByTestId("views-section")).toHaveCount(0);
+  await expect(page.getByTestId("sounds-section")).toHaveCount(0);
+  await expect(page.getByTestId("stations-section")).toHaveCount(0);
   await page.getByTestId("settings-back").filter({ visible: true }).click();
   await expect(page).toHaveURL(/\/shop\/settings$/);
 
@@ -49,6 +51,9 @@ test("the owner finds every setting under Settings, a page per section", async (
   await openSettings(page, "shop");
   await expect(page.getByTestId("shop-details")).toBeVisible();
   await expect(page.getByTestId("theme-button")).toHaveCount(0);
+  // No Words editor: every shop says Menu, Item and Items (DAN-93). Allergens are switched in Constraints.
+  await expect(page.getByTestId("words-section")).toHaveCount(0);
+  await expect(page.getByTestId("constraints-section").filter({ visible: true })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dan");
   // The shop's colour and logo, for its ordering site only (DAN-92).
   const brand = page.getByTestId("brand-section").filter({ visible: true });
@@ -66,10 +71,10 @@ test("the owner finds every setting under Settings, a page per section", async (
   await page.getByTestId("brand-section").filter({ visible: true }).getByTestId("brand-colour-reset").click();
   await expect(page.getByTestId("brand-section").filter({ visible: true }).getByTestId("brand-colour-hex")).toHaveText("#b83a2e");
 
-  // QR codes & printers.
+  // QR codes: no printers any more (DAN-93).
   await openSettings(page, "tables");
   await expect(page.getByRole("heading", { name: "QR codes", exact: true })).toBeVisible();
-  await expect(page.getByTestId("printers")).toBeVisible();
+  await expect(page.getByTestId("printers")).toHaveCount(0);
 
   // Ordering: one way of service, and no Uber (parked, DAN-89).
   await openSettings(page, "ordering");
@@ -106,6 +111,20 @@ test("the old pages forward to their place in Settings, the address's details wi
   }
 });
 
+test("the Ticket page opens its order's own page; the kitchen, the pass and the views go to the Orders board (DAN-93)", async ({ page }) => {
+  await openDemo(page);
+  const id = (await page.locator("article[data-order-id]").first().getAttribute("data-order-id"))!;
+  // The query string goes with the forward.
+  await page.goto(`/shop/ticket?order=${id}`);
+  await expect(page).toHaveURL(new RegExp(`/shop/orders/${id}\\?order=${id}$`));
+  await expect(page.getByTestId("order-screen")).toHaveAttribute("data-order", id);
+  for (const from of ["/shop/ticket", "/shop/kitchen", "/shop/pass", "/shop/view/packing"]) {
+    await page.goto(from);
+    await expect(page).toHaveURL(/\/shop\/orders$/);
+    await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  }
+});
+
 test("on a phone, Settings is under More", async ({ page }) => {
   await openDemo(page, 390);
   await page.getByRole("button", { name: /^More/ }).click();
@@ -113,7 +132,7 @@ test("on a phone, Settings is under More", async ({ page }) => {
   await expect(page.getByTestId("settings-section").filter({ visible: true })).toHaveCount(8);
 });
 
-test("staff see Tables & printers only, and still print a table card", async ({ page }) => {
+test("staff see QR codes only, and still print a table card", async ({ page }) => {
   test.skip(!server || !pin, "needs DAN_E2E_SERVER_URL and DAN_E2E_PIN");
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/connect");
@@ -129,7 +148,7 @@ test("staff see Tables & printers only, and still print a table card", async ({ 
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
 
   await page.getByRole("link", { name: /^Settings/ }).first().click();
-  await expect(page.getByTestId("settings-index").filter({ visible: true })).toContainText("print table cards and test the printers");
+  await expect(page.getByTestId("settings-index").filter({ visible: true })).toContainText("On the counter PIN you can print table cards.");
   for (const section of ["shop", "staff", "ordering", "flow", "integrations", "subscription"] as const) await expectPinCannotSee(page, section);
   // An old address forwards, and says the same.
   await page.goto("/shop/payments");
@@ -139,7 +158,6 @@ test("staff see Tables & printers only, and still print a table card", async ({ 
   await page.getByLabel("Ordering address").fill("https://order.goldendragon.example");
   await page.getByLabel("Tables").fill("1-2");
   await expect(page.getByTestId("qr-card")).toHaveCount(2);
-  await expect(page.getByTestId("printers")).toBeVisible();
 });
 
 test("Integrations says when Stripe holds the shop's payouts, and points the owner to Stripe", async ({ page }) => {

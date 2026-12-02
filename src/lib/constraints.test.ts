@@ -35,13 +35,13 @@ describe("what an item carries", () => {
 
 describe("the shop's groups", () => {
   it("always begin with allergens, the fourteen, locked", () => {
-    const made = normalizeGroups(undefined, false);
+    const made = normalizeGroups(undefined);
     expect(made).toHaveLength(1);
-    expect(made[0]).toMatchObject({ id: ALLERGENS_GROUP, locked: true, on: false, ask: "every_order" });
+    expect(made[0]).toMatchObject({ id: ALLERGENS_GROUP, locked: true, on: true, ask: "every_order" });
     expect(made[0].entries).toHaveLength(14);
     // What the server sends is used as it is.
-    expect(normalizeGroups([{ ...allergensGroup(true, "when_tagged") }, legal], false).map((group) => [group.id, group.on, group.ask])).toEqual([
-      ["allergens", true, "when_tagged"],
+    expect(normalizeGroups([{ ...allergensGroup(false, "when_tagged") }, legal]).map((group) => [group.id, group.on, group.ask])).toEqual([
+      ["allergens", false, "when_tagged"],
       ["g-legal", true, "when_tagged"],
     ]);
   });
@@ -74,7 +74,7 @@ describe("the shop's groups", () => {
 });
 
 describe("the demo shop", () => {
-  it("makes a group, tags a dish with it beside its allergens, and takes a removed entry off the dish", async () => {
+  it("makes a group, tags an item with it beside its allergens, and takes a removed entry off the item", async () => {
     const server = new MockDanServer();
     expect((await server.getConstraintGroups()).map((group) => group.id)).toEqual(["allergens"]);
     const saved = await server.saveConstraintGroups([{ ...newDraft(), nameEn: "Legal", confirmEn: "I am 18 or over.", entries: [{ id: null, nameEn: "18+", nameZh: "" }, { id: null, nameEn: "Knife", nameZh: "" }] }]);
@@ -90,11 +90,10 @@ describe("the demo shop", () => {
     const older = await server.updateMenuItem(dish.id, { allergens: ["soya"] });
     expect(older.constraints).toEqual(["allergens/soya", adult, knife]);
 
-    // The entry removed, the dish stops carrying it; allergens switched off is the shop's allergen check off.
+    // The entry removed, the item stops carrying it; allergens switched off stay off.
     await server.saveConstraintGroups([{ ...draftOf(allergensGroup(true)), on: false }, { ...draftOf(made), entries: [made.entries[0]] }]);
     const after = (await server.getMenu()).items[0];
     expect(after.constraints).toEqual(["allergens/soya", adult]);
-    expect((await server.getWords()).allergenCheck).toBe(false);
     expect((await server.getConstraintGroups())[0].on).toBe(false);
     // The group removed, only its allergens are left.
     await server.saveConstraintGroups([]);

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { GraphQLDanClient } from "./graphql-client";
 import { choiceFilter, historyPage, listTime, mergeRows, withLive } from "./history";
 import type { Order } from "./types";
 
@@ -98,5 +99,26 @@ describe("the order list, made from the orders in hand", () => {
     expect(listTime("2026-11-26T19:02:00Z", now, "en")).toBe("19:02");
     expect(listTime("2026-11-24T19:02:00Z", now, "en")).toBe("24 Nov, 19:02");
     expect(listTime("2025-11-24T19:02:00Z", now, "en")).toBe("24 Nov 2025, 19:02");
+  });
+});
+
+describe("the To pay list", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("asks the cloud for the orders still to pay, so older ones come without Load more", async () => {
+    const sent: { filter: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        sent.push((JSON.parse(String(init.body)) as { variables: { filter: Record<string, unknown> } }).variables);
+        return new Response(JSON.stringify({ data: { orderHistory: { orders: [], next: null } } }), { status: 200, headers: { "content-type": "application/json" } });
+      }),
+    );
+    const client = new GraphQLDanClient("http://shop.test", "token");
+    await client.getOrderHistory(choiceFilter("to_pay"));
+    await client.getOrderHistory(choiceFilter("open"));
+    expect(sent[0].filter.toPay).toBe(true);
+    expect(sent[0].filter.status).toBeNull();
+    expect(sent[1].filter.toPay).toBeNull();
   });
 });

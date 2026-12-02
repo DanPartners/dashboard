@@ -145,7 +145,7 @@ test("on a phone a new order is two pages: Eat in or Takeaway, the table optiona
   // A table that pays at the end: placed to pay (DAN-75).
   await page.getByTestId("pay-later").filter({ visible: true }).click();
   const sent = page.getByTestId("order-sent").filter({ visible: true });
-  await expect(sent).toContainText("Sent to the kitchen");
+  await expect(sent).toContainText("Order placed");
   await expect(sent.getByTestId("order-sent-payment")).toHaveText("To pay");
   // Clear of the corner tools.
   const words = (await sent.locator("p").first().boundingBox())!;

@@ -3,7 +3,7 @@ import type { Session } from "./types";
 export type PhotoSize = "thumb" | "large";
 
 /**
- * Where a dish photo is: on the Dan cloud's one address, under the shop
+ * Where an item photo is: on the Dan cloud's one address, under the shop
  * (`/shops/<address name>/images/...`, DAN-45). None without a cloud, or
  * without a photo.
  */

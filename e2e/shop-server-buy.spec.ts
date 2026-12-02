@@ -50,7 +50,7 @@ async function shopServerShows(page: Page, state: string) {
 test("the owner buys the shop server, Dan switches it on, and a cancel runs to the month's end", async ({ page, request }) => {
   test.skip(!cloudOn || !fakeStripe || !billingSecret, `${cloudSkip} Also DAN_E2E_FAKE_STRIPE and DAN_E2E_STRIPE_BILLING_WEBHOOK_SECRET.`);
   test.setTimeout(120_000);
-  await joinNewShop(page, "Restaurant", "buyer");
+  await joinNewShop(page, "table_service", "buyer");
   const slug = await page.evaluate(() => JSON.parse(localStorage.getItem("dan.v1")!).session.addressName as string);
   await openSettings(page, "subscription");
 

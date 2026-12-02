@@ -8,9 +8,7 @@ import { DEFAULT_ORDERING } from "./ordering";
 import { nextOnlineDraft } from "./online-drafts";
 import { DEMO_EMAIL, DEMO_PASSWORD, DEMO_PIN, STAMP_GOAL } from "./seed";
 import { normalizePersisted } from "./storage";
-import { ticketSections } from "./ticket";
 import { normalizeServerUrl } from "./url";
-import { DEFAULT_STATIONS } from "./types";
 
 const now = new Date("2026-06-10T15:00:00.000Z");
 
@@ -78,19 +76,17 @@ describe("mock shop", () => {
     await expect(shop.createOrder({ source: "counter", fulfilment: "collection", lines: [{ number: 80, qty: 1 }] })).resolves.toBeTruthy();
   });
 
-  it("expands a set meal onto kitchen stations without charging the parts twice", async () => {
+  it("opens a set meal up into its parts without charging the parts twice", async () => {
     const shop = server();
     const order = await shop.createOrder({
-      source: "phone",
-      fulfilment: "delivery",
-      address: "8 Market Street, Watford",
+      source: "counter",
+      fulfilment: "collection",
       lines: [{ number: 201, qty: 1 }],
     });
     expect(order.totalPence).toBe(1240);
-    const sections = ticketSections(order, DEFAULT_STATIONS);
-    const names = sections.flatMap((section) => section.lines.map((line) => line.number));
-    expect(names).toEqual(expect.arrayContaining([25, 81, 2, 90]));
-    expect(sections.map((section) => section.station)).toEqual(expect.arrayContaining(["wok", "fryer"]));
+    expect(order.lines).toHaveLength(1);
+    expect(order.lines[0].components.map((part) => part.number)).toEqual(expect.arrayContaining([25, 81, 2, 90]));
+    expect(order.lines[0].components.every((part) => !("station" in part))).toBe(true);
   });
 
   it("moves an order one step at a time", async () => {
@@ -170,11 +166,38 @@ describe("mock shop", () => {
     );
   });
 
-  it("skips online drafts that include a sold-out dish", () => {
+  it("skips online drafts that include a sold-out item", () => {
     const state = server().getState();
     const draft = nextOnlineDraft(state, () => 0.5);
     expect(draft).toBeTruthy();
     expect(draft!.lines.some((line) => line.number === 23)).toBe(false);
+  });
+
+  it("is a collection takeaway: no table service, no delivery orders, allergens asked (DAN-93)", async () => {
+    const shop = server();
+    const state = shop.getState();
+    expect(state.orders.every((order) => order.fulfilment === "collection" && !order.address)).toBe(true);
+    const ordering = await shop.getOrderingSettings();
+    expect(ordering.settings).toMatchObject({ table: false, collection: true, delivery: false });
+    const [allergens] = await shop.getConstraintGroups();
+    expect(allergens).toMatchObject({ id: "allergens", on: true });
+    // A demo saved before still loads: its words, views and stations are not read.
+    const older = new MockDanServer({ state: { ...state, words: { allergenCheck: false } } as typeof state });
+    expect((await older.getConstraintGroups())[0].on).toBe(true);
+  });
+
+  it("plays in only the online orders the demo takes: collection to start with, a table's once table service is on", async () => {
+    const shop = server();
+    // Golden Dragon is a collection takeaway (DAN-93).
+    for (let step = 0; step < 10; step += 1) {
+      const draft = nextOnlineDraft(shop.getState(), () => step / 10);
+      expect(draft).toMatchObject({ fulfilment: "collection" });
+      expect(draft!.table).toBeUndefined();
+    }
+    await shop.updateOrderingSettings({ ...DEFAULT_ORDERING, table: true, collection: false });
+    const table = nextOnlineDraft(shop.getState(), () => 0.5);
+    expect(table).toMatchObject({ fulfilment: "eat_in", table: "4" });
+    await expect(shop.createOrder(table!)).resolves.toMatchObject({ table: "4" });
   });
 });
 
@@ -277,7 +300,8 @@ describe("graphql client", () => {
     await expect(server.createCategory({ nameEn: " ", nameZh: "" })).rejects.toMatchObject({ code: "invalid" });
 
     const cola = await server.createMenuItem({ number: 900, categoryId: drinks.id, nameEn: "Cola", nameZh: "", pricePence: 150 });
-    expect(cola).toMatchObject({ nameEn: "Cola", nameZh: "Cola", station: "counter", kind: "item", soldOut: false });
+    expect(cola).toMatchObject({ nameEn: "Cola", nameZh: "Cola", kind: "item", soldOut: false });
+    expect(cola).not.toHaveProperty("station");
     await expect(server.createMenuItem({ number: 900, categoryId: drinks.id, nameEn: "Lemonade", nameZh: "", pricePence: 150 })).rejects.toMatchObject({
       code: "duplicate_number",
     });
@@ -339,57 +363,5 @@ describe("graphql client", () => {
     const log = await server.getActivity();
     expect(log.entries[0]).toMatchObject({ action: "order_taken", orderNumber: order.number, byName: "Mei" });
     expect(log.entries.map((entry) => entry.action)).toContain("addStaff");
-  });
-  it("lets the owner name the stations, and keeps one that dishes still use", async () => {
-    const server = new MockDanServer();
-    expect((await server.getStations()).map((station) => station.id)).toEqual(["wok", "fryer", "rice", "counter"]);
-
-    const withBar = [...DEFAULT_STATIONS, { id: "bar", nameEn: " Bar ", nameZh: "" }];
-    const saved = await server.updateStations(withBar);
-    expect(saved[4]).toEqual({ id: "bar", nameEn: "Bar", nameZh: "Bar" });
-
-    // A dish moves to the bar; then the bar cannot go until it moves off.
-    const menu = await server.getMenu();
-    const dish = menu.items.find((item) => item.number === 81)!;
-    expect((await server.updateMenuItem(dish.id, { station: "bar" })).station).toBe("bar");
-    await expect(server.updateMenuItem(dish.id, { station: "oven" })).rejects.toMatchObject({ code: "invalid" });
-    await expect(server.updateStations(DEFAULT_STATIONS)).rejects.toMatchObject({ code: "station_in_use" });
-    expect((await server.updateMenuItem(dish.id, { station: "" })).station).toBe("");
-    expect(await server.updateStations(DEFAULT_STATIONS)).toHaveLength(4);
-
-    await expect(server.updateStations([{ id: "Bad Id", nameEn: "X", nameZh: "" }])).rejects.toMatchObject({ code: "stations_ids" });
-    await expect(server.updateStations([{ id: "x", nameEn: " ", nameZh: "" }])).rejects.toMatchObject({ code: "stations_name" });
-    // Wok still has dishes, so the list cannot be emptied in the demo.
-    await expect(server.updateStations([])).rejects.toMatchObject({ code: "station_in_use" });
-  });
-  it("keeps the owner's views in step with the board and their sounds", async () => {
-    const server = new MockDanServer();
-    expect((await server.getViews()).map((view) => view.id)).toEqual(["kitchen", "pass", "checkout"]);
-    const saved = await server.updateViews([
-      ...(await server.getViews()),
-      { id: "packing", nameEn: "Packing", nameZh: "", look: "make", columns: ["preparing"] },
-    ]);
-    expect(saved[3]).toMatchObject({ id: "packing", nameZh: "Packing", columns: ["preparing"] });
-    await expect(server.updateViews([{ id: "counter", nameEn: "Counter", nameZh: "", look: "make", columns: [] }])).rejects.toMatchObject({ code: "views_ids" });
-
-    // A sound on the new view; one that plays nowhere the shop has is refused.
-    const chime = { id: "packing-chime", event: "ticket_enters_role" as const, column: null, role: "in_progress" as const, action: "play_sound" as const, sound: "chime" as const, enabled: true };
-    await expect(server.updateTriggers({ triggers: [{ ...chime, views: ["nowhere"] }] })).rejects.toMatchObject({ code: "triggers_views" });
-    await server.updateTriggers({ triggers: [...(await server.getTriggers()).triggers, { ...chime, views: ["packing"] }] });
-
-    // The other preset: the views that showed Preparing show Imported instead (DAN-90).
-    await server.setBoardPreset("own_till");
-    const after = await server.getViews();
-    expect(after[0].columns).toEqual(["new", "imported", "ready"]);
-    expect(after[3].columns).toEqual(["imported"]);
-    expect(after[1].columns).toEqual(["ready"]);
-    await server.setBoardPreset("standard");
-    const back = await server.getViews();
-    expect(back[3].columns).toEqual(["preparing"]);
-
-    // The packing view goes, and its sound with it.
-    await server.updateViews(back.slice(0, 2));
-    expect((await server.getTriggers()).triggers.map((trigger) => trigger.id)).toEqual(["kitchen-ding"]);
-    expect((await server.resetViews()).map((view) => view.id)).toEqual(["kitchen", "pass", "checkout"]);
   });
 });

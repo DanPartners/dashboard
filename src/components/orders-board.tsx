@@ -1,6 +1,5 @@
 "use client";
 
-import { TicketSounds } from "./ticket-sounds";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { isDanError } from "@/lib/errors";
@@ -15,12 +14,12 @@ import { useBoardTravel } from "@/lib/use-board-travel";
 import { Roll } from "@/stageshow/kit/motion/Roll";
 import { backStep, columnGloss, columnName, columnOf, DEFAULT_BOARD, nextStep, type Board, type NextStep } from "@/lib/board";
 import type { Order } from "@/lib/types";
-import { lineDetails } from "@/lib/ticket";
+import { billLines, lineDetails } from "@/lib/ticket";
 import { lineSignature } from "@/lib/pricing";
-import { LineDetails } from "./line-details";
+import { LineDetails, SetParts } from "./line-details";
 import { Button, PageTitle, Toggle } from "./ui";
 import { AwaitingTransfers } from "./awaiting-transfers";
-import { ReprintButton } from "./print-strip";
+import { NewOrderSoundNotice, NewOrderSoundToggle, useNewOrderSound } from "./new-order-sound";
 import { WhereStrip } from "./where-strip";
 import { OrdersList } from "./orders-list";
 import { PaidDifference } from "./paid-difference";
@@ -36,12 +35,17 @@ import { writePersisted } from "@/lib/storage";
  * On a phone the top is one thin row (RK, 1 Dec 2026, DAN-80): Board and
  * List as two icons, then the board's columns, one line of text high. Create
  * order floats at the bottom right, above the bottom bar.
+ *
+ * The new-order sound plays here and nowhere else (DAN-93). Its mute is in
+ * the top row: beside Create order, or in the phone's one row.
  */
 export function OrdersScreen() {
   const { t, locale } = useI18n();
   const shop = useShop();
   const locked = shop.persisted.focus?.position === "board";
   const layout = locked ? "board" : shop.persisted.ordersLayout;
+  const sound = useNewOrderSound();
+  const soundToggle = <NewOrderSoundToggle sound={sound} />;
   // New order is always there: the till switch is gone (DAN-91).
 
   // Board or list on a phone: two icons, so the columns have the rest of the row.
@@ -78,23 +82,44 @@ export function OrdersScreen() {
               </Toggle>
             ))}
           </div>
-          <Link
-            href={CREATE_ORDER_ROUTE}
-            className="inline-flex min-h-control items-center justify-center bg-accent px-4 font-display text-lg leading-none text-on-accent transition-transform duration-75 hover:bg-accent-deep active:scale-[0.97]"
-            data-testid="create-order"
-          >
-            {t("createOrder")}
-          </Link>
+          <div className="flex items-center gap-3">
+            {soundToggle}
+            <Link
+              href={CREATE_ORDER_ROUTE}
+              className="inline-flex min-h-control items-center justify-center bg-accent px-4 font-display text-lg leading-none text-on-accent transition-transform duration-75 hover:bg-accent-deep active:scale-[0.97]"
+              data-testid="create-order"
+            >
+              {t("createOrder")}
+            </Link>
+          </div>
         </div>
       )}
+      {/* Locked to the board: no top row, so the mute stands alone above the board (on a phone it is in the one row). */}
+      {locked ? <div className="mb-3 hidden justify-end md:flex">{soundToggle}</div> : null}
       {shop.persisted.session?.mode === "demo" ? <p className="mb-5 type-hint text-ink-soft">{t("ordersDemoNote")}</p> : null}
-      <TicketSounds place="counter" />
+      <NewOrderSoundNotice sound={sound} />
       <AwaitingTransfers />
       {/* Every order, cancelled ones included: that is where a refund fails. */}
       <RefundFailures orders={shop.snapshot?.orders ?? []} />
       {/* On a phone the list has the two icons above it; the board takes them into its own row of tabs. */}
-      {layout === "list" && !locked ? <div className="mb-3 flex md:hidden">{iconToggle}</div> : null}
-      {layout === "list" ? <OrdersList /> : <OrdersBoard lead={locked ? null : iconToggle} />}
+      {layout === "list" && !locked ? (
+        <div className="mb-3 flex gap-1 md:hidden">
+          {iconToggle}
+          {soundToggle}
+        </div>
+      ) : null}
+      {layout === "list" ? (
+        <OrdersList />
+      ) : (
+        <OrdersBoard
+          lead={
+            <>
+              {locked ? null : iconToggle}
+              {soundToggle}
+            </>
+          }
+        />
+      )}
       {/* On a phone, Create order floats in the thumb's corner, above the bottom bar. */}
       {!locked ? (
         <Link
@@ -231,6 +256,7 @@ export function Docket({
   onError,
   ticketLink = true,
   editLink = true,
+  bill = false,
 }: {
   order: Order;
   board: Board;
@@ -242,10 +268,12 @@ export function Docket({
   locked: boolean;
   guard: TapGuard;
   onError: (message: string | null) => void;
-  /** False for an order the ticket page does not have (older than the board's orders). */
+  /** False on the order's own page, which View ticket opens. */
   ticketLink?: boolean;
   /** False on the order's own page. */
   editLink?: boolean;
+  /** The bill's charges and discounts above the total: on the order's own page. */
+  bill?: boolean;
 }) {
   const isOwner = useIsOwner();
   const { t, locale } = useI18n();
@@ -265,7 +293,7 @@ export function Docket({
       >
         {locked ? (
           <div className="mb-2">
-            <WhereStrip order={order} size="board" />
+            <WhereStrip order={order} />
           </div>
         ) : null}
         <div className="flex items-baseline justify-between gap-3">
@@ -309,6 +337,7 @@ export function Docket({
               <span className="min-w-0">
                 {primaryName(line.nameEn, line.nameZh, locale)}
                 <span className="ml-2 font-zh text-ink-soft">{secondaryName(line.nameEn, line.nameZh, locale)}</span>
+                <SetParts parts={line.components} className="text-ink-soft" />
                 <LineDetails details={lineDetails(line)} className="text-ink-soft" />
               </span>
               <span className="text-right tabular-nums">×{line.qty}</span>
@@ -323,6 +352,20 @@ export function Docket({
         ) : null}
         {order.address ? <p className="type-hint text-ink-soft">{order.address}</p> : null}
         {order.notes ? <p className="mt-1 type-hint italic text-ink-soft">{order.notes}</p> : null}
+        {/* The bill's charges and discounts, each with what it came to, above the total. */}
+        {bill && order.addons?.length ? (
+          <ul className="mt-3 space-y-0.5 text-sm" data-testid="docket-bill">
+            {billLines(order).map((line) => (
+              <li key={line.id} className="flex justify-between gap-3" data-testid="docket-addon">
+                <span className="min-w-0">
+                  {primaryName(line.nameEn, line.nameZh, locale)}
+                  {line.rate ? <span className="text-ink-soft"> {line.rate}</span> : null}
+                </span>
+                <span className="shrink-0 tabular-nums">{line.amount}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {/* The order's number is the one big figure; the total is plain to read, not a second headline. */}
         <p className="mt-3 font-display text-lg tabular-nums" data-testid="docket-total">
           {formatPence(order.totalPence)}
@@ -387,7 +430,6 @@ export function Docket({
               {t("markPaid")}
             </Button>
           ) : null}
-          <ReprintButton orderId={order.id} />
           {FEATURES.stamps && order.phone ? (
             rewardReady ? (
               <Link href="/shop/loyalty" className="inline-flex min-h-control items-center px-2 font-display text-accent-ink">
@@ -417,7 +459,7 @@ export function Docket({
             </Link>
           ) : null}
           {locked || !ticketLink ? null : (
-            <Link href={`/shop/ticket?order=${order.id}`} className="inline-flex min-h-control items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline">
+            <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-control items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline" data-testid="docket-view">
               {t("viewTicket")}
             </Link>
           )}
@@ -427,8 +469,8 @@ export function Docket({
   );
 }
 
-/** What a ticket's next-step button says, on the board, the kitchen and the pass. */
-export function stepLabel(step: NextStep, order: Order, t: (key: CopyKey) => string, locale: string): string {
+/** What a ticket's next-step button says. */
+function stepLabel(step: NextStep, order: Order, t: (key: CopyKey) => string, locale: string): string {
   if (step.kind === "accept") return t("accept");
   if (step.kind === "ready") return t("markReady");
   if (step.kind === "done") return order.fulfilment === "delivery" ? t("delivered") : order.fulfilment === "eat_in" ? t("served") : t("collected");

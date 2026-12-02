@@ -9,14 +9,16 @@ const cloudBin = process.env.DAN_E2E_CLOUD_BIN;
 export const cloudOn = Boolean(process.env.DAN_E2E_ACCOUNTS && process.env.DAN_E2E_CLOUD && cloudBin);
 export const cloudSkip = "Needs a running Dan cloud and its command; see e2e/accounts.spec.ts.";
 
+/** How a new shop serves, as the setup's first step asks: collection or table service (DAN-93). */
+export type Service = "takeaway" | "table_service";
+
 /**
  * Invites a new address with the cloud's command (as Dan does by hand), then
- * joins with the link. The invite page no longer asks for the kind of shop:
- * the guided setup opens first and the kind is chosen there (its first step).
- * The rest of the setup is skipped. Ends on the orders board, with the
- * starter items the kind comes with (drafts) on the menu.
+ * joins with the link. The guided setup opens first and asks how the shop
+ * serves (its first step); the rest of the setup is skipped. Ends on the
+ * orders board. Every shop starts the same: an empty menu.
  */
-export async function joinNewShop(page: Page, kind: "Online shop" | "Restaurant", label: string) {
+export async function joinNewShop(page: Page, service: Service, label: string) {
   const stamp = Date.now().toString(36);
   const invite = execFileSync(cloudBin!, ["waitlist", "invite", `${label}-${stamp}@e2e.example`], {
     encoding: "utf8",
@@ -38,7 +40,7 @@ export async function joinNewShop(page: Page, kind: "Online shop" | "Restaurant"
   await page.getByLabel("Shop name").fill(`${label} ${stamp}`);
   await expect(page.getByTestId("join-address")).toHaveAttribute("data-available", "true");
   await finishJoining(page);
-  await chooseKindAndSkipSetup(page, kind);
+  await chooseServiceAndSkipSetup(page, service);
 }
 
 /**
@@ -56,14 +58,13 @@ export async function finishJoining(page: Page) {
   await last.click();
 }
 
-/** The guided setup of a new shop: pick the kind on step 1, skip the rest (card payments are passed over by themselves). */
-export async function chooseKindAndSkipSetup(page: Page, kind: "Online shop" | "Restaurant") {
+/** The guided setup of a new shop: pick how it serves on step 1, skip the rest (card payments are passed over by themselves). */
+export async function chooseServiceAndSkipSetup(page: Page, service: Service) {
   await expect(page.getByTestId("setup-step-type")).toBeVisible({ timeout: 20_000 });
-  // The first step asks how customers get their order (DAN-89): a restaurant
-  // here is table service, an online shop collection.
-  await page.getByTestId(`setup-flow-${kind === "Restaurant" ? "table_service" : "takeaway"}`).getByRole("radio").check();
+  // The first step asks how customers get their order (DAN-89): collection or table service.
+  await page.getByTestId(`setup-flow-${service}`).getByRole("radio").check();
   await page.getByTestId("setup-continue").click();
-  // Business details, then how customers order and pay, then the starter items: each skipped.
+  // Business details, then how customers order and pay, then the items (none yet): each skipped.
   for (const step of ["details", "ordering", "items"]) {
     await expect(page.getByTestId(`setup-step-${step}`)).toBeVisible({ timeout: 20_000 });
     await page.getByTestId("setup-skip").click();

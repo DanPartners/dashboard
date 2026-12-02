@@ -81,3 +81,31 @@ describe("a support session is this tab's own (DAN-62)", () => {
     expect(fresh.inSupport()).toBe(false);
   });
 });
+
+describe("what a device saved before DAN-93", () => {
+  let device: ReturnType<typeof fakeStore>;
+  let tab: ReturnType<typeof fakeStore>;
+
+  beforeEach(() => {
+    device = fakeStore();
+    tab = fakeStore();
+    vi.resetModules();
+    vi.stubGlobal("window", { localStorage: device, sessionStorage: tab, addEventListener: () => undefined });
+  });
+
+  it("opens a tablet locked to a view as locked to the orders board, with the new-order sound on", async () => {
+    device.kept.set("dan.v1", JSON.stringify({ version: 1, focus: { position: "view", view: "kitchen" }, kitchenStations: ["wok"], sounds: { counter: false, kitchen: true } }));
+    const storage = await import("./storage");
+    const saved = storage.getSnapshot();
+    expect(saved.focus).toEqual({ position: "board" });
+    expect(saved.soundMuted).toBe(false);
+    expect("kitchenStations" in saved).toBe(false);
+    expect("sounds" in saved).toBe(false);
+  });
+
+  it("reads a support tab's old view lock as locked to the orders board", async () => {
+    tab.kept.set("dan.support", JSON.stringify({ session: { ...session("theirs"), support: { endsAt: "2026-11-30T12:30:00Z" } }, saved: { focus: { position: "pass" } } }));
+    const storage = await import("./storage");
+    expect(storage.getSnapshot().focus).toEqual({ position: "board" });
+  });
+});

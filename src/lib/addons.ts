@@ -4,7 +4,7 @@ import { formatPence } from "./format";
 import { ALLERGENS, type Addon, type AddonLevel, type AppliedAddon, type Category, type MenuItem, type OptionGroup } from "./types";
 
 /**
- * The shop's add-ons and a dish's options: the server's checks, with its
+ * The shop's add-ons and an item's options: the server's checks, with its
  * codes, for the demo and for telling the owner what is wrong before a save.
  * How they turn into money is in ./pricing.ts.
  */
@@ -134,14 +134,14 @@ export function normalizeAddons(value: unknown): Addon[] {
   }
 }
 
-/** A dish's options checked and tidied: no way of choosing may take the dish below nothing. */
+/** An item's options checked and tidied: no way of choosing may take the item below nothing. */
 export function checkOptions(item: Pick<MenuItem, "kind" | "pricePence">, groups: OptionGroup[]): OptionGroup[] {
   const bad = (message: string) => new DanError("bad_options", message);
   if (groups.length === 0) return [];
   if (item.kind === "set") throw bad("A set meal cannot have options.");
-  if (groups.length > MAX_OPTION_GROUPS) throw bad("A dish has up to 8 groups of options.");
+  if (groups.length > MAX_OPTION_GROUPS) throw bad("An item has up to 8 groups of options.");
   const ids = new Set<string>();
-  // The least a customer could pay for the dish, choosing to pay least.
+  // The least a customer could pay for the item, choosing to pay least.
   let least = item.pricePence;
   const tidy = groups.map((group) => {
     const id = group.id.trim();
@@ -153,7 +153,7 @@ export function checkOptions(item: Pick<MenuItem, "kind" | "pricePence">, groups
     const kind = group.kind === "any" ? "any" : "one";
     const choices = group.choices.map((choice) => {
       const choiceId = choice.id.trim();
-      if (!ID.test(choiceId) || ids.has(choiceId)) throw bad("Each choice needs its own id within the dish.");
+      if (!ID.test(choiceId) || ids.has(choiceId)) throw bad("Each choice needs its own id within the item.");
       ids.add(choiceId);
       const choiceNamed = names(choice.nameEn, choice.nameZh, MAX_OPTION_NAME);
       if (!choiceNamed) throw bad("Each choice needs a name of up to 40 characters.");
@@ -169,7 +169,7 @@ export function checkOptions(item: Pick<MenuItem, "kind" | "pricePence">, groups
     least += kind === "one" ? Math.min(...prices) : prices.filter((pence) => pence < 0).reduce((sum, pence) => sum + pence, 0);
     return { id, nameEn: named[0], nameZh: named[1], kind, choices } satisfies OptionGroup;
   });
-  if (least < 0) throw bad("Those options could take the dish below nothing. Raise the price or change the choices.");
+  if (least < 0) throw bad("Those options could take the item below nothing. Raise the price or change the choices.");
   return tidy;
 }
 

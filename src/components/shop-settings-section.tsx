@@ -19,9 +19,8 @@ function Status({ state, testId }: { state: Saving; testId: string }) {
 }
 
 /**
- * Owner only: the shop's name, address and phone, as tickets and the ordering
- * site show them. A shop that joined through the Dan cloud starts with only
- * its name.
+ * Owner only: the shop's name, address and phone, as the ordering site shows
+ * them. A shop that joined through the Dan cloud starts with only its name.
  */
 export function ShopDetailsSection() {
   const { t } = useI18n();

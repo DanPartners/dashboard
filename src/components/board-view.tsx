@@ -17,7 +17,7 @@ const PRESET_WORDS: Record<BoardPreset, { name: CopyKey; hint: CopyKey }> = {
  * 2026, DAN-90). There is no column editor. Picking one saves it; tickets in
  * the second column move to the new one's. Anyone else reads it.
  */
-export function BoardView({ children }: { children?: React.ReactNode }) {
+export function BoardView() {
   const { t, locale } = useI18n();
   const shop = useShop();
   const isOwner = useIsOwner();
@@ -81,7 +81,6 @@ export function BoardView({ children }: { children?: React.ReactNode }) {
           </p>
         ) : null}
       </section>
-      {children}
     </div>
   );
 }

@@ -32,8 +32,8 @@ function useSettled<T>(value: T, ms: number): T {
 /**
  * Orders as a list: newest first, back through every order the shop has.
  * Search by number, name or phone; narrow to a day and to open, completed
- * or cancelled orders, or the ones still to pay (To pay, DAN-91: it replaces
- * the Checkout view). A row opens the order's docket.
+ * or cancelled orders, or the ones still to pay (To pay, DAN-91). A row
+ * opens the order's docket.
  */
 export function OrdersList() {
   const { t } = useI18n();
@@ -169,8 +169,6 @@ export function OrdersList() {
             now={now}
             open={open === order.id}
             onToggle={() => setOpen(open === order.id ? null : order.id)}
-            // The ticket page knows the orders the board has; older ones are not there.
-            ticketLink={live.some((entry) => entry.id === order.id)}
             guard={guard}
             onError={setCardError}
           />
@@ -209,7 +207,6 @@ function Row({
   now,
   open,
   onToggle,
-  ticketLink,
   guard,
   onError,
 }: {
@@ -218,7 +215,6 @@ function Row({
   now: Date;
   open: boolean;
   onToggle: () => void;
-  ticketLink: boolean;
   guard: ReturnType<typeof useTapGuard>;
   onError: (message: string | null) => void;
 }) {
@@ -272,7 +268,7 @@ function Row({
       </button>
       {open ? (
         <div className="max-w-md px-2 pb-4" data-testid="list-docket">
-          <Docket order={order} board={board} colour={colour === "transparent" ? "var(--color-rule)" : colour} now={now.getTime()} rewardReady={false} locked={false} guard={guard} onError={onError} ticketLink={ticketLink} />
+          <Docket order={order} board={board} colour={colour === "transparent" ? "var(--color-rule)" : colour} now={now.getTime()} rewardReady={false} locked={false} guard={guard} onError={onError} />
         </div>
       ) : null}
     </li>

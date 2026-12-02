@@ -27,7 +27,7 @@ export const ORDER_ROWS: { key: Flag; label: CopyKey; hint: CopyKey }[] = [
  * How customers get their order: collection or table service, one of them
  * (RK, 1 Dec 2026, DAN-89). Delivery is its own switch beside it.
  */
-export function ServiceChoice({ settings, disabled = false, onChange, idPrefix }: { settings: OrderingSettings; disabled?: boolean; onChange: (service: "collection" | "table") => void; idPrefix: string }) {
+function ServiceChoice({ settings, disabled = false, onChange, idPrefix }: { settings: OrderingSettings; disabled?: boolean; onChange: (service: "collection" | "table") => void; idPrefix: string }) {
   const { t } = useI18n();
   const options = [
     { id: "collection" as const, label: t("serviceCollection"), hint: t("serviceCollectionHint"), on: settings.collection && !settings.table },
@@ -54,7 +54,7 @@ export function ServiceChoice({ settings, disabled = false, onChange, idPrefix }
 }
 
 /** The settings with one way of service on and the other off. */
-export function withService(settings: OrderingSettings, service: "collection" | "table"): OrderingSettings {
+function withService(settings: OrderingSettings, service: "collection" | "table"): OrderingSettings {
   return normalised({ ...settings, payments: byWay(settings), table: service === "table", collection: service === "collection" });
 }
 

@@ -1,8 +1,5 @@
 import type { AskWhen, ConstraintGroup } from "./constraints";
 import type { OrderEdit } from "./order-edit";
-import type { View } from "./views";
-import type { Words } from "./words";
-import type { Triggers } from "./triggers";
 import type { Board } from "./board";
 import type { Opening, OrderingSetup } from "./ordering";
 import type {
@@ -17,7 +14,6 @@ import type {
   OrderLine,
   Shop,
   Staff,
-  Station,
   TicketComponent,
 } from "./types";
 
@@ -63,7 +59,6 @@ type SeedItem = {
   nameZh: string;
   descriptionEn?: string;
   pricePence: number;
-  station: string;
   allergens?: Allergen[];
   soldOut?: boolean;
   kind?: "item" | "set";
@@ -80,7 +75,6 @@ const items: SeedItem[] = [
     nameZh: "香酥鴨（四分一）",
     descriptionEn: "With pancakes, cucumber, spring onion and hoisin.",
     pricePence: 1180,
-    station: "fryer",
     allergens: ["gluten", "soya", "sesame"],
   },
   {
@@ -89,7 +83,6 @@ const items: SeedItem[] = [
     nameEn: "Mini vegetable spring rolls",
     nameZh: "迷你菜春卷",
     pricePence: 420,
-    station: "fryer",
     allergens: soy,
   },
   {
@@ -98,7 +91,6 @@ const items: SeedItem[] = [
     nameEn: "Prawn toast",
     nameZh: "蝦多士",
     pricePence: 560,
-    station: "fryer",
     allergens: ["crustaceans", "gluten", "sesame", "eggs", "soya"],
   },
   {
@@ -107,7 +99,6 @@ const items: SeedItem[] = [
     nameEn: "Salt & pepper spare ribs",
     nameZh: "椒鹽排骨",
     pricePence: 780,
-    station: "fryer",
     allergens: soy,
   },
   {
@@ -116,7 +107,6 @@ const items: SeedItem[] = [
     nameEn: "Crispy seaweed",
     nameZh: "脆紫菜",
     pricePence: 540,
-    station: "fryer",
     allergens: ["soya"],
   },
   {
@@ -125,7 +115,6 @@ const items: SeedItem[] = [
     nameEn: "Smoked shredded chicken",
     nameZh: "熏雞絲",
     pricePence: 690,
-    station: "fryer",
     allergens: ["gluten", "soya", "sesame"],
   },
   {
@@ -134,7 +123,6 @@ const items: SeedItem[] = [
     nameEn: "Honey chicken wings",
     nameZh: "蜜糖雞翼",
     pricePence: 680,
-    station: "fryer",
     allergens: soy,
   },
   {
@@ -143,7 +131,6 @@ const items: SeedItem[] = [
     nameEn: "Satay chicken skewers",
     nameZh: "沙爹雞串",
     pricePence: 670,
-    station: "fryer",
     allergens: ["gluten", "soya", "peanuts", "sesame"],
   },
   {
@@ -152,7 +139,6 @@ const items: SeedItem[] = [
     nameEn: "Chicken & sweetcorn soup",
     nameZh: "雞粟米湯",
     pricePence: 380,
-    station: "wok",
     allergens: ["celery", "soya"],
   },
   {
@@ -161,7 +147,6 @@ const items: SeedItem[] = [
     nameEn: "Hot & sour soup",
     nameZh: "酸辣湯",
     pricePence: 390,
-    station: "wok",
     allergens: ["gluten", "soya", "eggs"],
   },
   {
@@ -170,7 +155,6 @@ const items: SeedItem[] = [
     nameEn: "Won ton soup",
     nameZh: "雲吞湯",
     pricePence: 460,
-    station: "wok",
     allergens: soy,
   },
   {
@@ -179,7 +163,6 @@ const items: SeedItem[] = [
     nameEn: "Chicken with green pepper in black bean sauce",
     nameZh: "豉椒雞",
     pricePence: 710,
-    station: "wok",
     allergens: soy,
   },
   {
@@ -188,7 +171,6 @@ const items: SeedItem[] = [
     nameEn: "Chicken with mushrooms",
     nameZh: "蘑菇雞",
     pricePence: 710,
-    station: "wok",
     allergens: soy,
   },
   {
@@ -197,7 +179,6 @@ const items: SeedItem[] = [
     nameEn: "Chicken with cashew nuts",
     nameZh: "腰果雞",
     pricePence: 760,
-    station: "wok",
     allergens: ["gluten", "soya", "nuts"],
   },
   {
@@ -206,7 +187,6 @@ const items: SeedItem[] = [
     nameEn: "Kung po chicken",
     nameZh: "宮保雞",
     pricePence: 720,
-    station: "wok",
     allergens: ["gluten", "soya", "peanuts"],
     soldOut: true,
   },
@@ -216,7 +196,6 @@ const items: SeedItem[] = [
     nameEn: "Lemon chicken",
     nameZh: "檸檬雞",
     pricePence: 730,
-    station: "fryer",
     allergens: ["gluten", "eggs", "soya"],
   },
   {
@@ -225,7 +204,6 @@ const items: SeedItem[] = [
     nameEn: "Sweet & sour chicken Hong Kong style",
     nameZh: "港式咕嚕雞",
     pricePence: 720,
-    station: "fryer",
     allergens: ["gluten", "eggs", "soya"],
   },
   {
@@ -234,7 +212,6 @@ const items: SeedItem[] = [
     nameEn: "Chicken in satay sauce",
     nameZh: "沙爹雞",
     pricePence: 730,
-    station: "wok",
     allergens: ["gluten", "soya", "peanuts", "sesame"],
   },
   {
@@ -243,7 +220,6 @@ const items: SeedItem[] = [
     nameEn: "Chicken curry",
     nameZh: "咖喱雞",
     pricePence: 730,
-    station: "wok",
     allergens: ["celery", "mustard", "gluten", "soya"],
   },
   {
@@ -252,7 +228,6 @@ const items: SeedItem[] = [
     nameEn: "Chicken with ginger & spring onion",
     nameZh: "薑蔥雞",
     pricePence: 720,
-    station: "wok",
     allergens: soy,
   },
   {
@@ -261,7 +236,6 @@ const items: SeedItem[] = [
     nameEn: "Beef with green pepper in black bean sauce",
     nameZh: "豉椒牛",
     pricePence: 780,
-    station: "wok",
     allergens: soy,
   },
   {
@@ -270,7 +244,6 @@ const items: SeedItem[] = [
     nameEn: "Beef with mushrooms",
     nameZh: "蘑菇牛",
     pricePence: 780,
-    station: "wok",
     allergens: soy,
   },
   {
@@ -279,7 +252,6 @@ const items: SeedItem[] = [
     nameEn: "Crispy chilli beef",
     nameZh: "乾炒脆牛",
     pricePence: 810,
-    station: "fryer",
     allergens: soy,
   },
   {
@@ -288,7 +260,6 @@ const items: SeedItem[] = [
     nameEn: "Beef in oyster sauce",
     nameZh: "蠔油牛",
     pricePence: 790,
-    station: "wok",
     allergens: ["gluten", "soya", "molluscs"],
   },
   {
@@ -297,7 +268,6 @@ const items: SeedItem[] = [
     nameEn: "Beef curry",
     nameZh: "咖喱牛",
     pricePence: 790,
-    station: "wok",
     allergens: ["celery", "mustard", "gluten", "soya"],
   },
   {
@@ -306,7 +276,6 @@ const items: SeedItem[] = [
     nameEn: "Beef with ginger & spring onion",
     nameZh: "薑蔥牛",
     pricePence: 790,
-    station: "wok",
     allergens: soy,
   },
   {
@@ -315,7 +284,6 @@ const items: SeedItem[] = [
     nameEn: "Char siu",
     nameZh: "叉燒",
     pricePence: 770,
-    station: "rice",
     allergens: soy,
   },
   {
@@ -324,7 +292,6 @@ const items: SeedItem[] = [
     nameEn: "Roast pork",
     nameZh: "燒肉",
     pricePence: 790,
-    station: "rice",
     allergens: ["soya"],
   },
   {
@@ -333,7 +300,6 @@ const items: SeedItem[] = [
     nameEn: "Sweet & sour pork Hong Kong style",
     nameZh: "港式咕嚕肉",
     pricePence: 730,
-    station: "fryer",
     allergens: ["gluten", "eggs", "soya"],
   },
   {
@@ -342,7 +308,6 @@ const items: SeedItem[] = [
     nameEn: "Roast duck",
     nameZh: "燒鴨",
     pricePence: 880,
-    station: "rice",
     allergens: ["soya"],
   },
   {
@@ -351,7 +316,6 @@ const items: SeedItem[] = [
     nameEn: "Duck with plum sauce",
     nameZh: "梅子鴨",
     pricePence: 820,
-    station: "wok",
     allergens: soy,
   },
   {
@@ -360,7 +324,6 @@ const items: SeedItem[] = [
     nameEn: "King prawn with green pepper in black bean sauce",
     nameZh: "豉椒大蝦",
     pricePence: 860,
-    station: "wok",
     allergens: ["crustaceans", "gluten", "soya"],
   },
   {
@@ -369,7 +332,6 @@ const items: SeedItem[] = [
     nameEn: "Sweet & sour king prawn",
     nameZh: "咕嚕大蝦",
     pricePence: 860,
-    station: "fryer",
     allergens: ["crustaceans", "gluten", "eggs", "soya"],
   },
   {
@@ -378,7 +340,6 @@ const items: SeedItem[] = [
     nameEn: "King prawn with mushrooms",
     nameZh: "蘑菇大蝦",
     pricePence: 860,
-    station: "wok",
     allergens: ["crustaceans", "gluten", "soya"],
   },
   {
@@ -387,7 +348,6 @@ const items: SeedItem[] = [
     nameEn: "King prawn with ginger & spring onion",
     nameZh: "薑蔥大蝦",
     pricePence: 870,
-    station: "wok",
     allergens: ["crustaceans", "gluten", "soya"],
   },
   {
@@ -396,7 +356,6 @@ const items: SeedItem[] = [
     nameEn: "Squid in black bean sauce",
     nameZh: "豉椒鮮魷",
     pricePence: 820,
-    station: "wok",
     allergens: ["molluscs", "gluten", "soya"],
   },
   {
@@ -405,7 +364,6 @@ const items: SeedItem[] = [
     nameEn: "Special chow mein",
     nameZh: "特別炒麵",
     pricePence: 820,
-    station: "wok",
     allergens: ["gluten", "eggs", "soya", "crustaceans"],
   },
   {
@@ -414,7 +372,6 @@ const items: SeedItem[] = [
     nameEn: "Chicken chow mein",
     nameZh: "雞炒麵",
     pricePence: 740,
-    station: "wok",
     allergens: ["gluten", "eggs", "soya"],
   },
   {
@@ -423,7 +380,6 @@ const items: SeedItem[] = [
     nameEn: "Beef chow mein",
     nameZh: "牛炒麵",
     pricePence: 790,
-    station: "wok",
     allergens: ["gluten", "eggs", "soya"],
   },
   {
@@ -432,7 +388,6 @@ const items: SeedItem[] = [
     nameEn: "King prawn chow mein",
     nameZh: "大蝦炒麵",
     pricePence: 870,
-    station: "wok",
     allergens: ["gluten", "eggs", "soya", "crustaceans"],
   },
   {
@@ -441,7 +396,6 @@ const items: SeedItem[] = [
     nameEn: "Singapore rice noodles",
     nameZh: "星洲炒米",
     pricePence: 780,
-    station: "wok",
     allergens: ["gluten", "eggs", "soya", "crustaceans", "mustard"],
   },
   {
@@ -450,7 +404,6 @@ const items: SeedItem[] = [
     nameEn: "Plain chow mein",
     nameZh: "淨炒麵",
     pricePence: 540,
-    station: "wok",
     allergens: ["gluten", "eggs", "soya"],
   },
   {
@@ -459,7 +412,6 @@ const items: SeedItem[] = [
     nameEn: "Mushroom chow mein",
     nameZh: "蘑菇炒麵",
     pricePence: 690,
-    station: "wok",
     allergens: ["gluten", "eggs", "soya"],
   },
   {
@@ -468,7 +420,6 @@ const items: SeedItem[] = [
     nameEn: "Boiled rice",
     nameZh: "白飯",
     pricePence: 310,
-    station: "rice",
   },
   {
     number: 81,
@@ -476,7 +427,6 @@ const items: SeedItem[] = [
     nameEn: "Egg fried rice",
     nameZh: "蛋炒飯",
     pricePence: 390,
-    station: "wok",
     allergens: ["eggs", "soya", "gluten"],
   },
   {
@@ -485,7 +435,6 @@ const items: SeedItem[] = [
     nameEn: "Special fried rice",
     nameZh: "特別炒飯",
     pricePence: 790,
-    station: "wok",
     allergens: ["eggs", "soya", "gluten", "crustaceans"],
   },
   {
@@ -494,7 +443,6 @@ const items: SeedItem[] = [
     nameEn: "Chicken fried rice",
     nameZh: "雞炒飯",
     pricePence: 720,
-    station: "wok",
     allergens: ["eggs", "soya", "gluten"],
   },
   {
@@ -503,7 +451,6 @@ const items: SeedItem[] = [
     nameEn: "King prawn fried rice",
     nameZh: "大蝦炒飯",
     pricePence: 850,
-    station: "wok",
     allergens: ["eggs", "soya", "gluten", "crustaceans"],
   },
   {
@@ -512,7 +459,6 @@ const items: SeedItem[] = [
     nameEn: "Char siu fried rice",
     nameZh: "叉燒炒飯",
     pricePence: 740,
-    station: "wok",
     allergens: ["eggs", "soya", "gluten"],
   },
   {
@@ -521,7 +467,6 @@ const items: SeedItem[] = [
     nameEn: "Mushroom fried rice",
     nameZh: "蘑菇炒飯",
     pricePence: 680,
-    station: "wok",
     allergens: ["eggs", "soya", "gluten"],
   },
   {
@@ -531,7 +476,6 @@ const items: SeedItem[] = [
     nameZh: "一人套餐 A",
     descriptionEn: "Sweet & sour chicken, egg fried rice, spring roll, prawn crackers.",
     pricePence: 1240,
-    station: "counter",
     kind: "set",
     allergens: ["gluten", "eggs", "soya", "crustaceans"],
     includes: [
@@ -548,7 +492,6 @@ const items: SeedItem[] = [
     nameZh: "一人套餐 B",
     descriptionEn: "Beef in black bean sauce, egg fried rice, prawn toast.",
     pricePence: 1290,
-    station: "counter",
     kind: "set",
     allergens: ["gluten", "eggs", "soya", "crustaceans", "sesame"],
     includes: [
@@ -564,7 +507,6 @@ const items: SeedItem[] = [
     nameZh: "兩人套餐",
     descriptionEn: "Aromatic duck, sweet & sour chicken, beef in black bean, special fried rice, boiled rice, spring rolls.",
     pricePence: 2450,
-    station: "counter",
     kind: "set",
     allergens: ["gluten", "eggs", "soya", "sesame", "crustaceans"],
     includes: [
@@ -582,7 +524,6 @@ const items: SeedItem[] = [
     nameEn: "Prawn crackers",
     nameZh: "蝦片",
     pricePence: 280,
-    station: "fryer",
     allergens: ["crustaceans"],
   },
   {
@@ -591,7 +532,6 @@ const items: SeedItem[] = [
     nameEn: "Chips",
     nameZh: "薯條",
     pricePence: 310,
-    station: "fryer",
   },
   {
     number: 92,
@@ -599,7 +539,6 @@ const items: SeedItem[] = [
     nameEn: "Salt & pepper chips",
     nameZh: "椒鹽薯條",
     pricePence: 420,
-    station: "fryer",
     allergens: soy,
   },
   {
@@ -608,7 +547,6 @@ const items: SeedItem[] = [
     nameEn: "Stir-fried beansprouts",
     nameZh: "清炒芽菜",
     pricePence: 520,
-    station: "wok",
     allergens: ["soya"],
   },
   {
@@ -617,7 +555,6 @@ const items: SeedItem[] = [
     nameEn: "Curry sauce",
     nameZh: "咖喱汁",
     pricePence: 210,
-    station: "wok",
     allergens: ["celery", "mustard"],
   },
   {
@@ -626,7 +563,6 @@ const items: SeedItem[] = [
     nameEn: "Sweet & sour sauce",
     nameZh: "甜酸汁",
     pricePence: 180,
-    station: "counter",
     allergens: ["soya"],
   },
   {
@@ -635,7 +571,6 @@ const items: SeedItem[] = [
     nameEn: "Pancakes (6)",
     nameZh: "薄餅",
     pricePence: 240,
-    station: "counter",
     allergens: ["gluten"],
   },
   {
@@ -644,7 +579,6 @@ const items: SeedItem[] = [
     nameEn: "Coke",
     nameZh: "可樂",
     pricePence: 150,
-    station: "counter",
   },
   {
     number: 101,
@@ -652,7 +586,6 @@ const items: SeedItem[] = [
     nameEn: "Diet Coke",
     nameZh: "健怡可樂",
     pricePence: 150,
-    station: "counter",
   },
   {
     number: 102,
@@ -660,7 +593,6 @@ const items: SeedItem[] = [
     nameEn: "7UP",
     nameZh: "七喜",
     pricePence: 150,
-    station: "counter",
   },
   {
     number: 103,
@@ -668,7 +600,6 @@ const items: SeedItem[] = [
     nameEn: "Chinese tea",
     nameZh: "中國茶",
     pricePence: 120,
-    station: "counter",
   },
   {
     number: 104,
@@ -676,7 +607,6 @@ const items: SeedItem[] = [
     nameEn: "Tsingtao",
     nameZh: "青島啤酒",
     pricePence: 420,
-    station: "counter",
     allergens: ["gluten"],
   },
 ];
@@ -698,20 +628,17 @@ export type DemoState = {
   opening?: Opening;
   /** The demo shop's board columns. Kept in this browser; the four defaults when missing. */
   board?: Board;
-  /** The demo shop's ticket sounds. Kept in this browser; the kitchen 叮 when missing. */
-  triggers?: Triggers;
-  /** The demo shop's views. Kept in this browser; the kitchen and the pass when missing. */
-  views?: View[];
-  /** The demo shop's stations. Kept in this browser; wok, fryer, rice and counter when missing. */
-  stations?: Station[];
   /** The record of the owner's changes to orders. Kept in this browser. */
   orderEdits?: OrderEdit[];
   /** The demo shop's add-ons. Kept in this browser; none when missing. */
   addons?: Addon[];
-  /** The demo shop's own groups of constraints, and when allergens are asked (DAN-69). Kept in this browser; allergens alone when missing. */
-  constraints?: { groups: ConstraintGroup[]; allergensAsk?: AskWhen };
-  /** What the owner changed in the demo shop's words (DAN-56). Kept in this browser; the restaurant's own when missing. */
-  words?: Partial<Omit<Words, "custom">>;
+  /**
+   * The demo shop's own groups of constraints, and whether and when allergens
+   * are asked (DAN-69, DAN-93). Kept in this browser; allergens alone, asked on
+   * every order, when missing. A demo saved before keeps other fields (its
+   * words, views, stations, sounds), which nothing reads any more.
+   */
+  constraints?: { groups: ConstraintGroup[]; allergensAsk?: AskWhen; allergensOn?: boolean };
   /** The demo shop's staff (DAN-44), with their PINs: it is only a demo. Amy and Ben when missing. */
   team?: DemoMember[];
   /** What was done in the demo, newest last (DAN-44). Kept in this browser. */
@@ -739,7 +666,6 @@ function buildItems(): MenuItem[] {
     nameZh: item.nameZh,
     descriptionEn: item.descriptionEn ?? "",
     pricePence: item.pricePence,
-    station: item.station,
     allergens: item.allergens ?? [],
     soldOut: item.soldOut ?? false,
     draft: false,
@@ -756,7 +682,6 @@ type Draft = {
   fulfilment: Order["fulfilment"];
   customerName?: string;
   phone?: string;
-  address?: string;
   notes?: string;
   lines: { number: number; qty: number }[];
 };
@@ -767,16 +692,15 @@ function hoursAgoButSameStory(now: Date, hoursAgo: number): string {
 
 function lineFrom(menu: MenuItem[], number: number, qty: number): OrderLine {
   const item = menu.find((entry) => entry.number === number);
-  if (!item) throw new Error(`Seed refers to missing dish ${number}`);
+  if (!item) throw new Error(`Seed refers to missing item ${number}`);
   const components: TicketComponent[] = item.includes.map((include) => {
     const part = menu.find((entry) => entry.number === include.number);
-    if (!part) throw new Error(`Set ${item.number} is missing dish ${include.number}`);
+    if (!part) throw new Error(`Set ${item.number} is missing item ${include.number}`);
     return {
       number: part.number,
       nameEn: part.nameEn,
       nameZh: part.nameZh,
       qty: include.qty * qty,
-      station: part.station,
     };
   });
   return {
@@ -786,7 +710,6 @@ function lineFrom(menu: MenuItem[], number: number, qty: number): OrderLine {
     nameZh: item.nameZh,
     qty,
     unitPricePence: item.pricePence,
-    station: item.station,
     kind: item.kind,
     components,
   };
@@ -834,10 +757,9 @@ function buildOrders(menu: MenuItem[], now: Date): Order[] {
       hoursAgo: 26,
       status: "completed",
       source: "online",
-      fulfilment: "delivery",
+      fulfilment: "collection",
       customerName: "Aisha Khan",
       phone: "07700 900219",
-      address: "22 Cassiobury Drive, Watford WD17 3AD",
       lines: [
         { number: 24, qty: 1 },
         { number: 81, qty: 1 },
@@ -861,11 +783,10 @@ function buildOrders(menu: MenuItem[], now: Date): Order[] {
       hoursAgo: 2,
       status: "completed",
       source: "phone",
-      fulfilment: "delivery",
+      fulfilment: "collection",
       customerName: "James Okafor",
       phone: "07700 900882",
-      address: "14 Whippendell Road, Watford WD18 7LU",
-      notes: "Gate code 214.",
+      notes: "Collecting at 7.",
       lines: [
         { number: 60, qty: 1 },
         { number: 44, qty: 1 },
@@ -904,11 +825,10 @@ function buildOrders(menu: MenuItem[], now: Date): Order[] {
       hoursAgo: 0.28,
       status: "preparing",
       source: "phone",
-      fulfilment: "delivery",
+      fulfilment: "collection",
       customerName: "The Office",
       phone: "01923 555014",
-      address: "8 Market Street, Watford WD18 0PD",
-      notes: "Call on arrival. No MSG if you can help it.",
+      notes: "No MSG if you can help it.",
       lines: [
         { number: 201, qty: 1 },
         { number: 202, qty: 1 },
@@ -942,7 +862,7 @@ function buildOrders(menu: MenuItem[], now: Date): Order[] {
         status: draft.status,
         customerName: draft.customerName ?? "",
         phone: draft.phone ?? "",
-        address: draft.address ?? "",
+        address: "",
         notes: draft.notes ?? "",
         lines,
         totalPence: lines.reduce((sum, entry) => sum + entry.qty * entry.unitPricePence, 0),
@@ -1008,13 +928,13 @@ export function createSeedState(now: Date): DemoState {
   const menu = buildItems();
   const seen = new Set<number>();
   for (const item of menu) {
-    if (seen.has(item.number)) throw new Error(`Duplicate dish number ${item.number}`);
+    if (seen.has(item.number)) throw new Error(`Duplicate item number ${item.number}`);
     seen.add(item.number);
   }
   for (const item of menu) {
     for (const include of item.includes) {
       if (!seen.has(include.number)) {
-        throw new Error(`Set ${item.number} is missing dish ${include.number}`);
+        throw new Error(`Set ${item.number} is missing item ${include.number}`);
       }
     }
   }

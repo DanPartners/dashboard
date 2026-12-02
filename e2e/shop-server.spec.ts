@@ -6,8 +6,8 @@ import { STAFF_NAME } from "./settings";
  * A shop server whose shop lives in the Dan cloud (RK, 27 Nov 2026, DAN-34):
  * the cloud is where the shop's settings live, the machine is where its orders
  * live. On the machine the owner's settings are saved to the cloud, only while
- * the machine is connected to it with a valid key. Orders, sold out and the
- * printers stay on the machine whatever happens.
+ * the machine is connected to it with a valid key. Orders and sold out stay on
+ * the machine whatever happens.
  *
  * The first test needs the shop server (started from its key) and the owner's
  * sign-in. The cloud's address is never typed: the machine says it.
@@ -121,7 +121,7 @@ test("while the machine is not connected to the cloud, settings are read only an
     await soldOut.click();
     await expect(soldOut).toHaveAttribute("aria-checked", was!);
 
-    // Tables & printers stay the machine's.
+    // QR codes save nothing to the shop's settings, so the page is never read only.
     await page.goto("/shop/settings/tables");
     await expect(page.getByTestId("settings-read-only")).toHaveCount(0);
     await expect(page.getByTestId("settings-fields")).not.toHaveAttribute("disabled");

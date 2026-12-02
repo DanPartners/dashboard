@@ -1,10 +1,9 @@
-import type { Sound } from "./triggers";
-
 /*
- * The built-in sounds, made here with the Web Audio API: no recordings, so
- * nothing to license. Played at a modest level; the device's own volume
- * does the rest. Browsers keep audio off until a tap on the page, so a
- * station asks for that tap once (see SoundsBar).
+ * The new-order sound (DAN-93): the one built-in sound, made here with the
+ * Web Audio API, so there is no recording to license. Played at a modest
+ * level; the device's own volume does the rest. Browsers keep audio off
+ * until a tap on the page, so the Orders page asks for that tap once (see
+ * NewOrderSound).
  */
 
 let context: AudioContext | null = null;
@@ -49,19 +48,13 @@ function tone(ctx: AudioContext, at: number, frequency: number, length: number, 
   osc.stop(at + length + 0.05);
 }
 
-/** Plays a sound now. Returns false if the page may not play sound yet. */
-export function playSound(sound: Sound): boolean {
+/** Plays the 叮 now. Returns false if the page may not play sound yet. */
+export function playSound(): boolean {
   const ctx = audio();
   if (!ctx || ctx.state !== "running") return false;
   const now = ctx.currentTime;
-  if (sound === "ding") {
-    // 叮: one short, bright strike with a quiet overtone.
-    tone(ctx, now, 1568, 0.9, LEVEL, "sine");
-    tone(ctx, now, 3136, 0.35, LEVEL * 0.25, "sine");
-  } else {
-    // A soft chime: two gentle notes going up.
-    tone(ctx, now, 784, 1.1, LEVEL * 0.8, "triangle");
-    tone(ctx, now + 0.16, 1046.5, 1.2, LEVEL * 0.8, "triangle");
-  }
+  // 叮: one short, bright strike with a quiet overtone.
+  tone(ctx, now, 1568, 0.9, LEVEL, "sine");
+  tone(ctx, now, 3136, 0.35, LEVEL * 0.25, "sine");
   return true;
 }

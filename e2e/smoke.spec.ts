@@ -31,14 +31,12 @@ test("an unreachable server gets a clear error, then the demo can take an order"
   await expect(page.getByTestId("slip-line").filter({ visible: true })).toContainText("Egg fried rice");
   // Saying whether it is paid sends it (DAN-75, DAN-91).
   await placeOrder(page, "paid");
-  await expect(page.getByText(/Sent to the kitchen/)).toBeVisible();
+  await expect(page.getByText(/Order placed/)).toBeVisible();
+  // View ticket opens the order's own page (DAN-93).
   await page.getByRole("link", { name: "View ticket" }).click();
-
-  const slip = page.getByTestId("ticket-slip");
-  await expect(slip).toContainText("GOLDEN DRAGON");
-  await expect(slip).toContainText("Egg fried rice");
-  await expect(slip).toContainText("蛋炒飯");
-  await expect(slip).toContainText("WOK");
+  const own = page.getByTestId("order-screen");
+  await expect(own).toContainText("Egg fried rice");
+  await expect(own).toContainText("蛋炒飯");
 });
 
 test("a link with ?demo=1 opens the demo straight on the orders board", async ({ page }) => {

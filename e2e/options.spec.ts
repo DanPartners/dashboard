@@ -3,10 +3,10 @@ import { placeOrder } from "./create-order";
 import { STAFF_NAME } from "./settings";
 
 /**
- * Dish options and add-ons. In the demo: the owner gives a dish its options
+ * Item options and add-ons. In the demo: the owner gives an item its options
  * and the shop its add-ons on the Menu page; staff take an order with them
- * (the chooser, the slip, the bill's add-ons); the ticket and the board show
- * what was chosen; and the owner changes the bill's add-ons afterwards, on
+ * (the chooser, the slip, the bill's add-ons); the order's page and the board
+ * show what was chosen; and the owner changes the bill's add-ons afterwards, on
  * the order's page, where it is recorded.
  *
  * Then, with a real shop server (DAN_E2E_SERVER_URL, the owner's sign-in and
@@ -184,12 +184,12 @@ async function takeOrder(page: Page): Promise<string> {
   await expect(order.getByTestId("slip-total")).toHaveText("£26.06");
   await picker.getByTestId("menu-picker-search").fill("");
   await shot(page, "addons-slip");
-  // Saying how it is paid sends it: there is no Send to kitchen or Place order button (DAN-75).
+  // Saying how it is paid sends it: there is no Send or Place order button (DAN-75).
   await placeOrder(page);
   return "£26.06";
 }
 
-test("options and add-ons: set up by the owner, chosen at the counter, shown on the ticket, changed afterwards and recorded", async ({ page }) => {
+test("options and add-ons: set up by the owner, chosen at the counter, shown on the order, changed afterwards and recorded", async ({ page }) => {
   await openDemo(page);
   shots = true;
   await giveRiceSizes(page);
@@ -197,20 +197,25 @@ test("options and add-ons: set up by the owner, chosen at the counter, shown on 
   const bill = await takeOrder(page);
   shots = false;
 
-  // The ticket: what was chosen under the dish, and the bill's add-ons above the total.
+  // View ticket opens the order's own page (DAN-93): what was chosen under the item, and the bill's add-ons above the total.
   const sent = page.getByTestId("order-sent").filter({ visible: true });
-  const href = await sent.getByRole("link", { name: "View ticket" }).getAttribute("href");
-  const id = new URL(href!, "http://x").searchParams.get("order")!;
+  const href = (await sent.getByRole("link", { name: "View ticket" }).getAttribute("href"))!;
+  const id = href.split("/").pop()!;
+  expect(href).toBe(`/shop/orders/${id}`);
   await sent.getByRole("link", { name: "View ticket" }).click();
-  const ticket = page.getByTestId("ticket-slip").filter({ visible: true }).first();
-  await expect(ticket.getByTestId("ticket-detail")).toHaveText(["- Large", "- + Extra sauce"]);
-  await expect(ticket.getByTestId("ticket-addon")).toHaveText(["Service charge 10%£2.36", "Carrier bag£0.10"]);
-  await expect(ticket).toContainText(bill);
+  const own = page.getByTestId("order-screen").locator(`[data-order-id="${id}"]`);
+  await expect(own.getByTestId("line-details")).toHaveText("Large · + Extra sauce");
+  await expect(own.getByTestId("docket-addon")).toHaveText(["Service charge 10%£2.36", "Carrier bag£0.10"]);
+  await expect(own.getByTestId("docket-total")).toContainText(bill);
+  // It is the order's page already: no View ticket on it.
+  await expect(own.getByTestId("docket-view")).toHaveCount(0);
 
-  // The board's docket says how the dish is taken.
+  // The board's docket says how the item is taken; the bill's add-ons are the order page's.
   await nav(page, /^Orders/);
   const docket = page.locator(`[data-order-id="${id}"]`).filter({ visible: true }).first();
   await expect(docket.getByTestId("line-details")).toHaveText("Large · + Extra sauce");
+  await expect(docket.getByTestId("docket-addon")).toHaveCount(0);
+  await expect(docket.getByTestId("docket-view")).toHaveAttribute("href", `/shop/orders/${id}`);
 
   // Afterwards only the owner changes the bill's add-ons: the required charge comes off, and it is recorded.
   await page.goto(`/shop/orders/${id}`);
@@ -362,11 +367,11 @@ test("on a real shop server: the bill the counter saw is the bill the server mad
   const bill = await takeOrder(page);
   const sent = page.getByTestId("order-sent").filter({ visible: true });
   await sent.getByRole("link", { name: "View ticket" }).click();
-  const ticket = page.getByTestId("ticket-slip").filter({ visible: true }).first();
+  const own = page.getByTestId("order-screen");
   // These figures are the server's own: the order as it came back.
-  await expect(ticket.getByTestId("ticket-addon")).toHaveText(["Service charge 10%£2.36", "Carrier bag£0.10"]);
-  await expect(ticket.getByTestId("ticket-detail")).toHaveText(["- Large", "- + Extra sauce"]);
-  await expect(ticket).toContainText(bill);
+  await expect(own.getByTestId("docket-addon")).toHaveText(["Service charge 10%£2.36", "Carrier bag£0.10"]);
+  await expect(own.getByTestId("line-details").first()).toHaveText("Large · + Extra sauce");
+  await expect(own.getByTestId("docket-total")).toContainText(bill);
 
   // Left as it was found, so the other tests meet a shop with no options and no add-ons.
   await signIn(page, server!, "owner");

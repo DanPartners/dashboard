@@ -56,7 +56,7 @@ test("in the demo, the owner closes the shop, every screen says so, and the band
 test("on a new shop in the cloud, closing stops customers' orders, and it is in the activity log", async ({ page }) => {
   test.skip(!cloudOn, cloudSkip);
   test.setTimeout(120_000);
-  await joinNewShop(page, "Online shop", "opening");
+  await joinNewShop(page, "takeaway", "opening");
   const address = await page.evaluate(() => {
     const saved = JSON.parse(localStorage.getItem("dan.v1") ?? "{}") as { session?: { addressName?: string } };
     return saved.session?.addressName ?? "";

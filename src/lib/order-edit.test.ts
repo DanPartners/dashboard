@@ -11,7 +11,7 @@ const price = (number: number) => menu.find((item) => item.number === number)!.p
 function placed(lines: [number, number][], patch: Partial<Order> = {}): Order {
   const made = lines.map(([number, qty]) => {
     const item = menu.find((entry) => entry.number === number)!;
-    return { itemId: item.id, number, nameEn: item.nameEn, nameZh: item.nameZh, qty, unitPricePence: item.pricePence, station: item.station, kind: item.kind, components: [] };
+    return { itemId: item.id, number, nameEn: item.nameEn, nameZh: item.nameZh, qty, unitPricePence: item.pricePence, kind: item.kind, components: [] };
   });
   return {
     id: "o1",

@@ -18,7 +18,7 @@ const shop = (settings: Partial<OrderingSettings>, patch: Partial<ShopNow> = {})
 const ids = (now: ShopNow) => nextSteps(now).map((step) => `${step.id}:${step.state}`);
 
 describe("what a new owner does next", () => {
-  it("a restaurant with drafts only and no card payments: publish, connect, then its link waits", () => {
+  it("a shop with drafts only and no card payments: publish, connect, then its link waits", () => {
     // Table service: tables pay afterwards or by card.
     const now = shop({ table: true, collection: false, payments: { table: { ...after, card: true }, collection: card, delivery: card } });
     expect(ids(now)).toEqual(["publish:todo", "connect_card:todo", "link:todo", "tables:ready", "till:ready"]);

@@ -17,7 +17,7 @@ export function summarizeSales(orders: Order[], range: SalesRange, now: Date): S
         totalPence: 0,
       };
       current.qty += line.qty;
-      // What the customer paid for it: the options chosen and the add-ons on the dish included.
+      // What the customer paid for it: the options chosen and the add-ons on the item included.
       current.totalPence += lineTotal(line);
       top.set(line.number, current);
     }

@@ -8,22 +8,19 @@ import { useShop } from "@/lib/shop-context";
 import { writePersisted } from "@/lib/storage";
 import { normalizeOrderingAddress, parseTables, shopAddressOf, tableLink } from "@/lib/tables";
 import type { Shop } from "@/lib/types";
-import { PrintersSection } from "./printers-section";
 import { QrCode, qrModules } from "./qr-code";
 import { Button, TextField } from "./ui";
 
 /** The demo's own ordering site: the website's "Try the demo" QR code opens it too. */
 const DEMO_ORDERING = "https://order.dan.partners";
 
-/** Setting-up tools: table QR codes and the shop's printers. */
-/** Settings, Tables & printers: table QR cards and the shop's receipt printers. */
+/** Settings, QR codes: the skip-the-queue card and table cards, to print or download. */
 export function TablesSettings() {
   return (
     <div>
-      {/* Printing from this page is the A4 card sheet; tickets keep their own size elsewhere. */}
+      {/* Printing from this page is the A4 card sheet. */}
       <style>{"@page { size: A4; margin: 10mm; }"}</style>
       <TableQrCodes />
-      <PrintersSection />
     </div>
   );
 }
@@ -70,12 +67,10 @@ function TableQrCodes() {
   const ready = Boolean(origin) && !tablesError && session;
 
   return (
-    <section aria-labelledby="qr-title">
+    // The page is the QR codes' own: its title says what this is.
+    <section aria-label={t("qrTitle")}>
       <div className="no-print max-w-list">
-        <h2 id="qr-title" className="type-section">
-          {t("qrTitle")}
-        </h2>
-        <p className="mt-1 text-ink-soft">{t("qrShopLede")}</p>
+        <p className="text-ink-soft">{t("qrShopLede")}</p>
         {tableService ? <p className="mt-1 text-ink-soft">{t("qrLede")}</p> : null}
         <div className="mb-4" />
         <div className="grid gap-4 md:grid-cols-2">

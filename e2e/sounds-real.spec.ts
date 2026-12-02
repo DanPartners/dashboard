@@ -2,8 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { expectPinCannotSee, openSettings, STAFF_NAME } from "./settings";
 
 /**
- * Ticket sounds with a real shop server syncing to a cloud, and the
- * customer site (same environment as ordering.spec.ts):
+ * The new-order sound (DAN-93) with a real shop server syncing to a cloud,
+ * and the customer site (same environment as ordering.spec.ts):
  *
  *   DAN_E2E_SERVER_URL=… DAN_E2E_CLOUD_URL=… DAN_E2E_OWNER_EMAIL=… DAN_E2E_OWNER_PASSWORD=… \
  *   DAN_E2E_PIN=… DAN_E2E_CUSTOMER_ORIGIN=http://localhost:3001 npx playwright test sounds-real
@@ -17,7 +17,7 @@ const ownerPassword = process.env.DAN_E2E_OWNER_PASSWORD ?? "";
 const pin = process.env.DAN_E2E_PIN ?? "";
 const customerSite = process.env.DAN_E2E_CUSTOMER_ORIGIN;
 
-const played = (page: Page) => page.evaluate(() => ((window as unknown as { __danSounds?: { key: string; sound: string; place: string }[] }).__danSounds ?? []).slice());
+const played = (page: Page) => page.evaluate(() => ((window as unknown as { __danSounds?: { key: string }[] }).__danSounds ?? []).slice());
 const sw = (page: Page, key: string) => page.getByTestId(`switch-${key}`);
 async function turn(page: Page, key: string, on: boolean) {
   if ((await sw(page, key).getAttribute("aria-checked")) !== String(on)) await sw(page, key).click();
@@ -43,20 +43,12 @@ async function signIn(page: Page, who: "owner" | "pin") {
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
 }
 
-test("a held bank transfer stays quiet, dings once in the kitchen when paid, and a reload replays nothing; the PIN cannot change sounds", async ({ browser }) => {
+test("a held bank transfer stays quiet, dings once on the Orders page when paid, and a reload replays nothing", async ({ browser }) => {
   test.skip(!server || !cloud || !ownerEmail || !pin || !customerSite, "Set the shop server, cloud, owner, PIN and customer site to run this.");
   test.setTimeout(180_000);
   const staffContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const counter = await staffContext.newPage();
   await signIn(counter, "owner");
-
-  // Nothing saved for sounds: the default kitchen 叮.
-  await openSettings(counter, "flow");
-  if ((await counter.getByTestId("sound-list").locator("li").count()) !== 1) {
-    await counter.getByTestId("sounds-reset").click();
-    await counter.getByTestId("sounds-reset").click();
-  }
-  await expect(counter.getByLabel("When 1")).toHaveValue("role:incoming");
 
   // Collection paid by bank transfer.
   await openSettings(counter, "ordering");
@@ -69,11 +61,11 @@ test("a held bank transfer stays quiet, dings once in the kitchen when paid, and
   await expect(counter.getByTestId("ordering-message")).toContainText("Saved.");
   await counter.getByRole("link", { name: /^Orders/ }).first().click();
 
-  // The kitchen tablet, with sounds on.
-  const kitchen = await staffContext.newPage();
-  await kitchen.goto("/shop/kitchen");
-  await kitchen.getByTestId("sounds-enable").click();
-  await expect(kitchen.getByTestId("sounds-on")).toHaveAttribute("data-unlocked", "true");
+  // A second tablet on the Orders page, with the sound on (it is on by default; a tap lets the browser play it).
+  const board = await staffContext.newPage();
+  await board.goto("/shop/orders");
+  await board.getByRole("heading", { name: "Orders" }).click();
+  await expect(board.getByTestId("sounds-mute").filter({ visible: true })).toHaveAttribute("data-unlocked", "true");
 
   // A customer orders and chooses bank transfer: held off the board, no 叮.
   const who = `Sasha ${String(Date.now()).slice(-6)}`;
@@ -92,32 +84,31 @@ test("a held bank transfer stays quiet, dings once in the kitchen when paid, and
   const reference = (await customer.getByTestId("bank-reference").textContent({ timeout: 15_000 }))!.trim();
   const waiting = counter.getByTestId("awaiting-transfer").filter({ hasText: reference });
   await expect(waiting).toBeVisible({ timeout: 20_000 });
-  await kitchen.waitForTimeout(2000);
-  expect(await played(kitchen)).toEqual([]);
+  await board.waitForTimeout(2000);
+  expect(await played(board)).toEqual([]);
 
-  // Marked paid: it lands on the board, and the kitchen hears one 叮.
+  // Marked paid: it lands in New on the board, and one 叮 plays for it.
   await waiting.getByRole("button", { name: "Paid" }).click();
-  await expect(kitchen.getByTestId("kitchen-ticket").filter({ hasText: /Incoming|New/ }).first()).toBeVisible({ timeout: 20_000 });
-  await expect(async () => {
-    const sounds = await played(kitchen);
-    expect(sounds.map((entry) => `${entry.sound}@${entry.place}`)).toEqual(["ding@kitchen"]);
-  }).toPass({ timeout: 20_000 });
-  await kitchen.waitForTimeout(3000);
-  expect((await played(kitchen)).length).toBe(1);
+  const ticket = board.locator("section[data-column='new'] article[data-order-id]", { hasText: who });
+  await expect(ticket).toBeVisible({ timeout: 20_000 });
+  const id = (await ticket.getAttribute("data-order-id"))!;
+  const forIt = async () => (await played(board)).filter((entry) => entry.key.startsWith(`${id}|`));
+  await expect(async () => expect(await forIt()).toHaveLength(1)).toPass({ timeout: 20_000 });
+  await board.waitForTimeout(3000);
+  expect(await forIt()).toHaveLength(1);
 
   // A reload, and the live channel reconnecting with it, replays nothing.
-  await kitchen.reload();
-  await kitchen.mouse.click(5, 5);
-  await expect(kitchen.getByTestId("sounds-on")).toHaveAttribute("data-unlocked", "true");
-  await kitchen.waitForTimeout(3000);
-  expect(await played(kitchen)).toEqual([]);
+  await board.reload();
+  await board.getByRole("heading", { name: "Orders" }).click();
+  await expect(board.getByTestId("sounds-mute").filter({ visible: true })).toHaveAttribute("data-unlocked", "true");
+  await board.waitForTimeout(3000);
+  expect(await played(board)).toEqual([]);
 
-  // The counter PIN does not see the board's set-up or the sounds (RK, 27 Nov 2026).
+  // The counter PIN does not see the board's set-up (RK, 27 Nov 2026), and there is no sounds editor anywhere (DAN-93).
   const pinPage = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
   await signIn(pinPage, "pin");
   await expectPinCannotSee(pinPage, "flow");
   await expect(pinPage.getByTestId("board-presets")).toHaveCount(0);
-  await expect(pinPage.getByRole("button", { name: "Save sounds" })).toHaveCount(0);
 
   // Put the shop back as it was.
   await openSettings(counter, "ordering");

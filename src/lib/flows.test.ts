@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyFlow, FLOW_GROUPS, getShopFlow, isOrderFlow, ORDER_FLOWS } from "./flows";
+import { applyFlow, FLOW_CARDS, getShopFlow, isOrderFlow, ORDER_FLOWS } from "./flows";
 
 type Call = { url: string; query: string; variables: Record<string, unknown>; auth: string | null };
 
@@ -15,17 +15,18 @@ function cloud(...replies: { data?: unknown; errors?: { message: string; extensi
   return { calls, restore: () => (globalThis.fetch = original) };
 }
 
-describe("the order flows a new owner picks from", () => {
-  it("are collection or table service, collection first (DAN-89), and the cloud still knows its eight", () => {
-    const shown = FLOW_GROUPS.flatMap((group) => group.flows.map((card) => card.flow));
-    expect(shown).toEqual(["takeaway", "table_service"]);
-    expect(shown.every((flow) => ORDER_FLOWS.includes(flow))).toBe(true);
+describe("the ways of serving a new owner picks from", () => {
+  it("are collection or table service, collection first (DAN-89), and nothing else (DAN-93)", () => {
+    expect(FLOW_CARDS.map((card) => card.flow)).toEqual(["takeaway", "table_service"]);
+    expect([...ORDER_FLOWS].sort()).toEqual(["table_service", "takeaway"]);
     expect(isOrderFlow("takeaway")).toBe(true);
-    expect(isOrderFlow("restaurant")).toBe(false);
+    expect(isOrderFlow("table_service")).toBe(true);
+    // The business types and the other flows are gone.
+    for (const old of ["restaurant", "online_shop", "pay_at_table", "takeaway_with_delivery"]) expect(isOrderFlow(old)).toBe(false);
   });
 
   it("reads the flow picked, and nothing for a shop from before or a name it does not know", async () => {
-    const stand = cloud({ data: { shopFlow: "takeaway" } }, { data: { shopFlow: null } }, { data: { shopFlow: "kiosk" } });
+    const stand = cloud({ data: { shopFlow: "takeaway" } }, { data: { shopFlow: null } }, { data: { shopFlow: "pay_at_table" } });
     try {
       expect(await getShopFlow("https://cloud.test", "tok")).toBe("takeaway");
       expect(await getShopFlow("https://cloud.test", "tok")).toBeNull();
@@ -40,20 +41,11 @@ describe("the order flows a new owner picks from", () => {
     const pay = { inPerson: false, card: true, bankTransfer: false };
     const stand = cloud({ data: { applyFlow: { settings: { stripe: true, payments: { table: pay, collection: pay, delivery: pay } } } } });
     try {
-      const set = await applyFlow("https://cloud.test", "tok", "pay_at_table");
+      const set = await applyFlow("https://cloud.test", "tok", "table_service");
       expect(set.stripe).toBe(true);
-      expect(stand.calls[0].variables).toEqual({ f: "pay_at_table" });
+      expect(stand.calls[0].variables).toEqual({ f: "table_service" });
       expect(stand.calls[0].query).toContain("applyFlow(flow: $f)");
       expect(stand.calls[0].query).toContain("payments { table { inPerson card bankTransfer }");
-    } finally {
-      stand.restore();
-    }
-  });
-
-  it("says template_locked with the cloud's code", async () => {
-    const stand = cloud({ errors: [{ message: "The shop has an order.", extensions: { code: "template_locked" } }] });
-    try {
-      await expect(applyFlow("https://cloud.test", "tok", "takeaway")).rejects.toMatchObject({ code: "template_locked" });
     } finally {
       stand.restore();
     }

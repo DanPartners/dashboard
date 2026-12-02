@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Bodoni_Moda, IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import { Bodoni_Moda, IBM_Plex_Sans } from "next/font/google";
 import { ShopProvider } from "@/lib/shop-context";
 import "./globals.css";
 
@@ -18,19 +18,12 @@ const bodoni = Bodoni_Moda({
   display: "swap",
 });
 
-const plex = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-plex",
-  display: "swap",
-});
-
 export const metadata: Metadata = {
   title: {
     default: "Dan",
     template: "%s · Dan",
   },
-  description: "Dan is the counter for a Chinese takeaway: orders, the kitchen, and the bill, connected to the shop server.",
+  description: "Dan is the counter for a small shop: orders, the menu and the bill, connected to the shop server.",
   applicationName: "Dan",
 };
 
@@ -42,7 +35,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-theme="dan" data-typeface="plex" className={`${plexSans.variable} ${bodoni.variable} ${plex.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="en" data-theme="dan" data-typeface="plex" className={`${plexSans.variable} ${bodoni.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="min-h-full">
         <div className="no-print h-1.5 bg-seal" aria-hidden />
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:bg-paper focus:px-3 focus:py-2">

@@ -7,7 +7,7 @@ import { amountLabel, signedPence } from "@/lib/addons";
 import { isDanError } from "@/lib/errors";
 import { formatPence, orderLabel, paymentLabel, primaryName, secondaryName } from "@/lib/format";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
-import { dishesFor, draftKey, hasKitchen, mergeDraft, orderKinds, priceSlip, type Draft, type OrderStep } from "@/lib/create-order";
+import { dishesFor, draftKey, mergeDraft, orderKinds, priceSlip, type Draft, type OrderStep } from "@/lib/create-order";
 import { DEFAULT_ORDERING } from "@/lib/ordering";
 import { mayPayLater, type StaffPay } from "@/lib/paying";
 import { lineTotal, offered } from "@/lib/pricing";
@@ -23,7 +23,7 @@ import { LineDetails } from "./line-details";
 import { StepFrame } from "./step-frame";
 import { Button, IconButton, LinkButton, TextField, Toggle } from "./ui";
 
-/** The dish being chosen: a new line, or (`editing`) one already on the slip. */
+/** The item being chosen: a new line, or (`editing`) one already on the slip. */
 type Choosing = { item: MenuItem; editing: string | null; start?: DishChoice };
 
 /**
@@ -76,9 +76,6 @@ export function CreateOrder() {
   const [sent, setSent] = useState<{ id: string; number: number; totalPence: number; fulfilment: string; payment: OrderPayment | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const locked = shop.persisted.focus?.position === "till";
-  const views = shop.snapshot?.views ?? [];
-  // A shop with no kitchen (no "make" view) places an order; it does not send one to a kitchen.
-  const kitchen = hasKitchen(views);
   const ordering = shop.snapshot?.ordering.settings ?? DEFAULT_ORDERING;
   // The shop's way of service sets the kinds of order (DAN-91): Eat in or Takeaway for table service, Collection otherwise.
   const tables = ordering.table;
@@ -118,7 +115,7 @@ export function CreateOrder() {
   }, [lineCount]);
   const place = stepPlace(steps, step);
 
-  /** Adds a dish as chosen; with nothing chosen, as it comes: the first of each "choose one", and the add-ons ticked by default. */
+  /** Adds an item as chosen; with nothing chosen, as it comes: the first of each "choose one", and the add-ons ticked by default. */
   function add(item: MenuItem, qty: number, choice?: Omit<DishChoice, "qty">) {
     setError(null);
     if (item.soldOut) {
@@ -131,7 +128,7 @@ export function CreateOrder() {
   }
 
   /**
-   * A dish with options, or with extras of its own or of its category, is
+   * An item with options, or with extras of its own or of its category, is
    * chosen first; any other goes straight on the slip. An extra on every
    * category does not stop the till: it is one tap away on the slip.
    */
@@ -283,7 +280,7 @@ export function CreateOrder() {
               <span className="w-16 text-right font-display" data-testid="slip-line-total">
                 {line ? formatPence(lineTotal(line)) : "—"}
               </span>
-              {/* How the dish is taken can be changed where it has options, or where the shop has add-ons for a dish. */}
+              {/* How the item is taken can be changed where it has options, or where the shop has add-ons for an item. */}
               {item && !wrong && ((item.options?.length ?? 0) > 0 || extrasFor(item).length > 0) ? (
                 <LinkButton
                   className="min-w-control px-1 text-sm"
@@ -348,7 +345,7 @@ export function CreateOrder() {
   const extraBlock =
     extraOpen || notes || name || phone ? (
       <div className="mt-stack space-y-stack" data-testid="order-extra">
-        <TextField id="order-notes" label={t(kitchen ? "tillNotes" : "createNotes")} value={notes} onChange={(event) => setNotes(event.target.value)} data-testid="order-notes" />
+        <TextField id="order-notes" label={t("createNotes")} value={notes} onChange={(event) => setNotes(event.target.value)} data-testid="order-notes" />
         <div className="grid gap-stack sm:grid-cols-2">
           <TextField id="order-name" label={t("tillName")} value={name} onChange={(event) => setName(event.target.value)} data-testid="order-name" />
           <TextField id="order-phone" label={t("tillPhone")} value={phone} onChange={(event) => setPhone(event.target.value)} inputMode="tel" data-testid="order-phone" />
@@ -393,7 +390,7 @@ export function CreateOrder() {
   const sentBlock = sent ? (
     // Room at the top on a phone: the words are centred, and the corner tools are there.
     <section className={wide ? "border border-rule bg-paper-raised px-4 py-8 text-center" : "mx-auto w-full max-w-form pt-14 pb-6 text-center"} data-testid="order-sent" role="status">
-      <p className="type-label text-ink-soft">{t(kitchen ? "tillSent" : "createPlaced")}</p>
+      <p className="type-label text-ink-soft">{t("createPlaced")}</p>
       <SentNumber className="mt-2 font-display text-6xl leading-none">{orderLabel(sent.number, t("numberWaiting"))}</SentNumber>
       <p className="mt-4 font-display text-3xl">{formatPence(sent.totalPence)}</p>
       {sentPaid ? (
@@ -406,7 +403,7 @@ export function CreateOrder() {
           {t("newOrderAnother")}
         </Button>
         {locked ? null : (
-          <Link href={`/shop/ticket?order=${sent.id}`} className="inline-flex min-h-control items-center justify-center font-display text-accent-ink underline">
+          <Link href={`/shop/orders/${sent.id}`} className="inline-flex min-h-control items-center justify-center font-display text-accent-ink underline" data-testid="order-sent-view">
             {t("viewTicket")}
           </Link>
         )}
@@ -545,7 +542,7 @@ export function CreateOrder() {
   }
 }
 
-/** The menu to pick from: a search by name or number, the categories, and the dishes. A tap adds one. */
+/** The menu to pick from: a search by name or number, the categories, and the items. A tap adds one. */
 function MenuPicker({ items, lines, onPick, grid = false }: { items: MenuItem[]; lines: Draft[]; onPick: (item: MenuItem) => void; grid?: boolean }) {
   const { t, locale } = useI18n();
   const shop = useShop();

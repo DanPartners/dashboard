@@ -10,7 +10,6 @@ import { useSetupPending } from "@/lib/use-setup";
 import { usePaymentsStatus } from "./payments-view";
 import { BrandSection } from "./brand-section";
 import { ShopDetailsSection } from "./shop-settings-section";
-import { WordsSection } from "./words-section";
 import { ConstraintsSection } from "./constraints-section";
 import { PageTitle } from "./ui";
 
@@ -44,7 +43,7 @@ export function SettingsReadOnlyNote({ className = "" }: { className?: string })
 
 /**
  * Settings: one list of sections, each its own page (RK, 27 Nov 2026,
- * DAN-33). The counter PIN sees Tables & printers only.
+ * DAN-33). The counter PIN sees QR codes only.
  */
 export function SettingsIndex() {
   const { t, locale } = useI18n();
@@ -109,7 +108,7 @@ export function SettingsFrame({ section, sub, children }: { section: SettingsSec
   const isOwner = useIsOwner();
   const entry = SETTINGS_SECTIONS.find((candidate) => candidate.id === section)!;
   const allowed = sectionsFor(isOwner).includes(section);
-  // Printers are the machine's own, so Tables & printers is never read only.
+  // QR codes save nothing to the shop's settings, so that page is never read only.
   const readOnly = useSettingsReadOnly() !== null && section !== "tables";
   const parent = sub ? { href: settingsRoute(section), label: t(entry.label) } : { href: SETTINGS_ROUTE, label: t("settingsBack") };
   return (
@@ -139,7 +138,7 @@ export function SettingsFrame({ section, sub, children }: { section: SettingsSec
 
 /**
  * Settings, Shop: the shop's details, its colour and logo for the ordering
- * site (DAN-92), the words and the constraints. The dashboard itself is
+ * site (DAN-92) and the constraints. The dashboard itself is
  * always in Dan's look: there is no theme. Staff and their PINs are under
  * Settings, Staff (DAN-44).
  */
@@ -149,7 +148,6 @@ export function ShopSettings() {
     <div className="max-w-list">
       <ShopDetailsSection />
       <BrandSection />
-      <WordsSection readOnly={readOnly} />
       <ConstraintsSection readOnly={readOnly} />
     </div>
   );

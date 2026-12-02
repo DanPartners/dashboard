@@ -1,6 +1,17 @@
+import { normalizeSetup, type OrderingSettings } from "./ordering";
 import type { DemoState } from "./seed";
 import type { CreateOrderInput } from "./types";
 
+/** Whether the shop takes an online order this way now: a table order while table service is on, and so on. */
+export function takesOnline(settings: OrderingSettings, input: Pick<CreateOrderInput, "fulfilment" | "table">): boolean {
+  return input.table ? settings.table : input.fulfilment === "delivery" ? settings.delivery : settings.collection;
+}
+
+/**
+ * The online orders the demo plays in, now and then, as customers would place
+ * them. The demo starts as a collection takeaway (DAN-93); the delivery and
+ * table ones arrive only once its owner switches those on in Settings, Ordering.
+ */
 export const onlineDrafts: CreateOrderInput[] = [
   {
     source: "online",
@@ -72,12 +83,16 @@ export const onlineDrafts: CreateOrderInput[] = [
   },
 ];
 
+/** One of the drafts the demo takes as it is set now: a way it takes, with nothing sold out. Null when none is. */
 export function nextOnlineDraft(state: DemoState, random: () => number = Math.random): CreateOrderInput | null {
-  const available = onlineDrafts.filter((draft) =>
-    draft.lines.every((line) => {
-      const item = state.items.find((entry) => entry.number === line.number);
-      return item && !item.soldOut;
-    }),
+  const settings = normalizeSetup(state.ordering).settings;
+  const available = onlineDrafts.filter(
+    (draft) =>
+      takesOnline(settings, draft) &&
+      draft.lines.every((line) => {
+        const item = state.items.find((entry) => entry.number === line.number);
+        return item && !item.soldOut;
+      }),
   );
   if (!available.length) return null;
   const index = Math.min(available.length - 1, Math.floor(random() * available.length));

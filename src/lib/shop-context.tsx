@@ -1,7 +1,6 @@
 "use client";
 
-import { openBills } from "./paying";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { demoMutate, enterDemo, resetDemo } from "./demo-runtime";
 import { DanError, isDanError } from "./errors";
@@ -13,9 +12,7 @@ import type { OrderEdit, OrderEditInput } from "./order-edit";
 import { GraphQLDanClient, orderFields, uploadLogo, uploadMenuPhoto, type CourierAction } from "./graphql-client";
 import { shrinkPhoto } from "./photos";
 import { expectMine, noteBoard, seeOrder } from "./arrivals";
-import { normalizeTriggers, onlyOn, type Triggers } from "./triggers";
 import { backStep, columnOf, DEFAULT_BOARD, nextAfter, normalizeBoard, statusAfter, type Board, type BoardPreset } from "./board";
-import { normalizeWords, setWordsInUse, type Words, type WordsInput } from "./words";
 import { normalizeSetup, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "./ordering";
 import { live } from "./live";
 import { endpointFor, settingsAccess, settingsEndpointFor, useServerHealth, type Endpoint, type Servers, type SettingsAccess } from "./server-health";
@@ -47,14 +44,10 @@ import type {
   Session,
   ShopPatch,
   ShopSnapshot,
-  Station,
 } from "./types";
-import { DEFAULT_STATIONS } from "./types";
-import { normalizeStations } from "./stations";
 import { normalizeAddons } from "./addons";
 import { allergensGroup, normalizeGroups, type ConstraintGroup, type GroupDraft } from "./constraints";
 import { afterFetch, newLiveOrders, tellOrder } from "./live-orders";
-import { normalizeViews, type View } from "./views";
 import { cloudLogin, cloudPinLogin, type CloudSession } from "./cloud";
 
 export type Notice = {
@@ -81,7 +74,7 @@ type ShopContextValue = {
   /** Opens a support session Dan started from the admin app, in this tab only (DAN-62). */
   adoptSupportSession: (cloud: CloudSession, endsAt: string) => Promise<void>;
   /** A staff member's name and PIN at a shop that lives in the cloud, by its address name (DAN-44). */
-  /** Owner only: adds, removes and arranges dishes and categories. */
+  /** Owner only: adds, removes and arranges items and categories. */
   editMenu: <T>(work: (client: DanClient) => Promise<T>) => Promise<T>;
   /**
    * Owner only (DAN-44): staff and the activity log. Changes go where the
@@ -91,19 +84,10 @@ type ShopContextValue = {
   onOwner: <T>(work: (client: DanClient) => Promise<T>, change: boolean) => Promise<T>;
   /** Owner only: the shop's name, address and phone. */
   saveShop: (patch: ShopPatch) => Promise<void>;
-  /** Owner only: the views of the order flow. A view that goes takes its sounds with it. */
-  saveViews: (views: View[]) => Promise<View[]>;
-  resetViews: () => Promise<View[]>;
-  /** Owner only: the shop's stations, the whole list in order. */
-  saveStations: (stations: Station[]) => Promise<Station[]>;
   /** Owner only: the shop's add-ons, the whole list in order. */
   saveAddons: (addons: Addon[]) => Promise<Addon[]>;
   /** Owner only: the shop's groups of constraints (DAN-69), the whole list of its own, and whether and when allergens are asked. */
   saveConstraintGroups: (groups: GroupDraft[]) => Promise<ConstraintGroup[]>;
-  /** Owner only: the words the shop shows. A word left out is unchanged, an empty one goes back to the business type's. */
-  saveWords: (input: WordsInput) => Promise<Words>;
-  /** Owner only: back to the business type's words and allergen check. */
-  resetWords: () => Promise<Words>;
   enterDemo: () => void;
   logout: () => void;
   resetDemo: () => void;
@@ -114,7 +98,7 @@ type ShopContextValue = {
   loadBrand: () => Promise<Brand | null>;
   /** Owner only. Null: back to Dan's vermilion. */
   setBrandColour: (colour: string | null) => Promise<Brand>;
-  /** Owner only, through the Dan cloud: the logo, kept as a dish photo is. */
+  /** Owner only, through the Dan cloud: the logo, kept as an item photo is. */
   uploadLogo: (file: Blob) => Promise<Brand>;
   /** Owner only. */
   removeLogo: () => Promise<Brand>;
@@ -122,21 +106,13 @@ type ShopContextValue = {
   saveOrdering: (settings: OrderingSettings, bank?: BankDetails | null) => Promise<OrderingSetup>;
   /** Owner only: opens or closes the shop (DAN-88). */
   setOpen: (open: boolean) => Promise<Opening>;
-  /** Runs something on the server in use (printers, reprints). Not in the demo. */
-  onServer: <T>(work: (client: GraphQLDanClient) => Promise<T>) => Promise<T>;
-  /**
-   * Runs an owner's setting change where the shop's settings are saved now
-   * (the cloud, for a shop server whose shop lives there). Refused with a
-   * DanError while they cannot be changed. Not in the demo.
-   */
-  onSettings: <T>(work: (client: GraphQLDanClient) => Promise<T>) => Promise<T>;
   /** Whether the owner's settings can be changed now, and where they go (DAN-34). */
   settingsAccess: SettingsAccess;
   removeItemPhoto: (id: string) => Promise<void>;
   placeOrder: (input: CreateOrderInput) => Promise<Order>;
   /** One order, wherever it is (the board has only the latest). */
   loadOrder: (id: string) => Promise<Order>;
-  /** Owner only: changes an order's details or dishes. Recorded for good. */
+  /** Owner only: changes an order's details or items. Recorded for good. */
   editOrder: (id: string, input: OrderEditInput) => Promise<Order>;
   /** Owner only: moves a ticket to any column, back included. Recorded for good. */
   moveOrderTo: (order: Order, column: string) => Promise<Order>;
@@ -149,8 +125,6 @@ type ShopContextValue = {
   markOrderPaid: (id: string) => Promise<Order>;
   /** Owner only: an order marked as paid in person was not paid after all. */
   markOrderUnpaid: (id: string) => Promise<Order>;
-  /** The bills still open, for the Checkout view: completed and to pay in person, the oldest first. */
-  loadOrdersToPay: () => Promise<Order[]>;
   /** The order list: a page of the shop's orders, newest first. */
   loadOrderHistory: (filter: OrderHistoryFilter, before?: string | null) => Promise<OrderPage>;
   setOrderStatus: (id: string, status: OrderStatus) => Promise<void>;
@@ -160,16 +134,12 @@ type ShopContextValue = {
   sendBack: (order: Order) => Promise<void>;
   /** Owner only: the board's column preset (DAN-90). */
   setBoardPreset: (preset: BoardPreset) => Promise<Board>;
-  /** Owner only: the ticket sounds. */
-  saveTriggers: (triggers: Triggers) => Promise<Triggers>;
-  resetTriggers: () => Promise<Triggers>;
   /** Courier requests and changes to a delivery; cancelling an order. */
   courierAction: (action: CourierAction, id: string) => Promise<void>;
   createCustomer: (input: { phone: string; name: string }) => Promise<Customer>;
   addStamp: (phone: string) => Promise<Customer>;
   redeemReward: (phone: string) => Promise<Customer>;
   loadSales: (range: SalesRange) => Promise<SalesSummary>;
-  setActiveOrderId: (id: string | null) => void;
   retryRemote: () => Promise<void>;
 };
 
@@ -181,11 +151,6 @@ function useReady() {
     () => true,
     () => false,
   );
-}
-
-/** The demo's words: the restaurant's, with what the owner changed. */
-function demoWords(changes: Partial<Omit<Words, "custom">> | undefined): Words {
-  return { ...normalizeWords(changes), custom: Object.keys(changes ?? {}).length > 0 };
 }
 
 function snapshotFromPersisted(persisted: Persisted): ShopSnapshot | null {
@@ -200,35 +165,26 @@ function snapshotFromPersisted(persisted: Persisted): ShopSnapshot | null {
     // Open when the demo never saved it (DAN-88).
     ordering: { ...normalizeSetup(state.ordering), opening: state.opening ?? { open: true, reason: "owner", since: null } },
     board: normalizeBoard(state.board),
-    stations: normalizeStations(state.stations, DEFAULT_STATIONS),
     addons: normalizeAddons(state.addons),
-    words: demoWords(state.words),
     constraints: [
-      allergensGroup(demoWords(state.words).allergenCheck, state.constraints?.allergensAsk),
-      ...normalizeGroups(state.constraints?.groups, true).filter((group) => !group.locked),
+      // Allergens are asked unless the owner switched them off (DAN-93).
+      allergensGroup(state.constraints?.allergensOn ?? true, state.constraints?.allergensAsk),
+      ...normalizeGroups(state.constraints?.groups).filter((group) => !group.locked),
     ],
-    views: normalizeViews(state.views, normalizeBoard(state.board)),
-    // Sounds only where they can still play, as the server returns them.
-    triggers: onlyOn(normalizeTriggers(state.triggers), normalizeViews(state.views, normalizeBoard(state.board)).map((view) => view.id)),
   };
 }
 
 async function pullRemote(baseUrl: string, token: string): Promise<Omit<ShopSnapshot, "shop">> {
   const client = new GraphQLDanClient(baseUrl, token);
-  const [menu, orders, customers, ordering, board, triggers, stations, addons, words, constraints] = await Promise.all([
+  const [menu, orders, customers, ordering, board, addons, constraints] = await Promise.all([
     client.getMenu(),
     client.getOrders(),
     client.getCustomers(),
     client.getOrderingSettings(),
     client.getBoard(),
-    client.getTriggers(),
-    client.getStations(),
     client.getAddons(),
-    client.getWords(),
     client.getConstraintGroups(),
   ]);
-  // After the board: a server from before views has the kitchen and the pass on it.
-  const views = await client.getViews(board);
   return {
     categories: menu.categories,
     items: menu.items,
@@ -236,30 +192,22 @@ async function pullRemote(baseUrl: string, token: string): Promise<Omit<ShopSnap
     customers: customers.customers,
     ordering,
     board,
-    triggers,
-    stations,
     addons,
-    words,
     constraints,
-    views,
   };
 }
 
 /** The shop's settings and menu alone, without its orders or customers. */
 async function pullSettings(baseUrl: string, token: string) {
   const client = new GraphQLDanClient(baseUrl, token);
-  const [menu, ordering, board, triggers, stations, addons, words, constraints] = await Promise.all([
+  const [menu, ordering, board, addons, constraints] = await Promise.all([
     client.getMenu(),
     client.getOrderingSettings(),
     client.getBoard(),
-    client.getTriggers(),
-    client.getStations(),
     client.getAddons(),
-    client.getWords(),
     client.getConstraintGroups(),
   ]);
-  const views = await client.getViews(board);
-  return { categories: menu.categories, items: menu.items, ordering, board, triggers, stations, addons, words, constraints, views };
+  return { categories: menu.categories, items: menu.items, ordering, board, addons, constraints };
 }
 
 /** What the shop server's live channel sends. */
@@ -331,19 +279,15 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     if (!next.serverUrl || !next.token) throw new Error("Sign in first.");
     writePersisted({ session: next });
     const authed = new GraphQLDanClient(next.serverUrl, next.token);
-    const [menu, orders, customers, ordering, board, triggers, stations, addons, words, constraints] = await Promise.all([
+    const [menu, orders, customers, ordering, board, addons, constraints] = await Promise.all([
       authed.getMenu(),
       authed.getOrders(),
       authed.getCustomers(),
       authed.getOrderingSettings(),
       authed.getBoard(),
-      authed.getTriggers(),
-      authed.getStations(),
       authed.getAddons(),
-      authed.getWords(),
       authed.getConstraintGroups(),
     ]);
-    const views = await authed.getViews(board);
     boardNow = board;
     noteBoard(orders.orders, board);
     setRemote({
@@ -354,12 +298,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       customers: customers.customers,
       ordering,
       board,
-      triggers,
-      stations,
       addons,
-      words,
       constraints,
-      views,
     });
     setRemoteError(null);
   }, []);
@@ -468,7 +408,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
               id: order.id,
               title: orderLabel(order.number, english("numberWaiting")),
               detail: `${fulfilmentLabel(order, english)} · ${formatPence(order.totalPence)}`,
-              href: `/shop/ticket?order=${order.id}`,
+              href: `/shop/orders/${order.id}`,
             });
           }
           seen.add(order.id);
@@ -496,29 +436,10 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
               setRemote((current) => (current ? { ...current, board } : current));
             })
             .catch(() => undefined);
-          void client
-            .getTriggers()
-            .then((triggers) => setRemote((current) => (current ? { ...current, triggers } : current)))
-            .catch(() => undefined);
-          // The shop's words are settings too: the owner's change reads the same on every tablet.
-          void client
-            .getWords()
-            .then((words) => setRemote((current) => (current ? { ...current, words } : current)))
-            .catch(() => undefined);
-          // And its groups of constraints: what a dish can carry, and what customers confirm.
+          // And its groups of constraints: what an item can carry, and what customers confirm.
           void client
             .getConstraintGroups()
             .then((constraints) => setRemote((current) => (current ? { ...current, constraints } : current)))
-            .catch(() => undefined);
-          // Stations and views are settings too: every tablet follows the owner's change at once.
-          void client
-            .getStations()
-            .then((stations) => setRemote((current) => (current ? { ...current, stations } : current)))
-            .catch(() => undefined);
-          void client
-            .getBoard()
-            .then((board) => client.getViews(board))
-            .then((views) => setRemote((current) => (current ? { ...current, views } : current)))
             .catch(() => undefined);
         } else {
           void refreshRemote().catch(() => undefined);
@@ -548,7 +469,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
                 id: order.id,
                 title: `#${order.number}`,
                 detail: `${where} · ${formatPence(order.totalPence)}`,
-                href: `/shop/ticket?order=${order.id}`,
+                href: `/shop/orders/${order.id}`,
               });
             })
             .catch(() => undefined);
@@ -603,16 +524,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     }
     for (const order of demoOrders) seeOrder(order, demoBoard);
   }, [demoOrders, demoBoard]);
-
-  /*
-   * The words the copy is filled from (`t` in ./i18n reads them outside this
-   * context). Set before the screen paints so a shop never flashes the restaurant's
-   * words; with no shop loaded (signed out, the sign-in screen) it is the restaurant's.
-   */
-  const wordsKey = snapshot ? JSON.stringify(snapshot.words) : null;
-  useLayoutEffect(() => {
-    setWordsInUse(wordsKey ? (JSON.parse(wordsKey) as Words) : null);
-  }, [wordsKey]);
 
   const value = useMemo<ShopContextValue>(() => {
     return {
@@ -680,31 +591,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         if (!end) throw new Error("Sign in first.");
         return work(new GraphQLDanClient(end.url, end.token));
       },
-      async saveViews(views) {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.updateViews(views));
-        const end = settingsEndpointFor(getSnapshot().session);
-        if (!end) throw new Error("Sign in first.");
-        const saved = await new GraphQLDanClient(end.url, end.token).updateViews(views);
-        // The sounds too: a view that went took its sounds with it.
-        await afterSettings(end);
-        return saved;
-      },
-      async resetViews() {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.resetViews());
-        const end = settingsEndpointFor(getSnapshot().session);
-        if (!end) throw new Error("Sign in first.");
-        const saved = await new GraphQLDanClient(end.url, end.token).resetViews();
-        await afterSettings(end);
-        return saved;
-      },
-      async saveStations(stations) {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.updateStations(stations));
-        const end = settingsEndpointFor(getSnapshot().session);
-        if (!end) throw new Error("Sign in first.");
-        const saved = await new GraphQLDanClient(end.url, end.token).updateStations(stations);
-        setRemote((current) => (current ? { ...current, stations: saved } : current));
-        return saved;
-      },
       async saveAddons(addons) {
         if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.updateAddons(addons));
         const end = settingsEndpointFor(getSnapshot().session);
@@ -719,30 +605,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         if (!end) throw new Error("Sign in first.");
         const client = new GraphQLDanClient(end.url, end.token);
         const saved = await client.saveConstraintGroups(groups);
-        // A group or entry that went is off every dish, and the allergens switch is one of the shop's words.
-        const [menu, words] = await Promise.all([client.getMenu(), client.getWords()]);
-        setRemote((current) => (current ? { ...current, constraints: saved, items: menu.items, categories: menu.categories, words } : current));
-        return saved;
-      },
-      async saveWords(input) {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.updateWords(input));
-        const end = settingsEndpointFor(getSnapshot().session);
-        if (!end) throw new Error("Sign in first.");
-        const client = new GraphQLDanClient(end.url, end.token);
-        const saved = await client.updateWords(input);
-        // The allergen check is also whether the allergens group is asked.
-        const constraints = await client.getConstraintGroups().catch(() => null);
-        setRemote((current) => (current ? { ...current, words: saved, ...(constraints ? { constraints } : {}) } : current));
-        return saved;
-      },
-      async resetWords() {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.resetWords());
-        const end = settingsEndpointFor(getSnapshot().session);
-        if (!end) throw new Error("Sign in first.");
-        const client = new GraphQLDanClient(end.url, end.token);
-        const saved = await client.resetWords();
-        const constraints = await client.getConstraintGroups().catch(() => null);
-        setRemote((current) => (current ? { ...current, words: saved, ...(constraints ? { constraints } : {}) } : current));
+        // A group or entry that went is off every item.
+        const menu = await client.getMenu();
+        setRemote((current) => (current ? { ...current, constraints: saved, items: menu.items, categories: menu.categories } : current));
         return saved;
       },
       async saveShop(patch) {
@@ -784,7 +649,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           await demoMutate((server) => server.updateMenuItem(id, patch));
           return;
         }
-        // Sold out is the shop's own, on the machine; everything else about a dish is a setting.
+        // Sold out is the shop's own, on the machine; everything else about an item is a setting.
         const soldOutOnly = Object.keys(patch).every((key) => key === "soldOut");
         const end = soldOutOnly ? endpointFor(getSnapshot().session) : settingsEndpointFor(getSnapshot().session);
         if (!end) return;
@@ -809,28 +674,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const opening = await new GraphQLDanClient(end.url, end.token).setOpen(open);
         setRemote((current) => (current ? { ...current, ordering: { ...current.ordering, opening } } : current));
         return opening;
-      },
-      onSettings(work) {
-        const current = getSnapshot().session;
-        if (current?.mode === "demo") {
-          return Promise.reject(new DanError("printers_demo", english("printersDemo")));
-        }
-        try {
-          const end = settingsEndpointFor(current);
-          if (!end) return Promise.reject(new Error("Sign in first."));
-          return work(new GraphQLDanClient(end.url, end.token));
-        } catch (error) {
-          return Promise.reject(error);
-        }
-      },
-      onServer(work) {
-        const current = getSnapshot().session;
-        if (current?.mode === "demo") {
-          return Promise.reject(new DanError("printers_demo", english("printersDemo")));
-        }
-        const end = endpointFor(current);
-        if (!end) return Promise.reject(new Error("Sign in first."));
-        return work(new GraphQLDanClient(end.url, end.token));
       },
       async addItemPhoto(id, file) {
         const current = getSnapshot().session;
@@ -880,14 +723,11 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       },
       async placeOrder(input) {
         if (getSnapshot().session?.mode === "demo") {
-          const order = await demoMutate((server) => server.createOrder(input));
-          writePersisted({ activeOrderId: order.id });
-          return order;
+          return demoMutate((server) => server.createOrder(input));
         }
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const order = await new GraphQLDanClient(end.url, end.token).createOrder(input);
-        writePersisted({ activeOrderId: order.id });
         await refreshRemote();
         return order;
       },
@@ -943,13 +783,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const due = await new GraphQLDanClient(end.url, end.token).markOrderUnpaid(id);
         await refreshRemote();
         return due;
-      },
-      async loadOrdersToPay() {
-        const current = getSnapshot().session;
-        if (current?.mode === "demo") return openBills(getSnapshot().demoState?.orders ?? []);
-        const end = endpointFor(current);
-        if (!end) throw new Error("Sign in first.");
-        return new GraphQLDanClient(end.url, end.token).getOrdersToPay();
       },
       async loadOrderEdits(orderId) {
         const current = getSnapshot().session;
@@ -1017,22 +850,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         await afterSettings(end);
         return saved;
       },
-      async saveTriggers(triggers) {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.updateTriggers(triggers));
-        const end = settingsEndpointFor(getSnapshot().session);
-        if (!end) throw new Error("Sign in first.");
-        const saved = await new GraphQLDanClient(end.url, end.token).updateTriggers(triggers);
-        setRemote((current) => (current ? { ...current, triggers: saved } : current));
-        return saved;
-      },
-      async resetTriggers() {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.resetTriggers());
-        const end = settingsEndpointFor(getSnapshot().session);
-        if (!end) throw new Error("Sign in first.");
-        const saved = await new GraphQLDanClient(end.url, end.token).resetTriggers();
-        setRemote((current) => (current ? { ...current, triggers: saved } : current));
-        return saved;
-      },
       async courierAction(action, id) {
         if (getSnapshot().session?.mode === "demo") {
           await demoMutate((server) => server.courierAction(action, id));
@@ -1082,9 +899,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         return new GraphQLDanClient(end.url, end.token).getSales(range);
-      },
-      setActiveOrderId(id) {
-        writePersisted({ activeOrderId: id });
       },
       retryRemote() {
         return refreshRemote();

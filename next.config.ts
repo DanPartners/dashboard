@@ -9,11 +9,11 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   allowedDevOrigins: ["127.0.0.1"],
-  // Pages that moved into Settings (DAN-33). Temporary (307), not permanent: a
+  // Old addresses (DAN-33, DAN-93). Temporary (307), not permanent: a
   // permanent forward is remembered by browsers for good, and these addresses
-  // may be wanted again. The query string goes with it.
+  // may be wanted again. The query string goes with it; `has` matches it too.
   async redirects() {
-    return MOVED_PAGES.map(({ from, to }) => ({ source: from, destination: to, permanent: false }));
+    return MOVED_PAGES.map(({ from, to, has }) => ({ source: from, destination: to, permanent: false, ...(has ? { has } : {}) }));
   },
   turbopack: {
     rules: {

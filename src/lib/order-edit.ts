@@ -20,8 +20,8 @@ export type OrderEditInput = {
   /** Eat-in orders only. */
   table?: string;
   /**
-   * The whole list of dishes as it should be now: at least one. A line that
-   * names no options or add-ons means the dish as it was sold.
+   * The whole list of items as it should be now: at least one. A line that
+   * names no options or add-ons means the item as it was sold.
    */
   lines?: CreateOrderLine[];
   /**
@@ -36,7 +36,7 @@ export type FieldChange = { field: string; before: string; after: string };
 /**
  * A line whose quantity changed: 0 before means added, 0 after means removed.
  * `detail`: the options and add-ons that tell it from another line of the
- * same dish ("Large, Extra chilli"); empty for a plain dish, and missing from
+ * same item ("Large, Extra chilli"); empty for a plain item, and missing from
  * records made before options.
  */
 export type LineChange = { number: number; nameEn: string; nameZh: string; detail?: string; beforeQty: number; afterQty: number };
@@ -56,7 +56,7 @@ export type OrderEdit = {
   totalAfterPence: number;
 };
 
-/** The record's fields. `detail` is asked for only of a server that has dish options (see graphql-client). */
+/** The record's fields. `detail` is asked for only of a server that has item options (see graphql-client). */
 export const orderEditFields = (detail: boolean) =>
   `id orderId at byId byName kind changes { field before after } lines { number nameEn nameZh ${detail ? "detail " : ""}beforeQty afterQty } totalBeforePence totalAfterPence`;
 export const ORDER_EDIT_FIELDS = orderEditFields(true);
@@ -82,7 +82,7 @@ const sorted = (ids: string[]) => [...new Set(ids)].sort().join(",");
 
 /**
  * Whether a line already on the order is the one a wanted line means: the
- * same dish, and the same options and add-ons where the wanted line names them.
+ * same item, and the same options and add-ons where the wanted line names them.
  */
 function isTheLine(sold: OrderLine, wanted: CreateOrderLine): boolean {
   return (
@@ -92,7 +92,7 @@ function isTheLine(sold: OrderLine, wanted: CreateOrderLine): boolean {
   );
 }
 
-/** A line as it was sold, at another quantity: its set-meal dishes follow, and its add-ons are worked out again. */
+/** A line as it was sold, at another quantity: its set-meal items follow, and its add-ons are worked out again. */
 function scaled(sold: OrderLine, qty: number): OrderLine {
   const next = { ...sold, qty, components: sold.components.map((part) => ({ ...part, qty: sold.qty > 0 ? (part.qty / sold.qty) * qty : part.qty })) };
   return withAddons(next, sold.addons ?? []);
@@ -101,13 +101,13 @@ function scaled(sold: OrderLine, qty: number): OrderLine {
 const noSuchAddon = (id: string) => new DanError("bad_addon", `There is no add-on ${id} for that.`);
 
 /**
- * The dishes as the owner wants them. A line already on the order keeps what
+ * The items as the owner wants them. A line already on the order keeps what
  * it was sold at (price, options, add-ons); a new one comes from the menu as
- * it is now. On a new line the owner may put any dish add-on, required or
+ * it is now. On a new line the owner may put any item add-on, required or
  * not; when none are named, the ones ticked by default apply.
  */
 export function newLines(order: Order, wanted: CreateOrderLine[], menu: MenuItem[], all: Addon[]): OrderLine[] {
-  if (wanted.length === 0) throw new DanError("invalid", "An order needs at least one dish. To call it off, cancel it.");
+  if (wanted.length === 0) throw new DanError("invalid", "An order needs at least one item. To call it off, cancel it.");
   if (wanted.length > MAX_LINES) throw new DanError("invalid", "That order has too many lines.");
   const channel = order.source === "online" ? "online" : "local";
   const used = order.lines.map(() => false);
@@ -135,7 +135,7 @@ export function newLines(order: Order, wanted: CreateOrderLine[], menu: MenuItem
       next = withAddons(fresh, onDish);
     }
     const signature = lineSignature(next);
-    if (seen.has(signature)) throw new DanError("invalid", `Dish ${next.number} is on the list twice the same way. Give it one line.`);
+    if (seen.has(signature)) throw new DanError("invalid", `Item ${next.number} is on the list twice the same way. Give it one line.`);
     seen.add(signature);
     return next;
   });
@@ -164,7 +164,7 @@ function newBillAddons(order: Order, wanted: string[], all: Addon[]): AppliedAdd
 const billTotal = (lines: OrderLine[], addons: AppliedAddon[]) => lines.reduce((sum, line) => sum + lineTotal(line), 0) + addons.reduce((sum, addon) => sum + addon.amountPence, 0);
 
 /**
- * What changed between two lists of dishes. The same dish with other options
+ * What changed between two lists of items. The same item with other options
  * or add-ons is another line, so each is told apart by all three.
  */
 export function lineChanges(before: OrderLine[], after: OrderLine[]): LineChange[] {
@@ -248,9 +248,9 @@ export function applyEdit(order: Order, input: OrderEditInput, menu: MenuItem[],
     const record = lineChanges(order.lines, after);
     const onBill = input.addons ? newBillAddons(order, input.addons, all) : sold;
     const addonsChanged = onBill.map((addon) => addon.id).join(",") !== sold.map((addon) => addon.id).join(",");
-    // The same dishes in another order, with the same add-ons, is not a change.
+    // The same items in another order, with the same add-ons, is not a change.
     if (record.length > 0 || addonsChanged) {
-      // The bill's add-ons are worked out again on the dishes as they are now.
+      // The bill's add-ons are worked out again on the items as they are now.
       const priced = bill(after, onBill);
       // Whatever else is in the bill (a delivery fee) stays in it.
       next.totalPence = order.totalPence - billTotal(order.lines, sold) + priced.totalPence;

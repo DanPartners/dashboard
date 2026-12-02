@@ -387,7 +387,7 @@ function AddonsEditor({ place }: { place: AddonPlace }) {
           <Button type="button" variant="accent" disabled={busy || draft === null} onClick={save} data-testid="addons-save">
             {t(copy.save)}
           </Button>
-          {draft !== null && !message ? <span className="type-hint text-ink-soft">{t("stationsUnsaved")}</span> : null}
+          {draft !== null && !message ? <span className="type-hint text-ink-soft">{t("changesUnsaved")}</span> : null}
           {message ? (
             <p className={`type-hint ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="addons-status">
               {message.text}

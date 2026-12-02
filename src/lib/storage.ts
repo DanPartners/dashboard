@@ -1,6 +1,5 @@
-import type { SoundPlace } from "./triggers";
 import type { DemoState } from "./seed";
-import { normalizeFocus, normalizeStations, type Focus } from "./focus";
+import { normalizeFocus, type Focus } from "./focus";
 import type { Session } from "./types";
 
 export type Locale = "en" | "zh-Hant";
@@ -17,15 +16,12 @@ export type Persisted = {
   lastWay: "cloud" | "server" | null;
   locale: Locale;
   demoState: DemoState | null;
-  activeOrderId: string | null;
   /** Focus mode: this tablet locked to one position. */
   focus: Focus | null;
-  /** The kitchen screen's station filter on this tablet: station ids. Empty: all. */
-  kitchenStations: string[];
   /** The ordering site address the Tools page last used for table QR codes. */
   orderingAddress: string | null;
-  /** Ticket sounds wanted on this device, per place: a view's id, or `counter` for the orders board. */
-  sounds: Record<SoundPlace, boolean>;
+  /** The new-order sound is muted on this device (DAN-93). It is on until muted. */
+  soundMuted: boolean;
   /** How this device shows the Orders page: the board, or the list. */
   ordersLayout: "board" | "list";
 };
@@ -48,11 +44,9 @@ export const EMPTY_PERSISTED: Persisted = {
   lastWay: null,
   locale: "en",
   demoState: null,
-  activeOrderId: null,
   focus: null,
-  kitchenStations: [],
   orderingAddress: null,
-  sounds: {},
+  soundMuted: false,
   ordersLayout: "board",
 };
 
@@ -128,11 +122,9 @@ export function normalizePersisted(value: unknown): Persisted {
     lastWay: record.lastWay === "cloud" || record.lastWay === "server" ? record.lastWay : null,
     locale: isLocale(record.locale) ? record.locale : "en",
     demoState: demo,
-    activeOrderId: typeof record.activeOrderId === "string" ? record.activeOrderId : null,
     focus: normalizeFocus(record.focus),
-    kitchenStations: normalizeStations(record.kitchenStations),
     orderingAddress: typeof record.orderingAddress === "string" && record.orderingAddress.length <= 200 ? record.orderingAddress : null,
-    sounds: normalizeSounds(record.sounds),
+    soundMuted: record.soundMuted === true,
     ordersLayout: record.ordersLayout === "list" ? "list" : "board",
   };
 }
@@ -154,8 +146,9 @@ export function getSnapshot(): Persisted {
   const tab = supportNow();
   if (!tab) return cache;
   // The same object until something changes, as useSyncExternalStore needs.
-  // A support tab is never locked to one position, whatever the device is.
-  if (!view) view = { ...cache, focus: null, ...tab.saved, version: 1, session: tab.session };
+  // A support tab is never locked to one position, whatever the device is,
+  // unless it locked itself; an old lock it saved reads as the new ones do.
+  if (!view) view = { ...cache, ...tab.saved, focus: normalizeFocus(tab.saved.focus), version: 1, session: tab.session };
   return view;
 }
 
@@ -212,13 +205,4 @@ export function rememberServer(url: string) {
 
 export function forgetServer(url: string) {
   writePersisted({ recentServers: getSnapshot().recentServers.filter((entry) => entry !== url) });
-}
-
-function normalizeSounds(value: unknown): Record<SoundPlace, boolean> {
-  if (!value || typeof value !== "object") return {};
-  const sounds: Record<SoundPlace, boolean> = {};
-  for (const [place, on] of Object.entries(value as Record<string, unknown>).slice(0, 20)) {
-    if (/^[a-z0-9_-]{1,32}$/.test(place) && typeof on === "boolean") sounds[place] = on;
-  }
-  return sounds;
 }

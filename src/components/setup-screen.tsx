@@ -3,11 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { applyFlow, FLOW_GROUPS, getShopFlow, type OrderFlow } from "@/lib/flows";
+import { applyFlow, FLOW_CARDS, getShopFlow, type OrderFlow } from "@/lib/flows";
 import { bankIsEmpty } from "@/lib/ordering";
 import { nextSteps } from "@/lib/setup-next";
 import { shopAddressOf } from "@/lib/tables";
-import { isDanError } from "@/lib/errors";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { settingsRoute } from "@/lib/settings";
 import {
@@ -32,7 +31,7 @@ import { Button, Kicker, PageTitle, TextField } from "./ui";
 
 /** Where a step that was skipped is done later. */
 const LATER: Record<SetupStep, { href: string; label: CopyKey }> = {
-  type: { href: settingsRoute("flow"), label: "setupLaterType" },
+  type: { href: settingsRoute("ordering"), label: "setupLaterType" },
   details: { href: settingsRoute("shop"), label: "setupLaterDetails" },
   ordering: { href: settingsRoute("ordering"), label: "setupLaterOrdering" },
   payments: { href: `${settingsRoute("integrations")}/stripe`, label: "setupLaterPayments" },
@@ -40,9 +39,10 @@ const LATER: Record<SetupStep, { href: string; label: CopyKey }> = {
 };
 
 /**
- * The guided setup for a new owner: how the shop works (a template), shop
- * details, how customers order and each way is paid, card payments (only if
- * a way takes card), and the starter items. Where the owner got to is kept in the Dan cloud after every step,
+ * The guided setup for a new owner: how the shop serves (collection or table
+ * service), shop details, how customers order and each way is paid, card
+ * payments (only if a way takes card), and the shop's items (it starts with
+ * none). Where the owner got to is kept in the Dan cloud after every step,
  * so it can be left and picked up later, on any device. Only the owner has
  * it: the counter PIN and the demo are sent to the orders screen.
  */
@@ -212,22 +212,18 @@ export function SetupScreen() {
 }
 
 /**
- * Step 1: how the shop works (DAN-63). One list of templates in two groups,
- * each saying who it is for and how each way of ordering is paid. Picking one
- * and continuing starts the shop from it in the cloud: its business type
- * (screens, words, starter items) and its ordering and payment settings,
- * which the next steps show for the owner to change. Once the shop has an
- * order the cloud refuses (`template_locked`): its message is shown and the
- * owner carries on with the shop as it is.
+ * Step 1: how the shop serves (DAN-63, DAN-89, DAN-93): collection or table
+ * service, each saying how it is paid. Picking one and continuing starts the
+ * shop's ordering from it in the cloud (`applyFlow`): which ways are on and
+ * how each is paid, which the ordering step shows for the owner to change.
+ * It changes nothing else, and can be picked again at any time.
  */
 function TypeStep({ flow }: { flow: SetupFlow }) {
   const { t } = useI18n();
   const shop = useShop();
-  // The flow the shop was started from: undefined until the cloud has said, null when none was picked yet.
+  // The way the shop picked: undefined until the cloud has said, null when none was picked yet.
   const [current, setCurrent] = useState<OrderFlow | null | undefined>(undefined);
   const [choice, setChoice] = useState<OrderFlow | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const [locked, setLocked] = useState(false);
   const [loadError, setLoadError] = useState<unknown>(null);
   const { cloudUrl, cloudToken } = flow;
 
@@ -250,74 +246,41 @@ function TypeStep({ flow }: { flow: SetupFlow }) {
   const next = () =>
     flow.run(async () => {
       let stripe: boolean | undefined;
-      if (selected && selected !== current && !locked) {
-        try {
-          stripe = (await applyFlow(cloudUrl, cloudToken, selected)).stripe;
-        } catch (caught) {
-          if (isDanError(caught) && caught.code === "template_locked") {
-            setChoice(null);
-            setLocked(true);
-            setNote(`${cloudMessage(caught, t)} ${t("setupFlowKeep")}`);
-            return;
-          }
-          throw caught;
-        }
+      if (selected && selected !== current) {
+        stripe = (await applyFlow(cloudUrl, cloudToken, selected)).stripe;
         setCurrent(selected);
-        // The settings and starter items changed: read them again, so the next steps show them.
+        // The ordering settings changed: read them again, so the next steps show them.
         await shop.retryRemote().catch(() => undefined);
       }
-      // Whether card is part of the flow picked decides if the card payments step is on the path.
+      // Whether card is part of the way picked decides if the card payments step is on the path.
       await flow.leave("continue", stripe);
     });
 
   return (
-    <StepFrame step="type" title={t("setupFlowTitle")} lede={t("setupFlowLede")} flow={flow} onContinue={() => void next()} canContinue={selected !== null || locked}>
-      <div role="radiogroup" aria-label={t("setupFlowTitle")} className="space-y-6">
-        {FLOW_GROUPS.map((group, index) => (
-          <section key={group.title ?? index} aria-label={group.title ? t(group.title) : undefined}>
-            {group.title ? <h3 className="mb-2 type-label text-ink-soft">{t(group.title)}</h3> : null}
-            <div className="grid gap-3 sm:grid-cols-2">
-              {group.flows.map((option) => {
-                const on = selected === option.flow;
-                return (
-                  <label
-                    key={option.flow}
-                    className={`flex cursor-pointer flex-col border-2 p-4 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${on ? "border-ink bg-paper-deep" : "border-rule bg-paper-raised"} ${locked ? "cursor-not-allowed opacity-60" : ""}`}
-                    data-testid={`setup-flow-${option.flow}`}
-                  >
-                    <span className="flex items-center gap-3 type-sub leading-tight">
-                      <input
-                        type="radio"
-                        name="setup-flow"
-                        value={option.flow}
-                        checked={on}
-                        disabled={locked}
-                        onChange={() => {
-                          setChoice(option.flow);
-                          setNote(null);
-                        }}
-                        className="size-5 shrink-0"
-                      />
-                      {t(option.label)}
-                    </span>
-                    <span className="mt-2 block text-ink-soft">{t(option.hint)}</span>
-                    {/* How it is paid, set apart: the part owners choose a template by. */}
-                    <span className="mt-2 block border-t border-rule pt-2 type-hint">{t(option.pays)}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </section>
-        ))}
+    <StepFrame step="type" title={t("setupFlowTitle")} lede={t("setupFlowLede")} flow={flow} onContinue={() => void next()} canContinue={selected !== null}>
+      <div role="radiogroup" aria-label={t("setupFlowTitle")} className="grid gap-3 sm:grid-cols-2">
+        {FLOW_CARDS.map((option) => {
+          const on = selected === option.flow;
+          return (
+            <label
+              key={option.flow}
+              className={`flex cursor-pointer flex-col border-2 p-4 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${on ? "border-ink bg-paper-deep" : "border-rule bg-paper-raised"}`}
+              data-testid={`setup-flow-${option.flow}`}
+            >
+              <span className="flex items-center gap-3 type-sub leading-tight">
+                <input type="radio" name="setup-flow" value={option.flow} checked={on} onChange={() => setChoice(option.flow)} className="size-5 shrink-0" />
+                {t(option.label)}
+              </span>
+              <span className="mt-2 block text-ink-soft">{t(option.hint)}</span>
+              {/* How it is paid, set apart: the part owners choose by. */}
+              <span className="mt-2 block border-t border-rule pt-2 type-hint">{t(option.pays)}</span>
+            </label>
+          );
+        })}
       </div>
       {loadError ? (
         <p className="notice type-hint" role="alert">
           {cloudMessage(loadError, t)}
-        </p>
-      ) : null}
-      {note ? (
-        <p className="notice type-hint" role="status" data-testid="setup-type-note">
-          {note}
         </p>
       ) : null}
     </StepFrame>

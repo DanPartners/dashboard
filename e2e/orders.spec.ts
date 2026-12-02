@@ -187,13 +187,13 @@ test("new order: picked from the menu, placed Paid or Not paid yet, and To pay f
   await expect(slip.getByTestId("order-name")).toHaveCount(0);
   await slip.getByTestId("order-add-note").click();
   await slip.getByTestId("order-name").fill("Picker Test");
-  // There is no Send to kitchen button: Paid or Not paid yet places the order, and nothing asks cash or card machine (DAN-91).
+  // There is no Send button: Paid or Not paid yet places the order, and nothing asks cash or card machine (DAN-91).
   await expect(order.getByRole("button", { name: /Send to kitchen|Place order|cash|card machine/i })).toHaveCount(0);
   await expect(order.getByTestId("order-pay").getByRole("button")).toHaveText(["Not paid yet", "Paid"]);
   const total = (await order.getByTestId("slip-total").textContent())!.trim();
   await placeOrder(page, "paid");
   const sent = order.getByTestId("order-sent");
-  await expect(sent).toContainText("Sent to the kitchen");
+  await expect(sent).toContainText("Order placed");
   await expect(sent).toContainText(total);
   await expect(sent.getByTestId("order-sent-payment")).toHaveText("Paid");
   const picked = (await sent.textContent())!.match(/#(\d+)/)![1];
@@ -208,7 +208,7 @@ test("new order: picked from the menu, placed Paid or Not paid yet, and To pay f
   await picker.locator('[data-number="81"]').click();
   await expect(slip.getByTestId("slip-line")).toHaveCount(1);
   await placeOrder(page, "later");
-  await expect(sent).toContainText("Sent to the kitchen");
+  await expect(sent).toContainText("Order placed");
   await expect(sent.getByTestId("order-sent-payment")).toHaveText("To pay");
   const keyed = (await sent.textContent())!.match(/#(\d+)/)![1];
   expect(Number(keyed)).toBe(Number(picked) + 1);
@@ -278,17 +278,17 @@ test("the counter PIN takes an order from the menu and finds it in the shop's or
   await page.getByTestId("create-order").click();
   await page.getByTestId("menu-picker-search").fill("81");
   await page.getByTestId("menu-picker-dish").first().click();
-  // A shop with a kitchen takes Eat in or Takeaway and nothing else: there is no Phone order to choose (DAN-78).
+  // A table-service shop takes Eat in or Takeaway and nothing else: there is no Phone order to choose (DAN-78).
   await page.getByTestId("order-kind").getByTestId("kind-collection").click();
   // The name and the number are not asked for: they are behind a link in the order's panel.
   const slip = page.getByTestId("till-order").getByTestId("order-slip");
   await slip.getByTestId("order-add-note").click();
   await slip.getByTestId("order-name").fill(name);
   await slip.getByTestId("order-phone").fill(phone);
-  // There is no Send to kitchen button: Paid or Not paid yet places the order (DAN-75, DAN-91).
+  // There is no Send button: Paid or Not paid yet places the order (DAN-75, DAN-91).
   await placeOrder(page, "paid");
   const sent = page.getByTestId("order-sent").filter({ visible: true });
-  await expect(sent).toContainText("Sent to the kitchen");
+  await expect(sent).toContainText("Order placed");
   const number = (await sent.textContent())!.match(/#(\d+)/)![1];
 
   // The till screen has no side menu: Back to orders leaves it (DAN-82).
@@ -368,7 +368,7 @@ test("the owner changes an order: details and dishes, what was paid, the record,
   // Every dish off: an order needs one. Undo puts the form back.
   for (let left = 3; left > 0; left -= 1) await lines.first().getByRole("button", { name: "Remove" }).click();
   await save.click();
-  await expect(editor.getByTestId("edit-status")).toHaveText("An order needs at least one dish.");
+  await expect(editor.getByTestId("edit-status")).toHaveText("An order needs at least one item.");
   await editor.getByRole("button", { name: "Undo" }).click();
   await expect(lines).toHaveCount(3);
   await expect(save).toBeDisabled();
@@ -516,7 +516,6 @@ test("the owner cancels any order from its page: the refund is said first, a car
   const cancel = screen.getByTestId("order-cancel");
   await expect(cancel.getByTestId("cancel-plan")).toHaveAttribute("data-refund", "card");
   await expect(cancel.getByTestId("cancel-plan")).toContainText(`${taken} will be refunded to the customer's card, in full.`);
-  await expect(cancel.getByTestId("cancel-plan")).toContainText("The kitchen's printers print a ticket marked CANCELLED.");
   await expect(cancel.getByTestId("cancel-confirm")).toHaveCount(0);
   await cancel.getByTestId("cancel-start").click();
   await expect(cancel.getByTestId("cancel-confirm")).toHaveText(`Yes, cancel ${number} and refund ${taken}`);
@@ -558,7 +557,7 @@ test("the owner cancels any order from its page: the refund is said first, a car
   await page.getByTestId("list-search").fill("");
   await page.getByTestId("orders-layout-board").click();
 
-  // A collected order can be cancelled too. Nothing was paid online; the kitchen has nothing to stop.
+  // A collected order can be cancelled too. Nothing was paid online, so nothing is refunded.
   const done = board("completed").first();
   const doneNumber = (await done.getByTestId("docket-number").textContent())!.trim();
   await done.getByTestId("docket-edit").click();
@@ -585,7 +584,7 @@ test("the owner's change on the shop server reaches the cloud with its record, a
   await signIn(atShop, server!, "owner");
 
   // A takeaway order, taken on the shop's own server.
-  // (A shop with a kitchen takes Eat in or Takeaway and nothing else: there is no Phone order to choose, DAN-78.)
+  // (A table-service shop takes Eat in or Takeaway and nothing else: there is no Phone order to choose, DAN-78.)
   const name = `Edit ${Date.now().toString(36)}`;
   await atShop.getByTestId("create-order").click();
   await atShop.getByTestId("menu-picker-search").fill("81");
@@ -595,10 +594,10 @@ test("the owner's change on the shop server reaches the cloud with its record, a
   const slip = atShop.getByTestId("till-order").getByTestId("order-slip");
   await slip.getByTestId("order-add-note").click();
   await slip.getByTestId("order-name").fill(name);
-  // There is no Send to kitchen button: Paid or Not paid yet places the order (DAN-75, DAN-91).
+  // There is no Send button: Paid or Not paid yet places the order (DAN-75, DAN-91).
   await placeOrder(atShop, "paid");
   const sent = atShop.getByTestId("order-sent").filter({ visible: true });
-  await expect(sent).toContainText("Sent to the kitchen");
+  await expect(sent).toContainText("Order placed");
   const number = (await sent.textContent())!.match(/#(\d+)/)![1];
 
   // The owner adds a note and a dish. Each is a page of its own on the order's page, saved by itself (DAN-77).

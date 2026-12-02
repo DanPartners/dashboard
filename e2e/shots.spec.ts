@@ -62,9 +62,9 @@ test("capture the connect screen and the counter", async ({ page }) => {
   await page.screenshot({ path: `${out}/till.png` });
   // Saying whether it is paid sends it (DAN-75, DAN-91).
   await placeOrder(page);
+  // View ticket opens the order's own page (DAN-93): there is no ticket to shoot.
   await page.getByRole("link", { name: "View ticket" }).click();
-  await expect(page.getByTestId("ticket-slip")).toContainText("GOLDEN DRAGON");
-  await page.screenshot({ path: `${out}/ticket.png` });
+  await expect(page.getByTestId("order-screen")).toBeVisible();
 
   await page.getByRole("link", { name: /^Menu/ }).click();
   await expect(page.getByRole("heading", { name: "Menu" })).toBeVisible();

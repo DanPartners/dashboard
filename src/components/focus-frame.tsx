@@ -2,16 +2,13 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { allStations, enterFullscreen, exitFullscreen, fullscreenAvailable, focusRoute, pickedStations, type Focus } from "@/lib/focus";
+import { enterFullscreen, exitFullscreen, fullscreenAvailable, focusRoute, type Focus } from "@/lib/focus";
 import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
-import { stationName } from "@/lib/stations";
 import { writePersisted } from "@/lib/storage";
 import { useIsFullscreen } from "@/lib/use-fullscreen";
-import { viewName } from "@/lib/views";
 import type { Session } from "@/lib/types";
 import { ConnectionStatus } from "./connection-status";
-import { PrintStrip } from "./print-strip";
 import { ServerSwitchNotice } from "./server-switch-notice";
 import { Button } from "./ui";
 
@@ -19,23 +16,20 @@ import { Button } from "./ui";
 export const HOLD_MS = 3000;
 
 /**
- * The screen of a tablet locked to one place (a view, the till or the orders
+ * The screen of a tablet locked to one place (New order or the orders
  * board): no menu, one job, a line at the top saying so, and a lock in the
  * corner held for 3 seconds to leave.
  */
 export function FocusFrame({ session, focus, children }: { session: Session; focus: Focus; children: React.ReactNode }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const shop = useShop();
   const pathname = usePathname();
   const router = useRouter();
   const fullscreen = useIsFullscreen();
-  const stations = shop.snapshot?.stations ?? [];
-  const picked = pickedStations(shop.persisted.kitchenStations, stations);
   const route = focusRoute(focus);
-  const view = focus.position === "view" ? shop.snapshot?.views.find((entry) => entry.id === focus.view) : undefined;
-  // What the page is locked to, for the touch rules in globals.css and for tests: the view's id, or till, or board.
-  const position = focus.position === "view" ? focus.view : focus.position;
-  const name = focus.position === "view" ? (view ? viewName(view, locale) : focus.view) : t(focus.position === "till" ? "navTill" : "focusBoard");
+  // What the page is locked to, for the touch rules in globals.css and for tests: till or board.
+  const position = focus.position;
+  const name = t(position === "till" ? "navTill" : "focusBoard");
 
   // Marks the page as locked, for the touch rules in globals.css.
   useEffect(() => {
@@ -50,18 +44,12 @@ export function FocusFrame({ session, focus, children }: { session: Session; foc
     if (pathname !== route) router.replace(route);
   }, [pathname, route, router]);
 
-  const filter =
-    view?.look === "make" && stations.length > 1 && !allStations(picked, stations)
-      ? ` · ${t("focusFilterBefore")}${picked.map((station) => stationName(stations, station, locale)).join(", ")}${t("focusFilterAfter")}`
-      : "";
-
   return (
     <div className="focus-screen min-h-dvh" data-focus={position}>
       {/* On a phone the lock and lights take the top row (lock in the corner), the line goes under. */}
       <header className="chrome-sm no-print sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule bg-paper/95 py-2 pr-2 pl-4 text-ink backdrop-blur md:pl-6">
         <p className="order-2 min-w-0 basis-full pb-1 font-display text-base leading-tight sm:order-1 sm:flex-1 sm:basis-0 sm:pb-0 md:text-lg" data-testid="focus-status" role="status">
           <span className="text-accent-ink">{t("focusOn")}:</span> {name}
-          {filter}
           <span className="text-ink-soft"> · {t("focusHold")}</span>
         </p>
         <div className="order-1 ml-auto flex shrink-0 items-center gap-3 sm:order-2">
@@ -78,7 +66,6 @@ export function FocusFrame({ session, focus, children }: { session: Session; foc
         </div>
       </header>
       <ServerSwitchNotice />
-      <PrintStrip />
       {shop.remoteError && shop.servers.inUse === "shop" ? (
         <p className="no-print border-b border-rule px-4 py-2 md:px-6" role="alert">
           {t("serverDown")}

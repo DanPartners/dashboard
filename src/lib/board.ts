@@ -15,7 +15,7 @@ import type { Order, OrderSource, OrderStatus } from "./types";
 export type ColumnRole = "incoming" | "in_progress" | "ready" | "completed";
 
 export type BoardColumn = {
-  /** Stable: triggers and tickets point at it, so renaming changes nothing. */
+  /** Stable: tickets point at it, so renaming changes nothing. */
   id: string;
   nameEn: string;
   nameZh: string;
@@ -30,7 +30,6 @@ export type BoardPreset = "standard" | "own_till";
 /** `preset` is left out by a Dan cloud from before presets. */
 export type Board = { columns: BoardColumn[]; preset?: BoardPreset };
 
-export const ROLES: ColumnRole[] = ["incoming", "in_progress", "ready", "completed"];
 export const PRESETS: BoardPreset[] = ["standard", "own_till"];
 
 /** A preset's columns, as the shop's rules have them. Only the second column's id differs, so tickets keep their place. */
@@ -166,9 +165,8 @@ export function planMoves(old: Board, next: Board, orders: Order[]): { moves: Pl
 
 /**
  * The next step for a ticket: the column it moves to and what the button
- * says. Accept from incoming; Mark ready into a ready column (from the
- * kitchen side); Collected, Delivered or Served into completed; otherwise
- * Move to the column's name.
+ * says. Accept from incoming; Mark ready into a ready column; Collected,
+ * Delivered or Served into completed; otherwise Move to the column's name.
  */
 export type NextStep = { column: BoardColumn; kind: "accept" | "ready" | "done" | "move" };
 
@@ -195,7 +193,7 @@ export function backStep(board: Board, order: Order): BoardColumn | null {
 /**
  * A column's colour as it shows on screen: the owner's choice, strengthened
  * when it would be hard to see on the shop's theme (as the theme does with
- * its own accent). Printed tickets never use it.
+ * its own accent).
  */
 export function shownColour(colour: string, paper: string): { colour: string; strengthened: boolean } {
   const shown = ensureContrast(colour, paper, CONTRAST.fill);

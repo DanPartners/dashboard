@@ -29,33 +29,14 @@ async function holdLockWithFinger(page: Page, ms: number) {
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 }
 
-async function lockTo(page: Page, position: "kitchen" | "pass" | "till") {
+async function lockTo(page: Page, position: "board" | "till") {
   await page.getByTestId("focus-button").first().tap();
   await page.getByTestId(`focus-${position}`).tap();
   await expect(page.getByTestId("focus-status")).toBeVisible();
 }
 
-test("on a tablet, a double tap moves an order one step, the lock is held with a finger, and controls are big enough", async ({ page }) => {
-  test.setTimeout(90_000);
-  await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
-  await page.goto("/shop/orders?demo=1");
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-  await lockTo(page, "kitchen");
-
-  // Every control on the locked kitchen is at least 44 by 44 pixels.
-  for (const control of await page.locator("main button, header button").all()) {
-    if (!(await control.isVisible())) continue;
-    const box = await control.boundingBox();
-    if (!box) continue;
-    expect(box.height, await control.innerText()).toBeGreaterThanOrEqual(44);
-    expect(box.width, await control.innerText()).toBeGreaterThanOrEqual(44);
-  }
-
-  // The same on the locked till, with a dish on the slip.
-  await holdLockWithFinger(page, 3300);
-  await lockTo(page, "till");
-  await addDish(page, 81, 1, true);
+/** Every visible control on the screen is at least 44 by 44 pixels. */
+async function controlsBigEnough(page: Page) {
   for (const control of await page.locator("main button, header button").all()) {
     if (!(await control.isVisible())) continue;
     const box = await control.boundingBox();
@@ -64,27 +45,59 @@ test("on a tablet, a double tap moves an order one step, the lock is held with a
     expect(box.height, name).toBeGreaterThanOrEqual(44);
     expect(box.width, name).toBeGreaterThanOrEqual(44);
   }
+}
+
+const column = (page: Page, id: string) => page.locator(`section[data-column='${id}'] article`);
+
+test("on a tablet, a double tap moves an order one step, the lock is held with a finger, and controls are big enough", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto("/");
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/shop/orders?demo=1");
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await lockTo(page, "board");
+
+  // Every control on the locked board, the new-order sound's mute among them, is at least 44 by 44 pixels.
+  await expect(page.getByTestId("sounds-mute").filter({ visible: true })).toBeVisible();
+  await controlsBigEnough(page);
+
+  // The same on the locked till, with a dish on the slip. Two orders the same are placed, into Preparing.
   await holdLockWithFinger(page, 3300);
-  await lockTo(page, "kitchen");
+  await lockTo(page, "till");
+  await addDish(page, 81, 1, true);
+  await controlsBigEnough(page);
+  for (let n = 0; n < 2; n++) {
+    if (n > 0) await addDish(page, 81, 1, true);
+    const pay = page.getByTestId("pay-paid").filter({ visible: true });
+    await pay.tap();
+    await expect(page.getByTestId("order-sent").filter({ visible: true })).toBeVisible();
+    // Placed: the panel says so in place of the pay buttons, and the next item tapped starts the next order.
+    await expect(pay).toHaveCount(0);
+  }
+  await holdLockWithFinger(page, 3300);
+  await lockTo(page, "board");
 
-  // Start then Ready sit in the same spot: a double tap only starts the order.
-  const fresh = page.locator('[data-testid="kitchen-ticket"][data-status="new"]').first();
-  await expect(fresh).toBeVisible();
-  const id = await fresh.getAttribute("aria-label");
-  const start = await centre(page, fresh.getByRole("button", { name: "Start" }));
-  const number = id!.split(" · ")[0];
-  await doubleTap(page, start.x, start.y);
-  const same = page.locator('[data-testid="kitchen-ticket"]').filter({ has: page.getByRole("heading", { name: number, exact: true }) });
-  await expect(same).toHaveAttribute("data-status", "preparing");
+  // The two new orders are the first in Preparing, alike: when the first moves on, the second slides under the finger.
+  const preparing = column(page, "preparing");
+  const ready = column(page, "ready");
+  await expect(preparing.nth(2)).toBeVisible();
+  const preparingBefore = await preparing.count();
+  const readyBefore = await ready.count();
+  const first = await centre(page, preparing.first().getByRole("button", { name: "Ready" }));
+  await doubleTap(page, first.x, first.y);
   await page.waitForTimeout(1000);
-  await expect(same).toHaveAttribute("data-status", "preparing");
+  // A double tap moves one order one step.
+  await expect(preparing).toHaveCount(preparingBefore - 1);
+  await expect(ready).toHaveCount(readyBefore + 1);
 
-  // A deliberate tap a moment later does mark it ready: two ready orders now.
-  await same.getByRole("button", { name: "Ready" }).tap();
-  await expect(same).toHaveAttribute("data-status", "ready");
+  // A deliberate tap a moment later does move the next one.
+  await preparing.first().getByRole("button", { name: "Ready" }).tap();
+  await expect(preparing).toHaveCount(preparingBefore - 2);
+  await expect(ready).toHaveCount(readyBefore + 2);
 
   // Long-pressing a ticket selects nothing.
-  const text = await centre(page, same.getByRole("heading", { name: number, exact: true }));
+  const heading = ready.first().getByTestId("docket-number");
+  const text = await centre(page, heading);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [text] });
   await page.waitForTimeout(900);
@@ -92,19 +105,16 @@ test("on a tablet, a double tap moves an order one step, the lock is held with a
   expect(await page.evaluate(() => String(window.getSelection()))).toBe("");
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY)).toBe("none");
 
+  // The last step, Collected, slides the next ready ticket into place: a double tap finishes one.
+  const readyNow = await ready.count();
+  const done = await centre(page, ready.first().getByRole("button").first());
+  await doubleTap(page, done.x, done.y);
+  await page.waitForTimeout(1000);
+  await expect(ready).toHaveCount(readyNow - 1);
+
   // The lock, held with a finger: not long enough, then long enough.
   await holdLockWithFinger(page, 1500);
   await expect(page.getByTestId("focus-status")).toBeVisible();
   await holdLockWithFinger(page, 3300);
   await expect(page.getByTestId("focus-status")).toHaveCount(0);
-
-  // At the pass, Served slides the next ticket into place: a double tap serves one.
-  await lockTo(page, "pass");
-  const tickets = page.getByTestId("pass-ticket");
-  await expect(tickets.nth(1)).toBeVisible();
-  const before = await tickets.count();
-  const served = await centre(page, tickets.first().getByRole("button"));
-  await doubleTap(page, served.x, served.y);
-  await page.waitForTimeout(1000);
-  await expect(tickets).toHaveCount(before - 1);
 });

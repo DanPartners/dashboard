@@ -31,8 +31,6 @@ test("the owner picks the other column preset, tickets keep their place, and pic
   await expect(headings).toHaveText([/^New/, /^Imported/, /^Ready/, /^Collected/]);
   const imported = page.locator("section[data-column='imported'] article", { hasText: number });
   await expect(imported).toBeVisible();
-  await page.goto("/shop/kitchen");
-  await expect(page.getByTestId("kitchen-ticket").filter({ hasText: number })).toHaveAttribute("aria-label", /Imported/);
 
   // Back to the first preset: the ticket is being prepared again.
   await page.goto("/shop/settings/flow");

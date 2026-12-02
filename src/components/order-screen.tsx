@@ -41,7 +41,7 @@ const ACTIONS: { section: Exclude<Section, "order">; label: CopyKey; hint: CopyK
   { section: "record", label: "recordTitle", hint: "orderDoRecordHint", live: false },
 ];
 
-/** A line in the owner's draft: the dish, how many, and how it is taken (the ids of its choices and its add-ons). */
+/** A line in the owner's draft: the item, how many, and how it is taken (the ids of its choices and its add-ons). */
 type DraftLine = { key: string; number: number; qty: number; options: string[]; addons: string[] };
 type Draft = { customerName: string; phone: string; address: string; table: string; notes: string; lines: DraftLine[]; addons: string[] };
 
@@ -64,7 +64,7 @@ const draftOf = (order: Order): Draft => ({
 /**
  * What the owner's draft asks for: only what an order of that kind has.
  * `explicit`: the shop has options or add-ons, or the order carries some, so
- * each line says exactly how it is taken. Otherwise a line is a dish and how
+ * each line says exactly how it is taken. Otherwise a line is an item and how
  * many, as every shop server understands.
  */
 function inputOf(order: Order, draft: Draft, explicit: boolean): OrderEditInput {
@@ -86,7 +86,7 @@ const FIELD_LABEL: Record<string, CopyKey> = { customerName: "editName", phone: 
 
 /**
  * One order on its own page. Anyone signed in sees it. The owner can change
- * its details and dishes and move the ticket to any column; every change is
+ * its details and items and move the ticket to any column; every change is
  * recorded, and the record is shown here.
  */
 export function OrderScreen({ id }: { id: string }) {
@@ -218,8 +218,9 @@ export function OrderScreen({ id }: { id: string }) {
             locked={false}
             guard={guard}
             onError={setCardError}
-            ticketLink={Boolean(live)}
+            ticketLink={false}
             editLink={false}
+            bill
           />
         </div>
         <div className="min-w-0 space-y-6">
@@ -343,7 +344,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
 
   const setQty = (key: string, delta: number) =>
     edit({ lines: draft.lines.flatMap((line) => (line.key !== key ? [line] : line.qty + delta <= 0 ? [] : [{ ...line, qty: Math.min(99, line.qty + delta) }])) });
-  /** Puts a dish on the draft as chosen: more of a line taken the same way, or a new line. */
+  /** Puts an item on the draft as chosen: more of a line taken the same way, or a new line. */
   const addLine = (item: MenuItem, choice: DishChoice) => {
     const key = draftKey({ number: item.number, options: choice.options, addons: choice.addons });
     if (draft.lines.some((line) => line.key === key)) return setQty(key, choice.qty);
@@ -351,7 +352,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
   };
   const addDish = (item: MenuItem) => {
     setSearch("");
-    // A dish with options, or a shop with add-ons for a dish: the owner says how it is taken.
+    // An item with options, or a shop with add-ons for an item: the owner says how it is taken.
     if ((item.options?.length ?? 0) > 0 || extrasFor(item).length > 0) return setChoosing(item);
     addLine(item, { options: [], addons: [], qty: 1 });
   };
@@ -668,7 +669,6 @@ function CancelOrder({ order, onCancelled }: { order: Order; onCancelled: (order
   const [error, setError] = useState<string | null>(null);
   const plan = cancelPlan(order);
   const number = orderLabel(order.number, t("numberWaiting"));
-  const printers = order.status !== "completed";
 
   const cancel = () => {
     setBusy(true);
@@ -703,7 +703,6 @@ function CancelOrder({ order, onCancelled }: { order: Order; onCancelled: (order
           )}
         </li>
         {courierBooked(order) ? <li>{t("cancelCallsOffCourier")}</li> : null}
-        {printers ? <li className="type-hint text-ink-soft">{t("cancelKitchen")}</li> : null}
       </ul>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         {asking ? (
@@ -810,7 +809,7 @@ function Record({ orderId, recordKey, now }: { orderId: string; recordKey: strin
                         {Math.abs(delta)} ×
                       </span>{" "}
                       <span className="font-display text-accent-ink">{line.number}</span> {primaryName(line.nameEn, line.nameZh, locale)}
-                      {/* Which line of the dish: the one taken this way. */}
+                      {/* Which line of the item: the one taken this way. */}
                       {line.detail ? <span data-testid="record-detail"> ({line.detail})</span> : null}{" "}
                       <span className="text-sm text-ink-soft">({line.afterQty === 0 ? t("recordRemoved") : `${t("recordNow")} ${line.afterQty}`})</span>
                     </li>

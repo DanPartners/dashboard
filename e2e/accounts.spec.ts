@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { openSettings } from "./settings";
 import { expect, test, type Page } from "@playwright/test";
 import { addDish, backToOrders, openTill, placeOrder } from "./create-order";
-import { chooseKindAndSkipSetup, finishJoining } from "./cloud-join";
+import { chooseServiceAndSkipSetup, finishJoining } from "./cloud-join";
 
 /**
  * Accounts in the Dan cloud, end to end: the waiting list, an invite link made
@@ -120,22 +120,23 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await expect(page.getByLabel("Shop name")).toHaveValue(shopName);
   await finishJoining(page);
 
-  // A new shop opens on the guided setup, in the cloud. The business type is chosen there (not on the invite page).
-  await expect(page.getByLabel("Restaurant")).toHaveCount(0);
-  await chooseKindAndSkipSetup(page, "Restaurant");
-  // The restaurant's starter dishes are drafts on the menu, which the owner can delete.
+  // A new shop opens on the guided setup, in the cloud. Its first step asks how the shop serves.
+  await chooseServiceAndSkipSetup(page, "table_service");
+  // Every shop starts the same (DAN-93): no business type, and an empty menu.
   await page.getByRole("link", { name: /^Menu/ }).first().click();
   await expect(page.getByRole("heading", { name: "Menu" })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId("draft-badge").first()).toBeVisible();
+  await expect(page.getByTestId("menu-empty")).toBeVisible();
+  await expect(page.getByTestId("draft-badge")).toHaveCount(0);
   await expect(page.getByTestId("connection-status").first()).toHaveAttribute("data-home", "cloud");
   await expect(page.getByTestId("signed-in-as").first()).toContainText("Owner");
   await expect(page.getByText(shopName).first()).toBeVisible();
 
-  // Categories, then dishes. The restaurant's starter menu is already there, so counts are from what it has.
+  // Categories, then items. The menu starts empty.
   await page.getByTestId("menu-tools").getByRole("button", { name: /^(Add category|Edit categories)$/ }).click();
   const newCategory = page.getByTestId("category-new");
   const categoryRows = page.getByTestId("category-row");
   const had = await categoryRows.count();
+  expect(had).toBe(0);
   await newCategory.getByRole("button", { name: "Add category" }).click();
   await expect(page.getByTestId("category-error")).toContainText("needs a name");
   await newCategory.getByLabel("Name", { exact: true }).fill("Bread");
@@ -155,9 +156,9 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await page.getByRole("button", { name: /^Bread/ }).filter({ visible: true }).click();
   await expect(page.getByTestId("category-empty")).toBeVisible();
 
-  await page.getByRole("button", { name: "Add dish" }).click();
+  await page.getByRole("button", { name: "Add item" }).click();
   const dish = page.getByTestId("dish-form");
-  // The form offers the next free number, after the starter dishes.
+  // The form offers the next free number.
   const loaf = Number(await dish.locator('input[name="dish-number"]').inputValue());
   expect(loaf).toBeGreaterThan(0);
   await dish.getByRole("button", { name: "Add to menu" }).click();
@@ -169,10 +170,10 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await dish.getByLabel("Gluten").check();
   await dish.getByRole("button", { name: "Add to menu" }).click();
   await expect(page.getByTestId("menu-notice")).toHaveText("Added.");
-  // (A row has more than one button named after its dish: the row itself comes first.)
+  // (A row has more than one button named after its item: the row itself comes first.)
   await expect(page.getByRole("button", { name: /Sourdough loaf/ }).first()).toContainText("£4.50");
-  // A second dish, then it is removed for good.
-  await page.getByRole("button", { name: "Add dish" }).click();
+  // A second item, then it is removed for good.
+  await page.getByRole("button", { name: "Add item" }).click();
   await expect(dish.locator('input[name="dish-number"]')).toHaveValue(String(loaf + 1));
   await dish.locator('input[name="dish-name"]').fill("Stale loaf");
   await dish.locator('input[name="dish-price"]').fill("1");
@@ -219,7 +220,7 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await expect(page.getByText("Sourdough loaf").first()).toBeVisible();
   // Saying whether it is paid sends it (DAN-75, DAN-91).
   await placeOrder(page);
-  await expect(page.getByText(/Sent to the kitchen/)).toBeVisible();
+  await expect(page.getByText(/Order placed/)).toBeVisible();
   await backToOrders(page);
   await expect(page.getByTestId("docket-number").first()).toContainText("1");
 

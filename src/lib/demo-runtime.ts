@@ -32,7 +32,6 @@ export function resetDemo() {
   const login = server.demoSession();
   writePersisted({
     demoState: server.getState(),
-    activeOrderId: null,
     session:
       current?.mode === "demo"
         ? { mode: "demo", serverUrl: null, token: login.token, shop: login.shop, staff: login.staff }

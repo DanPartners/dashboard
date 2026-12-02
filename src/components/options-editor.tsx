@@ -8,7 +8,7 @@ import type { OptionGroup, OptionKind } from "@/lib/types";
 import { ConstraintPicker } from "./constraint-picker";
 import { Button } from "./ui";
 
-/** A choice being edited. A new one has no id until the dish is saved; its price change is typed as people write it. */
+/** A choice being edited. A new one has no id until the item is saved; its price change is typed as people write it. */
 export type ChoiceRow = { id: string | null; nameEn: string; nameZh: string; price: string; constraints: string[] };
 export type GroupRow = { id: string | null; nameEn: string; nameZh: string; kind: OptionKind; choices: ChoiceRow[] };
 
@@ -71,7 +71,7 @@ export function fromOptionRows(rows: GroupRow[]): OptionGroup[] | null {
 }
 
 /**
- * A dish's options, inside the dish form: groups of choices ("Size",
+ * An item's options, inside the item form: groups of choices ("Size",
  * "Extras"), each "choose one" or "choose any". A choice can change the
  * price and can bring allergens of its own, or an entry of any of the shop's
  * groups of constraints.

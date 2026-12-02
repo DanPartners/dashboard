@@ -25,11 +25,9 @@ export type CloudSession = {
   cloudUrl: string;
   /** goldendragon in goldendragon.dan.partners. */
   addressName: string;
-  /** The shop's own address: its ordering site, dish photos and Uber's notices. */
+  /** The shop's own address: its ordering site, item photos and Uber's notices. */
   shopAddress: string;
 };
-
-export type ShopTemplate = "online_shop" | "restaurant";
 
 export type JoinInput = {
   invite: string;

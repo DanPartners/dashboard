@@ -44,17 +44,7 @@ export function isToPay(order: Pick<Order, "status" | "payment">): boolean {
   return order.status !== "cancelled" && order.payment?.method === "at_shop" && order.payment.status === "due";
 }
 
-/** A bill the Checkout view lists: completed, and still to pay in person. */
-export function isOpenBill(order: Pick<Order, "status" | "payment">): boolean {
-  return order.status === "completed" && isToPay(order);
-}
-
 /** Paid in person, so the owner can say it was not paid after all. */
 export function isPaidInPerson(order: Pick<Order, "status" | "payment">): boolean {
   return order.payment?.method === "at_shop" && order.payment.status === "paid";
-}
-
-/** The open bills, the oldest first, as the shop server lists them. */
-export function openBills<T extends Pick<Order, "status" | "payment" | "createdAt">>(orders: T[]): T[] {
-  return orders.filter(isOpenBill).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }

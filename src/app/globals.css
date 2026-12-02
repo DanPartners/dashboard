@@ -21,20 +21,17 @@
   --color-on-accent: var(--dan-on-accent);
   --color-rule: var(--dan-rule);
 
-  /* Not themed. The seal is the brand mark; the slip is paper out of a printer. */
+  /* Not themed. The seal is the brand mark. */
   --color-seal: #b83a2e;
   --color-on-seal: #ffffff;
-  --color-slip: #fffef8;
-  --color-slip-ink: #1a1612;
 
   /* Type. The first three follow the chosen typeface; see [data-typeface] below. */
   --font-display: var(--dan-font-display);
   --font-body: var(--dan-font-body);
   --font-zh: var(--dan-font-zh);
 
-  /* Not themed. The word "Dan" is the brand wordmark; the ticket is a till roll. */
+  /* Not themed. The word "Dan" is the brand wordmark. */
   --font-wordmark: var(--font-bodoni), "Didot", "Bodoni MT", "Times New Roman", serif;
-  --font-ticket: var(--font-plex), "Courier New", ui-monospace, monospace;
 
   /*
    * Status (DAN-85). Not themed: green, amber and red mean the same in every
@@ -120,9 +117,6 @@
  * label, a page's title, a section's heading or a notice looks like. The
  * same names are in the dashboard and the ordering site. None sets a colour,
  * so a page still says text-ink-soft or text-accent-ink beside it.
- *
- * The kitchen and pass screens are read from across a room, and keep their
- * own larger sizes.
  */
 /* The small capital label over a field, a figure or a group. */
 @utility type-label {
@@ -369,14 +363,6 @@ dialog.sheet::backdrop {
   background: rgb(0 0 0 / 46%);
 }
 
-.ticket-slip {
-  width: 80mm;
-  max-width: 100%;
-  background: var(--color-slip);
-  color: var(--color-slip-ink);
-  color-scheme: light;
-}
-
 /*
  * The torn edge from the icon, where the last stroke of 單 becomes a receipt.
  * .torn cuts the teeth; .torn-wrap draws the hairline that follows them.
@@ -390,48 +376,6 @@ dialog.sheet::backdrop {
 
 .torn-wrap {
   filter: drop-shadow(0 1px 0 var(--dan-rule));
-}
-
-/*
- * Focus mode tickets: the border glows in the order's status colour, always.
- * Green new, blue preparing, red ready, grey once done. With reduced motion
- * the glow holds still (the rule below stops the pulse).
- */
-.glow {
-  --glow: #1f9d55;
-  border: 3px solid var(--glow);
-  box-shadow:
-    0 0 0 1px var(--glow),
-    0 0 12px 2px color-mix(in srgb, var(--glow) 40%, transparent);
-  animation: dan-glow 1.8s ease-in-out infinite;
-}
-
-.glow-new {
-  --glow: #1f9d55;
-}
-
-.glow-preparing {
-  --glow: #2f6fdb;
-}
-
-.glow-ready {
-  --glow: #d7372a;
-}
-
-.glow-done {
-  border-color: var(--dan-rule);
-  box-shadow: none;
-  animation: none;
-  filter: grayscale(1);
-  opacity: 0.55;
-}
-
-@keyframes dan-glow {
-  50% {
-    box-shadow:
-      0 0 0 1px var(--glow),
-      0 0 26px 8px color-mix(in srgb, var(--glow) 60%, transparent);
-  }
 }
 
 /* Something that appears once its cause has moved on (an empty column's note,
@@ -608,10 +552,6 @@ dialog.sheet::backdrop {
 
   body {
     background: white;
-  }
-
-  .ticket-print {
-    position: static;
   }
 
   .torn {

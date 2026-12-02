@@ -8,16 +8,17 @@ describe("Settings", () => {
     expect(sectionsFor(true)).toHaveLength(8);
   });
 
-  it("shows staff Tables & printers only", () => {
+  it("shows staff QR codes only", () => {
     expect(sectionsFor(false)).toEqual(["tables"]);
   });
 
-  it("forwards every page that moved to a section that exists", () => {
+  it("forwards every page that moved into Settings to a section that exists", () => {
     const sections = SETTINGS_SECTIONS.map((section) => settingsRoute(section.id));
-    for (const { from, to } of MOVED_PAGES) {
+    const intoSettings = MOVED_PAGES.filter(({ to }) => to.startsWith("/shop/settings"));
+    for (const { from, to } of intoSettings) {
       expect(sections.some((route) => to === route || to.startsWith(`${route}/`)), `${from} → ${to}`).toBe(true);
     }
-    expect(MOVED_PAGES.map((page) => page.from).sort()).toEqual(["/shop/board", "/shop/ordering", "/shop/payments", "/shop/settings/integrations/uber", "/shop/tools"]);
+    expect(intoSettings.map((page) => page.from).sort()).toEqual(["/shop/board", "/shop/ordering", "/shop/payments", "/shop/settings/integrations/uber", "/shop/tools"]);
   });
 
   it("says how Stripe stands, and that a payout hold needs the owner", () => {

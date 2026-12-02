@@ -239,7 +239,7 @@ export function Dialog({
   // Set when this component closes the dialog itself. The browser still fires
   // a "close" event for that, and it must not read as the person cancelling:
   // in development React mounts twice, and the first unmount's close used to
-  // shut the dish editor the moment it opened.
+  // shut the item editor the moment it opened.
   const closingQuietly = useRef(false);
 
   useEffect(() => {

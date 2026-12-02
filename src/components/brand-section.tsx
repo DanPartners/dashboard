@@ -17,7 +17,7 @@ const IDLE: Saving = { busy: false, message: null, failed: false };
  * 2026, DAN-92). The dashboard itself is always in Dan's look. The colour is
  * shown on a small sample of the ordering site, with the text on it kept
  * readable as the site keeps it; the logo is kept by the Dan cloud like a
- * dish photo.
+ * item photo.
  */
 export function BrandSection() {
   const { t } = useI18n();
@@ -146,7 +146,7 @@ export function BrandSection() {
           {/* A sample of the ordering site: Dan's look, with the shop's colour and logo. */}
           <div className="border border-rule p-4" style={{ background: sample.paper, color: sample.ink }} aria-hidden data-testid="brand-sample">
             <div className="flex items-center gap-3">
-              {/* The cloud's own photo address, already sized: not through Next's image optimiser, as the dish photos. */}
+              {/* The cloud's own photo address, already sized: not through Next's image optimiser, as the item photos. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {logo ? <img src={logo} alt="" className="size-12 shrink-0 border border-rule bg-white object-contain" /> : null}
               <div className="min-w-0">

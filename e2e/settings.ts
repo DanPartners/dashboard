@@ -19,7 +19,7 @@ export async function openSettings(page: Page, section: Section, integration?: "
 }
 
 /**
- * The counter PIN's Settings: Tables & printers only (RK, 27 Nov 2026). Any
+ * The counter PIN's Settings: QR codes only (RK, 27 Nov 2026). Any
  * other section, opened by its address, says it is the owner's.
  */
 export async function expectPinCannotSee(page: Page, section: Exclude<Section, "tables">) {

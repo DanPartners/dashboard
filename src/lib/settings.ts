@@ -3,7 +3,7 @@ import type { CopyKey } from "./i18n";
 /**
  * Settings: every setting of the shop in one place, one page per section
  * (RK, 27 Nov 2026, DAN-33). Order of the list is the owner's order of need:
- * who the shop is, how it takes orders, how orders flow, the hardware, the
+ * who the shop is, how it takes orders, how orders flow, its QR codes, the
  * outside services, and what the shop has agreed with Dan.
  */
 export type SettingsSection = "shop" | "domain" | "staff" | "ordering" | "flow" | "tables" | "integrations" | "subscription";
@@ -25,8 +25,8 @@ export const SETTINGS_SECTIONS: { id: SettingsSection; label: CopyKey; gloss: Co
 ];
 
 /**
- * What the counter PIN sees: Tables & printers only, where it prints table
- * cards and test tickets (RK, 27 Nov 2026). The rest is the owner's. This is
+ * What the counter PIN sees: QR codes only, where it prints table cards
+ * (RK, 27 Nov 2026). The rest is the owner's. This is
  * what the dashboard shows; the server still refuses every owner-only change
  * from the PIN whatever the page.
  */

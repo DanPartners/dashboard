@@ -101,8 +101,8 @@ export function known(refs: string[], groups: ConstraintGroup[]): string[] {
   return refs.filter((ref) => all.has(ref));
 }
 
-/** What the server sent, made whole: allergens first, always there. */
-export function normalizeGroups(raw: unknown, allergenCheck: boolean): ConstraintGroup[] {
+/** What the server sent, made whole: allergens first, always there (on, when the server left them out). */
+export function normalizeGroups(raw: unknown): ConstraintGroup[] {
   const list = Array.isArray(raw) ? (raw as Partial<ConstraintGroup>[]) : [];
   const groups = list
     .filter((group) => typeof group?.id === "string" && group.id)
@@ -120,7 +120,7 @@ export function normalizeGroups(raw: unknown, allergenCheck: boolean): Constrain
       }),
     );
   if (groups.some((group) => group.id === ALLERGENS_GROUP)) return groups;
-  return [allergensGroup(allergenCheck), ...groups];
+  return [allergensGroup(true), ...groups];
 }
 
 /** A group as the form shows it. A Chinese box that only repeats the English is shown empty, as it was typed. */

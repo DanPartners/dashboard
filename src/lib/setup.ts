@@ -1,4 +1,3 @@
-import type { ShopTemplate } from "./cloud";
 import { graphql } from "./graphql-client";
 
 /**
@@ -133,16 +132,6 @@ export async function saveSetup(cloudUrl: string, token: string, progress: Setup
     { s: progress.step, d: progress.done, k: progress.skipped },
   );
   return normalizeProgress(data.saveSetup);
-}
-
-/** The business type the shop has now. */
-export async function getShopTemplate(cloudUrl: string, token: string): Promise<ShopTemplate> {
-  return (await ask<{ shopTemplate: ShopTemplate }>(cloudUrl, token, "query { shopTemplate }")).shopTemplate;
-}
-
-/** Switches the business type and its starter items. Refused with `template_locked` once the shop has an order. */
-export async function applyTemplate(cloudUrl: string, token: string, template: ShopTemplate): Promise<void> {
-  await ask<{ applyTemplate: ShopTemplate }>(cloudUrl, token, "mutation($t: ShopTemplate!) { applyTemplate(template: $t) }", { t: template });
 }
 
 /**

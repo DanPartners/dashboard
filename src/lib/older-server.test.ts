@@ -25,6 +25,10 @@ describe("a shop server from before dish photos", () => {
     // Asked with constraints, then with drafts, then with options, then with photos, then with none of them.
     expect(asked).toHaveLength(5);
     expect(asked[0]).toContain("constraints");
+    // The dish's own constraints, not only its choices'.
+    expect(asked[0]).toContain("allergens constraints soldOut");
+    // Stations are gone (DAN-93): never asked.
+    expect(asked.some((query) => query.includes("station"))).toBe(false);
     expect(asked[1]).toContain("draft");
     expect(asked[1]).not.toContain("constraints");
     expect(asked[2]).toContain("options");
@@ -309,7 +313,7 @@ describe("a shop server from before constraints", () => {
     expect(sent).toHaveLength(2);
     // First as it is now: everything in the one field, each choice with its allergens in step.
     expect(sent[0].patch.constraints).toEqual(["allergens/soya", "g-legal/e-18"]);
-    // Then as a server from before takes it: allergens only, on the dish and on each choice.
+    // Then as a server from before takes it: allergens only, on the item and on each choice.
     expect(sent[1].patch).toEqual({
       allergens: ["soya"],
       options: [{ id: "size", nameEn: "Size", nameZh: "Size", kind: "one", choices: [{ id: "large", nameEn: "Large", nameZh: "Large", pricePence: 100, allergens: ["eggs"] }] }],
@@ -317,17 +321,19 @@ describe("a shop server from before constraints", () => {
     expect(saved.constraints).toEqual(["allergens/soya"]);
   });
 
-  it("has the allergens group alone, asked while its allergen check is on", async () => {
+  it("has the allergens group alone, asked, without asking for anything else", async () => {
+    const asked: string[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_url: string, init: RequestInit) => {
         const { query } = JSON.parse(String(init.body)) as { query: string };
-        if (query.includes("constraintGroups")) return reply({ data: null, errors: [{ message: 'Unknown field "constraintGroups" on type "Query".' }] });
-        return reply({ data: { words: { allergenCheck: false } } });
+        asked.push(query);
+        return reply({ data: null, errors: [{ message: 'Unknown field "constraintGroups" on type "Query".' }] });
       }),
     );
     const groups = await new GraphQLDanClient("http://shop.test", "token").getConstraintGroups();
-    expect(groups.map((group) => [group.id, group.on, group.locked])).toEqual([["allergens", false, true]]);
+    expect(groups.map((group) => [group.id, group.on, group.locked])).toEqual([["allergens", true, true]]);
+    expect(asked).toHaveLength(1);
   });
 });
 
@@ -395,26 +401,24 @@ describe("a shop server from before paying in person (DAN-75)", () => {
     expect(asked[asked.length - 1].query).toContain("with: cash");
   });
 
-  it("has no bills to list, and gives sales without the sums", async () => {
+  it("gives sales without the sums", async () => {
     const asked: string[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_url: string, init: RequestInit) => {
         const { query } = JSON.parse(String(init.body)) as { query: string };
         asked.push(query);
-        if (query.includes("ordersToPay")) return unknown("ordersToPay");
         if (query.includes("paidInPersonPence")) return unknown("paidInPersonPence");
         if (query.includes("cashPence")) return unknown("cashPence");
         return reply({ data: { sales: { range: "today", orderCount: 3, totalPence: 2400 } } });
       }),
     );
     const client = new GraphQLDanClient("http://shop.test", "token");
-    expect(await client.getOrdersToPay()).toEqual([]);
     const sales = await client.getSales("today");
     expect(sales.totalPence).toBe(2400);
     expect(sales.paidInPersonPence).toBeUndefined();
-    // The bills once, then sales with paid in person, with cash and card machine, and without.
-    expect(asked).toHaveLength(4);
-    expect(asked[3]).not.toContain("cashPence");
+    // Sales with paid in person, with cash and card machine, and without.
+    expect(asked).toHaveLength(3);
+    expect(asked[2]).not.toContain("cashPence");
   });
 });

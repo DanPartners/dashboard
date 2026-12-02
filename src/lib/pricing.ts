@@ -8,10 +8,10 @@ import type { Addon, AppliedAddon, ChosenOption, CreateOrderLine, MenuItem, Orde
  * staff a bill before it is sent. If the two ever disagree, the server is
  * right: an order's own figures always come from it.
  *
- * 1. A dish costs its menu price plus the prices of the options chosen. In a
+ * 1. An item costs its menu price plus the prices of the options chosen. In a
  *    "choose one" group with nothing chosen, the first choice is taken.
- * 2. Add-ons on a dish are worked out on that line: a fixed amount once for
- *    each of the dish, a percentage on the line's dishes.
+ * 2. Add-ons on an item are worked out on that line: a fixed amount once for
+ *    each of the item, a percentage on the line's items.
  * 3. Add-ons on the bill are worked out on the sum of the lines: a fixed
  *    amount once, a percentage of that sum. Never on the delivery fee, never
  *    on another bill add-on.
@@ -34,7 +34,7 @@ export function share(base: number, percent: number): number {
   return Math.trunc((exact + (exact >= 0 ? 5_000 : -5_000)) / 10_000) || 0;
 }
 
-/** Works add-ons out on a base amount, in order. `times`: how many of a dish a fixed amount is charged for (1 for a bill). */
+/** Works add-ons out on a base amount, in order. `times`: how many of an item a fixed amount is charged for (1 for a bill). */
 export function apply(base: number, times: number, addons: AppliedAddon[]): AppliedAddon[] {
   let running = Math.max(base, 0);
   return addons.map((addon) => {
@@ -71,7 +71,7 @@ export function chosen(all: Addon[], on: AddonOn, channel: Channel, ticked?: str
   return open.filter((addon) => addon.required || (ticked ? ticked.includes(addon.id) : addon.auto));
 }
 
-/** The options chosen for a dish, in the dish's own order, checked. */
+/** The options chosen for an item, in the item's own order, checked. */
 export function optionsFor(item: MenuItem, wanted: string[]): ChosenOption[] {
   const groups = item.options ?? [];
   const unknown = wanted.find((id) => !groups.some((group) => group.choices.some((choice) => choice.id === id)));
@@ -95,26 +95,26 @@ export function optionsFor(item: MenuItem, wanted: string[]): ChosenOption[] {
   });
 }
 
-/** A set meal's dishes, for the kitchen. */
+/** A set meal's items, as the order holds them. */
 export function componentsFor(item: MenuItem, menu: MenuItem[], qty: number): TicketComponent[] {
   return item.includes.map((include) => {
     const part = menu.find((entry) => entry.number === include.number);
-    if (!part) throw new DanError("bad_item", `Set ${item.number} refers to a missing dish.`);
+    if (!part) throw new DanError("bad_item", `Set ${item.number} refers to a missing item.`);
     if (part.soldOut) throw new DanError("sold_out", `${part.number} ${part.nameEn} is sold out.`);
-    return { number: part.number, nameEn: part.nameEn, nameZh: part.nameZh, qty: include.qty * qty, station: part.station };
+    return { number: part.number, nameEn: part.nameEn, nameZh: part.nameZh, qty: include.qty * qty };
   });
 }
 
-/** One line of an order as the menu has the dish now, with the options chosen. Its add-ons are put on by `withAddons`. */
+/** One line of an order as the menu has the item now, with the options chosen. Its add-ons are put on by `withAddons`. */
 export function lineFromMenu(number: number, qty: number, options: string[], menu: MenuItem[]): OrderLine {
   if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) throw new DanError("invalid", "Quantity must be between 1 and 99.");
   const item = menu.find((entry) => entry.number === number);
-  // A draft is not for sale: the server answers as if there were no such dish.
-  if (!item || item.draft) throw new DanError("unknown_item", `No dish with number ${number}.`);
+  // A draft is not for sale: the server answers as if there were no such item.
+  if (!item || item.draft) throw new DanError("unknown_item", `No item with number ${number}.`);
   if (item.soldOut) throw new DanError("sold_out", `${item.number} ${item.nameEn} is sold out.`);
   const picked = optionsFor(item, options);
   const unitPricePence = item.pricePence + picked.reduce((sum, option) => sum + option.pricePence, 0);
-  if (unitPricePence < 0) throw new DanError("invalid", "Those options take the dish below nothing.");
+  if (unitPricePence < 0) throw new DanError("invalid", "Those options take the item below nothing.");
   return {
     itemId: item.id,
     number: item.number,
@@ -122,7 +122,6 @@ export function lineFromMenu(number: number, qty: number, options: string[], men
     nameZh: item.nameZh,
     qty,
     unitPricePence,
-    station: item.station,
     kind: item.kind,
     components: item.kind === "set" ? componentsFor(item, menu, qty) : [],
     options: picked,
@@ -130,17 +129,17 @@ export function lineFromMenu(number: number, qty: number, options: string[], men
   };
 }
 
-/** Puts add-ons on a line, worked out on its dishes. */
+/** Puts add-ons on a line, worked out on its items. */
 export function withAddons(line: OrderLine, addons: AppliedAddon[]): OrderLine {
   return { ...line, addons: apply(line.qty * line.unitPricePence, line.qty, addons) };
 }
 
-/** What a line comes to: the dishes (options included) and its add-ons. */
+/** What a line comes to: the items (options included) and its add-ons. */
 export function lineTotal(line: Pick<OrderLine, "qty" | "unitPricePence" | "addons">): number {
   return line.qty * line.unitPricePence + (line.addons ?? []).reduce((sum, addon) => sum + addon.amountPence, 0);
 }
 
-/** What tells one line of a dish from another: its choices and its add-ons. */
+/** What tells one line of an item from another: its choices and its add-ons. */
 export function lineSignature(line: Pick<OrderLine, "number" | "options" | "addons">): string {
   const choices = (line.options ?? []).map((option) => option.choiceId).sort();
   const addons = (line.addons ?? []).map((addon) => addon.id).sort();
@@ -161,9 +160,9 @@ export function bill(lines: OrderLine[], addons: AppliedAddon[]): Priced {
   return { lines, addons: applied, totalPence };
 }
 
-/** Prices a new order: the dishes asked for, with their options, and the add-ons that apply where it is being created. */
+/** Prices a new order: the items asked for, with their options, and the add-ons that apply where it is being created. */
 export function price(lines: CreateOrderLine[], billAddons: string[] | undefined, menu: MenuItem[], all: Addon[], channel: Channel): Priced {
-  if (lines.length === 0) throw new DanError("invalid", "Add a dish before sending.");
+  if (lines.length === 0) throw new DanError("invalid", "Add an item before sending.");
   if (lines.length > MAX_LINES) throw new DanError("invalid", "That order has too many lines.");
   const priced = lines.map((wanted) => {
     const line = lineFromMenu(wanted.number, wanted.qty, wanted.options ?? [], menu);

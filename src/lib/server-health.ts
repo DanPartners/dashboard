@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { DanError } from "./errors";
 import { checkCloud, GraphQLDanClient, pingServer } from "./graphql-client";
 import { linkFrom, serverInUse, type Link, type ServerName } from "./server-links";
-import type { PrinterStatus, Session, SyncStatus } from "./types";
+import type { Session, SyncStatus } from "./types";
 
 /** How often both servers are checked while all is well. */
 export const CHECK_EVERY_MS = 10_000;
@@ -21,8 +21,6 @@ export type Servers = {
   sync: SyncStatus | null;
   /** When the shop server last reported a sync, kept while it is not answering. */
   lastSyncedAt: string | null;
-  /** The shop's printers, from the shop server (which prints). Empty when it is not answering. */
-  printers: PrinterStatus[];
   inUse: ServerName;
   /**
    * The shop server's shop lives in the Dan cloud (DAN-34): its settings are
@@ -32,7 +30,7 @@ export type Servers = {
   settingsInCloud: boolean;
 };
 
-const STARTING: Servers = { shop: "checking", cloud: "checking", sync: null, lastSyncedAt: null, printers: [], inUse: "shop", settingsInCloud: false };
+const STARTING: Servers = { shop: "checking", cloud: "checking", sync: null, lastSyncedAt: null, inUse: "shop", settingsInCloud: false };
 
 /** A shop server from DAN-34 on, with a key: its sync report says whether it is connected. */
 export function settingsInCloudFrom(sync: SyncStatus | null): boolean {
@@ -143,13 +141,7 @@ export function useServerHealth(session: Session | null): Servers {
       const cloudUp = cloudHome ? shopUp : cloudChecked;
       // An older shop server has no sync report: treated as nothing to wait for.
       const shopClient = shopUp && token && !cloudHome ? new GraphQLDanClient(serverUrl, token) : null;
-      const [sync, printers] = shopClient
-        ? await Promise.all([
-            shopClient.getSyncStatus().catch(() => null),
-            // A shop server from before printing has no print status: none to show.
-            shopClient.getPrintStatus().catch(() => []),
-          ])
-        : [null, []];
+      const sync = shopClient ? await shopClient.getSyncStatus().catch(() => null) : null;
       if (cancelled) return;
       shopMisses = shopUp ? 0 : shopMisses + 1;
       shopGood = shopUp ? shopGood + 1 : 0;
@@ -175,12 +167,11 @@ export function useServerHealth(session: Session | null): Servers {
         cloud: cloudUrl ? linkFrom(cloudMisses, true) : "not_set",
         sync,
         lastSyncedAt,
-        printers,
         inUse,
         settingsInCloud,
       });
-      // Sooner while something is wrong, a printer included, so a fix shows quickly.
-      const soon = shopMisses > 0 || inUse === "cloud" || printers.some((printer) => printer.failing);
+      // Sooner while something is wrong, so a fix shows quickly.
+      const soon = shopMisses > 0 || inUse === "cloud";
       timer = window.setTimeout(() => void check(), soon ? CHECK_SOON_MS : CHECK_EVERY_MS);
     };
     void check();

@@ -1,10 +1,44 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addDish, openTill, placeOrder } from "./create-order";
 
 /*
- * Ticket sounds in the demo (kept in this browser). The pages record what
- * they play in window.__danSounds; the tests read that.
+ * The new-order sound in the demo (kept in this browser), DAN-93: one 叮 on
+ * the Orders page when an order reaches New for the first time. The pages
+ * record what they play in window.__danSounds; the tests read that.
  */
-const played = (page: Page) => page.evaluate(() => ((window as unknown as { __danSounds?: { key: string; sound: string; place: string }[] }).__danSounds ?? []).slice());
+/**
+ * The browser keeps sound off until a real tap on the page, as a tablet's does. Chromium counts
+ * Playwright's own checks on a page as a tap, so whether a page starts with sound allowed would
+ * depend on timing: here sound waits for a real tap or key press (a click, a tap or a key in a
+ * test) on each page, whatever the browser would allow.
+ */
+function soundWaitsForATap() {
+  let tapped = false;
+  const tap = (event: Event) => {
+    if (event.isTrusted) tapped = true;
+  };
+  window.addEventListener("pointerdown", tap, true);
+  window.addEventListener("keydown", tap, true);
+  const state = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, "state")!.get!;
+  const resume = AudioContext.prototype.resume;
+  Object.defineProperty(AudioContext.prototype, "state", {
+    configurable: true,
+    get(this: AudioContext) {
+      return tapped ? state.call(this) : "suspended";
+    },
+  });
+  AudioContext.prototype.resume = function (this: AudioContext) {
+    return tapped ? resume.call(this) : Promise.resolve();
+  };
+}
+
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(soundWaitsForATap);
+});
+
+const played = (page: Page) => page.evaluate(() => ((window as unknown as { __danSounds?: { key: string }[] }).__danSounds ?? []).slice());
+/** The test's own orders that played (the demo's timer may add its own). */
+const ours = async (...pages: Page[]) => (await Promise.all(pages.map(played))).flat().map((entry) => entry.key.split("|")[0]).filter((id) => id.startsWith("e2e-")).sort();
 
 /** Another tab on the same device puts an online order on the board, as the demo's own timer would. */
 async function arrive(page: Page, number: number) {
@@ -14,99 +48,125 @@ async function arrive(page: Page, number: number) {
     state.demoState.orders.unshift({
       id: `e2e-${n}`, number: n, createdAt: now, source: "online", fulfilment: "collection", status: "new",
       customerName: "Test", phone: "", address: "", notes: "", table: null, totalPence: 390, payment: { method: "card", status: "paid" },
-      lines: [{ itemId: "item-81", number: 81, nameEn: "Egg fried rice", nameZh: "蛋炒飯", qty: 1, unitPricePence: 390, station: "rice", kind: "dish", components: [] }],
+      lines: [{ itemId: "item-81", number: 81, nameEn: "Egg fried rice", nameZh: "蛋炒飯", qty: 1, unitPricePence: 390, kind: "item", components: [] }],
       column: "new", columnAt: now,
     });
     localStorage.setItem("dan.v1", JSON.stringify(state));
   }, number);
 }
 
-test("the kitchen 叮 plays once per new ticket, once per tablet, and never on a reload; pass and counter stay quiet", async ({ context }) => {
-  const kitchen = await context.newPage();
-  await kitchen.goto("/");
-  await kitchen.evaluate(() => localStorage.clear());
-  await kitchen.goto("/shop/orders?demo=1");
-  await expect(kitchen.getByRole("heading", { name: "Orders" })).toBeVisible();
-  // The counter has no sound by default: no control offered there.
-  await expect(kitchen.getByTestId("sounds-off")).toHaveCount(0);
-  await kitchen.goto("/shop/kitchen");
-  await expect(kitchen.getByTestId("sounds-off")).toContainText("Ticket sounds are off on this screen");
-  await kitchen.getByTestId("sounds-enable").click();
-  await expect(kitchen.getByTestId("sounds-on")).toHaveAttribute("data-unlocked", "true");
+async function openOrders(page: Page) {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/shop/orders?demo=1");
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+}
 
-  // A second kitchen view on the same tablet, and the pass.
+const ticket = (page: Page, number: number) => page.locator("article[data-order-id]", { hasText: `#${number}` });
+
+test("a new order plays one 叮 on the Orders page by default, once per device; moves, manual orders, presets and reloads stay quiet", async ({ context }) => {
+  test.setTimeout(90_000);
+  const orders = await context.newPage();
+  await openOrders(orders);
+  // On by default. The browser wants a tap first, and the page says so in one line.
+  await expect(orders.getByTestId("sounds-blocked")).toHaveText("Tap anywhere to turn on the new-order sound.");
+  const mute = orders.getByTestId("sounds-mute").filter({ visible: true });
+  await expect(mute).toHaveAttribute("data-unlocked", "false");
+  await expect(mute).toHaveAccessibleName("Mute the new-order sound");
+  await orders.getByRole("heading", { name: "Orders" }).click();
+  await expect(mute).toHaveAttribute("data-unlocked", "true");
+  await expect(orders.getByTestId("sounds-blocked")).toHaveCount(0);
+
+  // A second Orders tab on the same device, and a tab on another page.
   const second = await context.newPage();
-  await second.goto("/shop/kitchen");
-  await second.getByTestId("sounds-on").click();
-  await expect(second.getByTestId("sounds-on")).toHaveAttribute("data-unlocked", "true");
-  const pass = await context.newPage();
-  await pass.goto("/shop/pass");
-  await expect(pass.getByTestId("sounds-off")).toHaveCount(0);
-
-  // Two tickets arrive together: two 叮, 400 ms apart, on one of the two kitchen tabs only.
+  await second.goto("/shop/orders");
+  await second.getByRole("heading", { name: "Orders" }).click();
+  await expect(second.getByTestId("sounds-mute").filter({ visible: true })).toHaveAttribute("data-unlocked", "true");
   const writer = await context.newPage();
   await writer.goto("/shop/menu");
+
+  // Two orders arrive together: two 叮, on one of the two Orders tabs only, and nothing off the Orders page.
   await arrive(writer, 9001);
   await arrive(writer, 9002);
-  await expect(async () => {
-    const all = [...(await played(kitchen)), ...(await played(second))];
-    expect(all.map((entry) => entry.key.split("|")[0]).sort()).toEqual(["e2e-9001", "e2e-9002"]);
-    expect(all.every((entry) => entry.sound === "ding" && entry.place === "kitchen")).toBe(true);
-  }).toPass({ timeout: 10_000 });
-  expect(await played(pass)).toEqual([]);
+  await expect(async () => expect(await ours(orders, second)).toEqual(["e2e-9001", "e2e-9002"])).toPass({ timeout: 10_000 });
+  expect(await ours(writer)).toEqual([]);
 
-  // A reload replays nothing; the choice to hear sounds is kept.
-  await kitchen.reload();
-  await expect(kitchen.getByTestId("sounds-on")).toBeVisible();
-  await kitchen.mouse.click(5, 5);
-  await kitchen.waitForTimeout(1500);
-  expect(await played(kitchen)).toEqual([]);
+  // Accepted into Preparing on the other tab, then moved back into New by the owner on the order's own
+  // page: the same order, so no sound.
+  await ticket(second, 9001).getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(second.locator("section[data-column='preparing']").locator("article", { hasText: "#9001" })).toBeVisible();
+  await ticket(second, 9001).getByTestId("docket-edit").click();
+  const screen = second.getByTestId("order-screen").filter({ visible: true });
+  await screen.getByTestId("order-open-move").click();
+  const move = screen.getByTestId("order-move");
+  await move.getByTestId("move-column").selectOption("new");
+  await move.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(move.getByTestId("move-status")).toHaveText("Moved. It is in the record of changes.");
+  await expect(orders.locator("section[data-column='new']").locator("article", { hasText: "#9001" })).toBeVisible();
+
+  // A manual order starts in Preparing: no sound either.
+  await openTill(second);
+  await addDish(second, 81);
+  await placeOrder(second);
+  const manual = (await second.getByTestId("order-sent-view").filter({ visible: true }).getAttribute("href"))!.split("/").pop()!;
+
+  // The owner picks the other column preset (on the third tab): tickets move to Imported, silently.
+  await writer.goto("/shop/settings/flow");
+  await writer.getByTestId("board-preset-own_till").click();
+  await expect(writer.getByTestId("board-message")).toHaveText("Saved. Every screen now shows these columns.");
+  await expect(orders.locator("section[data-column='imported']")).toBeVisible();
+  await orders.waitForTimeout(1500);
+  expect(await ours(orders, second)).toEqual(["e2e-9001", "e2e-9002"]);
+  const keys = [...(await played(orders)), ...(await played(second))].map((entry) => entry.key);
+  expect(keys.some((key) => key.startsWith(`${manual}|`))).toBe(false);
+
+  // A reload replays nothing.
+  await orders.reload();
+  await orders.getByRole("heading", { name: "Orders" }).click();
+  await expect(orders.getByTestId("sounds-mute").filter({ visible: true })).toHaveAttribute("data-unlocked", "true");
+  await orders.waitForTimeout(1500);
+  expect(await ours(orders)).toEqual([]);
 });
 
-test("the owner adds a sound for a column kind; a preset change that moves tickets stays quiet; reset brings back only the 叮", async ({ context }) => {
-  const owner = await context.newPage();
-  await owner.goto("/");
-  await owner.evaluate(() => localStorage.clear());
-  await owner.goto("/shop/orders?demo=1");
-  await expect(owner.getByRole("heading", { name: "Orders" })).toBeVisible();
+test("muting on this device plays nothing and survives a reload; turning it on again plays the next order", async ({ context }) => {
+  const orders = await context.newPage();
+  await openOrders(orders);
+  await orders.getByTestId("sounds-mute").filter({ visible: true }).click();
+  const unmute = orders.getByTestId("sounds-unmute").filter({ visible: true });
+  await expect(unmute).toHaveAccessibleName("Turn the new-order sound on");
+  // Muted: nothing to ask the browser for.
+  await expect(orders.getByTestId("sounds-blocked")).toHaveCount(0);
+  await orders.reload();
+  await expect(unmute).toBeVisible();
+  await expect(orders.getByTestId("sounds-blocked")).toHaveCount(0);
 
-  // A chime in the kitchen when a ticket enters any in-progress column.
-  await owner.goto("/shop/settings/flow");
-  await owner.getByRole("button", { name: "Add a sound" }).click();
-  await owner.getByLabel("When 2").selectOption("role:in_progress");
-  await owner.getByLabel("Kitchen 2").check();
-  await owner.getByLabel("Pass 2").uncheck();
-  await owner.getByRole("button", { name: "Save sounds" }).click();
-  await expect(owner.getByTestId("sounds-message")).toHaveText("Sounds saved. Every tablet follows.");
-  await owner.reload();
-  await expect(owner.getByLabel("When 2")).toHaveValue("role:in_progress");
+  const writer = await context.newPage();
+  await writer.goto("/shop/menu");
+  await arrive(writer, 9101);
+  await expect(ticket(orders, 9101)).toBeVisible();
+  await orders.waitForTimeout(1500);
+  expect(await ours(orders)).toEqual([]);
 
-  const kitchen = await context.newPage();
-  await kitchen.goto("/shop/kitchen");
-  await kitchen.getByTestId("sounds-enable").click();
-  await expect(kitchen.getByTestId("sounds-on")).toHaveAttribute("data-unlocked", "true");
+  // On again: the tap that turns it on lets the browser play, and the next order sounds.
+  await unmute.click();
+  await expect(orders.getByTestId("sounds-mute").filter({ visible: true })).toHaveAttribute("data-unlocked", "true");
+  await arrive(writer, 9102);
+  await expect(async () => expect(await ours(orders)).toEqual(["e2e-9102"])).toPass({ timeout: 10_000 });
+});
 
-  // Staff accept a new order on the counter: it enters Preparing, and the kitchen hears the chime.
-  await owner.goto("/shop/orders");
-  const ticket = owner.locator("section[data-column='new'] article").first();
-  const number = (await ticket.getByTestId("docket-number").textContent())!;
-  await ticket.getByRole("button", { name: "Accept", exact: true }).click();
-  await expect(owner.locator("section[data-column='preparing'] article", { hasText: number })).toBeVisible();
-  await expect(async () => expect((await played(kitchen)).map((entry) => entry.sound)).toEqual(["chime"])).toPass({ timeout: 10_000 });
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  // The owner picks the other column preset: the ticket moves to Imported (still in progress), silently.
-  await owner.goto("/shop/settings/flow");
-  await owner.getByTestId("board-preset-own_till").click();
-  await expect(owner.getByTestId("board-message")).toHaveText("Saved. Every screen now shows these columns.");
-  await expect(kitchen.getByTestId("kitchen-ticket").filter({ hasText: number })).toHaveAttribute("aria-label", /Imported/);
-  await kitchen.waitForTimeout(1500);
-  expect((await played(kitchen)).map((entry) => entry.sound)).toEqual(["chime"]);
-
-  // Reset asks for a second tap, then only the kitchen 叮 is left.
-  await owner.getByTestId("sounds-reset").click();
-  await expect(owner.getByTestId("sounds-reset")).toHaveText("Tap again to confirm");
-  await owner.getByTestId("sounds-reset").click();
-  await expect(owner.getByTestId("sounds-message")).toHaveText("Sounds are back to the kitchen 叮 only.");
-  await expect(owner.getByTestId("sound-list").locator("li")).toHaveCount(1);
-  await expect(owner.getByLabel("When 1")).toHaveValue("role:incoming");
+  test("the mute is in the Orders page's one row, big enough to tap", async ({ page }) => {
+    await openOrders(page);
+    const mute = page.getByTestId("orders-row").getByTestId("sounds-mute");
+    await expect(mute).toBeVisible();
+    const box = (await mute.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    // The one-line notice sits above the row until the first tap.
+    await expect(page.getByTestId("sounds-blocked")).toBeVisible();
+    await page.getByRole("heading", { name: "Orders" }).tap();
+    await expect(page.getByTestId("sounds-blocked")).toHaveCount(0);
+  });
 });

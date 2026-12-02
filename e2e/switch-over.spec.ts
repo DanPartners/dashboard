@@ -63,7 +63,7 @@ test("the counter carries on through the cloud while the shop server is down, th
   await addDish(page, 81, 2);
   // Saying whether it is paid sends it (DAN-75, DAN-91).
   await placeOrder(page);
-  await expect(page.getByText(/Sent to the kitchen/)).toBeVisible();
+  await expect(page.getByText(/Order placed/)).toBeVisible();
 
   // With the shop server away, the cloud numbers it from 9001.
   await page.getByRole("link", { name: /^Orders/ }).click();

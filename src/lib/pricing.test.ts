@@ -5,7 +5,7 @@ import { MockDanServer } from "./mock-server";
 import { applyEdit, lineChanges } from "./order-edit";
 import { lineDetail, lineSignature, lineTotal, price, share, type Channel } from "./pricing";
 import { createSeedState } from "./seed";
-import { billLines, ticketSections } from "./ticket";
+import { billLines, lineDetails } from "./ticket";
 import type { Addon, CreateOrderLine, MenuItem, OptionGroup } from "./types";
 
 /**
@@ -407,16 +407,22 @@ describe("the demo shop, with options and add-ons", () => {
     expect([record[1].totalBeforePence, record[1].totalAfterPence]).toEqual([3_289, 3_000]);
   });
 
-  it("shows what was chosen on the ticket, and the bill's add-ons above the total", async () => {
+  it("shows what was chosen on each line, a set meal's parts, and the bill's add-ons above the total", async () => {
     const { server } = await shop();
     const placed = await server.createOrder({ ...order, lines: [wanted(81, 1, ["large"], ["sauce"]), wanted(81, 1, ["large"], ["sauce"]), wanted(81, 1, [], []), wanted(201, 1, [], ["sauce"])] });
-    const rice = ticketSections(placed, (await server.getStations())).flatMap((section) => section.lines).filter((line) => line.number === 81);
-    expect(rice.map((line) => [line.qty, line.details.map((detail) => `${detail.addon ? "+ " : ""}${detail.nameEn}`)])).toEqual([
-      // Two taken the same way are one line of two.
-      [2, ["Large", "+ Extra sauce"]],
-      [1, ["Regular"]],
-      // The set meal's rice, with what was put on the set.
-      [1, ["+ Extra sauce"]],
+    expect(placed.lines.map((line) => [line.number, line.qty, lineDetails(line).map((detail) => `${detail.addon ? "+ " : ""}${detail.nameEn}`)])).toEqual([
+      [81, 1, ["Large", "+ Extra sauce"]],
+      [81, 1, ["Large", "+ Extra sauce"]],
+      [81, 1, ["Regular"]],
+      // The set meal, with what was put on the set.
+      [201, 1, ["+ Extra sauce"]],
+    ]);
+    // The set meal's parts, as the docket's quiet line under the set shows them.
+    expect(placed.lines.find((line) => line.number === 201)!.components.map((part) => [part.number, part.qty])).toEqual([
+      [25, 1],
+      [81, 1],
+      [2, 1],
+      [90, 1],
     ]);
     expect(billLines(placed)).toEqual([{ id: "service", nameEn: "Service charge", nameZh: "service", rate: "10%", amount: "£2.86" }]);
   });

@@ -1,15 +1,14 @@
-import { isPaidInPerson, openBills, staffPayment } from "./paying";
+import { isPaidInPerson, staffPayment } from "./paying";
 import { ALLERGENS_GROUP, allergensGroup, allergensOf, carried, checkGroups, known, normalizeGroups, type ConstraintGroup, type GroupDraft } from "./constraints";
 import { applyEdit, cancelPlan, courierBooked, type Applied, type OrderEdit, type OrderEditInput } from "./order-edit";
 import { historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
-import { checkPlaces, checkTriggers, DEFAULT_TRIGGERS, normalizeTriggers, onlyOn, type Triggers } from "./triggers";
-import { checkViews, followBoard, normalizeViews, restaurantViews, type View } from "./views";
 import { boardFor, columnOf, nextAfter, normalizeBoard, planMoves, roleOf, startFor, statusAfter, statusOf, type Board, type BoardPreset, type PlannedMove } from "./board";
 import { bankIsEmpty, checkedBank, checkOrdering, normalizeSetup, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "./ordering";
 import { checkAddons, checkOptions, checkTargets, normalizeAddons, pruneAddons } from "./addons";
 import { DanError } from "./errors";
 import { phoneDigits } from "./format";
 import { price } from "./pricing";
+import { takesOnline } from "./online-drafts";
 import { summarizeSales } from "./sales";
 import {
   API_VERSION,
@@ -44,11 +43,8 @@ import type {
   Shop,
   ShopPatch,
   StaffMember,
-  Station,
 } from "./types";
-import { ALLERGENS, DEFAULT_STATIONS, FULFILMENTS, ORDER_SOURCES, ORDER_STATUSES } from "./types";
-import { checkRemovals, checkStations, normalizeStations } from "./stations";
-import { MAX_WORD, normalizeWords, RESTAURANT_WORDS, WORD_FIELDS, type Words, type WordsInput } from "./words";
+import { ALLERGENS, FULFILMENTS, ORDER_SOURCES, ORDER_STATUSES } from "./types";
 
 const NEXT_STATUS: Record<OrderStatus, OrderStatus | null> = {
   new: "preparing",
@@ -130,10 +126,10 @@ export class MockDanServer implements DanClient {
 
   updateMenuItem(id: string, patch: MenuItemPatch): Promise<MenuItem> {
     const index = this.state.items.findIndex((item) => item.id === id);
-    if (index < 0) return Promise.reject(new DanError("not_found", "That dish is not on the menu."));
+    if (index < 0) return Promise.reject(new DanError("not_found", "That item is not on the menu."));
     const current = this.state.items[index];
     const next: MenuItem = { ...current, ...patch, id: current.id, includes: current.includes, kind: current.kind };
-    // A dish with one name for both languages keeps one name when it is renamed.
+    // An item with one name for both languages keeps one name when it is renamed.
     next.nameEn = next.nameEn.trim();
     next.nameZh = next.nameZh.trim();
     const mirrored = current.nameEn === current.nameZh;
@@ -141,20 +137,16 @@ export class MockDanServer implements DanClient {
     if (!next.nameEn) next.nameEn = next.nameZh;
 
     if (!Number.isInteger(next.number) || next.number < 1 || next.number > 999) {
-      return Promise.reject(new DanError("invalid", "Dish numbers run from 1 to 999."));
+      return Promise.reject(new DanError("invalid", "Item numbers run from 1 to 999."));
     }
     if (this.state.items.some((item) => item.id !== id && item.number === next.number)) {
       return Promise.reject(new DanError("duplicate_number", "That number is already on the menu."));
     }
     if (!next.nameEn) {
-      return Promise.reject(new DanError("invalid", "A dish needs a name."));
+      return Promise.reject(new DanError("invalid", "An item needs a name."));
     }
     if (!Number.isInteger(next.pricePence) || next.pricePence < 0 || next.pricePence > 100_000) {
       return Promise.reject(new DanError("invalid", "Check the price."));
-    }
-    next.station = (next.station ?? "").trim();
-    if (next.station !== current.station && next.station && !this.stations().some((station) => station.id === next.station)) {
-      return Promise.reject(new DanError("invalid", "Choose one of the shop's stations."));
     }
     if (!this.state.categories.some((category) => category.id === next.categoryId)) {
       return Promise.reject(new DanError("invalid", "Choose a category."));
@@ -173,7 +165,7 @@ export class MockDanServer implements DanClient {
 
     next.descriptionEn = next.descriptionEn.trim();
     try {
-      // Checked against the price as it will be: no way of choosing may take the dish below nothing.
+      // Checked against the price as it will be: no way of choosing may take the item below nothing.
       next.options = checkOptions(next, next.options ?? []);
     } catch (error) {
       return Promise.reject(error);
@@ -194,7 +186,6 @@ export class MockDanServer implements DanClient {
       nameZh,
       descriptionEn: (input.descriptionEn ?? "").trim(),
       pricePence: input.pricePence,
-      station: input.station?.trim() ?? (this.stations().some((station) => station.id === "counter") ? "counter" : ""),
       allergens: [...new Set(input.allergens ?? [])],
       constraints: [...new Set(input.constraints ?? carried({ allergens: input.allergens ?? [] }))],
       soldOut: false,
@@ -203,17 +194,17 @@ export class MockDanServer implements DanClient {
       includes: [],
     };
     if (!Number.isInteger(item.number) || item.number < 1 || item.number > 999) {
-      return Promise.reject(new DanError("invalid", "Dish numbers run from 1 to 999."));
+      return Promise.reject(new DanError("invalid", "Item numbers run from 1 to 999."));
     }
     if (this.state.items.some((other) => other.number === item.number)) {
       return Promise.reject(new DanError("duplicate_number", "That number is already on the menu."));
     }
-    if (!item.nameEn) return Promise.reject(new DanError("invalid", "A dish needs a name."));
+    if (!item.nameEn) return Promise.reject(new DanError("invalid", "An item needs a name."));
     if (!Number.isInteger(item.pricePence) || item.pricePence < 0 || item.pricePence > 100_000) {
       return Promise.reject(new DanError("invalid", "Check the price."));
     }
-    if ((item.station && !this.stations().some((station) => station.id === item.station)) || item.allergens.some((allergen) => !ALLERGENS.includes(allergen))) {
-      return Promise.reject(new DanError("invalid", "Check the station and allergens."));
+    if (item.allergens.some((allergen) => !ALLERGENS.includes(allergen))) {
+      return Promise.reject(new DanError("invalid", "Check the allergens."));
     }
     if (!this.state.categories.some((category) => category.id === item.categoryId)) {
       return Promise.reject(new DanError("invalid", "Choose a category."));
@@ -233,11 +224,11 @@ export class MockDanServer implements DanClient {
 
   deleteMenuItem(id: string): Promise<void> {
     const item = this.state.items.find((entry) => entry.id === id);
-    if (!item) return Promise.reject(new DanError("not_found", "That dish is not on the menu."));
+    if (!item) return Promise.reject(new DanError("not_found", "That item is not on the menu."));
     const set = this.state.items.find((other) => other.id !== id && other.includes.some((part) => part.number === item.number));
     if (set) {
       return Promise.reject(
-        new DanError("in_a_set", `Dish ${item.number} is part of set meal ${set.number} (${set.nameEn}). Change the set meal first.`),
+        new DanError("in_a_set", `Item ${item.number} is part of set meal ${set.number} (${set.nameEn}). Change the set meal first.`),
       );
     }
     this.state.items = this.state.items.filter((entry) => entry.id !== id);
@@ -275,7 +266,7 @@ export class MockDanServer implements DanClient {
       return Promise.reject(new DanError("not_found", "That category is not on the menu."));
     }
     const holds = this.state.items.filter((item) => item.categoryId === id).length;
-    if (holds > 0) return Promise.reject(new DanError("category_not_empty", `Move or remove its ${holds} dishes first.`));
+    if (holds > 0) return Promise.reject(new DanError("category_not_empty", `Move or remove its ${holds} items first.`));
     this.state.categories = this.state.categories.filter((entry) => entry.id !== id);
     this.state.addons = pruneAddons(this.addons(), this.state.categories, this.state.items);
     return Promise.resolve();
@@ -303,86 +294,26 @@ export class MockDanServer implements DanClient {
     return Promise.resolve(clone(next));
   }
 
-  private stations(): Station[] {
-    return normalizeStations(this.state.stations, DEFAULT_STATIONS);
-  }
-
-  getStations(): Promise<Station[]> {
-    return Promise.resolve(clone(this.stations()));
-  }
-
-  /** The whole list, in order. A station still on dishes cannot go. */
-  updateStations(stations: Station[]): Promise<Station[]> {
-    try {
-      const next = checkStations(stations);
-      checkRemovals(this.stations(), next, this.state.items);
-      this.state.stations = next;
-      return Promise.resolve(clone(next));
-    } catch (error) {
-      return Promise.reject(error);
-    }
-  }
-
-  /** The restaurant's words with what the owner changed. */
-  private words(): Words {
-    const changes = this.state.words ?? {};
-    return { ...normalizeWords({ ...RESTAURANT_WORDS, ...changes }), custom: Object.keys(changes).length > 0 };
-  }
-
-  getWords(): Promise<Words> {
-    return Promise.resolve(clone(this.words()));
-  }
-
-  /** A word left out is unchanged; an empty one goes back to the restaurant's. */
-  updateWords(input: WordsInput): Promise<Words> {
-    const changes: NonNullable<DemoState["words"]> = { ...(this.state.words ?? {}) };
-    for (const field of WORD_FIELDS) {
-      const value = input[field];
-      if (value === undefined) continue;
-      const word = value.trim().replace(/\s+/g, " ");
-      if ([...word].length > MAX_WORD) return Promise.reject(new DanError("word_too_long", `A word is at most ${MAX_WORD} characters.`));
-      if (!word || word === RESTAURANT_WORDS[field]) delete changes[field];
-      else changes[field] = word;
-    }
-    if (typeof input.allergenCheck === "boolean") {
-      if (input.allergenCheck === RESTAURANT_WORDS.allergenCheck) delete changes.allergenCheck;
-      else changes.allergenCheck = input.allergenCheck;
-    }
-    this.state.words = changes;
-    return Promise.resolve(clone(this.words()));
-  }
-
-  resetWords(): Promise<Words> {
-    this.state.words = {};
-    return Promise.resolve(clone(this.words()));
-  }
-
   private addons(): Addon[] {
     return normalizeAddons(this.state.addons);
   }
 
-  /** The shop's groups of constraints (DAN-69): allergens, asked while the allergen check is on, then its own. */
+  /** The shop's groups of constraints (DAN-69): allergens, on unless the owner switched them off, then its own. */
   private constraintGroups(): ConstraintGroup[] {
     const kept = this.state.constraints;
-    return [allergensGroup(this.words().allergenCheck, kept?.allergensAsk), ...normalizeGroups(kept?.groups, true).filter((group) => !group.locked)];
+    return [allergensGroup(kept?.allergensOn ?? true, kept?.allergensAsk), ...normalizeGroups(kept?.groups).filter((group) => !group.locked)];
   }
 
   getConstraintGroups(): Promise<ConstraintGroup[]> {
     return Promise.resolve(clone(this.constraintGroups()));
   }
 
-  /** The whole list of the shop's own groups. A group or entry left out is gone from every dish and choice. */
+  /** The whole list of the shop's own groups. A group or entry left out is gone from every item and choice. */
   saveConstraintGroups(drafts: GroupDraft[]): Promise<ConstraintGroup[]> {
     try {
       const before = this.constraintGroups();
       const { own, allergens } = checkGroups(drafts, before);
-      this.state.constraints = { groups: own, allergensAsk: allergens?.ask ?? before[0].ask };
-      if (allergens && allergens.on !== before[0].on) {
-        const changes = { ...(this.state.words ?? {}) };
-        if (allergens.on === RESTAURANT_WORDS.allergenCheck) delete changes.allergenCheck;
-        else changes.allergenCheck = allergens.on;
-        this.state.words = changes;
-      }
+      this.state.constraints = { groups: own, allergensAsk: allergens?.ask ?? before[0].ask, allergensOn: allergens?.on ?? before[0].on };
       const now = this.constraintGroups();
       const keep = <T extends { constraints?: string[]; allergens: MenuItem["allergens"] }>(thing: T): T => {
         const constraints = known(carried(thing), now);
@@ -561,9 +492,8 @@ export class MockDanServer implements DanClient {
     if (input.source === "online" && !this.opening().open) {
       return Promise.reject(new DanError("not_taking_orders", "This shop is closed for now. Please try again later."));
     }
-    if (input.source === "online") {
-      const allowed = input.table ? rules.table : input.fulfilment === "delivery" ? rules.delivery : rules.collection;
-      if (!allowed) return Promise.reject(new DanError("method_off", "This shop is not taking that kind of order."));
+    if (input.source === "online" && !takesOnline(rules, input)) {
+      return Promise.reject(new DanError("method_off", "This shop is not taking that kind of order."));
     }
     const table = input.table?.split(/\s+/).filter(Boolean).join(" ") || null;
     if (table && ([...table].length > 10 || !/^[\p{L}\p{N} -]+$/u.test(table))) {
@@ -578,7 +508,7 @@ export class MockDanServer implements DanClient {
         return Promise.reject(error);
       }
     }
-    // Priced by the one rule, as the shop server does: options, then add-ons on dishes, then on the bill.
+    // Priced by the one rule, as the shop server does: options, then add-ons on items, then on the bill.
     let priced;
     try {
       priced = price(input.lines, input.addons, this.state.items, this.addons(), input.source === "online" ? "online" : "local");
@@ -614,55 +544,6 @@ export class MockDanServer implements DanClient {
     return Promise.resolve(clone(order));
   }
 
-  /** Only where they can still play: a view that has gone takes its sounds with it. */
-  getTriggers(): Promise<Triggers> {
-    return Promise.resolve(clone(onlyOn(normalizeTriggers(this.state.triggers), this.views().map((view) => view.id))));
-  }
-
-  /** The demo signs in as the owner; the same checks as the shop server. */
-  updateTriggers(triggers: Triggers): Promise<Triggers> {
-    try {
-      const next = checkTriggers(triggers);
-      checkPlaces(next, this.views().map((view) => view.id));
-      this.state.triggers = next;
-      return Promise.resolve(clone(next));
-    } catch (error) {
-      return Promise.reject(error);
-    }
-  }
-
-  resetTriggers(): Promise<Triggers> {
-    const next = onlyOn(DEFAULT_TRIGGERS, this.views().map((view) => view.id));
-    this.state.triggers = clone(next);
-    return Promise.resolve(clone(next));
-  }
-
-  private views(): View[] {
-    return normalizeViews(this.state.views, normalizeBoard(this.state.board));
-  }
-
-  getViews(): Promise<View[]> {
-    return Promise.resolve(clone(this.views()));
-  }
-
-  /** The demo signs in as the owner; the same checks as the shop server. */
-  updateViews(views: View[]): Promise<View[]> {
-    try {
-      const next = checkViews(views, normalizeBoard(this.state.board));
-      this.state.views = next;
-      return Promise.resolve(clone(next));
-    } catch (error) {
-      return Promise.reject(error);
-    }
-  }
-
-  /** The demo is a restaurant: back to the kitchen, the pass and the checkout. */
-  resetViews(): Promise<View[]> {
-    const next = restaurantViews(normalizeBoard(this.state.board));
-    this.state.views = next;
-    return Promise.resolve(clone(next));
-  }
-
   getBoard(): Promise<Board> {
     return Promise.resolve(clone(normalizeBoard(this.state.board)));
   }
@@ -672,8 +553,6 @@ export class MockDanServer implements DanClient {
     const current = normalizeBoard(this.state.board);
     const next = boardFor(preset);
     const { moves } = planMoves(current, next, this.state.orders);
-    // Saved views keep up with the board; ones never saved are worked out from it each time.
-    if (this.state.views) this.state.views = followBoard(this.views(), current, next);
     this.state.board = next;
     this.remap(moves);
     return Promise.resolve(clone(next));
@@ -785,10 +664,6 @@ export class MockDanServer implements DanClient {
     order.payment = { method: "at_shop", status: "due" };
     this.log("order_unpaid", order);
     return Promise.resolve(clone(order));
-  }
-
-  getOrdersToPay(): Promise<Order[]> {
-    return Promise.resolve(clone(openBills(this.state.orders)));
   }
 
   cancelOrder(id: string): Promise<Order> {

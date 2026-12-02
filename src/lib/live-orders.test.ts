@@ -21,7 +21,7 @@ describe("a full fetch and the live channel, arriving in either order", () => {
   it("keeps what the live channel told of while the fetch was on its way", () => {
     const live = newLiveOrders();
     tellOrder(live, order("a", "ready"));
-    // The kitchen taps Ready and fetches everything; meanwhile the pass serves the order.
+    // One tablet taps Ready and fetches everything; meanwhile another marks the order collected.
     const startedAt = live.tick;
     tellOrder(live, order("a", "completed"));
     tellOrder(live, order("c", "new"));

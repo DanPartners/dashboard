@@ -1,10 +1,7 @@
 import type { StaffPay } from "./paying";
 import type { ConstraintGroup, GroupDraft } from "./constraints";
-import type { View } from "./views";
-import type { Words, WordsInput } from "./words";
 import type { OrderHistoryFilter, OrderPage } from "./history";
 import type { OrderEdit, OrderEditInput } from "./order-edit";
-import type { Triggers } from "./triggers";
 import type { Board } from "./board";
 import type { OrderingSetup } from "./ordering";
 /**
@@ -38,20 +35,6 @@ export const ALLERGENS = [
 ] as const;
 
 export type Allergen = (typeof ALLERGENS)[number];
-
-/**
- * A station: where dishes are made or packed. The owner names them, and a
- * shop can have none. Dishes, order lines and printers hold a station's `id`.
- */
-export type Station = { id: string; nameEn: string; nameZh: string };
-
-/** What a shop with nothing saved has: the four a takeaway kitchen starts with. */
-export const DEFAULT_STATIONS: Station[] = [
-  { id: "wok", nameEn: "Wok", nameZh: "鑊" },
-  { id: "fryer", nameEn: "Fryer", nameZh: "炸爐" },
-  { id: "rice", nameEn: "Rice", nameZh: "飯" },
-  { id: "counter", nameEn: "Counter", nameZh: "櫃檯" },
-];
 
 export const ORDER_STATUSES = ["new", "preparing", "ready", "completed"] as const;
 /** The board's four steps, and `cancelled`: called off by staff, final, off the board. */
@@ -143,24 +126,24 @@ export type MenuInclude = {
   qty: number;
 };
 
-/** How many choices are made in a group of a dish's options: exactly one (a size), or any number (extras). */
+/** How many choices are made in a group of an item's options: exactly one (a size), or any number (extras). */
 export type OptionKind = "one" | "any";
 
-/** One choice in a group of a dish's options. */
+/** One choice in a group of an item's options. */
 export type OptionChoice = {
-  /** Its own within the dish: a-z, 0-9, - and _. Orders name choices by it. */
+  /** Its own within the item: a-z, 0-9, - and _. Orders name choices by it. */
   id: string;
   nameEn: string;
   nameZh: string;
-  /** What it adds to the dish's price, in pence. A minus takes off; 0 changes nothing. */
+  /** What it adds to the item's price, in pence. A minus takes off; 0 changes nothing. */
   pricePence: number;
-  /** Allergens this choice brings that the dish itself may not have. */
+  /** Allergens this choice brings that the item itself may not have. */
   allergens: Allergen[];
   /** Everything it brings, from any of the shop's groups of constraints (DAN-69), as `group/entry`. Missing from a server from before them. */
   constraints?: string[];
 };
 
-/** A group of a dish's options: "Size", "Extras". */
+/** A group of an item's options: "Size", "Extras". */
 export type OptionGroup = {
   id: string;
   nameEn: string;
@@ -169,7 +152,7 @@ export type OptionGroup = {
   choices: OptionChoice[];
 };
 
-/** An option chosen for a dish on an order, as it was when the order was taken. */
+/** An option chosen for an item on an order, as it was when the order was taken. */
 export type ChosenOption = {
   groupId: string;
   choiceId: string;
@@ -230,8 +213,6 @@ export type MenuItem = {
   nameZh: string;
   descriptionEn: string;
   pricePence: number;
-  /** The id of the station it is made at; "" for none. */
-  station: string;
   allergens: Allergen[];
   /** Everything it carries, from any of the shop's groups of constraints (DAN-69), as `group/entry`: its allergens too. Missing from a server from before them. */
   constraints?: string[];
@@ -240,13 +221,13 @@ export type MenuItem = {
   draft: boolean;
   kind: "item" | "set";
   includes: MenuInclude[];
-  /** The dish's photo, `images/<hash>`, served by the Dan cloud at the shop's address. */
+  /** The item's photo, `images/<hash>`, served by the Dan cloud at the shop's address. */
   photo?: string | null;
-  /** The dish's options, in the order they are asked. Missing or empty for most dishes. */
+  /** The item's options, in the order they are asked. Missing or empty for most items. */
   options?: OptionGroup[];
 };
 
-/** A new dish. A name given in one language only is used for both. */
+/** A new item. A name given in one language only is used for both. */
 export type NewMenuItem = {
   number: number;
   categoryId: string;
@@ -254,19 +235,18 @@ export type NewMenuItem = {
   nameZh: string;
   descriptionEn?: string;
   pricePence: number;
-  station?: string;
   allergens?: Allergen[];
   /** Everything it carries, from every group. Sent, `allergens` is not read. */
   constraints?: string[];
   options?: OptionGroup[];
-  /** Starts as a draft when true. Left out, the dish is for sale. */
+  /** Starts as a draft when true. Left out, the item is for sale. */
   draft?: boolean;
 };
 
 /** A category's names. A name given in one language only is used for both. */
 export type CategoryNames = { nameEn: string; nameZh: string };
 
-/** The shop's details, as tickets and the customer site show them. */
+/** The shop's details, as the customer site shows them. */
 export type ShopPatch = Partial<Pick<Shop, "name" | "nameZh" | "address" | "city" | "phone">>;
 
 export type MenuItemPatch = Partial<
@@ -278,7 +258,6 @@ export type MenuItemPatch = Partial<
     | "nameZh"
     | "descriptionEn"
     | "pricePence"
-    | "station"
     | "allergens"
     | "constraints"
     | "soldOut"
@@ -292,12 +271,12 @@ export type MenuPayload = {
   items: MenuItem[];
 };
 
+/** One of a set meal's parts, as the order holds it. */
 export type TicketComponent = {
   number: number;
   nameEn: string;
   nameZh: string;
   qty: number;
-  station: string;
 };
 
 export type OrderLine = {
@@ -307,12 +286,11 @@ export type OrderLine = {
   nameZh: string;
   qty: number;
   unitPricePence: number;
-  station: string;
   kind: "item" | "set";
   components: TicketComponent[];
-  /** The options chosen for this dish. Their prices are already in `unitPricePence`. */
+  /** The options chosen for this item. Their prices are already in `unitPricePence`. */
   options?: ChosenOption[];
-  /** Add-ons on this dish, with what each came to for the whole line. */
+  /** Add-ons on this item, with what each came to for the whole line. */
   addons?: AppliedAddon[];
 };
 
@@ -349,7 +327,7 @@ export type Order = {
   columnAt?: string | null;
   /** True when a change to the board moved it there, not staff (no sound). */
   columnRemap?: boolean | null;
-  /** How many times the owner has changed its details or dishes. Each change is recorded for good. */
+  /** How many times the owner has changed its details or items. Each change is recorded for good. */
   editCount?: number | null;
   /** What was taken when it was paid, once a change has made the bill differ from it. */
   paidPence?: number | null;
@@ -381,7 +359,7 @@ export type CreateOrderLine = {
   qty: number;
   /** The ids of the option choices taken. A "choose one" group with none named takes its first choice. */
   options?: string[];
-  /** The ids of the dish add-ons ticked. Left out: the ones ticked by default. Required ones apply either way. */
+  /** The ids of the item add-ons ticked. Left out: the ones ticked by default. Required ones apply either way. */
   addons?: string[];
 };
 
@@ -474,11 +452,11 @@ export interface DanClient {
   updateMenuItem(id: string, patch: MenuItemPatch): Promise<MenuItem>;
   /** Owner only: building the menu. */
   createMenuItem(input: NewMenuItem): Promise<MenuItem>;
-  /** Refused (`in_a_set`) while a set meal includes the dish. */
+  /** Refused (`in_a_set`) while a set meal includes the item. */
   deleteMenuItem(id: string): Promise<void>;
   createCategory(names: CategoryNames): Promise<Category>;
   updateCategory(id: string, names: CategoryNames): Promise<Category>;
-  /** Refused (`category_not_empty`) while it holds dishes. */
+  /** Refused (`category_not_empty`) while it holds items. */
   deleteCategory(id: string): Promise<void>;
   /** Every category id, in the new order. */
   reorderCategories(ids: string[]): Promise<Category[]>;
@@ -496,22 +474,6 @@ export interface DanClient {
   removeStaff(id: string): Promise<void>;
   /** Owner only: everything people did in the shop, newest first. */
   getActivity(query?: ActivityQuery): Promise<ActivityPage>;
-  /** The owner's views. */
-  getViews(): Promise<View[]>;
-  /** Owner only: the whole list. A view that goes takes its sounds with it. */
-  updateViews(views: View[]): Promise<View[]>;
-  /** Owner only: back to the views the shop started with. */
-  resetViews(): Promise<View[]>;
-  /** The shop's stations, in order. */
-  getStations(): Promise<Station[]>;
-  /** Owner only: the whole list. Refused (`station_in_use`) while a station that would go is still on dishes. */
-  updateStations(stations: Station[]): Promise<Station[]>;
-  /** The words the shop shows (DAN-56). A shop server from before them uses its business type's. */
-  getWords(): Promise<Words>;
-  /** Owner only: a word left out is unchanged, an empty one goes back to the business type's. */
-  updateWords(input: WordsInput): Promise<Words>;
-  /** Owner only: back to the business type's words and allergen check. */
-  resetWords(): Promise<Words>;
   /** The shop's groups of constraints (DAN-69): allergens first, then its own. A shop server from before them has the allergens alone. */
   getConstraintGroups(): Promise<ConstraintGroup[]>;
   /** Owner only: the whole list of the shop's own groups, and whether and when allergens are asked. A group or entry left out is gone from every item. */
@@ -528,11 +490,9 @@ export interface DanClient {
   markOrderPaid(id: string): Promise<Order>;
   /** Owner only: an order marked as paid in person was not paid after all. */
   markOrderUnpaid(id: string): Promise<Order>;
-  /** The bills still open, for the Checkout view: completed and to pay in person, the oldest first. */
-  getOrdersToPay(): Promise<Order[]>;
   /** One order, wherever it is: on the board, finished long ago, or cancelled. */
   getOrder(id: string): Promise<Order>;
-  /** Owner only: changes an order's details or dishes. Recorded for good. */
+  /** Owner only: changes an order's details or items. Recorded for good. */
   editOrder(id: string, input: OrderEditInput): Promise<Order>;
   /** Owner only: moves a ticket to any column, back included. Recorded for good. */
   moveOrderTo(id: string, column: string): Promise<Order>;
@@ -568,7 +528,7 @@ export type Session = {
   addressName?: string | null;
   /**
    * The shop's own address (https://goldendragon.dan.partners): its ordering
-   * site, dish photos and Uber's notices. From the cloud's sign-in (DAN-43).
+   * site, item photos and Uber's notices. From the cloud's sign-in (DAN-43).
    */
   shopAddress?: string | null;
   shop: Shop;
@@ -585,51 +545,16 @@ export type ShopSnapshot = {
   shop: Shop;
   /** The owner's board columns. */
   board: Board;
-  /** The ticket sounds. */
-  triggers: Triggers;
   /** How the shop takes orders and payment. */
   ordering: OrderingSetup;
-  /** The shop's stations, in the kitchen's order. May be empty. */
-  stations: Station[];
-  /** The owner's views of the order flow (a kitchen, a pass). May be empty. */
-  views: View[];
   /** The shop's add-ons, in the owner's order. May be empty. */
   addons: Addon[];
-  /** The words the shop shows for what it sells (DAN-56). */
-  words: Words;
   /** The shop's groups of constraints (DAN-69): allergens first, then its own. */
   constraints: ConstraintGroup[];
   categories: Category[];
   items: MenuItem[];
   orders: Order[];
   customers: Customer[];
-};
-
-export type Paper = "MM58" | "MM80";
-
-/** A receipt printer on the shop's network; the shop server prints to it. */
-export type Printer = {
-  id: string;
-  name: string;
-  host: string;
-  port: number;
-  paper: Paper;
-  /** Station ids. Empty: the whole order, with its total. */
-  stations: string[];
-  copies: number;
-  enabled: boolean;
-};
-
-export type PrinterInput = Omit<Printer, "id" | "port"> & { id?: string; port?: number };
-
-/** How a printer is doing, for the strip on every tablet. */
-export type PrinterStatus = {
-  printerId: string;
-  name: string;
-  waiting: number;
-  failed: number;
-  failing: boolean;
-  lastError: string | null;
 };
 
 /** A bank transfer waiting for staff to see it arrive (held in the Dan cloud). */

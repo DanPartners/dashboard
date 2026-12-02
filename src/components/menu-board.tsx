@@ -7,7 +7,6 @@ import { formatPence, parsePoundsToPence, primaryName, secondaryName } from "@/l
 import { carried, labels } from "@/lib/constraints";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { useIsOwner, useShop } from "@/lib/shop-context";
-import { defaultStation, stationGloss, stationName } from "@/lib/stations";
 import type { Category, DanClient, MenuItem } from "@/lib/types";
 import { categoryExtras, checkOptions } from "@/lib/addons";
 import { AddonsSection, CategoryExtras, ItemExtras } from "./addons-section";
@@ -21,12 +20,12 @@ export function MenuBoard() {
   const { t, locale } = useI18n();
   const shop = useShop();
   const isOwner = useIsOwner();
-  // The dishes are settings: while they cannot be saved (DAN-34) the owner sees the menu as the counter does.
+  // The items are settings: while they cannot be saved (DAN-34) the owner sees the menu as the counter does.
   const readOnly = useSettingsReadOnly() !== null;
   const canEdit = isOwner && !readOnly;
   const categories = shop.snapshot?.categories ?? [];
   const items = shop.snapshot?.items ?? [];
-  // What a dish carries, named from the shop's groups of constraints (DAN-69): allergens first.
+  // What an item carries, named from the shop's groups of constraints (DAN-69): allergens first.
   const groups = shop.snapshot?.constraints ?? [];
   const carriedNames = (item: MenuItem) => labels(carried(item), groups, locale);
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
@@ -94,7 +93,7 @@ export function MenuBoard() {
               <li key={item.id} className={item.soldOut ? "opacity-70" : undefined}>
                 {/* On a phone the name and price take the row, and the switches sit beneath them (DAN-78). */}
                 <div className="flex flex-wrap items-start gap-x-3 gap-y-1 py-3 sm:flex-nowrap">
-                  {/* Only the owner edits a dish. With the PIN the row is read-only, and the sold-out switch still works. */}
+                  {/* Only the owner edits an item. With the PIN the row is read-only, and the sold-out switch still works. */}
                   <button
                     type="button"
                     className={`min-w-0 basis-full text-left sm:flex-1 sm:basis-0 ${canEdit ? "cursor-pointer" : "cursor-default"}`}
@@ -135,7 +134,7 @@ export function MenuBoard() {
                   </button>
                   <div className="flex shrink-0 items-start gap-2 max-sm:pl-[3.25rem] sm:gap-3">
                   <DishPhoto photo={item.photo} size="thumb" className="mt-1 size-control shrink-0 border border-rule" />
-                  {/* Publishing is the owner's: staff with the PIN only mark dishes sold out. */}
+                  {/* Publishing is the owner's: staff with the PIN only mark items sold out. */}
                   {canEdit ? (
                     <Button
                       type="button"
@@ -218,7 +217,7 @@ export function nextFreeNumber(items: Pick<MenuItem, "number">[]): number {
 const FIELD_LABEL = "type-label text-ink-soft";
 const FIELD_INPUT = "mt-1 field";
 
-/** Adds a dish (`item` null) or edits one. The owner can also remove a dish here. */
+/** Adds an item (`item` null) or edits one. The owner can also remove an item here. */
 /** The sections of an item's editor, one on the page at a time (DAN-77). */
 const ITEM_SECTIONS = ["basics", "options", "extras", "carries", "photo"] as const;
 type ItemSection = (typeof ITEM_SECTIONS)[number];
@@ -237,7 +236,7 @@ function DishForm({
   onClose: () => void;
   onDone: (message: string, categoryId?: string) => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const shop = useShop();
   const categories = shop.snapshot?.categories ?? [];
   const [number, setNumber] = useState(String(item?.number ?? nextNumber ?? 1));
@@ -245,8 +244,6 @@ function DishForm({
   const [nameZh, setNameZh] = useState(item && item.nameZh !== item.nameEn ? item.nameZh : "");
   const [price, setPrice] = useState(item ? (item.pricePence / 100).toFixed(2) : "");
   const [categoryId, setCategoryId] = useState(startCategory);
-  const stations = shop.snapshot?.stations ?? [];
-  const [station, setStation] = useState<string>(item ? item.station : defaultStation(stations));
   const [descriptionEn, setDescriptionEn] = useState(item?.descriptionEn ?? "");
   // Everything it carries, from any of the shop's groups of constraints (DAN-69): its allergens too.
   const groups = shop.snapshot?.constraints ?? [];
@@ -292,17 +289,17 @@ function DishForm({
       setError(t(named ? "errBadOptions" : "optionsInvalid"));
       return;
     }
-    // A dish that has no options, and had none, says nothing of them: every shop server understands that.
+    // An item that has no options, and had none, says nothing of them: every shop server understands that.
     const withOptions = options.length > 0 || (item?.options?.length ?? 0) > 0 ? { options } : {};
     setBusy(true);
     setError(null);
     try {
       if (item) {
-        await shop.updateItem(item.id, { number: parsedNumber, nameEn, nameZh, pricePence, categoryId, station, descriptionEn, constraints, soldOut, ...withOptions });
+        await shop.updateItem(item.id, { number: parsedNumber, nameEn, nameZh, pricePence, categoryId, descriptionEn, constraints, soldOut, ...withOptions });
         onDone(t("menuSaved"));
       } else {
         await shop.editMenu((client) =>
-          client.createMenuItem({ number: parsedNumber, nameEn, nameZh, pricePence, categoryId, station, descriptionEn, constraints, ...withOptions }),
+          client.createMenuItem({ number: parsedNumber, nameEn, nameZh, pricePence, categoryId, descriptionEn, constraints, ...withOptions }),
         );
         onDone(t("menuAdded"), categoryId);
       }
@@ -360,36 +357,16 @@ function DishForm({
           <input name="dish-name-zh" value={nameZh} onChange={(event) => setNameZh(event.target.value)} className={`${FIELD_INPUT} font-zh`} />
           <span className="mt-1 block type-hint text-ink-soft">{t("menuNameOne")}</span>
         </label>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block">
-            <span className={FIELD_LABEL}>{t("menuCategory")}</span>
-            <select name="dish-category" value={categoryId} onChange={(event) => setCategoryId(event.target.value)} className={FIELD_INPUT}>
-              {categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.nameZh && category.nameZh !== category.nameEn ? `${category.nameEn} ${category.nameZh}` : category.nameEn}
-                </option>
-              ))}
-            </select>
-          </label>
-          {/* A shop with no stations has nothing to choose. */}
-          {stations.length > 0 ? (
-            <label className="block">
-              <span className={FIELD_LABEL}>{t("menuStation")}</span>
-              <select name="dish-station" value={station} onChange={(event) => setStation(event.target.value)} className={FIELD_INPUT}>
-                {stations.map((entry) => {
-                  const gloss = stationGloss(stations, entry.id, locale);
-                  return (
-                    <option key={entry.id} value={entry.id}>
-                      {stationName(stations, entry.id, locale)}
-                      {gloss ? ` ${gloss}` : ""}
-                    </option>
-                  );
-                })}
-                <option value="">{t("menuNoStation")}</option>
-              </select>
-            </label>
-          ) : null}
-        </div>
+        <label className="block">
+          <span className={FIELD_LABEL}>{t("menuCategory")}</span>
+          <select name="dish-category" value={categoryId} onChange={(event) => setCategoryId(event.target.value)} className={FIELD_INPUT}>
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.nameZh && category.nameZh !== category.nameEn ? `${category.nameEn} ${category.nameZh}` : category.nameEn}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="block">
           <span className={FIELD_LABEL}>{t("menuNote")}</span>
           <input value={descriptionEn} onChange={(event) => setDescriptionEn(event.target.value)} className={FIELD_INPUT} />
@@ -405,7 +382,7 @@ function DishForm({
           <ConstraintPicker groups={groups} value={constraints} onChange={setConstraints} legendClass={FIELD_LABEL} idPrefix="item-constraints" />
           <p className="type-hint text-ink-soft">{t("menuConstraintsHint")}</p>
         </div>
-        {/* A set meal has no options: its dishes are fixed. */}
+        {/* A set meal has no options: its items are fixed. */}
         {item?.kind === "set" ? null : (
           <div className={section === "options" ? "" : "hidden"}>
             <OptionsEditor rows={optionRows} onChange={setOptionRows} groups={groups} />
@@ -426,7 +403,7 @@ function DishForm({
         </div>
         {item && section === "basics" ? (
           <div className="border-t border-rule pt-4">
-            {/* Two taps: removing a dish cannot be undone. */}
+            {/* Two taps: removing an item cannot be undone. */}
             {removing ? (
               <div className="flex gap-2">
                 <Button type="button" variant="ghost" className="flex-1" onClick={() => setRemoving(false)}>
@@ -585,7 +562,7 @@ function CategoryRow({
         <IconButton label={`${t("menuCategoryDown")}: ${category.nameEn}`} disabled={busy || last} onClick={() => onMove(1)}>
           ↓
         </IconButton>
-        {/* Only an empty category can go; its dishes are moved or removed first. */}
+        {/* Only an empty category can go; its items are moved or removed first. */}
         <Button type="button" variant="line" disabled={busy || dishes > 0} onClick={onRemove} title={dishes > 0 ? t("menuCategoryNotEmpty") : undefined}>
           {t("menuCategoryRemove")}
         </Button>
@@ -606,7 +583,7 @@ function CategoryRow({
 }
 
 /**
- * The dish's photo: added or replaced through the Dan cloud (taken with the
+ * The item's photo: added or replaced through the Dan cloud (taken with the
  * tablet's camera or chosen from its photos), removed on any server. It
  * saves at once, apart from the form below.
  */

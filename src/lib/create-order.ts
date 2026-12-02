@@ -1,15 +1,6 @@
 import { DanError } from "./errors";
 import { asApplied, bill, lineFromMenu, offered, withAddons } from "./pricing";
 import type { Addon, AppliedAddon, Category, CreateOrderInput, MenuItem, OrderLine } from "./types";
-import type { View } from "./views";
-
-/**
- * A shop has a kitchen when one of its views is a "make" view. Then an order
- * is "sent to the kitchen"; a shop without one "places" it.
- */
-export function hasKitchen(views: Pick<View, "look">[]): boolean {
-  return views.some((view) => view.look === "make");
-}
 
 /** The sections of a new order on a phone, one a page (RK, 30 Nov 2026, DAN-77): the items, then the bill. */
 export type OrderStep = "items" | "pay";
@@ -25,8 +16,8 @@ export function orderKinds(tables: boolean): ("collection" | "eat_in")[] {
 }
 
 /**
- * The dishes the menu picker shows. A search (part of a name in either
- * language, or a dish number) looks through the whole menu; otherwise the
+ * The items the menu picker shows. A search (part of a name in either
+ * language, or an item number) looks through the whole menu; otherwise the
  * chosen category, or everything. In the menu's own order: by category,
  * then by number.
  */
@@ -36,7 +27,7 @@ export function dishesFor(items: MenuItem[], categories: Category[], categoryId:
   const text = search.trim().toLowerCase();
   if (text) {
     if (/^\d+$/.test(text)) {
-      // The dish with that number first, then numbers that start with it.
+      // The item with that number first, then numbers that start with it.
       return sorted.filter((item) => String(item.number).startsWith(text)).sort((a, b) => Number(String(b.number) === text) - Number(String(a.number) === text));
     }
     return sorted.filter((item) => item.nameEn.toLowerCase().includes(text) || item.nameZh.toLowerCase().includes(text));
@@ -44,10 +35,10 @@ export function dishesFor(items: MenuItem[], categories: Category[], categoryId:
   return categoryId ? sorted.filter((item) => item.categoryId === categoryId) : sorted;
 }
 
-/** A line on the slip before it is sent: the dish, how many, and the ids of the choices and add-ons taken for it. */
+/** A line on the slip before it is sent: the item, how many, and the ids of the choices and add-ons taken for it. */
 export type Draft = { number: number; qty: number; options: string[]; addons: string[] };
 
-/** What tells one line of the slip from another: the dish, and how it is taken. */
+/** What tells one line of the slip from another: the item, and how it is taken. */
 export function draftKey(draft: Pick<Draft, "number" | "options" | "addons">): string {
   return `${draft.number}|${[...draft.options].sort().join(",")}|${[...draft.addons].sort().join(",")}`;
 }
@@ -65,7 +56,7 @@ export type SlipRow = {
   key: string;
   draft: Draft;
   item: MenuItem | undefined;
-  /** The line priced; null when it cannot be (the dish has gone, or sold out since). */
+  /** The line priced; null when it cannot be (the item has gone, or sold out since). */
   line: OrderLine | null;
   problem: { code: string | undefined; message: string } | null;
 };
@@ -77,16 +68,16 @@ export type Slip = {
   /** The ids of the bill add-ons ticked, required ones included. */
   billIds: string[];
   totalPence: number;
-  /** The dishes and add-ons as `createOrder` takes them. */
+  /** The items and add-ons as `createOrder` takes them. */
   input: Pick<CreateOrderInput, "lines" | "addons">;
 };
 
 /**
  * The slip priced for staff, by the server's own rule (./pricing.ts). Each
- * line is priced by itself, so one dish that has sold out since does not
+ * line is priced by itself, so one item that has sold out since does not
  * blank the bill. `billTicked` null: the bill add-ons ticked by default.
  *
- * A shop with no options and no add-ons sends plain lines (a dish and how
+ * A shop with no options and no add-ons sends plain lines (an item and how
  * many), as every shop server understands. Otherwise each line says exactly
  * what was chosen, so the server never has to guess.
  */
