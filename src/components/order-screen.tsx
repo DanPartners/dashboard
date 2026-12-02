@@ -13,6 +13,7 @@ import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { applyEdit, cancelPlan, courierBooked, newLines, paidDifference, type OrderEdit, type OrderEditInput } from "@/lib/order-edit";
 import { isPaidInPerson, isToPay } from "@/lib/paying";
 import { chosen, lineSignature, lineTotal, optionsFor } from "@/lib/pricing";
+import { isAccepting } from "@/lib/printing";
 import { lineDetails } from "@/lib/ticket";
 import { useShop } from "@/lib/shop-context";
 import { useSteps } from "@/lib/steps";
@@ -24,6 +25,7 @@ import { LineDetails } from "./line-details";
 import { Docket } from "./orders-board";
 import { PaidDifference } from "./paid-difference";
 import { PayButtons } from "./pay-buttons";
+import { printOrder } from "./print-ticket";
 import { Button, IconButton, LinkButton, PageTitle } from "./ui";
 
 /**
@@ -606,12 +608,15 @@ function MoveTicket({ order, onMoved }: { order: Order; onMoved: (order: Order) 
     if (!to) return;
     setBusy(true);
     setMessage(null);
+    // Moving a New order on accepts it: on a device set to print what it accepts, its ticket prints (DAN-107).
+    const printing = shop.persisted.printOnAccept && isAccepting(board, order, to);
     shop
       .moveOrderTo(order, to)
       .then((moved) => {
         setChosen("");
         setMessage({ text: t("moveDone"), failed: false });
         onMoved(moved);
+        if (printing) printOrder(moved);
       })
       .catch((error: unknown) => setMessage({ text: messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined), failed: true }))
       .finally(() => setBusy(false));

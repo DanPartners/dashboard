@@ -22,6 +22,7 @@ import { DishPhoto } from "./dish-photo";
 import { LineDetails } from "./line-details";
 import { StepFrame } from "./step-frame";
 import { Button, IconButton, LinkButton, TextField, Toggle } from "./ui";
+import { printOrder } from "./print-ticket";
 
 /** The item being chosen: a new line, or (`editing`) one already on the slip. */
 type Choosing = { item: MenuItem; editing: string | null; start?: DishChoice };
@@ -188,6 +189,8 @@ export function CreateOrder() {
       setName("");
       setTable("");
       setSent({ id: order.id, number: order.number, totalPence: order.totalPence, fulfilment: order.fulfilment, payment: order.payment ?? null });
+      // Placed on a device set to print the orders it accepts: a manual order prints as it is placed (DAN-107).
+      if (shop.persisted.printOnAccept) printOrder(order);
     } catch (caught) {
       const code = isDanError(caught) ? caught.code : undefined;
       setError(messageForError(code, t, caught instanceof Error ? caught.message : undefined));

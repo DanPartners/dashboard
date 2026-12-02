@@ -20,6 +20,7 @@ import { LineDetails, SetParts } from "./line-details";
 import { Button, PageTitle, Toggle } from "./ui";
 import { AwaitingTransfers } from "./awaiting-transfers";
 import { NewOrderSoundNotice, NewOrderSoundToggle, useNewOrderSound } from "./new-order-sound";
+import { PrintButton, PrintOnAcceptToggle, printOrder } from "./print-ticket";
 import { WhereStrip } from "./where-strip";
 import { OrdersList } from "./orders-list";
 import { PaidDifference } from "./paid-difference";
@@ -45,7 +46,13 @@ export function OrdersScreen() {
   const locked = shop.persisted.focus?.position === "board";
   const layout = locked ? "board" : shop.persisted.ordersLayout;
   const sound = useNewOrderSound();
-  const soundToggle = <NewOrderSoundToggle sound={sound} />;
+  // What this device does as orders come in: the new-order sound, and printing the orders it accepts (DAN-107).
+  const deviceToggles = (
+    <>
+      <NewOrderSoundToggle sound={sound} />
+      <PrintOnAcceptToggle />
+    </>
+  );
   // New order is always there: the till switch is gone (DAN-91).
 
   // Board or list on a phone: two icons, so the columns have the rest of the row.
@@ -83,7 +90,7 @@ export function OrdersScreen() {
             ))}
           </div>
           <div className="flex items-center gap-3">
-            {soundToggle}
+            {deviceToggles}
             <Link
               href={CREATE_ORDER_ROUTE}
               className="inline-flex min-h-control items-center justify-center bg-accent px-4 font-display text-lg leading-none text-on-accent transition-transform duration-75 hover:bg-accent-deep active:scale-[0.97]"
@@ -94,8 +101,8 @@ export function OrdersScreen() {
           </div>
         </div>
       )}
-      {/* Locked to the board: no top row, so the mute stands alone above the board (on a phone it is in the one row). */}
-      {locked ? <div className="mb-3 hidden justify-end md:flex">{soundToggle}</div> : null}
+      {/* Locked to the board: no top row, so the mute and the print switch stand alone above the board (on a phone they are in the one row). */}
+      {locked ? <div className="mb-3 hidden justify-end gap-2 md:flex">{deviceToggles}</div> : null}
       {shop.persisted.session?.mode === "demo" ? <p className="mb-5 type-hint text-ink-soft">{t("ordersDemoNote")}</p> : null}
       <NewOrderSoundNotice sound={sound} />
       <AwaitingTransfers />
@@ -105,7 +112,7 @@ export function OrdersScreen() {
       {layout === "list" && !locked ? (
         <div className="mb-3 flex gap-1 md:hidden">
           {iconToggle}
-          {soundToggle}
+          {deviceToggles}
         </div>
       ) : null}
       {layout === "list" ? (
@@ -115,7 +122,7 @@ export function OrdersScreen() {
           lead={
             <>
               {locked ? null : iconToggle}
-              {soundToggle}
+              {deviceToggles}
             </>
           }
         />
@@ -387,9 +394,16 @@ export function Docket({
                 if (!done) return;
                 setBusy(true);
                 onError(null);
-                void done.catch((error: unknown) => {
-                  onError(isDanError(error) ? error.message : t("errGeneric"));
-                }).finally(() => setBusy(false));
+                // Accepted on a device set to print what it accepts: its ticket prints (DAN-107).
+                const printing = step?.kind === "accept" && shop.persisted.printOnAccept;
+                void done
+                  .then(() => {
+                    if (printing) printOrder(order);
+                  })
+                  .catch((error: unknown) => {
+                    onError(isDanError(error) ? error.message : t("errGeneric"));
+                  })
+                  .finally(() => setBusy(false));
               }}
             >
               {next.label}
@@ -462,6 +476,8 @@ export function Docket({
               {t("viewTicket")}
             </Link>
           )}
+          {/* Every order can be printed through this device's own print dialog (DAN-107). */}
+          {order.status === "cancelled" ? null : <PrintButton order={order} />}
         </div>
       </article>
     </div>
