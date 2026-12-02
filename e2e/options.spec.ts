@@ -139,7 +139,6 @@ async function takeOrder(page: Page): Promise<string> {
   await nav(page, /^Orders/);
   await page.getByTestId("create-order").filter({ visible: true }).click();
   await expect(page.getByRole("heading", { name: "Create order" })).toBeVisible();
-  await page.getByTestId("create-mode-menu").filter({ visible: true }).click();
   // New order is one till screen: the menu's tiles on the left, the order on the right (DAN-82).
   const picker = page.getByTestId("menu-picker").filter({ visible: true });
   const order = page.getByTestId("till-order").filter({ visible: true });
@@ -244,22 +243,21 @@ test("options and add-ons: set up by the owner, chosen at the counter, shown on 
   await expect(record).toContainText("£26.06 → £27.60");
 });
 
-test("the till's keypad asks how a dish with options is taken, and the slip lets it be changed", async ({ page }) => {
+test("new order asks how a dish with options is taken, and the slip lets it be changed", async ({ page }) => {
   await openDemo(page);
   await giveRiceSizes(page);
   await setAddons(page);
   await nav(page, /^Orders/);
   await page.getByTestId("create-order").filter({ visible: true }).click();
-  await page.getByTestId("create-mode-till").filter({ visible: true }).click();
-  await expect(page.getByTestId("till-keypad").filter({ visible: true })).toBeVisible();
-  // 2 x 81, keyed: the chooser opens with two.
-  await page.keyboard.type("2*81");
-  await page.keyboard.press("Enter");
+  // 81 from the menu (there is no keypad, DAN-91): the chooser opens, and two are taken there.
+  const picker = page.getByTestId("menu-picker").filter({ visible: true });
+  const dish81 = picker.locator('[data-testid="menu-picker-dish"][data-number="81"]');
+  await dish81.click();
   const chooser = page.getByTestId("dish-chooser");
   await expect(chooser).toBeVisible();
+  await expect(chooser.getByTestId("chooser-qty")).toHaveText("1");
+  await chooser.getByRole("button", { name: "+" }).click();
   await expect(chooser.getByTestId("chooser-qty")).toHaveText("2");
-  // While it is open the keys are not the keypad's.
-  await page.keyboard.type("9");
   await chooser.getByTestId("chooser-confirm").click();
   // The till screen: the order is on the right, its lines in the slip (DAN-82).
   const order = page.getByTestId("till-order").filter({ visible: true });
@@ -280,8 +278,7 @@ test("the till's keypad asks how a dish with options is taken, and the slip lets
   await expect(line.getByTestId("line-details")).toHaveText("Large · + Extra sauce");
   await expect(line.getByTestId("slip-line-total")).toHaveText("£11.80");
   // The same dish the plain way is another line.
-  await page.keyboard.type("81");
-  await page.keyboard.press("Enter");
+  await dish81.click();
   await chooser.getByTestId("chooser-confirm").click();
   await expect(line).toHaveCount(2);
   // 11.80 + 3.90, and 10% service. The total is beneath the lines, in the order's panel (DAN-82).
@@ -326,7 +323,6 @@ test("an extra is set on an item or on a category, and is offered there and nowh
   // At the till: the duck (a starter) has the dip and the box; the rice has its egg and the box.
   await nav(page, /^Orders/);
   await page.getByTestId("create-order").filter({ visible: true }).click();
-  await page.getByTestId("create-mode-menu").filter({ visible: true }).click();
   const picker = page.getByTestId("menu-picker").filter({ visible: true });
   const chooser = page.getByTestId("dish-chooser");
   const offered = () => chooser.locator("[data-addon]").evaluateAll((boxes) => boxes.map((box) => box.getAttribute("data-addon")));

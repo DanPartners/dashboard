@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expectPinCannotSee, openSettings } from "./settings";
 import { expect, test, type Page } from "@playwright/test";
-import { backToOrders, openTill, placeOrder } from "./create-order";
+import { addDish, backToOrders, openTill, placeOrder } from "./create-order";
 import { chooseKindAndSkipSetup, finishJoining } from "./cloud-join";
 
 /**
@@ -215,10 +215,9 @@ test("a business joins from the waiting list, builds its menu, takes an order an
 
   // An order at the till: with no shop machine, the cloud numbers it at once, from 1.
   await openTill(page);
-  for (const key of String(loaf)) await page.getByRole("button", { name: key, exact: true }).click();
+  await addDish(page, Number(loaf));
   await expect(page.getByText("Sourdough loaf").first()).toBeVisible();
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  // Saying how it is paid sends it (DAN-75).
+  // Saying whether it is paid sends it (DAN-75, DAN-91).
   await placeOrder(page);
   await expect(page.getByText(/Sent to the kitchen/)).toBeVisible();
   await backToOrders(page);

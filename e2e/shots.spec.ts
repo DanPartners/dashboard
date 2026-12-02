@@ -1,6 +1,6 @@
 import { FEATURES } from "../src/lib/features";
 import { expect, test } from "@playwright/test";
-import { backToOrders, openTill, placeOrder } from "./create-order";
+import { addDish, backToOrders, openTill, placeOrder } from "./create-order";
 import { openSettings } from "./settings";
 
 const out = "docs/screenshots";
@@ -57,15 +57,11 @@ test("capture the connect screen and the counter", async ({ page }) => {
   // The till screen has no side menu (DAN-82): back to the orders first.
   await backToOrders(page);
   await openTill(page);
-  await page.getByRole("button", { name: "4", exact: true }).click();
-  await page.getByRole("button", { name: "2", exact: true }).click();
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("button", { name: "8", exact: true }).click();
-  await page.getByRole("button", { name: "0", exact: true }).click();
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await addDish(page, 42);
+  await addDish(page, 80);
   await expect(page.getByText("Crispy chilli beef").first()).toBeVisible();
   await page.screenshot({ path: `${out}/till.png` });
-  // Saying how it is paid sends it (DAN-75).
+  // Saying whether it is paid sends it (DAN-75, DAN-91).
   await placeOrder(page);
   await page.getByRole("link", { name: "View ticket" }).click();
   await expect(page.getByTestId("ticket-slip")).toContainText("GOLDEN DRAGON");
@@ -74,7 +70,7 @@ test("capture the connect screen and the counter", async ({ page }) => {
   await page.getByRole("link", { name: /^Menu/ }).click();
   await expect(page.getByRole("heading", { name: "Menu" })).toBeVisible();
   await page.getByRole("button", { name: /Chicken/ }).click();
-  await expect(page.getByText("Kung po chicken")).toBeVisible();
+  await expect(page.getByText("Kung po chicken").filter({ visible: true })).toBeVisible();
   await page.screenshot({ path: `${out}/menu.png` });
 
   if (FEATURES.stamps) {

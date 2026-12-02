@@ -3,21 +3,17 @@ import { byWay, takesAny, type OrderingSettings, type Way } from "./ordering";
 import type { Fulfilment, Order, OrderPayment } from "./types";
 
 /**
- * Paying in person (RK, 30 Nov 2026, DAN-75). An order staff create follows
- * the shop's rule for its way of ordering: where the way can be paid in
- * person afterwards it may go to the board to pay, and where it is pay first
- * only, staff say how it was paid before it is placed. Staff mark an order
- * as paid by cash or on the shop's own card machine. The shop server holds
- * the rule; this mirrors it for the demo and so the screen can ask the right
- * question before the order is sent.
+ * Paying in person (RK, 30 Nov 2026, DAN-75; Paid only, RK, 1 Dec 2026,
+ * DAN-91). An order is Paid or Not paid yet: nothing asks cash or card
+ * machine. A manual order follows the shop's rule for its way of ordering:
+ * where the way can be paid in person afterwards it may be placed Not paid
+ * yet, and where it is pay first only, it is placed Paid. The shop's rules
+ * hold the rule; this mirrors it for the demo and so the screen offers the
+ * right buttons before the order is sent.
  */
 
-/** How an order was paid in person. The card machine is the shop's own, not a card payment through Dan. */
-export const PAID_WITH = ["cash", "card_machine"] as const;
-export type PaidWith = (typeof PAID_WITH)[number];
-
-/** How staff say a new order is paid: in person afterwards, or already. */
-export type StaffPay = "later" | PaidWith;
+/** How staff say a new order is paid: Not paid yet (`later`), or Paid. */
+export type StaffPay = "later" | "paid";
 
 /** The way of ordering an order staff create belongs to. */
 export function wayOf(fulfilment: Fulfilment): Way {
@@ -36,11 +32,11 @@ export function mayPayLater(settings: OrderingSettings, fulfilment: Fulfilment):
 
 /** The payment a new staff order starts with. Refused for "later" on a way that is pay first only. */
 export function staffPayment(settings: OrderingSettings, fulfilment: Fulfilment, pay: StaffPay): OrderPayment {
-  if (pay !== "later") return { method: "at_shop", status: "paid", paidWith: pay };
+  if (pay === "paid") return { method: "at_shop", status: "paid" };
   if (!mayPayLater(settings, fulfilment)) {
-    throw new DanError("payment_required", "This kind of order is paid before it is placed. Mark it as paid by cash or by card machine.");
+    throw new DanError("payment_required", "This kind of order is paid before it is placed. Place it as Paid.");
   }
-  return { method: "at_shop", status: "due", paidWith: null };
+  return { method: "at_shop", status: "due" };
 }
 
 /** Still to pay in person: not cancelled, and its payment in person is due. */

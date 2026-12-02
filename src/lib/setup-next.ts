@@ -63,6 +63,6 @@ export function nextSteps(now: ShopNow): NextStep[] {
   if (now.settings.table || now.settings.collection) {
     steps.push({ id: "tables", state: "ready", title: now.settings.table ? "nextTablesTitle" : "nextQrTitle", body: now.settings.table ? "nextTablesBody" : "nextQrBody", href: settingsRoute("tables") });
   }
-  if (now.settings.till) steps.push({ id: "till", state: "ready", title: "nextTillTitle", body: "nextTillBody", href: "/shop/till" });
+  steps.push({ id: "till", state: "ready", title: "nextTillTitle", body: "nextTillBody", href: "/shop/till" });
   return steps;
 }

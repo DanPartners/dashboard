@@ -101,6 +101,12 @@ test("on a phone the Orders page starts with one thin row, and Create order floa
 
 test("on a phone a new order is two pages: Eat in or Takeaway, the table optional, the customer asked nothing", async ({ page }) => {
   await openDemo(page);
+  // A table-service shop (DAN-89): a manual order follows the shop's way of service (DAN-91).
+  await page.goto("/shop/settings/ordering");
+  await page.getByTestId("service-table").filter({ visible: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).filter({ visible: true }).click();
+  await expect(page.getByTestId("ordering-message").filter({ visible: true })).toContainText("Saved.");
+  await page.goto("/shop/orders");
   await page.getByTestId("create-order-fab").click();
   // A phone keeps one section a page (DAN-77); the till screen is the tablet's and the desktop's (DAN-82).
   const screen = page.getByTestId("create-order").filter({ visible: true });

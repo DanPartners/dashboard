@@ -31,8 +31,6 @@ export type Persisted = {
   sounds: Record<SoundPlace, boolean>;
   /** How this device shows the Orders page: the board, or the list. */
   ordersLayout: "board" | "list";
-  /** How this device creates an order: picking from the menu, or the till's keypad. */
-  createMode: "menu" | "till";
 };
 
 export const STORAGE_KEY = "dan.v1";
@@ -60,7 +58,6 @@ export const EMPTY_PERSISTED: Persisted = {
   orderingAddress: null,
   sounds: {},
   ordersLayout: "board",
-  createMode: "menu",
 };
 
 const listeners = new Set<() => void>();
@@ -142,7 +139,6 @@ export function normalizePersisted(value: unknown): Persisted {
     orderingAddress: typeof record.orderingAddress === "string" && record.orderingAddress.length <= 200 ? record.orderingAddress : null,
     sounds: normalizeSounds(record.sounds),
     ordersLayout: record.ordersLayout === "list" ? "list" : "board",
-    createMode: record.createMode === "till" ? "till" : "menu",
   };
 }
 

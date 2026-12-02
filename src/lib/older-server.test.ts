@@ -140,11 +140,12 @@ describe("a shop server from before dish options and add-ons", () => {
     const client = new Fresh("http://shop.test", "token");
     const { orders } = await client.getOrders();
     expect(orders[0].editCount).toBe(2);
-    // With how it was paid in person (DAN-75), with who took it (DAN-44), with options, then without.
-    expect(asked).toHaveLength(4);
-    expect(asked[0]).toContain("paidWith");
-    expect(asked[2]).toContain("amountPence");
-    expect(asked[3]).toContain("paidPence");
+    // With who took it (DAN-44), with options, then without. How it was paid in person is no longer asked (DAN-91).
+    expect(asked).toHaveLength(3);
+    expect(asked[0]).toContain("takenBy");
+    expect(asked[0]).not.toContain("paidWith");
+    expect(asked[1]).toContain("amountPence");
+    expect(asked[2]).toContain("paidPence");
     const menu = await client.getMenu();
     expect(menu.items[0].photo).toBe("images/abc");
     expect(asked.at(-1)).toContain("photo");
@@ -225,10 +226,10 @@ describe("a shop server from before the owner could change an order", () => {
     );
     const { orders } = await new Fresh("http://shop.test", "token").getOrders();
     expect(orders[0].column).toBe("ready");
-    // Asked with how it was paid in person, with options and add-ons, then with the owner's changes, then without any of them.
-    expect(asked).toHaveLength(5);
-    expect(asked[4]).toContain("columnRemap");
-    expect(asked[4]).not.toContain("paidPence");
+    // Asked with who took it, with options and add-ons, then with the owner's changes, then without any of them.
+    expect(asked).toHaveLength(4);
+    expect(asked[3]).toContain("columnRemap");
+    expect(asked[3]).not.toContain("paidPence");
   });
 });
 
@@ -248,10 +249,10 @@ describe("a shop server from before Uber couriers", () => {
     );
     const { orders } = await new GraphQLDanClient("http://shop.test", "token").getOrders();
     expect(orders[0].deliveryBy).toBe("shop");
-    // Asked with how it was paid in person, with options and add-ons, then with the owner's changes, then with board columns, then with couriers, then with none of them.
-    expect(asked).toHaveLength(7);
-    expect(asked[6]).toContain("deliveryBy");
-    expect(asked[6]).not.toContain("courier");
+    // Asked with who took it, with options and add-ons, then with the owner's changes, then with board columns, then with couriers, then with none of them.
+    expect(asked).toHaveLength(6);
+    expect(asked[5]).toContain("deliveryBy");
+    expect(asked[5]).not.toContain("courier");
   });
 
   it("says Uber is not connected rather than failing", async () => {
@@ -280,10 +281,10 @@ describe("a shop server from before named staff", () => {
     );
     const { orders } = await new Fresh("http://shop.test", "token").getOrders();
     expect(orders[0].paidPence).toBe(900);
-    // With how it was paid in person (DAN-75), with who took it, then without.
-    expect(asked).toHaveLength(3);
-    expect(asked[2]).toContain("paidPence");
-    expect(asked[2]).not.toContain("takenBy");
+    // With who took it, then without.
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).toContain("paidPence");
+    expect(asked[1]).not.toContain("takenBy");
   });
 });
 
@@ -333,26 +334,6 @@ describe("a shop server from before constraints", () => {
 describe("a shop server from before paying in person (DAN-75)", () => {
   const unknown = (what: string) => reply({ data: null, errors: [{ message: `Unknown field "${what}".` }] });
 
-  it("still gives the board, asked again without how each order was paid", async () => {
-    vi.resetModules();
-    const { GraphQLDanClient: Fresh } = await import("./graphql-client");
-    const asked: string[] = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (_url: string, init: RequestInit) => {
-        const { query } = JSON.parse(String(init.body)) as { query: string };
-        asked.push(query);
-        if (query.includes("paidWith")) return unknown("paidWith");
-        return reply({ data: { orders: [{ id: "o1", payment: { method: "at_shop", status: "due" } }] } });
-      }),
-    );
-    const { orders } = await new Fresh("http://shop.test", "token").getOrders();
-    expect(orders[0].payment?.status).toBe("due");
-    expect(asked).toHaveLength(2);
-    expect(asked[1]).toContain("takenBy");
-    expect(asked[1]).not.toContain("paidWith");
-  });
-
   it("still takes an order: sent again without how it is paid, once", async () => {
     vi.resetModules();
     const { GraphQLDanClient: Fresh } = await import("./graphql-client");
@@ -366,12 +347,14 @@ describe("a shop server from before paying in person (DAN-75)", () => {
         return reply({ data: { createOrder: { id: "o1", number: 7, payment: null } } });
       }),
     );
-    const order = await new Fresh("http://shop.test", "token").createOrder({ source: "counter", fulfilment: "collection", lines: [{ number: 81, qty: 1 }], pay: "cash" });
+    const order = await new Fresh("http://shop.test", "token").createOrder({ source: "counter", fulfilment: "collection", lines: [{ number: 81, qty: 1 }], pay: "paid" });
     expect(order.number).toBe(7);
     expect(order.payment).toBeNull();
-    expect(sent).toHaveLength(2);
-    expect(sent[0].input.pay).toBe("cash");
-    expect("pay" in sent[1].input).toBe(false);
+    // Paid, then the way a cloud from before Paid only knew it (cash), then without paying at all.
+    expect(sent).toHaveLength(3);
+    expect(sent[0].input.pay).toBe("paid");
+    expect(sent[1].input.pay).toBe("cash");
+    expect("pay" in sent[2].input).toBe(false);
   });
 
   it("does not send an order twice for any other refusal", async () => {
@@ -389,7 +372,30 @@ describe("a shop server from before paying in person (DAN-75)", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("has no bills to list, and gives sales without the three sums", async () => {
+  it("reads a cloud from before Paid only: cash and card machine are paid in person, and Paid is marked as cash (DAN-91)", async () => {
+    const asked: { query: string; variables: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as { query: string; variables: Record<string, unknown> };
+        asked.push(body);
+        if (body.query.includes("paidInPersonPence")) return unknown("paidInPersonPence");
+        if (body.query.includes("markOrderPaid(id: $id)")) return unknown("with");
+        if (body.query.includes("markOrderPaid")) return reply({ data: { markOrderPaid: { id: "o1", payment: { method: "at_shop", status: "paid" } } } });
+        return reply({ data: { sales: { range: "today", orderCount: 3, totalPence: 2400, cashPence: 500, cardMachinePence: 700, toPayPence: 300 } } });
+      }),
+    );
+    const client = new GraphQLDanClient("http://shop.test", "token");
+    const sales = await client.getSales("today");
+    expect(sales.paidInPersonPence).toBe(1200);
+    expect(sales.toPayPence).toBe(300);
+    expect("cashPence" in sales).toBe(false);
+    const paid = await client.markOrderPaid("o1");
+    expect(paid.payment?.status).toBe("paid");
+    expect(asked[asked.length - 1].query).toContain("with: cash");
+  });
+
+  it("has no bills to list, and gives sales without the sums", async () => {
     const asked: string[] = [];
     vi.stubGlobal(
       "fetch",
@@ -397,6 +403,7 @@ describe("a shop server from before paying in person (DAN-75)", () => {
         const { query } = JSON.parse(String(init.body)) as { query: string };
         asked.push(query);
         if (query.includes("ordersToPay")) return unknown("ordersToPay");
+        if (query.includes("paidInPersonPence")) return unknown("paidInPersonPence");
         if (query.includes("cashPence")) return unknown("cashPence");
         return reply({ data: { sales: { range: "today", orderCount: 3, totalPence: 2400 } } });
       }),
@@ -405,9 +412,9 @@ describe("a shop server from before paying in person (DAN-75)", () => {
     expect(await client.getOrdersToPay()).toEqual([]);
     const sales = await client.getSales("today");
     expect(sales.totalPence).toBe(2400);
-    expect(sales.cashPence).toBeUndefined();
-    // The bills once, then sales with the sums and without.
-    expect(asked).toHaveLength(3);
-    expect(asked[2]).not.toContain("cashPence");
+    expect(sales.paidInPersonPence).toBeUndefined();
+    // The bills once, then sales with paid in person, with cash and card machine, and without.
+    expect(asked).toHaveLength(4);
+    expect(asked[3]).not.toContain("cashPence");
   });
 });

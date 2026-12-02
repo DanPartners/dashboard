@@ -56,13 +56,12 @@ export function SalesView() {
             <Stat label={t("salesOrders")} value={String(summary.orderCount)} note={`${summary.openCount} ${t("salesOpen")}`} />
             <Stat label={t("salesAverage")} value={formatPence(summary.averagePence)} />
           </dl>
-          {/* What was taken in person, by how staff said it was paid, and what is still open (DAN-75). A shop server from before it says nothing. */}
-          {summary.cashPence !== undefined && (summary.cashPence || summary.cardMachinePence || summary.toPayPence) ? (
+          {/* Paid in person and still to pay (DAN-75): Paid, whatever it was paid with (DAN-91). A shop server from before it says nothing. */}
+          {summary.paidInPersonPence !== undefined && (summary.paidInPersonPence || summary.toPayPence) ? (
             <section className="mt-section" data-testid="sales-in-person">
-              <h2 className="type-section">{t("salesInPerson")}</h2>
-              <dl className="mt-3 grid gap-6 sm:grid-cols-3">
-                <Stat label={t("salesCash")} value={formatPence(summary.cashPence ?? 0)} />
-                <Stat label={t("salesCardMachine")} value={formatPence(summary.cardMachinePence ?? 0)} />
+              <h2 className="type-section">{t("salesInPersonTitle")}</h2>
+              <dl className="mt-3 grid gap-6 sm:grid-cols-2">
+                <Stat label={t("salesInPerson")} value={formatPence(summary.paidInPersonPence ?? 0)} />
                 <Stat label={t("salesToPay")} value={formatPence(summary.toPayPence ?? 0)} />
               </dl>
             </section>

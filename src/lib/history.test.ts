@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { historyPage, listTime, mergeRows, withLive } from "./history";
+import { choiceFilter, historyPage, listTime, mergeRows, withLive } from "./history";
 import type { Order } from "./types";
 
 function order(number: number, patch: Partial<Order> = {}): Order {
@@ -68,6 +68,21 @@ describe("the order list, made from the orders in hand", () => {
     expect(numbers(historyPage([late], { day: "2026-07-01" }).orders)).toEqual([9]);
     expect(historyPage([late], { day: "2026-06-30" }).orders).toHaveLength(0);
     expect(() => historyPage(ORDERS, { day: "yesterday" })).toThrow();
+  });
+
+  it("narrows to To pay: still to pay in person, whatever its status but cancelled (DAN-91)", () => {
+    const due = { method: "at_shop", status: "due" } as const;
+    const orders = [
+      order(1, { payment: due, status: "completed" }),
+      order(2, { payment: due, status: "cancelled" }),
+      order(3, { payment: { method: "at_shop", status: "paid" } }),
+      order(4, { payment: { method: "card", status: "due" } }),
+      order(5, { payment: due }),
+      order(6),
+    ];
+    expect(choiceFilter("to_pay")).toEqual({ status: [], toPay: true });
+    expect(choiceFilter("open")).toEqual({ status: ["new", "preparing", "ready"] });
+    expect(numbers(historyPage(orders, choiceFilter("to_pay")).orders)).toEqual([5, 1]);
   });
 
   it("shows an order the board has as the board has it, and adds pages once each", () => {

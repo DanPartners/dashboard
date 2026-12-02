@@ -149,7 +149,6 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const tillOn = shop.snapshot?.ordering.settings.till ?? true;
   // New order is a till screen, and takes the whole of a tablet or desktop: no side menu (RK, 1 Dec 2026, DAN-82).
   const whole = pathname === CREATE_ORDER_ROUTE;
   // What a link shows: its name, and the name in the other language.
@@ -163,7 +162,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const viewLinks: Shown[] = (shop.snapshot?.views ?? []).map((view) => ({ href: viewRoute(view.id), name: viewName(view, locale), gloss: viewGloss(view, locale), sub: true }));
   const links: Shown[] = [...fixed(FIRST_LINKS), ...viewLinks, ...fixed(LINKS)];
   // On a phone, creating an order is one tap from anywhere: it sits in the bar where the till was.
-  const newOrder: Shown[] = tillOn ? [{ href: CREATE_ORDER_ROUTE, name: t("navNewOrder"), gloss: t("navNewOrderZh") }] : [];
+  const newOrder: Shown[] = [{ href: CREATE_ORDER_ROUTE, name: t("navNewOrder"), gloss: t("navNewOrderZh") }];
   const mobile = [...links.filter((link) => link.href === "/shop/orders"), ...newOrder, ...links.filter((link) => ["/shop/menu", "/shop/loyalty"].includes(link.href))];
   const inMore = (href: string) => href.startsWith("/shop/view/") || ["/shop/ticket", "/shop/sales", SETTINGS_ROUTE].includes(href);
 

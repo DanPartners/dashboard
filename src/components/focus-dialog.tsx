@@ -20,8 +20,6 @@ export function FocusDialog({ open, onClose }: { open: boolean; onClose: () => v
   const stations = shop.snapshot?.stations ?? [];
   const views = shop.snapshot?.views ?? [];
   const saved = shop.persisted.kitchenStations;
-  // The till's focus mode goes with the till.
-  const tillOn = shop.snapshot?.ordering.settings.till ?? true;
 
   const lock = (focus: Focus) => {
     // Full screen needs this tap; asked before anything else happens.
@@ -71,7 +69,8 @@ export function FocusDialog({ open, onClose }: { open: boolean; onClose: () => v
             ) : undefined,
           ),
         )}
-        {tillOn ? choice("focus-till", t("navTill"), t("focusTillHint"), { position: "till" }) : null}
+        {/* New order is always there (DAN-91), and so is its focus mode. */}
+        {choice("focus-till", t("navTill"), t("focusTillHint"), { position: "till" })}
         {choice("focus-board", t("focusBoard"), t("focusBoardHint"), { position: "board" })}
       </div>
     </Dialog>

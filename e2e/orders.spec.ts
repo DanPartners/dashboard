@@ -3,8 +3,8 @@ import { backToOrders, placeOrder } from "./create-order";
 import { STAFF_NAME } from "./settings";
 
 /**
- * The Orders page: the board or a list, and Create order (by picking from
- * the menu, or with the till's keypad). In the demo first; then, with a real
+ * The Orders page: the board or a list, and New order (picked from the
+ * menu: there is no keypad, DAN-91). In the demo first; then, with a real
  * shop server (DAN_E2E_SERVER_URL, DAN_E2E_PIN), the counter PIN takes an
  * order from the menu and finds it in the shop's own order history.
  *
@@ -137,7 +137,7 @@ test("orders as a list: searched, narrowed, opened and moved on; the choice is k
   await expect(page.locator("section[data-column='ready'] article", { hasText: "#1854" })).toBeVisible();
 });
 
-test("create order: picked from the menu or keyed on the till; the old Till address still arrives", async ({ page }) => {
+test("new order: picked from the menu, placed Paid or Not paid yet, and To pay finds what is still to pay", async ({ page }) => {
   await openDemo(page);
   // The Till is no longer in the menu: Create order is on the Orders page.
   await expect(page.getByRole("link", { name: /^Till/ })).toHaveCount(0);
@@ -147,11 +147,12 @@ test("create order: picked from the menu or keyed on the till; the old Till addr
   // At this width new order is one till screen, the whole screen: the menu on the left, the order on the right (DAN-82).
   await expect(page.locator('[data-testid="create-order"][data-layout="till"]')).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Dan" }).filter({ visible: true })).toHaveCount(0);
-  await expect(page.getByTestId("create-mode-menu")).toHaveAttribute("aria-pressed", "true");
-  // This shop serves tables: an order is Eat in or Takeaway and nothing else, and it starts on Eat in (DAN-78).
+  // There is no keypad (DAN-91): items are picked from the menu.
+  await expect(page.getByTestId("create-mode-till")).toHaveCount(0);
+  // The demo takes collection orders: a manual order is Collection, and nothing else (DAN-91).
   const kind = page.getByTestId("order-kind");
-  await expect(kind.getByRole("button")).toHaveText(["Eat in", "Takeaway"]);
-  await expect(kind.getByTestId("kind-eat_in")).toHaveAttribute("aria-pressed", "true");
+  await expect(kind.getByRole("button")).toHaveText(["Collection"]);
+  await expect(kind.getByTestId("kind-collection")).toHaveAttribute("aria-pressed", "true");
 
   // From the menu: a category, a search by number, a search by name.
   const picker = page.getByTestId("till-menu").getByTestId("menu-picker");
@@ -178,7 +179,7 @@ test("create order: picked from the menu or keyed on the till; the old Till addr
   await search.fill("no such dish");
   await expect(picker).toContainText("Nothing on the menu matches.");
   await search.fill("");
-  // Typing a number outside the search box does nothing here: the keys are the till's.
+  // Typing a number outside the search box does nothing: there is no keypad.
   await page.keyboard.press("8");
   await expect(slip.getByTestId("slip-line")).toHaveCount(2);
 
@@ -186,14 +187,15 @@ test("create order: picked from the menu or keyed on the till; the old Till addr
   await expect(slip.getByTestId("order-name")).toHaveCount(0);
   await slip.getByTestId("order-add-note").click();
   await slip.getByTestId("order-name").fill("Picker Test");
-  // There is no Send to kitchen button: saying how it is paid places the order (DAN-75).
-  await expect(order.getByRole("button", { name: /Send to kitchen|Place order/ })).toHaveCount(0);
+  // There is no Send to kitchen button: Paid or Not paid yet places the order, and nothing asks cash or card machine (DAN-91).
+  await expect(order.getByRole("button", { name: /Send to kitchen|Place order|cash|card machine/i })).toHaveCount(0);
+  await expect(order.getByTestId("order-pay").getByRole("button")).toHaveText(["Not paid yet", "Paid"]);
   const total = (await order.getByTestId("slip-total").textContent())!.trim();
-  await placeOrder(page, "cash");
+  await placeOrder(page, "paid");
   const sent = order.getByTestId("order-sent");
   await expect(sent).toContainText("Sent to the kitchen");
   await expect(sent).toContainText(total);
-  await expect(sent.getByTestId("order-sent-payment")).toHaveText("Paid · cash");
+  await expect(sent.getByTestId("order-sent-payment")).toHaveText("Paid");
   const picked = (await sent.textContent())!.match(/#(\d+)/)![1];
   // The next order starts on a clean slip, with nothing of the last customer.
   await sent.getByTestId("create-another").click();
@@ -202,53 +204,56 @@ test("create order: picked from the menu or keyed on the till; the old Till addr
   await expect(slip.getByTestId("order-name")).toHaveCount(0);
   await expect(order.getByTestId("slip-total")).toHaveText("£0.00");
 
-  // The till: keyed by dish number, as it always was.
-  await page.getByTestId("create-mode-till").click();
-  await expect(page.getByTestId("menu-picker")).toHaveCount(0);
-  for (const key of ["2", "Times", "8", "1"]) await page.getByRole("button", { name: key, exact: true }).click();
-  await expect(page.getByText("Egg fried rice · 蛋炒飯")).toBeVisible();
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.keyboard.press("3");
-  await page.keyboard.press("Enter");
-  await expect(slip.getByTestId("slip-line")).toHaveCount(2);
-  // Paid on the shop's card machine this time (DAN-75).
-  await placeOrder(page, "card_machine");
+  // The next order is left to pay (DAN-91).
+  await picker.locator('[data-number="81"]').click();
+  await expect(slip.getByTestId("slip-line")).toHaveCount(1);
+  await placeOrder(page, "later");
   await expect(sent).toContainText("Sent to the kitchen");
-  await expect(sent.getByTestId("order-sent-payment")).toHaveText("Paid · card machine");
+  await expect(sent.getByTestId("order-sent-payment")).toHaveText("To pay");
   const keyed = (await sent.textContent())!.match(/#(\d+)/)![1];
   expect(Number(keyed)).toBe(Number(picked) + 1);
 
-  // The keypad is this device's choice now; the old Till address leads here too.
-  await page.reload();
-  await expect(page.getByTestId("till-keypad")).toBeVisible();
-  await page.getByTestId("create-mode-menu").click();
+  // The old Till address leads to New order.
   await page.goto("/shop/till");
   await expect(page).toHaveURL(/\/shop\/orders\/new$/);
-  await expect(page.getByTestId("till-keypad")).toBeVisible();
+  await expect(page.getByTestId("menu-picker")).toBeVisible();
 
-  // Both orders are on the board, each saying how it was paid, and in the list by name.
+  // Both orders are on the board, each saying whether it is paid, and in the list by name.
   // (The till screen has no side menu: Back to orders leaves it, DAN-82.)
   await backToOrders(page);
   const docket = (number: string) => page.locator("section[data-column] article").filter({ visible: true }).filter({ has: page.getByTestId("docket-number").filter({ hasText: `#${number}` }) });
-  await expect(docket(keyed).getByTestId("docket-payment")).toHaveText("Paid · card machine");
-  await expect(docket(picked).getByTestId("docket-payment")).toHaveText("Paid · cash");
+  await expect(docket(keyed).getByTestId("docket-payment")).toContainText("To pay");
+  await expect(docket(picked).getByTestId("docket-payment")).toHaveText("Paid");
+  await expect(docket(picked).getByTestId("docket-paid")).toHaveCount(0);
   await page.getByTestId("orders-layout-list").click();
   await page.getByTestId("list-search").fill("picker test");
   await expect(page.getByTestId("list-row")).toHaveCount(1);
   await expect(page.getByTestId("list-number")).toHaveText(`#${picked}`);
+  await page.getByTestId("list-search").fill("");
+
+  // To pay on the list finds the order still to pay, and not the paid one (DAN-91).
+  await page.getByTestId("list-which").selectOption("to_pay");
+  await expect(page.getByTestId("list-number").filter({ hasText: `#${keyed}` })).toHaveCount(1);
+  await expect(page.getByTestId("list-number").filter({ hasText: `#${picked}` })).toHaveCount(0);
+  // Paid, with one tap on its card on the board: it leaves To pay.
+  await page.getByTestId("orders-layout-board").click();
+  await docket(keyed).getByTestId("docket-paid").click();
+  await expect(docket(keyed).getByTestId("docket-payment")).toHaveText("Paid");
+  await page.getByTestId("orders-layout-list").click();
+  await page.getByTestId("list-which").selectOption("to_pay");
+  await expect(page.getByTestId("list-number").filter({ hasText: `#${keyed}` })).toHaveCount(0);
 
   // On a phone, New order sits in the bar where the till was.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("navigation", { name: "Dan" }).getByRole("link", { name: /^New order/ }).click();
   await expect(page).toHaveURL(/\/shop\/orders\/new$/);
-  await page.getByTestId("create-mode-menu").click();
   await page.getByTestId("menu-picker").locator('[data-number="1"]').click();
   // A phone keeps its pages (DAN-77): a bar says what is on the order and goes on to the bill,
   // where the buttons that place it are.
   await expect(page.getByTestId("step-next")).toContainText("×1");
   await page.getByTestId("step-next").click();
   await expect(page.getByTestId("order-slip").getByTestId("slip-line")).toHaveCount(1);
-  await expect(page.getByTestId("pay-cash")).toBeInViewport();
+  await expect(page.getByTestId("pay-paid")).toBeInViewport();
 });
 
 test("the counter PIN takes an order from the menu and finds it in the shop's order history", async ({ page }) => {
@@ -280,8 +285,8 @@ test("the counter PIN takes an order from the menu and finds it in the shop's or
   await slip.getByTestId("order-add-note").click();
   await slip.getByTestId("order-name").fill(name);
   await slip.getByTestId("order-phone").fill(phone);
-  // There is no Send to kitchen button: saying how it is paid places the order (DAN-75).
-  await placeOrder(page, "cash");
+  // There is no Send to kitchen button: Paid or Not paid yet places the order (DAN-75, DAN-91).
+  await placeOrder(page, "paid");
   const sent = page.getByTestId("order-sent").filter({ visible: true });
   await expect(sent).toContainText("Sent to the kitchen");
   const number = (await sent.textContent())!.match(/#(\d+)/)![1];
@@ -590,8 +595,8 @@ test("the owner's change on the shop server reaches the cloud with its record, a
   const slip = atShop.getByTestId("till-order").getByTestId("order-slip");
   await slip.getByTestId("order-add-note").click();
   await slip.getByTestId("order-name").fill(name);
-  // There is no Send to kitchen button: saying how it is paid places the order (DAN-75).
-  await placeOrder(atShop, "cash");
+  // There is no Send to kitchen button: Paid or Not paid yet places the order (DAN-75, DAN-91).
+  await placeOrder(atShop, "paid");
   const sent = atShop.getByTestId("order-sent").filter({ visible: true });
   await expect(sent).toContainText("Sent to the kitchen");
   const number = (await sent.textContent())!.match(/#(\d+)/)![1];

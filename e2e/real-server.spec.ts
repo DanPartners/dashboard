@@ -1,6 +1,6 @@
 import { expectPinCannotSee, openSettings, STAFF_NAME } from "./settings";
 import { expect, test, type Page } from "@playwright/test";
-import { openTill, placeOrder } from "./create-order";
+import { addDish, openTill, placeOrder } from "./create-order";
 import { hasCloud } from "./settings";
 
 /**
@@ -72,12 +72,9 @@ test("the counter PIN runs service but cannot see sales or edit dishes", async (
   await expect(toggle).toHaveAttribute("aria-checked", "true");
 
   await openTill(page);
-  for (const key of ["2", "×", "8", "1"]) {
-    await page.getByRole("button", { name: key === "×" ? "Times" : key, exact: true }).click();
-  }
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await addDish(page, 81, 2);
   await expect(page.getByText("Egg fried rice").first()).toBeVisible();
-  // Saying how it is paid sends it (DAN-75).
+  // Saying whether it is paid sends it (DAN-75, DAN-91).
   await placeOrder(page);
   await expect(page.getByText(/Sent to the kitchen/)).toBeVisible();
   await page.getByRole("link", { name: "View ticket" }).click();

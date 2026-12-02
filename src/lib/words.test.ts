@@ -99,7 +99,7 @@ describe("the words in use", () => {
     expect(english("stationsDishes")).toBe("dishes");
     expect(english("stationsDish")).toBe("dish");
     expect(english("menuDraftsNotice")).toBe("{count} dishes are drafts. Customers cannot see them yet.");
-    expect(english("tillLede")).toBe("Key the dish number.");
+    expect(english("tillUnknown")).toBe("No dish with that number.");
     expect(english("navMenuZh")).toBe("餐牌");
   });
 });

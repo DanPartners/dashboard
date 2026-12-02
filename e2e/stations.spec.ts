@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectPinCannotSee, openSettings, STAFF_NAME } from "./settings";
-import { backToOrders, openTill, placeOrder } from "./create-order";
+import { addDish, backToOrders, openTill, placeOrder } from "./create-order";
 import { cloudOn, cloudSkip, joinNewShop } from "./cloud-join";
 
 /**
@@ -62,9 +62,8 @@ test("in the demo, the owner adds a station, moves a dish to it and renames anot
 
   // An order of it shows the bar on the kitchen screen, which can be filtered to the bar.
   await openTill(page);
-  for (const key of ["8", "1"]) await page.getByRole("button", { name: key, exact: true }).click();
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  // Saying how it is paid sends it (DAN-75).
+  await addDish(page, 81);
+  // Saying whether it is paid sends it (DAN-75, DAN-91).
   await placeOrder(page);
   await expect(page.getByText(/Sent to the kitchen/)).toBeVisible();
   await backToOrders(page);
@@ -164,9 +163,8 @@ test("a restaurant in the cloud can have no stations at all", async ({ page }) =
   await expect(page.getByTestId("menu-notice")).toHaveText("Added.");
 
   await openTill(page);
-  for (const key of loaf) await page.getByRole("button", { name: key, exact: true }).click();
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  // Saying how it is paid sends it (DAN-75).
+  await addDish(page, Number(loaf));
+  // Saying whether it is paid sends it (DAN-75, DAN-91).
   await placeOrder(page);
   await expect(page.getByText(/Sent to the kitchen/)).toBeVisible();
   await backToOrders(page);

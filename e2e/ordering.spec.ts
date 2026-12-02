@@ -39,7 +39,7 @@ test("in the demo, the owner switches methods on and off, with the server's rule
   await page.evaluate(() => localStorage.clear());
   await page.goto("/shop/orders?demo=1");
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-  // With the till on, the Orders page offers Create order.
+  // The Orders page always offers Create order: the till switch is gone (DAN-91).
   await expect(page.getByTestId("create-order")).toBeVisible();
   await openSettings(page, "ordering");
   await expect(page.getByRole("heading", { name: "Ordering", exact: true })).toBeVisible();
@@ -47,9 +47,8 @@ test("in the demo, the owner switches methods on and off, with the server's rule
   // A shop offers one way of service (DAN-89): a new shop takes collection orders. No Uber: it is parked.
   const service = page.getByTestId("service-choice").filter({ visible: true });
   await expect(service).toHaveAttribute("data-service", "collection");
-  for (const [key, on] of [["till", true], ["delivery", false]] as const) {
-    await expect(sw(page, key)).toHaveAttribute("aria-checked", String(on));
-  }
+  await expect(sw(page, "delivery")).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByTestId("switch-till")).toHaveCount(0);
   await expect(page.getByTestId("switch-uberDirect")).toHaveCount(0);
   // Payments are set for each way of ordering that is on (DAN-63): in person and card, no bank transfer.
   await expect(pay(page, "collection", "inPerson")).toBeChecked();
@@ -92,29 +91,25 @@ test("in the demo, the owner switches methods on and off, with the server's rule
   await page.getByLabel("Sort code").fill("12-34-56");
   await expect(await save(page)).toContainText("Saved.");
 
-  // The till switched off: gone from the menu and from focus mode, kept after a reload.
-  await sw(page, "till").click();
-  await expect(await save(page)).toContainText("Saved.");
+  // Kept after a reload.
   await page.reload();
-  await expect(sw(page, "till")).toHaveAttribute("aria-checked", "false");
   await expect(sw(page, "delivery")).toHaveAttribute("aria-checked", "true");
   await expect(pay(page, "delivery", "bankTransfer")).toBeChecked();
   await expect(pay(page, "collection", "bankTransfer")).not.toBeChecked();
   await expect(page.getByLabel("Sort code")).toHaveValue("12-34-56");
-  // With the till off there is no Create order, on the Orders page or in focus mode.
+  // New order is always there: on the Orders page, and in focus mode beside the board.
   await page.getByRole("link", { name: /^Orders/ }).first().click();
   await expect(page.getByTestId("orders-layout-board")).toBeVisible();
-  await expect(page.getByTestId("create-order")).toHaveCount(0);
-  await expect(page.getByTestId("create-order-fab")).toHaveCount(0);
-  // Focus mode is opened from the corner of the screen now; it still offers the board, not the till.
+  await expect(page.getByTestId("create-order")).toBeVisible();
+  // Focus mode is opened from the corner of the screen; it offers the board and New order.
   await page.getByTestId("focus-button").first().click();
   await expect(page.getByTestId("focus-board")).toBeVisible();
-  await expect(page.getByTestId("focus-till")).toHaveCount(0);
+  await expect(page.getByTestId("focus-till")).toBeVisible();
   await page.keyboard.press("Escape");
-  // The old Till address leads to Create order, which says the till is off.
+  // The old Till address leads to New order.
   await page.goto("/shop/till");
   await expect(page).toHaveURL(/\/shop\/orders\/new$/);
-  await expect(page.getByTestId("till-off")).toBeVisible();
+  await expect(page.getByTestId("menu-picker")).toBeVisible();
 });
 
 /** Presses "Continue" on the customer site's checkout until it is on this step (DAN-76: one step at a time, each the whole page). */

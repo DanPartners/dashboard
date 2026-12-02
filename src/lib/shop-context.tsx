@@ -1,6 +1,6 @@
 "use client";
 
-import { openBills, type PaidWith } from "./paying";
+import { openBills } from "./paying";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { demoMutate, enterDemo, resetDemo } from "./demo-runtime";
@@ -138,7 +138,8 @@ type ShopContextValue = {
   /** Owner only: calls an order off for good. A card payment is refunded in full by the Dan cloud. */
   cancelOrder: (id: string) => Promise<Order>;
   /** The customer paid in person, by cash or on the shop's own card machine (DAN-75). */
-  markOrderPaid: (id: string, paidWith: PaidWith) => Promise<Order>;
+  /** Paid, with one tap: nothing asks how (DAN-91). */
+  markOrderPaid: (id: string) => Promise<Order>;
   /** Owner only: an order marked as paid in person was not paid after all. */
   markOrderUnpaid: (id: string) => Promise<Order>;
   /** The bills still open, for the Checkout view: completed and to pay in person, the oldest first. */
@@ -911,11 +912,11 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         await refreshRemote();
         return cancelled;
       },
-      async markOrderPaid(id, paidWith) {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.markOrderPaid(id, paidWith));
+      async markOrderPaid(id) {
+        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.markOrderPaid(id));
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const paid = await new GraphQLDanClient(end.url, end.token).markOrderPaid(id, paidWith);
+        const paid = await new GraphQLDanClient(end.url, end.token).markOrderPaid(id);
         await refreshRemote();
         return paid;
       },

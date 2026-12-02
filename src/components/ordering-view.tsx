@@ -15,11 +15,11 @@ import { WayPaymentsFields } from "./way-payments";
 export type Flag = Exclude<keyof OrderingSettings, "deliveryFeePence" | "deliveryMinimumPence" | "payments">;
 
 /**
- * The switches beside the way of service: the till, and delivery by the
- * shop's own driver. Uber Direct is parked (DAN-89): Dan books no couriers.
+ * The switch beside the way of service: delivery by the shop's own driver.
+ * Uber Direct is parked (DAN-89): Dan books no couriers. The till switch is
+ * gone: New order is always there (DAN-91).
  */
 export const ORDER_ROWS: { key: Flag; label: CopyKey; hint: CopyKey }[] = [
-  { key: "till", label: "methodTill", hint: "methodTillHint" },
   { key: "delivery", label: "methodDelivery", hint: "methodDeliveryHint" },
 ];
 

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addDish } from "./create-order";
 
 /**
  * The counter on a touch tablet (an iPad-sized screen with touch), on the
@@ -54,8 +55,7 @@ test("on a tablet, a double tap moves an order one step, the lock is held with a
   // The same on the locked till, with a dish on the slip.
   await holdLockWithFinger(page, 3300);
   await lockTo(page, "till");
-  for (const key of ["8", "1"]) await page.getByRole("button", { name: key, exact: true }).tap();
-  await page.getByRole("button", { name: "Add", exact: true }).tap();
+  await addDish(page, 81, 1, true);
   for (const control of await page.locator("main button, header button").all()) {
     if (!(await control.isVisible())) continue;
     const box = await control.boundingBox();

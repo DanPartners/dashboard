@@ -79,9 +79,8 @@ test("the owner adds a dish photo through the cloud; the menu, till and customer
   await page.getByRole("button", { name: /Rice/ }).first().click();
   await expect(page.locator(`img[src="${src}"]`).first()).toBeVisible({ timeout: 20_000 });
 
-  // The till shows the dish being keyed.
+  // New order's menu shows the dish's photo.
   await openTill(page);
-  for (const key of ["8", "1"]) await page.getByRole("button", { name: key, exact: true }).click();
   await expect(page.locator(`img[src="${src}"]`).first()).toBeVisible();
 
   // The customer site: small in the list, large when tapped.

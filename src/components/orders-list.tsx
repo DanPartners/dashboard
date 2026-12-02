@@ -4,7 +4,8 @@ import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { columnName, columnOf, DEFAULT_BOARD, type Board } from "@/lib/board";
 import { isDanError } from "@/lib/errors";
 import { dayKey, formatPence, fulfilmentLabel, orderLabel, paymentLabel } from "@/lib/format";
-import { listTime, mergeRows, STATUS_CHOICES, withLive, type OrderHistoryFilter, type StatusChoice } from "@/lib/history";
+import { choiceFilter, listTime, mergeRows, STATUS_CHOICES, withLive, type OrderHistoryFilter, type StatusChoice } from "@/lib/history";
+import { isToPay } from "@/lib/paying";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { useTapGuard } from "@/lib/tap-guard";
@@ -13,7 +14,7 @@ import type { Order } from "@/lib/types";
 import { Docket } from "./orders-board";
 import { Button, Toggle } from "./ui";
 
-const WHICH_LABEL: Record<StatusChoice, CopyKey> = { all: "listAll", open: "listOpen", completed: "statusCompleted", cancelled: "statusCancelled" };
+const WHICH_LABEL: Record<StatusChoice, CopyKey> = { all: "listAll", open: "listOpen", completed: "statusCompleted", cancelled: "statusCancelled", to_pay: "toPay" };
 const COLUMNS = "md:grid-cols-[4.5rem_7.5rem_minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_5.5rem]";
 
 type Loaded = { key: string; rows: Order[]; next: string | null; pages: number; error: string | null };
@@ -31,7 +32,8 @@ function useSettled<T>(value: T, ms: number): T {
 /**
  * Orders as a list: newest first, back through every order the shop has.
  * Search by number, name or phone; narrow to a day and to open, completed
- * or cancelled orders. A row opens the order's docket.
+ * or cancelled orders, or the ones still to pay (To pay, DAN-91: it replaces
+ * the Checkout view). A row opens the order's docket.
  */
 export function OrdersList() {
   const { t } = useI18n();
@@ -54,7 +56,7 @@ export function OrdersList() {
   }, []);
 
   const settledSearch = useSettled(search, 300);
-  const filter: OrderHistoryFilter = useMemo(() => ({ search: settledSearch.trim(), day, status: [...STATUS_CHOICES[which]] }), [settledSearch, day, which]);
+  const filter: OrderHistoryFilter = useMemo(() => ({ search: settledSearch.trim(), day, ...choiceFilter(which) }), [settledSearch, day, which]);
   const key = JSON.stringify(filter);
   // A new order on the board is a new first row here too.
   const newest = live[0]?.id ?? "";
@@ -86,7 +88,11 @@ export function OrdersList() {
   }, [key, newest]);
 
   const current = loaded?.key === key ? loaded : null;
-  const rows = useMemo(() => withLive(current?.rows ?? [], live), [current?.rows, live]);
+  // To pay lists what is still to pay: one marked Paid meanwhile leaves the list at once.
+  const rows = useMemo(() => {
+    const shown = withLive(current?.rows ?? [], live);
+    return which === "to_pay" ? shown.filter(isToPay) : shown;
+  }, [current?.rows, live, which]);
 
   const more = () => {
     if (!current?.next || loadingMore) return;

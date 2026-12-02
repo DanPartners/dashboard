@@ -37,7 +37,6 @@ import { normalizeTheme, type ThemeChoice } from "./theme";
 import { DEFAULT_SETUP, normalised, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "./ordering";
 import { DEFAULT_BOARD, type Board, type BoardPreset } from "./board";
 import { DEFAULT_TRIGGERS, TRIGGER_FIELDS, type Triggers } from "./triggers";
-import type { PaidWith } from "./paying";
 import { kitchenAndPass, VIEW_FIELDS, type View } from "./views";
 import { HISTORY_PAGE, historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
 import { orderEditFields, type OrderEdit, type OrderEditInput } from "./order-edit";
@@ -135,14 +134,15 @@ const ORDER_FIELDS_PRICED = `${ORDER_HEAD}
   lines { ${LINE_FIELDS} options { groupId choiceId groupEn groupZh nameEn nameZh pricePence } addons { ${APPLIED_ADDON} } } addons { ${APPLIED_ADDON} }`;
 const BOARD_COLUMN = "id nameEn nameZh role colour";
 const COURIER = "courier { deliveryId status trackingUrl feePence pickupEta dropoffEta courierName problem } refund";
-/** What the shop server knows: 7 with how an order was paid in person (DAN-75), 6 with who took it (DAN-44), 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31), 3 with board columns (DAN-25), 2 with couriers (DAN-23), 1 with delivery fees, 0 before them. */
-let orderLevel = 7;
+/**
+ * What the shop server knows: 6 with who took it (DAN-44), 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31),
+ * 3 with board columns (DAN-25), 2 with couriers (DAN-23), 1 with delivery fees, 0 before them. How an order was paid in person
+ * (`paidWith`, DAN-75) is no longer asked: an order is Paid or Not paid yet (DAN-91).
+ */
+let orderLevel = 6;
 /** The order fields the dashboard uses, for queries and the live channel alike. */
 export function orderFields(): string {
-  if (orderLevel >= 7) {
-    return `${ORDER_FIELDS_PRICED.replace("payment { method status }", "payment { method status paidWith }")} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence takenBy { id name }`;
-  }
-  if (orderLevel === 6) return `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence takenBy { id name }`;
+  if (orderLevel >= 6) return `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence takenBy { id name }`;
   if (orderLevel === 5) return `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence`;
   if (orderLevel === 4) return `${ORDER_FIELDS_BASE} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence`;
   if (orderLevel === 3) return `${ORDER_FIELDS_BASE} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap`;
@@ -153,7 +153,9 @@ const CUSTOMER = "id phone name stamps rewardsRedeemed createdAt";
 const SALES =
   "range orderCount totalPence averagePence collectionCount deliveryCount eatInCount openCount topItems { number nameEn nameZh qty totalPence }";
 /** With what was paid in person by cash and by card machine, and what is still to pay (DAN-75). */
-const SALES_PAID = `${SALES} cashPence cardMachinePence toPayPence`;
+const SALES_PAID = `${SALES} paidInPersonPence toPayPence`;
+/** A cloud from before Paid only (DAN-91): paid in person was split into cash and card machine. */
+const SALES_CASH = `${SALES} cashPence cardMachinePence toPayPence`;
 
 type GraphQLError = { message?: string; extensions?: { code?: unknown } };
 type GraphQLBody<T> = { data?: T | null; errors?: GraphQLError[] };
@@ -857,22 +859,35 @@ export class GraphQLDanClient implements DanClient {
   async createOrder(input: CreateOrderInput): Promise<Order> {
     const send = (sent: CreateOrderInput) =>
       this.run<{ createOrder: Order }>(`mutation CreateOrder($input: CreateOrderInput!) { createOrder(input: $input) { ${orderFields()} } }`, { input: sent });
+    const older = (error: unknown) => error instanceof DanError && error.code === "bad_response";
     try {
       return (await send(input)).createOrder;
     } catch (error) {
-      // A shop server from before paying in person (DAN-75) does not know `pay`: sent again without it, and the order carries no payment record.
-      if (input.pay === undefined || !(error instanceof DanError && error.code === "bad_response")) throw error;
-      const before = { ...input };
-      delete before.pay;
-      return (await send(before)).createOrder;
+      if (input.pay === undefined || !older(error)) throw error;
     }
+    if (input.pay === "paid") {
+      // A cloud from before Paid only (DAN-91) knows Paid as cash; it reads Paid all the same.
+      try {
+        return (await send({ ...input, pay: "cash" as unknown as CreateOrderInput["pay"] })).createOrder;
+      } catch (error) {
+        if (!older(error)) throw error;
+      }
+    }
+    // A shop server from before paying in person (DAN-75) does not know `pay`: sent again without it, and the order carries no payment record.
+    const before = { ...input };
+    delete before.pay;
+    return (await send(before)).createOrder;
   }
 
-  async markOrderPaid(id: string, paidWith: PaidWith): Promise<Order> {
-    const data = await this.run<{ markOrderPaid: Order }>(`mutation MarkPaid($id: ID!, $with: PaidWith!) { markOrderPaid(id: $id, with: $with) { ${orderFields()} } }`, {
-      id,
-      with: paidWith,
-    });
+  /** Paid, with one tap (DAN-91). A cloud from before asks how: it is told cash, and reads Paid all the same. */
+  async markOrderPaid(id: string): Promise<Order> {
+    try {
+      const data = await this.run<{ markOrderPaid: Order }>(`mutation MarkPaid($id: ID!) { markOrderPaid(id: $id) { ${orderFields()} } }`, { id });
+      return data.markOrderPaid;
+    } catch (error) {
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+    }
+    const data = await this.run<{ markOrderPaid: Order }>(`mutation MarkPaid($id: ID!) { markOrderPaid(id: $id, with: cash) { ${orderFields()} } }`, { id });
     return data.markOrderPaid;
   }
 
@@ -960,11 +975,19 @@ export class GraphQLDanClient implements DanClient {
 
   async getSales(range: SalesRange): Promise<SalesSummary> {
     const ask = (fields: string) => this.run<{ sales: SalesSummary }>(`query Sales($range: SalesRange!) { sales(range: $range) { ${fields} } }`, { range });
+    const older = (error: unknown) => error instanceof DanError && error.code === "bad_response";
     try {
       return (await ask(SALES_PAID)).sales;
     } catch (error) {
-      // A shop server from before paying in person (DAN-75): asked again without the three sums.
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      if (!older(error)) throw error;
+    }
+    try {
+      // A cloud from before Paid only (DAN-91): its two sums are paid in person.
+      const { cashPence, cardMachinePence, ...rest } = (await this.run<{ sales: SalesSummary & { cashPence: number; cardMachinePence: number } }>(`query Sales($range: SalesRange!) { sales(range: $range) { ${SALES_CASH} } }`, { range })).sales;
+      return { ...rest, paidInPersonPence: cashPence + cardMachinePence };
+    } catch (error) {
+      // A shop server from before paying in person (DAN-75): asked again without the sums.
+      if (!older(error)) throw error;
       return (await ask(SALES)).sales;
     }
   }

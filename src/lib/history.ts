@@ -1,5 +1,6 @@
 import { dayKey, formatClock } from "./format";
 import { DanError } from "./errors";
+import { isToPay } from "./paying";
 import type { Order, OrderStatus } from "./types";
 
 /**
@@ -15,6 +16,8 @@ export type OrderHistoryFilter = {
   day?: string;
   /** Only these statuses. Empty: every status, cancelled included. */
   status?: OrderStatus[];
+  /** Only the orders still to pay in person, not cancelled (the To pay filter, DAN-91). */
+  toPay?: boolean;
 };
 
 export type OrderPage = { orders: Order[]; next: string | null };
@@ -28,7 +31,14 @@ export const STATUS_CHOICES = {
   open: ["new", "preparing", "ready"],
   completed: ["completed"],
   cancelled: ["cancelled"],
+  // Any status but cancelled, still to pay in person: `toPay` says so (DAN-91).
+  to_pay: [],
 } as const satisfies Record<string, readonly OrderStatus[]>;
+
+/** The filter for one of the list's choices. */
+export function choiceFilter(choice: StatusChoice): Pick<OrderHistoryFilter, "status" | "toPay"> {
+  return choice === "to_pay" ? { status: [], toPay: true } : { status: [...STATUS_CHOICES[choice]] };
+}
 export type StatusChoice = keyof typeof STATUS_CHOICES;
 
 /** What a search means: the order number it may be, the phone digits, or the name. */
@@ -62,7 +72,7 @@ export function historyPage(orders: Order[], filter: OrderHistoryFilter = {}, be
   if (day && !/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new DanError("invalid", "Give the day as YYYY-MM-DD.");
   const statuses = filter.status ?? [];
   let list = orders
-    .filter((order) => (!matches || matches(order)) && (!day || dayKey(new Date(order.createdAt)) === day) && (statuses.length === 0 || statuses.includes(order.status)))
+    .filter((order) => (!matches || matches(order)) && (!day || dayKey(new Date(order.createdAt)) === day) && (statuses.length === 0 || statuses.includes(order.status)) && (!filter.toPay || isToPay(order)))
     .sort(newestFirst);
   if (before) {
     const split = before.indexOf("_");

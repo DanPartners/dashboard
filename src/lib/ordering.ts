@@ -234,7 +234,8 @@ export function normalizeSetup(value: unknown): OrderingSetup {
   const settings: OrderingSettings = normalised({
     // Kept only when whole; otherwise every way takes what the switches say.
     payments: table && collection && delivery ? { table, collection, delivery } : null,
-    till: flag("till"),
+    // New order is always there (DAN-91): a till switched off before reads as on.
+    till: true,
     // Saved before a shop offered one way of service (DAN-89): both on reads as collection, as the cloud reads it.
     table: flag("table") && !flag("collection"),
     collection: flag("collection"),

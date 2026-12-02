@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { needsDetails, orderKinds, orderSteps, servesTables } from "./create-order";
+import { orderKinds } from "./create-order";
 import { stepAfter, stepBefore, stepInHash, stepPlace } from "./steps";
 
 describe("a flow one section at a time (DAN-77)", () => {
@@ -24,29 +24,10 @@ describe("a flow one section at a time (DAN-77)", () => {
   });
 });
 
-describe("the steps of a new order (DAN-77)", () => {
-  it("takes a walk-in in two: the items, then the bill", () => {
-    expect(orderSteps("counter", "collection")).toEqual(["items", "pay"]);
-    expect(needsDetails("counter", "collection")).toBe(false);
-  });
-
-  it("asks for details only when the order needs them", () => {
-    // A delivery needs an address, a phone order a name and number.
-    expect(orderSteps("counter", "delivery")).toEqual(["items", "details", "pay"]);
-    expect(orderSteps("phone", "collection")).toEqual(["items", "details", "pay"]);
-  });
-
-  it("does not stop for details when eating in: the table is asked with the items (DAN-78)", () => {
-    expect(orderSteps("counter", "eat_in")).toEqual(["items", "pay"]);
-    expect(needsDetails("counter", "eat_in")).toBe(false);
-  });
-
-  it("offers a shop that serves tables Eat in and Takeaway, and nothing else (DAN-78)", () => {
-    expect(servesTables(true, false)).toBe(true);
-    expect(servesTables(false, true)).toBe(true);
-    expect(servesTables(false, false)).toBe(false);
+describe("the kinds of a manual order (DAN-78, DAN-91)", () => {
+  it("follow the shop's way of service: Eat in or Takeaway for table service, Collection otherwise, and never delivery", () => {
     // Eat in first: it is what a new order starts on.
     expect(orderKinds(true)).toEqual(["eat_in", "collection"]);
-    expect(orderKinds(false)).toEqual(["collection", "delivery"]);
+    expect(orderKinds(false)).toEqual(["collection"]);
   });
 });

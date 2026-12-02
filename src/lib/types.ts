@@ -1,4 +1,4 @@
-import type { PaidWith, StaffPay } from "./paying";
+import type { StaffPay } from "./paying";
 import type { ConstraintGroup, GroupDraft } from "./constraints";
 import type { View } from "./views";
 import type { Words, WordsInput } from "./words";
@@ -377,8 +377,6 @@ export type Courier = {
 export type OrderPayment = {
   method: "card" | "at_shop" | "bank_transfer";
   status: "due" | "paid";
-  /** For an order paid in person, once staff have said how (DAN-75). A shop server from before it says nothing. */
-  paidWith?: PaidWith | null;
 };
 
 export type CreateOrderLine = {
@@ -439,8 +437,9 @@ export type SalesSummary = {
   openCount: number;
   topItems: SalesTopItem[];
   /** Paid in person by cash, on the shop's own card machine, and still to pay (DAN-75). A shop server from before them says nothing. */
-  cashPence?: number;
-  cardMachinePence?: number;
+  /** Paid in person (DAN-91). A cloud from before: its cash and card machine sums added together. */
+  paidInPersonPence?: number;
+  /** Still to pay in person. */
   toPayPence?: number;
 };
 
@@ -529,7 +528,7 @@ export interface DanClient {
   getOrderHistory(filter?: OrderHistoryFilter, before?: string | null, limit?: number): Promise<OrderPage>;
   createOrder(input: CreateOrderInput): Promise<Order>;
   /** The customer paid in person, by cash or on the shop's own card machine (DAN-75). */
-  markOrderPaid(id: string, paidWith: PaidWith): Promise<Order>;
+  markOrderPaid(id: string): Promise<Order>;
   /** Owner only: an order marked as paid in person was not paid after all. */
   markOrderUnpaid(id: string): Promise<Order>;
   /** The bills still open, for the Checkout view: completed and to pay in person, the oldest first. */

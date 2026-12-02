@@ -20,10 +20,12 @@ describe("the demo shop's order and payment methods", () => {
     expect(server.getState().ordering?.settings.bankTransfer).toBe(true);
   });
 
-  it("refuses till orders when the till is off, and only drifts in online orders the shop takes", async () => {
+  it("always takes the shop's own orders, and only drifts in online orders the shop takes", async () => {
     const server = new MockDanServer();
+    // The till switch is gone (DAN-91): one saved off reads as on, and New order still takes an order.
     await server.updateOrderingSettings({ ...DEFAULT_ORDERING, till: false });
-    await expect(server.createOrder(counterOrder)).rejects.toMatchObject({ code: "till_off" });
+    expect((await server.getOrderingSettings()).settings.till).toBe(true);
+    expect((await server.createOrder(counterOrder)).source).toBe("counter");
     // Table service: an online collection order is not taken (DAN-89, one way of service).
     await server.updateOrderingSettings({ ...DEFAULT_ORDERING, table: true, collection: false });
     await expect(server.createOrder({ ...counterOrder, source: "online" })).rejects.toMatchObject({ code: "method_off" });

@@ -40,15 +40,15 @@ describe("what a new owner does next", () => {
   it("an online shop paid by card takes nothing until card payments are connected", () => {
     const online = { till: false, table: false, collection: false, delivery: true, deliveryFeePence: 0, deliveryMinimumPence: 0, payments: { table: card, collection: card, delivery: card } };
     const waiting = shop(online, { published: 3 });
-    expect(ids(waiting)).toEqual(["connect_card:todo", "link:todo"]);
+    expect(ids(waiting)).toEqual(["connect_card:todo", "link:todo", "till:ready"]);
     expect(nextSteps(waiting)[0].body).toBe("nextCardBodyAll");
-    expect(ids(shop(online, { published: 3, cardReady: true }))).toEqual(["link:ready"]);
+    expect(ids(shop(online, { published: 3, cardReady: true }))).toEqual(["link:ready", "till:ready"]);
   });
 
   it("a bank transfer shop is asked for its bank details", () => {
     const bank = { till: false, table: false, collection: false, delivery: true, deliveryFeePence: 0, deliveryMinimumPence: 0, payments: { table: card, collection: transfer, delivery: transfer } };
-    expect(ids(shop(bank, { published: 1 }))).toEqual(["bank:todo", "link:todo"]);
-    expect(ids(shop(bank, { published: 1, bankReady: true }))).toEqual(["link:ready"]);
+    expect(ids(shop(bank, { published: 1 }))).toEqual(["bank:todo", "link:todo", "till:ready"]);
+    expect(ids(shop(bank, { published: 1, bankReady: true }))).toEqual(["link:ready", "till:ready"]);
   });
 
   it("a shop with only the till has no link to show, and one with no items is told to add some", () => {

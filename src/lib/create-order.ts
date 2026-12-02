@@ -11,37 +11,17 @@ export function hasKitchen(views: Pick<View, "look">[]): boolean {
   return views.some((view) => view.look === "make");
 }
 
-/** The sections of a new order, one a page (RK, 30 Nov 2026, DAN-77). */
-export type OrderStep = "items" | "details" | "pay";
+/** The sections of a new order on a phone, one a page (RK, 30 Nov 2026, DAN-77): the items, then the bill. */
+export type OrderStep = "items" | "pay";
 
 /**
- * Whether a shop serves at tables: one with a kitchen, or one that takes
- * orders from its tables. Staff there take an order as Eat in or Takeaway
- * and nothing else (RK, 1 Dec 2026, DAN-78).
+ * The kinds of order a manual order can be, first the one it starts on. They
+ * follow the shop's way of service (RK, 1 Dec 2026, DAN-91): Eat in or
+ * Takeaway for table service (DAN-78), Collection otherwise. No delivery and
+ * no phone order from the dashboard.
  */
-export function servesTables(kitchen: boolean, tableOrdering: boolean): boolean {
-  return kitchen || tableOrdering;
-}
-
-/** The kinds of order staff can take, first the one a new order starts on. */
-export function orderKinds(tables: boolean): ("collection" | "delivery" | "eat_in")[] {
-  return tables ? ["eat_in", "collection"] : ["collection", "delivery"];
-}
-
-/**
- * Whether a new order has a page for the customer's details. Only where the
- * order cannot be done without them: a delivery needs an address, a phone
- * order a name and number. Eating in and taking away do not: the table is
- * asked with the items, and a name or number can be added on the bill, or
- * skipped (RK, 1 Dec 2026, DAN-78).
- */
-export function needsDetails(source: "counter" | "phone", fulfilment: "collection" | "delivery" | "eat_in"): boolean {
-  return source === "phone" || fulfilment === "delivery";
-}
-
-/** The steps a new order goes through, in order. */
-export function orderSteps(source: "counter" | "phone", fulfilment: "collection" | "delivery" | "eat_in"): OrderStep[] {
-  return needsDetails(source, fulfilment) ? ["items", "details", "pay"] : ["items", "pay"];
+export function orderKinds(tables: boolean): ("collection" | "eat_in")[] {
+  return tables ? ["eat_in", "collection"] : ["collection"];
 }
 
 /**

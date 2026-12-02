@@ -1,10 +1,10 @@
-import { isPaidInPerson, openBills, staffPayment, type PaidWith } from "./paying";
+import { isPaidInPerson, openBills, staffPayment } from "./paying";
 import { ALLERGENS_GROUP, allergensGroup, allergensOf, carried, checkGroups, known, normalizeGroups, type ConstraintGroup, type GroupDraft } from "./constraints";
 import { applyEdit, cancelPlan, courierBooked, type Applied, type OrderEdit, type OrderEditInput } from "./order-edit";
 import { historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
 import { checkPlaces, checkTriggers, DEFAULT_TRIGGERS, normalizeTriggers, onlyOn, type Triggers } from "./triggers";
 import { checkViews, followBoard, normalizeViews, restaurantViews, type View } from "./views";
-import { boardFor, columnOf, DEFAULT_BOARD, nextAfter, normalizeBoard, planMoves, roleOf, startFor, statusAfter, statusOf, type Board, type BoardPreset, type PlannedMove } from "./board";
+import { boardFor, columnOf, nextAfter, normalizeBoard, planMoves, roleOf, startFor, statusAfter, statusOf, type Board, type BoardPreset, type PlannedMove } from "./board";
 import { bankIsEmpty, checkedBank, checkOrdering, normalizeSetup, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "./ordering";
 import { checkAddons, checkOptions, checkTargets, normalizeAddons, pruneAddons } from "./addons";
 import { DanError } from "./errors";
@@ -557,9 +557,6 @@ export class MockDanServer implements DanClient {
       return Promise.reject(new DanError("invalid", "Choose collection or delivery."));
     }
     const rules = normalizeSetup(this.state.ordering).settings;
-    if (input.source !== "online" && !rules.till) {
-      return Promise.reject(new DanError("till_off", "The till is switched off for this shop."));
-    }
     // The demo's own online orders follow the owner's methods, as the cloud would; a closed shop takes none (DAN-88).
     if (input.source === "online" && !this.opening().open) {
       return Promise.reject(new DanError("not_taking_orders", "This shop is closed for now. Please try again later."));
@@ -767,15 +764,15 @@ export class MockDanServer implements DanClient {
   }
 
   /** The owner's cancel: any order not already cancelled, a completed one included. The demo "refunds" a card at once. */
-  /** The customer paid in person (DAN-75), with the shop server's refusals. */
-  markOrderPaid(id: string, paidWith: PaidWith): Promise<Order> {
+  /** The customer paid in person (DAN-75): Paid, nothing asked about how (DAN-91), with the shop's refusals. */
+  markOrderPaid(id: string): Promise<Order> {
     const order = this.state.orders.find((entry) => entry.id === id);
     if (!order) return Promise.reject(new DanError("not_found", "That order is not here."));
     if (order.status === "cancelled") return Promise.reject(new DanError("order_cancelled", "That order was cancelled. There is nothing to pay."));
     if (order.payment?.status === "paid") return Promise.reject(new DanError("already_paid", "That order is already marked as paid."));
     if (order.payment && order.payment.method !== "at_shop") return Promise.reject(new DanError("not_in_person", "That order is not paid in person."));
-    order.payment = { method: "at_shop", status: "paid", paidWith };
-    this.log("order_paid", order, paidWith === "cash" ? "cash" : "card machine");
+    order.payment = { method: "at_shop", status: "paid" };
+    this.log("order_paid", order);
     return Promise.resolve(clone(order));
   }
 
@@ -785,7 +782,7 @@ export class MockDanServer implements DanClient {
     if (!order) return Promise.reject(new DanError("not_found", "That order is not here."));
     if (order.payment && order.payment.method !== "at_shop") return Promise.reject(new DanError("not_in_person", "That order was not paid in person."));
     if (!isPaidInPerson(order)) return Promise.reject(new DanError("not_paid", "That order is not marked as paid."));
-    order.payment = { method: "at_shop", status: "due", paidWith: null };
+    order.payment = { method: "at_shop", status: "due" };
     this.log("order_unpaid", order);
     return Promise.resolve(clone(order));
   }

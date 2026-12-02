@@ -2,66 +2,46 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { amountLabel, signedPence } from "@/lib/addons";
 import { isDanError } from "@/lib/errors";
 import { formatPence, orderLabel, paymentLabel, primaryName, secondaryName } from "@/lib/format";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
-import { dishesFor, draftKey, hasKitchen, mergeDraft, needsDetails, orderKinds, orderSteps, priceSlip, servesTables, type Draft, type OrderStep } from "@/lib/create-order";
+import { dishesFor, draftKey, hasKitchen, mergeDraft, orderKinds, priceSlip, type Draft, type OrderStep } from "@/lib/create-order";
 import { DEFAULT_ORDERING } from "@/lib/ordering";
-import { mayPayLater, PAID_WITH, type StaffPay } from "@/lib/paying";
+import { mayPayLater, type StaffPay } from "@/lib/paying";
 import { lineTotal, offered } from "@/lib/pricing";
 import { useShop } from "@/lib/shop-context";
 import { stepAfter, stepBefore, stepPlace, useSteps } from "@/lib/steps";
 import { useWide } from "@/lib/use-wide";
-import { writePersisted } from "@/lib/storage";
 import { lineDetails } from "@/lib/ticket";
 import type { MenuItem, OrderPayment } from "@/lib/types";
 import { defaultChoice, DishChooser, type DishChoice } from "./dish-chooser";
 import { sellable } from "@/lib/drafts";
 import { DishPhoto } from "./dish-photo";
 import { LineDetails } from "./line-details";
-import { paidWithLabel } from "./pay-buttons";
 import { StepFrame } from "./step-frame";
-import { Button, IconButton, LinkButton, PageTitle, TextField, Toggle } from "./ui";
+import { Button, IconButton, LinkButton, TextField, Toggle } from "./ui";
 
-type Entry = { phase: "dish" | "qty"; qty: number; digits: string };
 /** The dish being chosen: a new line, or (`editing`) one already on the slip. */
 type Choosing = { item: MenuItem; editing: string | null; start?: DishChoice };
-
-function entryReducer(state: Entry, action: "digit" | "back" | "clear" | "times" | string): Entry {
-  if (action === "clear") return { phase: "dish", qty: 1, digits: "" };
-  if (action === "back") {
-    if (state.digits) return { ...state, digits: state.digits.slice(0, -1) };
-    if (state.phase === "qty") return { phase: "dish", qty: 1, digits: String(state.qty) };
-    return state;
-  }
-  if (action === "times") {
-    const qty = Number(state.digits);
-    if (state.phase === "dish" && qty >= 1 && qty <= 20) return { phase: "qty", qty, digits: "" };
-    return state;
-  }
-  if (/^\d$/.test(action) && state.digits.length < 3) return { ...state, digits: state.digits + action };
-  return state;
-}
 
 /**
  * Create order: staff take an order, one section a page (RK, 30 Nov 2026,
  * DAN-77). It is two pages: the items, then the bill and how it is paid.
  *
- * A shop that serves tables takes an order as Eat in or Takeaway, and
- * nothing else; the table is asked with the items and can be left empty.
- * A name, a number or a note can be added on the bill, or skipped (RK,
- * 1 Dec 2026, DAN-78). Any other shop takes Collection or Delivery, at the
- * counter or on the phone, and only a delivery or a phone order has a page
- * for the customer's details.
+ * A manual order follows the shop's way of service (RK, 1 Dec 2026,
+ * DAN-91): a table-service shop takes Eat in or Takeaway, the table asked
+ * with the items and left empty if need be (DAN-78); a collection shop takes
+ * Collection. No delivery and no phone order from here. A name, a number or
+ * a note can be added on the bill, or skipped.
  *
- * Two ways to add items, chosen per device: picking from the menu (by
- * category, or searched by name or number), or the till's keypad, keyed by
- * number. A tablet locked to the till is always on the keypad.
+ * Items are picked from the menu (by category, or searched by name or
+ * number). There is no number keypad (DAN-91).
  *
- * The order is placed by saying how it is paid (DAN-75): by cash, by card
- * machine, or later where the shop's rule for this way of ordering allows.
+ * The order is placed Paid, or Not paid yet where the shop's rule for this
+ * way of ordering allows paying in person (DAN-75, DAN-91). Nothing asks
+ * cash or card machine.
  *
  * On a tablet or desktop it is one till screen, the whole screen (RK,
  * 1 Dec 2026, DAN-82): the menu as a grid of tiles on the left, the order on
@@ -75,7 +55,6 @@ export function CreateOrder() {
   const router = useRouter();
   // Drafts are not for sale: the server refuses them, so the till never offers one.
   const items = useMemo(() => sellable(shop.snapshot?.items ?? []), [shop.snapshot?.items]);
-  const [entry, dispatch] = useReducer(entryReducer, { phase: "dish", qty: 1, digits: "" });
   const [lines, setLines] = useState<Draft[]>([]);
   // The bill add-ons ticked. Null: nobody has touched them, so the ones ticked by default.
   const [billTicked, setBillTicked] = useState<string[] | null>(null);
@@ -86,11 +65,9 @@ export function CreateOrder() {
   const choosingExtras = useMemo(() => (choosing ? offered(allAddons, choosing.item, "local") : []), [allAddons, choosing]);
   const billAddons = useMemo(() => offered(allAddons, "bill", "local"), [allAddons]);
   // Null: nobody has chosen, so the kind a new order starts on.
-  const [pickedKind, setFulfilment] = useState<"collection" | "delivery" | "eat_in" | null>(null);
-  const [pickedSource, setSource] = useState<"counter" | "phone">("counter");
+  const [pickedKind, setFulfilment] = useState<"collection" | "eat_in" | null>(null);
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
-  const [address, setAddress] = useState("");
   const [table, setTable] = useState("");
   const [notes, setNotes] = useState("");
   // The note, name and number on the bill: out of the way until wanted.
@@ -99,18 +76,15 @@ export function CreateOrder() {
   const [sent, setSent] = useState<{ id: string; number: number; totalPence: number; fulfilment: string; payment: OrderPayment | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const locked = shop.persisted.focus?.position === "till";
-  const mode = locked ? "till" : shop.persisted.createMode;
   const views = shop.snapshot?.views ?? [];
   // A shop with no kitchen (no "make" view) places an order; it does not send one to a kitchen.
   const kitchen = hasKitchen(views);
   const ordering = shop.snapshot?.ordering.settings ?? DEFAULT_ORDERING;
-  // A shop that serves tables takes Eat in or Takeaway, always at the counter (DAN-78).
-  const tables = servesTables(kitchen, ordering.table);
+  // The shop's way of service sets the kinds of order (DAN-91): Eat in or Takeaway for table service, Collection otherwise.
+  const tables = ordering.table;
   const kinds = orderKinds(tables);
   const fulfilment = pickedKind && kinds.includes(pickedKind) ? pickedKind : kinds[0];
-  const source = tables ? "counter" : pickedSource;
-  const detailed = needsDetails(source, fulfilment);
-  const steps = orderSteps(source, fulfilment);
+  const steps: OrderStep[] = ["items", "pay"];
   const [step, go] = useSteps<OrderStep>(steps);
   // A tablet or desktop shows the whole order on one till screen; a phone takes it a page at a time (DAN-82).
   const wide = useWide();
@@ -143,8 +117,6 @@ export function CreateOrder() {
     seenLines.current = lineCount;
   }, [lineCount]);
   const place = stepPlace(steps, step);
-
-  const exact = items.find((item) => String(item.number) === entry.digits);
 
   /** Adds a dish as chosen; with nothing chosen, as it comes: the first of each "choose one", and the add-ons ticked by default. */
   function add(item: MenuItem, qty: number, choice?: Omit<DishChoice, "qty">) {
@@ -182,51 +154,10 @@ export function CreateOrder() {
     setLines((current) => mergeDraft(current.filter((line) => draftKey(line) !== editing), { number: item.number, qty: choice.qty, options: choice.options, addons: choice.addons }));
   }
 
-  function addKeyed() {
-    setError(null);
-    if (!entry.digits) return;
-    const item = items.find((candidate) => String(candidate.number) === entry.digits);
-    if (!item) {
-      setError(t("tillUnknown"));
-      return;
-    }
-    pick(item, entry.phase === "qty" ? entry.qty : 1);
-    if (!item.soldOut) dispatch("clear");
-  }
-
-  useEffect(() => {
-    // The keys are the keypad's: only in till mode, and only while the items are on screen.
-    if (mode !== "till" || choosing || (!wide && step !== "items") || (!wide && sent)) return;
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (/^\d$/.test(event.key)) {
-        event.preventDefault();
-        dispatch(event.key);
-      } else if (event.key === "Backspace") {
-        event.preventDefault();
-        dispatch("back");
-      } else if (event.key === "Escape") {
-        event.preventDefault();
-        dispatch("clear");
-      } else if (event.key === "*") {
-        event.preventDefault();
-        dispatch("times");
-      } else if (event.key === "Enter") {
-        event.preventDefault();
-        addKeyed();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
-
   // The slip priced by the server's own rule, so staff see the bill before it is sent. The server still decides.
   const slip = useMemo(() => priceSlip(lines, billTicked, items, allAddons), [lines, billTicked, items, allAddons]);
   const total = slip.totalPence;
   const count = lines.reduce((sum, line) => sum + line.qty, 0);
-  const display = entry.phase === "qty" ? `${entry.qty} × ${entry.digits || "—"}` : entry.digits || "—";
   // Where the shop's rule for this way of ordering is pay first, the order cannot wait to be paid (DAN-75).
   const later = mayPayLater(ordering, fulfilment);
 
@@ -240,12 +171,12 @@ export function CreateOrder() {
     setError(null);
     try {
       const order = await shop.placeOrder({
-        source,
+        source: "counter",
         fulfilment,
         // Whatever is typed is on the bill's page to be seen, so it is what is sent.
         phone,
         customerName: name,
-        address: fulfilment === "delivery" ? address : "",
+        address: "",
         table: fulfilment === "eat_in" && table.trim() ? table : null,
         notes,
         ...slip.input,
@@ -258,7 +189,6 @@ export function CreateOrder() {
       setExtraOpen(false);
       setPhone("");
       setName("");
-      setAddress("");
       setTable("");
       setSent({ id: order.id, number: order.number, totalPence: order.totalPence, fulfilment: order.fulfilment, payment: order.payment ?? null });
     } catch (caught) {
@@ -273,30 +203,7 @@ export function CreateOrder() {
   function another() {
     setSent(null);
     setError(null);
-    dispatch("clear");
     go("items");
-  }
-
-  const title = locked ? null : (
-    <>
-      <PageTitle className="mb-4" title={t("createOrder")} gloss={locale === "zh-Hant" ? "Create order" : "開單"} />
-      <p className="mb-5">
-        <Link href="/shop/orders" className="inline-flex min-h-control items-center font-display text-ink-soft underline">
-          ← {t("createBack")}
-        </Link>
-      </p>
-    </>
-  );
-
-  if (shop.snapshot && !shop.snapshot.ordering.settings.till) {
-    return (
-      <div>
-        {title}
-        <p className="max-w-form notice" data-testid="till-off">
-          {t("tillOff")}
-        </p>
-      </div>
-    );
   }
 
   const problem = error ? (
@@ -306,17 +213,6 @@ export function CreateOrder() {
   ) : null;
   const back = stepBefore(steps, step);
   const next = stepAfter(steps, step);
-  // Menu or keypad, chosen per device. It sits beside the search, not on a row of its own (DAN-78).
-  const modeToggle = locked ? null : (
-    <div className="flex shrink-0" role="group" aria-label={t("createMode")}>
-      {(["menu", "till"] as const).map((choice) => (
-        <Toggle key={choice} pressed={mode === choice} onClick={() => writePersisted({ createMode: choice })} data-testid={`create-mode-${choice}`}>
-          {t(choice === "menu" ? "createModeMenu" : "createModeTill")}
-        </Toggle>
-      ))}
-    </div>
-  );
-
   // Placed: one page that says so, and one thing to do next.
   // The pieces of the screen. A phone places them on its pages, one at a time;
   // a tablet or desktop places them side by side, as one till screen (DAN-82).
@@ -324,17 +220,6 @@ export function CreateOrder() {
   // What kind of order. Eating in, the table goes here too, and can be left empty.
   const kindRow = (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("newOrderKind")} data-testid="order-kind" data-kind={fulfilment}>
-      {tables ? null : (
-        <>
-          <Toggle pressed={source === "counter"} onClick={() => setSource("counter")}>
-            {t("tillCounter")}
-          </Toggle>
-          <Toggle pressed={source === "phone"} onClick={() => setSource("phone")}>
-            {t("tillPhoneOrder")}
-          </Toggle>
-          <span className="mx-1 w-px self-stretch bg-rule" aria-hidden />
-        </>
-      )}
       {kinds.map((kind) => (
         <Toggle key={kind} pressed={fulfilment === kind} onClick={() => setFulfilment(kind)} data-testid={`kind-${kind}`}>
           {t(kindLabel(kind, tables))}
@@ -357,48 +242,14 @@ export function CreateOrder() {
     </div>
   );
 
-  // Where items are added: the menu to tap, or the till's keypad.
-  const menuArea =
-    mode === "till" ? (
-      <section data-testid="till-keypad">
-        {modeToggle ? <div className="mb-3 flex justify-end">{modeToggle}</div> : null}
-        <div className="relative border border-rule bg-paper-raised px-4 py-3" aria-live="polite">
-          {/* The dish being keyed, so the right one is added. */}
-          <DishPhoto photo={exact?.photo} size="thumb" className="absolute top-3 right-3 size-20" alt="" />
-          <p className="type-label text-ink-soft">{t("tillLede")}</p>
-          <p className="font-display text-5xl leading-none tabular-nums">{display}</p>
-          <p className="mt-2 min-h-6 font-zh text-ink-soft">{previewText(exact, locale)}</p>
-        </div>
-        {problem}
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          {["1", "2", "3", "4", "5", "6", "7", "8", "9", "times", "0", "back"].map((key) => (
-            <button
-              key={key}
-              type="button"
-              className="min-h-control cursor-pointer border border-rule bg-paper-raised font-display text-xl active:bg-paper-deep"
-              onClick={() => dispatch(key === "times" ? "times" : key === "back" ? "back" : key)}
-              aria-label={key === "times" ? t("tillTimes") : key === "back" ? t("tillBackspace") : key}
-            >
-              {key === "times" ? "×" : key === "back" ? "⌫" : key}
-            </button>
-          ))}
-        </div>
-        <div className="mt-2 grid grid-cols-3 gap-2">
-          <Button variant="line" onClick={() => dispatch("clear")}>
-            {t("tillClear")}
-          </Button>
-          <Button variant="accent" className="col-span-2" onClick={addKeyed}>
-            {t("tillAdd")}
-          </Button>
-        </div>
-      </section>
-    ) : (
-      <>
-        {/* On the till screen a problem is said beside the buttons that place the order. */}
-        {wide ? null : problem}
-        <MenuPicker items={items} lines={lines} onPick={(item) => pick(item, 1)} aside={modeToggle} grid={wide} />
-      </>
-    );
+  // Where items are added: the menu to tap.
+  const menuArea = (
+    <>
+      {/* On the till screen a problem is said beside the buttons that place the order. */}
+      {wide ? null : problem}
+      <MenuPicker items={items} lines={lines} onPick={(item) => pick(item, 1)} grid={wide} />
+    </>
+  );
 
   // The slip: what is on the order, the add-ons on the bill, and what it comes to.
   const slipLines = (
@@ -493,19 +344,9 @@ export function CreateOrder() {
     </div>
   );
 
-  // The customer's details, for an order that cannot be done without them: a delivery, a phone order.
-  const detailsFields = (
-    <>
-      <TextField id="order-name" label={t("tillName")} value={name} onChange={(event) => setName(event.target.value)} data-testid="order-name" />
-      <TextField id="order-phone" label={t("tillPhone")} value={phone} onChange={(event) => setPhone(event.target.value)} inputMode="tel" data-testid="order-phone" />
-      {fulfilment === "delivery" ? <TextField id="order-address" label={t("tillAddress")} value={address} onChange={(event) => setAddress(event.target.value)} data-testid="order-address" /> : null}
-      <TextField id="order-notes" label={t(kitchen ? "tillNotes" : "createNotes")} value={notes} onChange={(event) => setNotes(event.target.value)} data-testid="order-notes" />
-    </>
-  );
-
   // Nobody was asked for a note, a name or a number: they are one tap away, and out of the way until wanted.
   const extraBlock =
-    detailed ? null : extraOpen || notes || name || phone ? (
+    extraOpen || notes || name || phone ? (
       <div className="mt-stack space-y-stack" data-testid="order-extra">
         <TextField id="order-notes" label={t(kitchen ? "tillNotes" : "createNotes")} value={notes} onChange={(event) => setNotes(event.target.value)} data-testid="order-notes" />
         <div className="grid gap-stack sm:grid-cols-2">
@@ -519,14 +360,19 @@ export function CreateOrder() {
       </LinkButton>
     );
 
-  // Saying how it is paid places the order (DAN-75). The till screen stacks
-  // the buttons, with Pay later first where it is offered: a table that
-  // pays at the end is its commonest order.
-  const payLaterButton = later ? (
-    <Button variant={wide ? "ink" : "line"} className={wide ? "min-h-control" : "min-h-control sm:col-span-2"} disabled={busy || lines.length === 0} onClick={() => void send("later")} data-testid="pay-later">
-      {t("payLater")}
+  // Paid or Not paid yet places the order (DAN-75, DAN-91). The till screen
+  // puts Not paid yet first where it is offered: a table that pays at the end
+  // is its commonest order.
+  const notPaidButton = later ? (
+    <Button variant={wide ? "ink" : "line"} className="min-h-control" disabled={busy || lines.length === 0} onClick={() => void send("later")} data-testid="pay-later">
+      {t("newOrderNotPaid")}
     </Button>
   ) : null;
+  const paidButton = (
+    <Button variant={wide && later ? "line" : "ink"} className="min-h-control" disabled={busy || lines.length === 0} onClick={() => void send("paid")} data-testid="pay-paid">
+      {t("newOrderPaid")}
+    </Button>
+  );
   const payBlock = (
     <section className={wide ? "" : "mt-6"} aria-labelledby="pay-how" data-testid="order-pay" data-pay-later={later}>
       <h2 id="pay-how" className={wide ? "sr-only" : "type-section"}>
@@ -534,20 +380,9 @@ export function CreateOrder() {
       </h2>
       <p className={`type-hint text-ink-soft ${wide ? "" : "mt-1"}`}>{t(later ? "newOrderPayLaterHint" : "newOrderPayFirst")}</p>
       <div className={`grid gap-2 ${wide ? "mt-2" : "mt-3 sm:grid-cols-2"}`}>
-        {wide ? payLaterButton : null}
-        {PAID_WITH.map((paidWith) => (
-          <Button
-            key={paidWith}
-            variant={paidWith === "cash" && !(wide && later) ? "ink" : "line"}
-            className="min-h-control"
-            disabled={busy || lines.length === 0}
-            onClick={() => void send(paidWith)}
-            data-testid={`pay-${paidWith}`}
-          >
-            {t(paidWithLabel(paidWith))}
-          </Button>
-        ))}
-        {wide ? null : payLaterButton}
+        {wide ? notPaidButton : null}
+        {paidButton}
+        {wide ? null : notPaidButton}
       </div>
     </section>
   );
@@ -599,7 +434,7 @@ export function CreateOrder() {
   // stays in view while the menu scrolls.
   if (wide) {
     return (
-      <div data-create-mode={mode} data-layout="till" data-testid="create-order">
+      <div data-layout="till" data-testid="create-order">
         <h1 className="sr-only">{t("createOrder")}</h1>
         {/* Clear of the corner tools, which sit at the right of this row. */}
         <div className="flex min-h-control flex-wrap items-center gap-x-5 gap-y-2 pr-[var(--corner,0px)]">
@@ -629,17 +464,11 @@ export function CreateOrder() {
               <>
                 <div ref={slipScroll} className="min-h-0 flex-1 overflow-y-auto border border-rule bg-paper-raised px-4 pb-2" data-testid="order-slip">
                   {slipLines}
-                  {detailed ? (
-                    <div className="mt-stack space-y-stack pb-2" data-testid="order-details">
-                      {detailsFields}
-                    </div>
-                  ) : (
-                    extraBlock
-                  )}
+                  {extraBlock}
                 </div>
                 <div className="shrink-0 border-x border-b border-rule bg-paper-raised px-4 py-3">{slipTotal}</div>
                 <div className="shrink-0 pt-3">
-                  {mode === "till" ? null : problem}
+                  {problem}
                   {payBlock}
                 </div>
               </>
@@ -654,14 +483,14 @@ export function CreateOrder() {
   // A phone: one section a page (DAN-77). Placed, one page that says so.
   if (sent) {
     return (
-      <div data-create-mode={mode} data-testid="create-order">
+      <div data-testid="create-order">
         {sentBlock}
       </div>
     );
   }
 
   return (
-    <div data-create-mode={mode} data-testid="create-order">
+    <div data-testid="create-order">
       {step === "items" ? (
         // One title, not two: the step's own, with the way back to the orders where a step has its way back (DAN-78).
         <StepFrame
@@ -671,7 +500,7 @@ export function CreateOrder() {
           title={t("newOrderItems")}
           onBack={locked ? undefined : () => router.push("/shop/orders")}
           backLabel={t("createBack")}
-          className={mode === "till" ? "max-w-md" : "max-w-list"}
+          className="max-w-list"
         >
           {kindRow}
           <div className="mt-3">{menuArea}</div>
@@ -684,26 +513,9 @@ export function CreateOrder() {
               <span className="tabular-nums" data-testid="order-bar-total">
                 {formatPence(total)}
               </span>
-              <span>{t(next === "details" ? "newOrderToDetails" : "newOrderToBill")} →</span>
+              <span>{t("newOrderToBill")} →</span>
             </Button>
           </div>
-        </StepFrame>
-      ) : null}
-
-      {step === "details" ? (
-        <StepFrame step="details" n={place.n} total={place.total} title={t("newOrderDetails")} onBack={() => back && go(back)}>
-          <form
-            className="space-y-stack"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (next) go(next);
-            }}
-          >
-            {detailsFields}
-            <Button type="submit" variant="ink" className="min-h-control w-full" data-testid="step-next">
-              {t("newOrderToBill")} →
-            </Button>
-          </form>
         </StepFrame>
       ) : null}
 
@@ -734,7 +546,7 @@ export function CreateOrder() {
 }
 
 /** The menu to pick from: a search by name or number, the categories, and the dishes. A tap adds one. */
-function MenuPicker({ items, lines, onPick, aside, grid = false }: { items: MenuItem[]; lines: Draft[]; onPick: (item: MenuItem) => void; aside?: React.ReactNode; grid?: boolean }) {
+function MenuPicker({ items, lines, onPick, grid = false }: { items: MenuItem[]; lines: Draft[]; onPick: (item: MenuItem) => void; grid?: boolean }) {
   const { t, locale } = useI18n();
   const shop = useShop();
   const categories = useMemo(() => [...(shop.snapshot?.categories ?? [])].sort((a, b) => a.sort - b.sort), [shop.snapshot?.categories]);
@@ -757,7 +569,6 @@ function MenuPicker({ items, lines, onPick, aside, grid = false }: { items: Menu
           className="field min-w-0 flex-1 placeholder:text-ink-soft/70"
           data-testid="menu-picker-search"
         />
-        {aside}
       </div>
       {categories.length > 1 ? (
         // The strip of categories. On the till screen it wraps, so none is out of sight.
@@ -871,16 +682,8 @@ function CategoryChip({ pressed, onClick, name, gloss }: { pressed: boolean; onC
   );
 }
 
-function previewText(item: MenuItem | undefined, locale: string) {
-  if (!item) return "";
-  const name = primaryName(item.nameEn, item.nameZh, locale);
-  const other = secondaryName(item.nameEn, item.nameZh, locale);
-  return other ? `${name} · ${other}` : name;
-}
-
 /** What staff call a kind of order: a shop that serves tables says Takeaway, any other Collection. */
-function kindLabel(kind: "collection" | "delivery" | "eat_in", tables: boolean): CopyKey {
+function kindLabel(kind: "collection" | "eat_in", tables: boolean): CopyKey {
   if (kind === "eat_in") return "fulfilEatIn";
-  if (kind === "delivery") return "fulfilDelivery";
   return tables ? "fulfilTakeaway" : "fulfilCollection";
 }

@@ -4,6 +4,7 @@ import { TicketSounds } from "./ticket-sounds";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { isDanError } from "@/lib/errors";
+import { isToPay } from "@/lib/paying";
 import { FEATURES } from "@/lib/features";
 import { ago, formatPence, fulfilmentLabel, paymentLabel, orderLabel, phoneDigits, primaryName, secondaryName } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
@@ -41,8 +42,7 @@ export function OrdersScreen() {
   const shop = useShop();
   const locked = shop.persisted.focus?.position === "board";
   const layout = locked ? "board" : shop.persisted.ordersLayout;
-  // Create order goes with the till, as the owner set it under Ordering & payments.
-  const tillOn = shop.snapshot?.ordering.settings.till ?? true;
+  // New order is always there: the till switch is gone (DAN-91).
 
   // Board or list on a phone: two icons, so the columns have the rest of the row.
   const iconToggle = (
@@ -78,15 +78,13 @@ export function OrdersScreen() {
               </Toggle>
             ))}
           </div>
-          {tillOn ? (
-            <Link
-              href={CREATE_ORDER_ROUTE}
-              className="inline-flex min-h-control items-center justify-center bg-accent px-4 font-display text-lg leading-none text-on-accent transition-transform duration-75 hover:bg-accent-deep active:scale-[0.97]"
-              data-testid="create-order"
-            >
-              {t("createOrder")}
-            </Link>
-          ) : null}
+          <Link
+            href={CREATE_ORDER_ROUTE}
+            className="inline-flex min-h-control items-center justify-center bg-accent px-4 font-display text-lg leading-none text-on-accent transition-transform duration-75 hover:bg-accent-deep active:scale-[0.97]"
+            data-testid="create-order"
+          >
+            {t("createOrder")}
+          </Link>
         </div>
       )}
       {shop.persisted.session?.mode === "demo" ? <p className="mb-5 type-hint text-ink-soft">{t("ordersDemoNote")}</p> : null}
@@ -98,7 +96,7 @@ export function OrdersScreen() {
       {layout === "list" && !locked ? <div className="mb-3 flex md:hidden">{iconToggle}</div> : null}
       {layout === "list" ? <OrdersList /> : <OrdersBoard lead={locked ? null : iconToggle} />}
       {/* On a phone, Create order floats in the thumb's corner, above the bottom bar. */}
-      {tillOn && !locked ? (
+      {!locked ? (
         <Link
           href={CREATE_ORDER_ROUTE}
           aria-label={t("createOrder")}
@@ -369,6 +367,24 @@ export function Docket({
               }}
             >
               ← {columnName(back, locale)}
+            </Button>
+          ) : null}
+          {/* Still to pay in person: Paid, with one tap, on the card itself (DAN-91). */}
+          {isToPay(order) ? (
+            <Button
+              variant="line"
+              disabled={busy}
+              data-testid="docket-paid"
+              onClick={() => {
+                setBusy(true);
+                onError(null);
+                void shop
+                  .markOrderPaid(order.id)
+                  .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric")))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              {t("markPaid")}
             </Button>
           ) : null}
           <ReprintButton orderId={order.id} />
