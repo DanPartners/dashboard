@@ -626,6 +626,8 @@ export type DemoState = {
   brand?: Brand;
   /** Whether the demo shop is open (DAN-88). Kept in this browser; open when missing. */
   opening?: Opening;
+  /** Whether customers see the estimated wait (DAN-58). Kept in this browser; off when missing. */
+  showWait?: boolean;
   /** The demo shop's board columns. Kept in this browser; the four defaults when missing. */
   board?: Board;
   /** The record of the owner's changes to orders. Kept in this browser. */

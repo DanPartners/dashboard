@@ -106,6 +106,8 @@ type ShopContextValue = {
   saveOrdering: (settings: OrderingSettings, bank?: BankDetails | null) => Promise<OrderingSetup>;
   /** Owner only: opens or closes the shop (DAN-88). */
   setOpen: (open: boolean) => Promise<Opening>;
+  /** Owner only: whether customers see the estimated wait on their order's page (DAN-58). Saved at once. */
+  setShowWait: (show: boolean) => Promise<boolean>;
   /** Whether the owner's settings can be changed now, and where they go (DAN-34). */
   settingsAccess: SettingsAccess;
   removeItemPhoto: (id: string) => Promise<void>;
@@ -163,7 +165,7 @@ function snapshotFromPersisted(persisted: Persisted): ShopSnapshot | null {
     orders: state.orders,
     customers: state.customers,
     // Open when the demo never saved it (DAN-88).
-    ordering: { ...normalizeSetup(state.ordering), opening: state.opening ?? { open: true, reason: "owner", since: null } },
+    ordering: { ...normalizeSetup(state.ordering), opening: state.opening ?? { open: true, reason: "owner", since: null }, showWait: state.showWait === true },
     board: normalizeBoard(state.board),
     addons: normalizeAddons(state.addons),
     constraints: [
@@ -663,8 +665,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const end = settingsEndpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const saved = await new GraphQLDanClient(end.url, end.token).updateOrderingSettings(settings, bank);
-        // Saving the settings says nothing about open or closed: keep what is known.
-        setRemote((current) => (current ? { ...current, ordering: { ...saved, opening: current.ordering.opening } } : current));
+        // Saving the settings says nothing about open or closed, or the wait: keep what is known.
+        setRemote((current) => (current ? { ...current, ordering: { ...saved, opening: current.ordering.opening, showWait: current.ordering.showWait } } : current));
         return saved;
       },
       async setOpen(open) {
@@ -674,6 +676,14 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const opening = await new GraphQLDanClient(end.url, end.token).setOpen(open);
         setRemote((current) => (current ? { ...current, ordering: { ...current.ordering, opening } } : current));
         return opening;
+      },
+      async setShowWait(show) {
+        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.setShowWait(show));
+        const end = settingsEndpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        const showWait = await new GraphQLDanClient(end.url, end.token).setShowWait(show);
+        setRemote((current) => (current ? { ...current, ordering: { ...current.ordering, showWait } } : current));
+        return showWait;
       },
       async addItemPhoto(id, file) {
         const current = getSnapshot().session;
