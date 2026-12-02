@@ -19,12 +19,13 @@ const bodoni = Bodoni_Moda({
 });
 
 export const metadata: Metadata = {
+  // The dashboard's name and address (RK, 2 Dec 2026, DAN-97).
   title: {
-    default: "Dan",
-    template: "%s · Dan",
+    default: "online.dan.partners | 網上單拍檔",
+    template: "%s · online.dan.partners",
   },
-  description: "Dan is the counter for a small shop: orders, the menu and the bill, connected to the shop server.",
-  applicationName: "Dan",
+  description: "The dashboard for a small business taking orders and payments online: the orders board, the menu and the bill.",
+  applicationName: "online.dan.partners",
 };
 
 export const viewport: Viewport = {

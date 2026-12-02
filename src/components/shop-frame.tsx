@@ -18,6 +18,7 @@ import { CloudNotice, KeyRefusedNotice, ServerUpdateNotice } from "./cloud-notic
 import { CornerTools } from "./corner-tools";
 import { FocusDialog } from "./focus-dialog";
 import { FocusFrame } from "./focus-frame";
+import { DashboardName } from "./brand-header";
 import { DanGlyph } from "./mark";
 import { ServerSwitchNotice } from "./server-switch-notice";
 import { ClosedBand, OpenSwitch, useLeaveWarning } from "./open-switch";
@@ -166,7 +167,10 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         <Link href="/shop/orders" className="flex items-center gap-3 bg-seal px-4 py-4 text-on-seal">
           <DanGlyph height={44} />
           <span>
-            <span className="block font-zh text-[10px] tracking-[0.3em] opacity-90">{t("appPun")}</span>
+            {/* The dashboard's name over the wordmark (DAN-97). */}
+            <span className="block text-[10px] leading-snug tracking-[0.04em] opacity-90">
+              <DashboardName />
+            </span>
             <span className="block font-wordmark text-4xl leading-none">Dan</span>
           </span>
         </Link>

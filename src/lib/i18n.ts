@@ -7,7 +7,8 @@ import { isDanError } from "./errors";
 const en = {
   skip: "Skip to the counter",
   appTagline: "The counter for your shop server.",
-  appPun: "埋單夥記",
+  // The dashboard's name (RK, 2 Dec 2026, DAN-97), on the connect screen until DAN-94 removes it; elsewhere `DashboardName`.
+  appPun: "online.dan.partners | 網上單拍檔",
   connectKicker: "Shop server",
   connectTitle: "Connect",
   connectLede: "Dan runs in the shop, like a box under the counter. This page is the glass — point it at your server.",
@@ -1017,7 +1018,8 @@ export const english = (key: CopyKey): string => copyFor("en", key);
 const zhHant: { [K in CopyKey]: string } = {
   skip: "跳到櫃檯",
   appTagline: "店舖伺服器的櫃檯。",
-  appPun: "埋單夥記",
+  // The dashboard's name (RK, 2 Dec 2026, DAN-97), on the connect screen until DAN-94 removes it; elsewhere `DashboardName`.
+  appPun: "online.dan.partners | 網上單拍檔",
   connectKicker: "店舖伺服器",
   connectTitle: "連接",
   connectLede: "Dan 跑在店裡，像櫃檯下的一台主機。這一頁是玻璃，把它指向你的伺服器。",

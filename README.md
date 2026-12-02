@@ -1,6 +1,6 @@
 # Dan
 
-Dan (單, Cantonese *daan1*, an order slip) helps small UK businesses take orders and payments online; its job ends when the order reaches the shop. It is not a restaurant till: no kitchen screens, no business types, no printing, and every shop starts the same (DAN-93). A shop lives in the Dan cloud, and can also run its own Dan server on the premises. This repository is the web client, the glass on the counter, served at [my.dan.partners](https://my.dan.partners). The name is a pun on 埋單夥記.
+Dan (單, Cantonese *daan1*, an order slip) helps small UK businesses take orders and payments online; its job ends when the order reaches the shop. It is not a restaurant till: no kitchen screens, no business types, no printing, and every shop starts the same (DAN-93). A shop lives in the Dan cloud, and can also run its own Dan server on the premises. This repository is the web client, the glass on the counter, served at [online.dan.partners](https://online.dan.partners), under the name `online.dan.partners | 網上單拍檔` (DAN-97).
 
 The client signs in to a shop in the **Dan cloud**, connects to a shop's own server, or opens a full mock of **Golden Dragon, Watford** that lives entirely in the browser.
 
@@ -42,7 +42,7 @@ npm run build
 
 **On the shop's machine (how a shop's counter runs it).** The [shop server](https://github.com/DanPartners/server)'s `compose.yaml` builds this repo, pinned to a tested commit, from the `Dockerfile` here (a standalone Next.js build on Node 22, non-root). Its front serves the dashboard and the staff API together at `http://<shop machine>:3000` on the shop's network. The tablets open that address, so the counter works with no internet: every page, font and request stays on the shop's network. The sign-in page fills in the shop server by itself there.
 
-**Hosted (for the owner away from the shop, and the demo).** The app is a Next.js project with no required environment variables (`NEXT_PUBLIC_DAN_CLOUD_URL` is only for a cloud other than `https://cloud.dan.partners`). On Vercel, import this repository (framework preset Next.js) and attach the domain `my.dan.partners`. The demo works as soon as the deployment is live. `https://my.dan.partners/shop/orders?demo=1` opens the demo straight on the orders board (the website links there); someone already signed in to a shop stays signed in.
+**Hosted (for the owner away from the shop, and the demo).** The app is a Next.js project with no required environment variables (`NEXT_PUBLIC_DAN_CLOUD_URL` is only for a cloud other than `https://cloud.dan.partners`). On Vercel, import this repository (framework preset Next.js) and attach the domain `online.dan.partners`. The demo works as soon as the deployment is live. `https://online.dan.partners/shop/orders?demo=1` opens the demo straight on the orders board (the website links there); someone already signed in to a shop stays signed in.
 
 ## Accounts in the Dan cloud
 
