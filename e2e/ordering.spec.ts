@@ -1,20 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
+import { checkoutTo, cloudShopOn, cloudShopSkip, makeCloudShop, orderingSite, signInOwner } from "./cloud-shop";
 import { openSettings } from "./settings";
 
 /**
  * Order and payment methods. The first test runs on the demo. The second
- * needs a shop server syncing to a cloud, and the shop's customer site:
- *
- *   DAN_E2E_SERVER_URL=… DAN_E2E_CLOUD_URL=… DAN_E2E_OWNER_EMAIL=… DAN_E2E_OWNER_PASSWORD=… \
- *   DAN_E2E_CUSTOMER_ORIGIN=http://localhost:3001 npx playwright test ordering
- *
- * It changes the shop's settings and puts them back at the end.
+ * runs on a shop of its own in a local Dan cloud, with its ordering site
+ * (e2e/cloud-shop.ts).
  */
-const server = process.env.DAN_E2E_SERVER_URL;
-const cloud = process.env.DAN_E2E_CLOUD_URL;
-const ownerEmail = process.env.DAN_E2E_OWNER_EMAIL ?? "";
-const ownerPassword = process.env.DAN_E2E_OWNER_PASSWORD ?? "";
-const customerSite = process.env.DAN_E2E_CUSTOMER_ORIGIN;
 
 // Pages visited before stay in the page, hidden, so only what is visible counts.
 const sw = (page: Page, key: string) => page.getByTestId(`switch-${key}`).filter({ visible: true });
@@ -111,35 +103,16 @@ test("in the demo, the owner switches methods on and off, with the server's rule
   await expect(page.getByTestId("menu-picker")).toBeVisible();
 });
 
-/** Presses "Continue" on the customer site's checkout until it is on this step (DAN-76: one step at a time, each the whole page). */
-async function onTo(customer: Page, step: string) {
-  const shown = customer.getByTestId("checkout-step");
-  for (let pressed = 0; pressed < 8 && (await shown.getAttribute("data-step")) !== step; pressed++) await customer.getByTestId("checkout-next").click();
-  await expect(shown).toHaveAttribute("data-step", step);
-}
-
-async function signIn(page: Page) {
-  await page.goto("/connect");
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
-  await page.getByLabel("Shop server").fill(server!);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await page.getByLabel("Email").fill(ownerEmail);
-  await page.getByLabel("Password").fill(ownerPassword);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-}
-
-test("a customer's delivery paid by bank transfer waits until staff mark it paid; a table link falls back to collection", async ({ page, browser }) => {
-  test.skip(!server || !cloud || !ownerEmail || !customerSite, "Set the shop server, cloud, owner and customer site to run this.");
+test("a customer's delivery paid by bank transfer waits until the owner marks it paid; a table link falls back to collection", async ({ page, browser, request }) => {
+  test.skip(!cloudShopOn, cloudShopSkip);
   test.setTimeout(150_000);
+  const shop = await makeCloudShop(request, "ordering");
   const who = `Grace ${String(Date.now()).slice(-6)}`;
   await page.setViewportSize({ width: 1280, height: 900 });
-  await signIn(page);
+  await signInOwner(page, shop);
+  // The shop takes collection (one way of service, DAN-89); delivery by its own driver is added, with its fee and minimum.
   await openSettings(page, "ordering");
-  await turn(page, "table", true);
-  await turn(page, "collection", true);
+  await expect(page.getByTestId("service-choice").filter({ visible: true })).toHaveAttribute("data-service", "collection");
   await turn(page, "delivery", true);
   await page.getByLabel("Delivery fee (£)").fill("2.50");
   await page.getByLabel("Minimum order for delivery (£)").fill("10");
@@ -151,40 +124,35 @@ test("a customer's delivery paid by bank transfer waits until staff mark it paid
   await page.getByLabel("Account number").fill("12345678");
   await expect(await save(page)).toContainText("Saved.");
 
-  // The customer site follows once the settings reach the cloud.
+  // The ordering site has the new settings at once: they are the cloud's.
   const customer = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
-  await expect(async () => {
-    await customer.goto(`${customerSite}/`);
-    await customer.getByRole("button", { name: /Rice/ }).first().click();
-    await customer.getByRole("button", { name: /^Add: 81/ }).click({ timeout: 3000 });
-  }).toPass({ timeout: 30_000 });
-  await customer.getByRole("button", { name: /^Add: 81/ }).click();
-  // Saved on the shop's server, the settings reach the cloud a moment later.
+  await customer.goto(orderingSite(shop));
+  const addFromMenu = customer.getByRole("button", { name: "Add: 81 Egg fried rice", exact: true });
+  await addFromMenu.click();
+  await addFromMenu.click();
   // The checkout is one step at a time (DAN-76): the order, then how to get it.
-  await expect(async () => {
-    await customer.goto(`${customerSite}/checkout`);
-    await customer.getByTestId("checkout-next").click({ timeout: 3000 });
-    await customer.getByTestId("way-delivery").check({ timeout: 3000 });
-    await expect(customer.getByTestId("way-delivery").locator("..")).toContainText("£2.50", { timeout: 1000 });
-  }).toPass({ timeout: 30_000 });
+  await customer.goto(`${orderingSite(shop)}/checkout`);
+  await checkoutTo(customer, "way");
+  await customer.getByTestId("way-delivery").check();
+  await expect(customer.getByTestId("way-delivery").locator("..")).toContainText("£2.50");
   // Two egg fried rice (£7.80) is under the £10 minimum.
   await expect(customer.getByTestId("below-minimum")).toBeVisible();
   // One more is added back on the order's step; delivery stays chosen.
   await customer.getByTestId("checkout-back").click();
   await expect(customer.getByTestId("checkout-step")).toHaveAttribute("data-step", "order");
-  await customer.getByRole("button", { name: /^Add: 81/ }).click();
+  await customer.getByTestId("checkout-line").getByRole("button", { name: "Add: 81", exact: true }).click();
   await expect(customer.getByTestId("below-minimum")).toHaveCount(0);
   await expect(customer.getByTestId("checkout-fee")).toContainText("£2.50");
   await expect(customer.getByTestId("checkout-total")).toHaveText("£14.20");
-  await onTo(customer, "way");
+  await checkoutTo(customer, "way");
   await customer.getByRole("textbox", { name: "Delivery address" }).fill("14 Whippendell Road");
   await customer.getByLabel("Postcode").fill("wd18 1aa");
-  await onTo(customer, "check-allergens");
+  await checkoutTo(customer, "check-allergens");
   await customer.getByTestId("allergen-confirm").check();
-  await onTo(customer, "details");
+  await checkoutTo(customer, "details");
   await customer.getByLabel("Name").fill(who);
   await customer.getByLabel("Phone").fill(`07700 9${String(Date.now()).slice(-5)}`);
-  await onTo(customer, "pay");
+  await checkoutTo(customer, "pay");
   await customer.getByTestId("pay-bank_transfer").check();
   await customer.getByTestId("send-order").click();
 
@@ -197,7 +165,7 @@ test("a customer's delivery paid by bank transfer waits until staff mark it paid
   await expect(box).toContainText("not confirmed until the shop sees the money arrive");
   await expect(customer.getByTestId("order-delivery")).toContainText("14 Whippendell Road, WD18 1AA");
 
-  // Staff see it waiting (from the cloud), not on the board; Paid sends it there.
+  // The owner sees it waiting, not on the board; Paid sends it there.
   await page.getByRole("link", { name: /^Orders/ }).first().click();
   const waiting = page.getByTestId("awaiting-transfer").filter({ hasText: reference });
   await expect(waiting).toBeVisible({ timeout: 20_000 });
@@ -212,27 +180,12 @@ test("a customer's delivery paid by bank transfer waits until staff mark it paid
   await expect(customer.getByTestId("bank-transfer")).toHaveCount(0, { timeout: 20_000 });
   await expect(customer.getByTestId("order-payment")).toHaveText("Paid by bank transfer");
 
-  // Table ordering off: a table's link offers collection instead.
-  await openSettings(page, "ordering");
-  await turn(page, "table", false);
-  await expect(await save(page)).toContainText("Saved.");
-  await expect(async () => {
-    await customer.goto(`${customerSite}/?table=5`);
-    await expect(customer.getByTestId("table-off")).toBeVisible({ timeout: 3000 });
-  }).toPass({ timeout: 30_000 });
-  await customer.getByRole("button", { name: /Rice/ }).first().click();
-  await expect(customer.getByRole("button", { name: /^Add: 81/ })).toHaveCount(0);
+  // The shop takes no table orders (it serves collection): a table's link offers collection instead.
+  await customer.goto(`${orderingSite(shop)}?table=5`);
+  await expect(customer.getByTestId("table-off")).toBeVisible();
+  await expect(customer.getByRole("button", { name: "Add: 81 Egg fried rice", exact: true })).toHaveCount(0);
   await customer.getByTestId("table-off").getByRole("button", { name: "Order for collection" }).click();
   // Delivery is on too, so the header offers both.
   await expect(customer.getByTestId("ordering-for")).toHaveText("Collection or delivery");
-  await customer.getByRole("button", { name: /Rice/ }).first().click();
-  await expect(customer.getByRole("button", { name: /^Add: 81/ })).toBeVisible();
-
-  // Put the shop back as it was.
-  await openSettings(page, "ordering");
-  // Delivery's tick first: a way's payments are only shown while it is on (DAN-63).
-  await pay(page, "delivery", "bankTransfer").uncheck();
-  await turn(page, "delivery", false);
-  await turn(page, "table", true);
-  await expect(await save(page)).toContainText("Saved.");
+  await expect(customer.getByRole("button", { name: "Add: 81 Egg fried rice", exact: true })).toBeVisible();
 });

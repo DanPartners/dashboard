@@ -1,40 +1,18 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { checkoutToPay, cloudShopOn, cloudShopSkip, makeCloudShop, orderingSite, signInOwner, stripeAsked, TERMS_VERSION } from "./cloud-shop";
 import { openSettings } from "./settings";
 
 /**
- * Dan's deal and terms, end to end: a shop server syncing to a Dan cloud run
- * with Stripe platform keys pointed at a stand-in Stripe (DAN_STRIPE_API_BASE),
- * the shop's Stripe account connected and ready, and no acceptance yet.
- * Never the real Stripe.
- *
- *   DAN_E2E_DEAL=1 DAN_E2E_SERVER_URL=… DAN_E2E_CLOUD_URL=… DAN_E2E_OWNER_EMAIL=… DAN_E2E_OWNER_PASSWORD=… \
- *   DAN_E2E_CUSTOMER_ORIGIN=http://localhost:3001 DAN_E2E_FAKE_STRIPE=http://127.0.0.1:9130 npx playwright test deal
+ * Dan's deal and terms, end to end, on a shop of its own in a local Dan
+ * cloud (e2e/cloud-shop.ts): its Stripe account connected and ready through
+ * the stand-in, and Dan's deal not accepted yet. Never the real Stripe.
  */
-const server = process.env.DAN_E2E_SERVER_URL;
-const cloud = process.env.DAN_E2E_CLOUD_URL;
-const ownerEmail = process.env.DAN_E2E_OWNER_EMAIL ?? "";
-const ownerPassword = process.env.DAN_E2E_OWNER_PASSWORD ?? "";
-const customerSite = process.env.DAN_E2E_CUSTOMER_ORIGIN;
-const fakeStripe = process.env.DAN_E2E_FAKE_STRIPE;
-
-async function signIn(page: Page) {
-  await page.goto("/connect");
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
-  await page.getByLabel("Shop server").fill(server!);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await page.getByLabel("Email").fill(ownerEmail);
-  await page.getByLabel("Password").fill(ownerPassword);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-}
-
-test("card payments wait for the owner to accept Dan's terms and deal; then customers can pay by card", async ({ page, browser }) => {
-  test.skip(!process.env.DAN_E2E_DEAL || !server || !cloud || !ownerEmail || !customerSite || !fakeStripe, "Needs the cloud with a stand-in Stripe; see the comment at the top.");
-  test.setTimeout(120_000);
+test("card payments wait for the owner to accept Dan's terms and deal; then customers can pay by card", async ({ page, browser, request }) => {
+  test.skip(!cloudShopOn, cloudShopSkip);
+  test.setTimeout(150_000);
+  const shop = await makeCloudShop(request, "deal", { acceptDeal: false });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await signIn(page);
+  await signInOwner(page, shop);
   await openSettings(page, "subscription");
 
   // Stripe is ready, but cards wait for the terms.
@@ -44,14 +22,14 @@ test("card payments wait for the owner to accept Dan's terms and deal; then cust
     /^Launch offer: your first 100 card orders each month are free of any Dan fee, until \d{1,2} \w+ \d{4}\. Otherwise, Dan's fee is 0\.5% \+ 10p of each card payment, at most £1\.00 per order\.$/,
   );
   await expect(page.getByTestId("deal-offer-usage")).toHaveText(/^\d+ of 100 free card orders used this month \(until \d{1,2} \w+ \d{4}\)$/);
-  await expect(page.getByTestId("terms-text")).toContainText("You are the seller and the merchant of record");
+  await expect(page.getByTestId("deal-accept").getByTestId("terms-text")).toContainText("You are the seller and the merchant of record");
 
-  // The customer site offers no card yet.
+  // The ordering site offers no card yet.
   const customer = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
-  await customer.goto(`${customerSite}/`);
-  await customer.getByRole("button", { name: /Rice/ }).first().click();
+  await customer.goto(orderingSite(shop));
   await customer.getByRole("button", { name: /^Add: 81/ }).click();
-  await customer.goto(`${customerSite}/checkout`);
+  await customer.goto(`${orderingSite(shop)}/checkout`);
+  await checkoutToPay(customer, "Kai");
   await expect(customer.getByTestId("pay-at_shop")).toBeVisible();
   await expect(customer.getByTestId("pay-card")).toHaveCount(0);
 
@@ -62,10 +40,10 @@ test("card payments wait for the owner to accept Dan's terms and deal; then cust
   await page.getByTestId("deal-agree").check();
   await page.getByTestId("deal-accept-button").click();
   await expect(page.getByTestId("payments-waiting-terms")).toHaveCount(0);
-  await expect(page.getByTestId("deal-accepted")).toContainText(`Mei Chan (${ownerEmail})`);
-  await expect(page.getByTestId("deal-accepted")).toContainText("Terms version 2026-11-26");
+  await expect(page.getByTestId("deal-accepted")).toContainText(`Mei Chan (${shop.email})`);
+  await expect(page.getByTestId("deal-accepted")).toContainText(`Terms version ${TERMS_VERSION}`);
   await expect(page.getByTestId("deal-accept")).toHaveCount(0);
-  // Dan's subscription, while no membership exists (RK, 27 Nov 2026).
+  // Dan charges nothing else: there is no shop server to buy (DAN-94).
   await expect(page.getByTestId("nothing-else")).toHaveText("Dan charges nothing else today.");
 
   // Integrations says Stripe is connected; its page says cards are on and Stripe pays the shop's bank.
@@ -79,16 +57,13 @@ test("card payments wait for the owner to accept Dan's terms and deal; then cust
 
   // Customers can pay by card now, on the shop's own account, with no Dan fee in the free orders.
   await expect(async () => {
-    await customer.reload();
+    await customer.goto(`${orderingSite(shop)}/checkout`);
+    await checkoutToPay(customer, "Kai");
     await expect(customer.getByTestId("pay-card")).toBeVisible({ timeout: 2000 });
-  }).toPass({ timeout: 20_000 });
+  }).toPass({ timeout: 30_000 });
   await customer.getByTestId("pay-card").check();
-  await customer.getByTestId("allergen-confirm").check();
-  await customer.getByLabel("Name").fill("Kai");
-  await customer.getByLabel("Phone").fill(`07700 9${String(Date.now()).slice(-5)}`);
   await customer.getByTestId("send-order").click();
   await expect(async () => {
-    const asked = (await (await fetch(`${fakeStripe}/__state`)).json()) as { intents: { account: string | null; fee: string | null }[] };
-    expect(asked.intents.at(-1)).toMatchObject({ account: "acct_e2e", fee: null });
+    expect((await stripeAsked()).intents.at(-1)).toMatchObject({ account: shop.account, fee: null });
   }).toPass({ timeout: 15_000 });
 });

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { cloudShopOn, cloudShopSkip, makeCloudShop, signInOwner } from "./cloud-shop";
 import { placeOrder } from "./create-order";
 
 /**
@@ -8,33 +9,16 @@ import { placeOrder } from "./create-order";
  * show what was chosen; and the owner changes the bill's add-ons afterwards, on
  * the order's page, where it is recorded.
  *
- * Then, with a real shop server (DAN_E2E_SERVER_URL and the owner's sign-in):
- * the owner sets them up there, takes an order, and the bill the dashboard
- * showed is the bill the server made.
+ * Then, on a shop of its own in a local Dan cloud (e2e/cloud-shop.ts): the
+ * owner sets them up there, takes an order, and the bill the dashboard
+ * showed is the bill the cloud made.
  */
-const server = process.env.DAN_E2E_SERVER_URL;
-const ownerEmail = process.env.DAN_E2E_OWNER_EMAIL ?? "";
-const ownerPassword = process.env.DAN_E2E_OWNER_PASSWORD ?? "";
 
 async function openDemo(page: Page) {
   await page.setViewportSize({ width: 1280, height: 1000 });
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
   await page.goto("/shop/orders?demo=1");
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-}
-
-async function signIn(page: Page, address: string) {
-  await page.setViewportSize({ width: 1280, height: 1000 });
-  await page.goto("/connect");
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
-  await page.getByLabel("Shop server").fill(address);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await page.getByLabel("Email").fill(ownerEmail);
-  await page.getByLabel("Password").fill(ownerPassword);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
 }
 
@@ -339,11 +323,13 @@ test("an extra is set on an item or on a category, and is offered there and nowh
   await expect(order.getByTestId("line-details")).toHaveText("+ Fried egg");
 });
 
-test("on a real shop server: the bill the counter saw is the bill the server made", async ({ page }) => {
-  test.skip(!server || !ownerEmail, "needs DAN_E2E_SERVER_URL and the owner's sign-in");
-  // Every save goes to the server.
+test("on a real shop in the cloud: the bill New order showed is the bill the cloud made", async ({ page, request }) => {
+  test.skip(!cloudShopOn, cloudShopSkip);
+  // Every save goes to the cloud.
   test.setTimeout(120_000);
-  await signIn(page, server!);
+  const shop = await makeCloudShop(request, "options");
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await signInOwner(page, shop);
   await giveRiceSizes(page);
   await setAddons(page);
 
@@ -351,28 +337,8 @@ test("on a real shop server: the bill the counter saw is the bill the server mad
   const sent = page.getByTestId("order-sent").filter({ visible: true });
   await sent.getByRole("link", { name: "View ticket" }).click();
   const own = page.getByTestId("order-screen");
-  // These figures are the server's own: the order as it came back.
+  // These figures are the cloud's own: the order as it came back.
   await expect(own.getByTestId("docket-addon")).toHaveText(["Service charge 10%£2.36", "Carrier bag£0.10"]);
   await expect(own.getByTestId("line-details").first()).toHaveText("Large · + Extra sauce");
   await expect(own.getByTestId("docket-total")).toContainText(bill);
-
-  // Left as it was found, so the other tests meet a shop with no options and no add-ons.
-  await signIn(page, server!);
-  await nav(page, /^Menu/);
-  const owners = page.getByTestId("addons-section").filter({ visible: true });
-  await expect(owners.getByTestId("addon-row")).toHaveCount(3);
-  while ((await owners.getByTestId("addon-row").count()) > 0) await owners.getByRole("button", { name: /^Remove:/ }).first().click();
-  await owners.getByTestId("addons-save").click();
-  await expect(owners.getByTestId("addons-status")).toHaveText("Saved.");
-  const extras = await openRiceExtras(page);
-  await extras.getByRole("button", { name: /^Remove:/ }).first().click();
-  await extras.getByTestId("addons-save").click();
-  await expect(extras.getByTestId("addons-status")).toHaveText("Saved.");
-  const form = page.getByTestId("dish-form");
-  // The item's options are a section of its editor (DAN-77).
-  await page.getByTestId("dish-section-options").click();
-  await form.getByTestId("option-remove-group").click();
-  await form.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByTestId("menu-notice")).toHaveText("Saved.");
-  await expect(page.getByTestId("dish-options")).toHaveCount(0);
 });

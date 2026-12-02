@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { cloudShopOn, cloudShopSkip, fakeStripe, makeCloudShop, signInOwner } from "./cloud-shop";
 import { openSettings } from "./settings";
 
 /**
@@ -7,8 +8,6 @@ import { openSettings } from "./settings";
  * (Activity its own since DAN-94), each page, Integrations, Subscription, and
  * the old pages forwarding.
  */
-const server = process.env.DAN_E2E_SERVER_URL;
-
 async function openDemo(page: Page, width = 1280) {
   await page.setViewportSize({ width, height: 900 });
   await page.goto("/");
@@ -159,24 +158,12 @@ test("on a phone, Settings is under More", async ({ page }) => {
   await expect(page.getByTestId("settings-section").filter({ visible: true })).toHaveCount(8);
 });
 
-test("Integrations says when Stripe holds the shop's payouts, and points the owner to Stripe", async ({ page }) => {
-  const cloud = process.env.DAN_E2E_CLOUD_URL;
-  const fakeStripe = process.env.DAN_E2E_FAKE_STRIPE;
-  const ownerEmail = process.env.DAN_E2E_OWNER_EMAIL ?? "";
-  const ownerPassword = process.env.DAN_E2E_OWNER_PASSWORD ?? "";
-  // A shop whose Stripe account is connected and whose owner accepted Dan's terms (as refund.spec.ts needs), and the stand-in Stripe.
-  test.skip(!server || !cloud || !fakeStripe || !ownerEmail, "needs the shop server, the cloud with the stand-in Stripe, and the owner's sign-in");
+test("Integrations says when Stripe holds the shop's payouts, and points the owner to Stripe", async ({ page, request }) => {
+  // A shop of its own in a local Dan cloud, its Stripe account connected through the stand-in and Dan's deal accepted (e2e/cloud-shop.ts).
+  test.skip(!cloudShopOn, cloudShopSkip);
+  const shop = await makeCloudShop(request, "payouts");
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/connect");
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
-  await page.getByLabel("Shop server").fill(server!);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await page.getByLabel("Email").fill(ownerEmail);
-  await page.getByLabel("Password").fill(ownerPassword);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await signInOwner(page, shop);
 
   try {
     await openSettings(page, "integrations");
@@ -188,7 +175,7 @@ test("Integrations says when Stripe holds the shop's payouts, and points the own
     await expect(page.getByTestId("stripe-integration")).toContainText("Dan never holds the money.");
 
     // Stripe holds the payouts: the owner is told, on the list and on the page. Card payments carry on.
-    await fetch(`${fakeStripe}/__payouts/hold`, { method: "POST" });
+    await fetch(`${fakeStripe}/__payouts/hold?account=${shop.account}`, { method: "POST" });
     await page.reload();
     await expect(page.getByTestId("stripe-payouts")).toHaveText(/^On hold: Stripe needs something from you/, { timeout: 15_000 });
     await expect(page.getByTestId("stripe-cards")).toHaveText("On");
@@ -196,6 +183,6 @@ test("Integrations says when Stripe holds the shop's payouts, and points the own
     await page.goto("/shop/settings/integrations");
     await expect(page.locator('[data-integration="stripe"]').filter({ visible: true })).toHaveAttribute("data-state", "attention", { timeout: 15_000 });
   } finally {
-    await fetch(`${fakeStripe}/__payouts/ok`, { method: "POST" });
+    await fetch(`${fakeStripe}/__payouts/ok?account=${shop.account}`, { method: "POST" });
   }
 });

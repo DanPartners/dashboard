@@ -143,7 +143,8 @@ describe("typefaces", () => {
     for (const typeface of ["comic", "plex; } body { display: none", "Plex", 3, null, ["plex"]]) {
       expect(normalizeTheme({ preset: "dan", typeface }).typeface).toBe("plex");
     }
-    expect(normalizeTheme({ preset: "dan", typeface: "classic" }).typeface).toBe("classic");
+    // The typefaces a theme could pick before DAN-92 are not loaded any more: Plex instead.
+    expect(normalizeTheme({ preset: "dan", typeface: "classic" }).typeface).toBe("plex");
   });
 
   it("each have a block of font stacks in globals.css", () => {
@@ -176,15 +177,16 @@ describe("the script that paints before React loads", () => {
 
   it("applies a cached theme and typeface", () => {
     const resolved = resolveTheme(PRESETS.ink);
-    const { applied, scheme, typeface } = boot(serializeResolved(resolved, "inter"));
+    const { applied, scheme, typeface } = boot(serializeResolved(resolved, "plex"));
     expect(applied).toEqual(resolved.vars);
     expect(scheme).toBe("dark");
-    expect(typeface).toBe("inter");
+    expect(typeface).toBe("plex");
   });
 
   it("ignores a typeface it does not know", () => {
     const resolved = resolveTheme(PRESETS.dan);
-    for (const typeface of ['x"]{} body{display:none}', "toString", 0, ["plex"]]) {
+    // "inter" was one of the typefaces before DAN-92: a cache from then is ignored too.
+    for (const typeface of ['x"]{} body{display:none}', "toString", 0, ["plex"], "inter"]) {
       expect(boot(JSON.stringify({ scheme: "light", vars: resolved.vars, typeface })).typeface).toBeUndefined();
     }
   });

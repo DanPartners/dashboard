@@ -1,52 +1,26 @@
 import { expect, test, type Page } from "@playwright/test";
+import { checkoutToPay, cloudShopOn, cloudShopSkip, makeCloudShop, orderingSite, signInOwner } from "./cloud-shop";
 import { openSettings } from "./settings";
 
 /**
- * The new-order sound (DAN-93) with a real shop server syncing to a cloud,
- * and the customer site (same environment as ordering.spec.ts):
- *
- *   DAN_E2E_SERVER_URL=… DAN_E2E_CLOUD_URL=… DAN_E2E_OWNER_EMAIL=… DAN_E2E_OWNER_PASSWORD=… \
- *   DAN_E2E_CUSTOMER_ORIGIN=http://localhost:3001 npx playwright test sounds-real
- *
- * It changes the shop's settings and puts them back at the end.
+ * The new-order sound (DAN-93) with a real order, on a shop of its own in a
+ * local Dan cloud with its ordering site (e2e/cloud-shop.ts).
  */
-const server = process.env.DAN_E2E_SERVER_URL;
-const cloud = process.env.DAN_E2E_CLOUD_URL;
-const ownerEmail = process.env.DAN_E2E_OWNER_EMAIL ?? "";
-const ownerPassword = process.env.DAN_E2E_OWNER_PASSWORD ?? "";
-const customerSite = process.env.DAN_E2E_CUSTOMER_ORIGIN;
-
 const played = (page: Page) => page.evaluate(() => ((window as unknown as { __danSounds?: { key: string }[] }).__danSounds ?? []).slice());
-const sw = (page: Page, key: string) => page.getByTestId(`switch-${key}`);
-async function turn(page: Page, key: string, on: boolean) {
-  if ((await sw(page, key).getAttribute("aria-checked")) !== String(on)) await sw(page, key).click();
-  await expect(sw(page, key)).toHaveAttribute("aria-checked", String(on));
-}
+/** One way of ordering's tick for one payment (DAN-63). */
+const pay = (page: Page, way: "collection", kind: "bankTransfer") => page.getByTestId(`ordering-${way}-${kind}`).filter({ visible: true });
 
-async function signIn(page: Page) {
-  await page.goto("/connect");
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
-  await page.getByLabel("Shop server").fill(server!);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await page.getByLabel("Email").fill(ownerEmail);
-  await page.getByLabel("Password").fill(ownerPassword);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-}
-
-test("a held bank transfer stays quiet, dings once on the Orders page when paid, and a reload replays nothing", async ({ browser }) => {
-  test.skip(!server || !cloud || !ownerEmail || !customerSite, "Set the shop server, cloud, owner and customer site to run this.");
+test("a held bank transfer stays quiet, dings once on the Orders page when paid, and a reload replays nothing", async ({ browser, request }) => {
+  test.skip(!cloudShopOn, cloudShopSkip);
   test.setTimeout(180_000);
-  const staffContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  const counter = await staffContext.newPage();
-  await signIn(counter);
+  const shop = await makeCloudShop(request, "sounds");
+  const ownerContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const counter = await ownerContext.newPage();
+  await signInOwner(counter, shop);
 
-  // Collection paid by bank transfer.
+  // Collection, which the shop takes, can also be paid by bank transfer.
   await openSettings(counter, "ordering");
-  await turn(counter, "collection", true);
-  await turn(counter, "bankTransfer", true);
+  await pay(counter, "collection", "bankTransfer").check();
   await counter.getByLabel("Account name").fill("Golden Dragon Ltd");
   await counter.getByLabel("Sort code").fill("12-34-56");
   await counter.getByLabel("Account number").fill("12345678");
@@ -55,7 +29,7 @@ test("a held bank transfer stays quiet, dings once on the Orders page when paid,
   await counter.getByRole("link", { name: /^Orders/ }).first().click();
 
   // A second tablet on the Orders page, with the sound on (it is on by default; a tap lets the browser play it).
-  const board = await staffContext.newPage();
+  const board = await ownerContext.newPage();
   await board.goto("/shop/orders");
   await board.getByRole("heading", { name: "Orders" }).click();
   await expect(board.getByTestId("sounds-mute").filter({ visible: true })).toHaveAttribute("data-unlocked", "true");
@@ -63,16 +37,11 @@ test("a held bank transfer stays quiet, dings once on the Orders page when paid,
   // A customer orders and chooses bank transfer: held off the board, no 叮.
   const who = `Sasha ${String(Date.now()).slice(-6)}`;
   const customer = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
-  await expect(async () => {
-    await customer.goto(`${customerSite}/`);
-    await customer.getByRole("button", { name: /Rice/ }).first().click();
-    await customer.getByRole("button", { name: /^Add: 81/ }).click({ timeout: 3000 });
-    await customer.goto(`${customerSite}/checkout`);
-    await customer.getByTestId("pay-bank_transfer").check({ timeout: 3000 });
-  }).toPass({ timeout: 30_000 });
-  await customer.getByTestId("allergen-confirm").check();
-  await customer.getByLabel("Name").fill(who);
-  await customer.getByLabel("Phone").fill(`07700 9${String(Date.now()).slice(-5)}`);
+  await customer.goto(orderingSite(shop));
+  await customer.getByRole("button", { name: "Add: 81 Egg fried rice", exact: true }).click();
+  await customer.goto(`${orderingSite(shop)}/checkout`);
+  await checkoutToPay(customer, who);
+  await customer.getByTestId("pay-bank_transfer").check();
   await customer.getByTestId("send-order").click();
   const reference = (await customer.getByTestId("bank-reference").textContent({ timeout: 15_000 }))!.trim();
   const waiting = counter.getByTestId("awaiting-transfer").filter({ hasText: reference });
@@ -96,10 +65,4 @@ test("a held bank transfer stays quiet, dings once on the Orders page when paid,
   await expect(board.getByTestId("sounds-mute").filter({ visible: true })).toHaveAttribute("data-unlocked", "true");
   await board.waitForTimeout(3000);
   expect(await played(board)).toEqual([]);
-
-  // Put the shop back as it was.
-  await openSettings(counter, "ordering");
-  await turn(counter, "bankTransfer", false);
-  await counter.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(counter.getByTestId("ordering-message")).toContainText("Saved.");
 });

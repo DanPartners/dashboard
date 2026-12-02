@@ -278,7 +278,7 @@ export function CreateOrder() {
                 </IconButton>
               </span>
               <span className="w-16 text-right font-display" data-testid="slip-line-total">
-                {line ? formatPence(lineTotal(line)) : "—"}
+                {line ? formatPence(lineTotal(line)) : null}
               </span>
               {/* How the item is taken can be changed where it has options, or where the shop has add-ons for an item. */}
               {item && !wrong && ((item.options?.length ?? 0) > 0 || extrasFor(item).length > 0) ? (

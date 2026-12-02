@@ -41,7 +41,7 @@ The app is a Next.js project with no required environment variables (`NEXT_PUBLI
 
 ## Accounts in the Dan cloud
 
-A business joins in the [Dan cloud](https://github.com/DanPartners/cloud), with no machine to set up. The dashboard talks to the cloud's one address for everything (`NEXT_PUBLIC_DAN_CLOUD_URL` at build time; `https://cloud.dan.partners` when unset; DAN-43): GraphQL at `/graphql`, live updates at `/graphql/ws`, item photos sent to `/photos/{id}` and shown from `/shops/<address name>/images/...` (DAN-45). A sign-in's token is for one shop, and the cloud sends every request carrying it to that shop's own API. The sign-in also gives the shop's main address (`shopAddress`: `https://order.dan.partners/<shop>`, `https://<shop>.dan.partners` or one of its own domains), for its table QR codes ([`src/lib/cloud.ts`](src/lib/cloud.ts)). **Settings, Domain** (owner, cloud only; [`src/lib/domain.ts`](src/lib/domain.ts)) shows the always-on path address, switches the free subdomain on or off, lists the shop's own domains (Dan adds those) and picks the main address; saving, and opening the page, update the session's `shopAddress` to the cloud's `mainAddress`. Uber's notices go to `/webhooks/uber/<address name>` on the cloud; Settings, Integrations, Uber Direct shows the address to give Uber (DAN-45).
+A business joins in the [Dan cloud](https://github.com/DanPartners/cloud), with no machine to set up. The dashboard talks to the cloud's one address for everything (`NEXT_PUBLIC_DAN_CLOUD_URL` at build time; `https://cloud.dan.partners` when unset; DAN-43): GraphQL at `/graphql`, live updates at `/graphql/ws`, item photos sent to `/photos/{id}` and shown from `/shops/<address name>/images/...` (DAN-45). A sign-in's token is for one shop, and the cloud sends every request carrying it to that shop's own API. The sign-in also gives the shop's main address (`shopAddress`: `https://order.dan.partners/<shop>`, `https://<shop>.dan.partners` or one of its own domains), for its table QR codes ([`src/lib/cloud.ts`](src/lib/cloud.ts)). **Settings, Domain** (owner, cloud only; [`src/lib/domain.ts`](src/lib/domain.ts)) shows the always-on path address, switches the free subdomain on or off, lists the shop's own domains (Dan adds those) and picks the main address; saving, and opening the page, update the session's `shopAddress` to the cloud's `mainAddress`. Uber Direct is parked (DAN-89): the dashboard books no couriers and has no Uber settings.
 
 - **Waiting list.** The first page takes an email (`joinWaitlist`). The answer is the same whoever asks.
 - **Invite.** Dan picks people from the list and sends each a one-time link by hand (`dan-cloud waitlist invite <email>`): `/join#<token>`. The page takes the token out of the address bar, then asks for a name, a password (at least 10 characters), the shop's name, and its address name (checked as it is typed). The shop is made and the owner is signed in, on the guided setup. Every shop starts the same (DAN-93): no business type, the same words (Menu, Item, Items), and an empty menu.
@@ -71,7 +71,7 @@ The setup's first step asks how customers get their order: **Collection** or **T
 
 ### The setup's last screen
 
-When the setup is finished the owner sees a success moment and "what happens next" (DAN-68), chosen from the shop as it stands (`nextSteps` in `src/lib/setup-next.ts`): publish a first item while every item is a draft; connect card payments, or save bank details, while a way of ordering waits for them; the shop's ordering link with Open and Copy, ready to try once customers can order and otherwise saying what it waits for; table QR codes when tables are on; the till when it is on. Each arrives after the one before, and each step of the setup arrives from its top. With reduced motion everything is simply there. A step skipped in the setup that the list already covers is not listed twice.
+When the setup is finished the owner sees a success moment and "what happens next" (DAN-68), chosen from the shop as it stands (`nextSteps` in `src/lib/setup-next.ts`): publish a first item while every item is a draft; connect card payments, or save bank details, while a way of ordering waits for them; the shop's ordering link with Open and Copy, ready to try once customers can order and otherwise saying what it waits for; the QR codes (table cards with table service, the skip-the-queue card for collection); and New order, to take an order at the counter. Each arrives after the one before, and each step of the setup arrives from its top. With reduced motion everything is simply there. A step skipped in the setup that the list already covers is not listed twice.
 
 ### Support sessions
 
@@ -93,40 +93,61 @@ Prices are integer pence. Times are ISO-8601. The sales day and week are calenda
 
 ### The e2e suites
 
-The Playwright suites in `e2e/` come in three groups, by what they need. A test that lacks what it needs skips itself and says why.
+The Playwright suites in `e2e/` are 41 tests in 19 files, in two groups by what they need. A test that lacks what it needs skips itself and says why. On 2 Dec 2026 (DAN-95) both groups passed in full: 28 tests on the demo with nothing else running (the other 13 skip), and all 41 against a local Dan cloud.
 
-| Group | Needs | Run |
+| Group | Needs | Tests |
 |---|---|---|
-| The demo | Nothing: the demo shop runs in the browser | `npx playwright test` |
-| A Dan cloud | A running cloud that allows this dashboard, the dashboard started with `NEXT_PUBLIC_DAN_CLOUD_URL` pointing at it, and the cloud's command (see the top of `e2e/accounts.spec.ts`) | the same, with `DAN_E2E_ACCOUNTS=1 DAN_E2E_CLOUD=… DAN_E2E_CLOUD_BIN=…` |
-| A real shop (until DAN-95) | These still sign in through the old Connect page to a shop server, which DAN-94 removed; DAN-95 points them at the cloud. Some need a stand-in Stripe (below) | the same, with `DAN_E2E_SERVER_URL=…` and the rest |
+| The demo | Nothing: the demo shop runs in the browser | 28 |
+| A local Dan cloud | MongoDB, a Dan cloud with its Stripe pointed at the stand-in, the stand-in Stripe, and the ordering site as a production build (below) | 13 |
 
-On 1 Dec 2026 (DAN-84) the first two groups were brought up to date with the screens and pass: 35 tests, with `e2e/phone.spec.ts` new for the dashboard on a phone. With DAN-94 the specs that covered only the shop server, its sync, staff PINs or a shop with no cloud went (`shop-server`, `switch-over`, `shop-server-buy`, and those tests in other files). The rest of the third group waits for DAN-95 to point it at the cloud; `e2e/deal.spec.ts` and `e2e/sounds-real.spec.ts` also still drive the customer's checkout as one page, which it no longer is (DAN-76).
+The demo group is `npx playwright test` with nothing set: `smoke`, `board`, `orders`, `phone`, `touch`, `focus`, `sounds`, `tools`, `shots`, and the demo tests in `options`, `opening`, `ordering` and `settings`.
+
+The cloud group signs in to the cloud as a shop's owner: there is no shop server (DAN-94). `e2e/accounts.spec.ts` and the cloud test in `e2e/opening.spec.ts` join a new shop through the screens (`e2e/cloud-join.ts`). Every other cloud spec makes a shop of its own with [`e2e/cloud-shop.ts`](e2e/cloud-shop.ts), as Dan would: an invite from the cloud's command, joining, then the owner's own calls. The shop gets items 1, 2, 3, 42, 80 and 81 from Golden Dragon's menu (`server/demo/golden-dragon.csv` in the cloud's repository), takes collection orders paid in person or by card, and has Stripe connected through the stand-in, with Dan's deal accepted unless the spec asks otherwise (`deal.spec.ts` does). The cloud specs are `accounts`, `cloud-orders`, `deal`, `photos`, `refund` and `sounds-real`, and one test each in `opening`, `options`, `ordering` and `settings`.
+
+To run the cloud group:
+
+1. MongoDB on `127.0.0.1:27017`.
+2. The stand-in Stripe, [`e2e/stand-ins/fake-stripe.mjs`](e2e/stand-ins/fake-stripe.mjs): `node e2e/stand-ins/fake-stripe.mjs 9130`. It makes a Stripe account for each shop, takes payments and refunds, and holds one account's payouts or fails refunds when a test asks. It is never the real Stripe, and it takes no card: a test sends the cloud Stripe's own "payment succeeded" notice, signed with the cloud's webhook secret.
+3. A Dan cloud built from the cloud's repository (`cargo build`), on port 2290, with a database of its own and Stripe pointed at the stand-in. The `sk_`, `pk_` and `whsec_` values are made up; the stand-in takes any:
+
+   ```bash
+   DAN_LISTEN=127.0.0.1:2290 DAN_MONGODB_URI=mongodb://127.0.0.1:27017 DAN_DATABASE=dan_e2e DAN_STORAGE_DIR=/tmp/dan-e2e-storage \
+   DAN_ORDER_SITE=http://localhost:3001 DAN_DASHBOARD_ORIGINS=http://localhost:3000 \
+   DAN_STRIPE_SECRET_KEY=sk_test_e2e DAN_STRIPE_PUBLISHABLE_KEY=pk_test_e2e DAN_STRIPE_WEBHOOK_SECRET=whsec_test_e2e \
+   DAN_STRIPE_API_BASE=http://127.0.0.1:9130 target/debug/dan-cloud serve
+   ```
+
+4. The ordering site (the `order` repository) on port 3001 against the same cloud, as a production build. Under `next dev` the bill's dim layer can cover its menu on a phone, and the checkout steps fail:
+
+   ```bash
+   NEXT_PUBLIC_DAN_CLOUD_URL=http://localhost:2290 NEXT_PUBLIC_DAN_ORDER_HOST=localhost:3001 npx next build && npx next start --port 3001
+   ```
+
+5. This dashboard on port 3000, built for the same cloud: `NEXT_PUBLIC_DAN_CLOUD_URL=http://localhost:2290 npm run dev`. Left to start its own, Playwright runs a dashboard that calls the live cloud.
+6. Then, from this repository:
+
+   ```bash
+   DAN_E2E_ACCOUNTS=1 DAN_E2E_CLOUD=http://localhost:2290 DAN_E2E_CLOUD_BIN=../cloud/target/debug/dan-cloud \
+   DAN_E2E_CLOUD_MONGODB_URI=mongodb://127.0.0.1:27017 DAN_E2E_CLOUD_DATABASE=dan_e2e DAN_E2E_CUSTOMER_ORIGIN=http://localhost:3001 \
+   DAN_E2E_FAKE_STRIPE=http://127.0.0.1:9130 DAN_E2E_STRIPE_WEBHOOK_SECRET=whsec_test_e2e \
+   npx playwright test --timeout 150000
+   ```
 
 Things to know when running them:
 
-- Start the dashboard yourself with `NEXT_PUBLIC_DAN_CLOUD_URL` set to a local cloud first. Left to start its own, Playwright runs a dashboard that calls the live cloud.
-- The cloud limits how often one caller may join the waiting list. A test run several times in an hour is refused there; restarting a local cloud clears it.
-- Shared steps live in `e2e/create-order.ts` (open the till, place an order by saying how it is paid, leave the till screen), `e2e/cloud-join.ts` (join a new shop and pass the guided setup) and `e2e/settings.ts`.
-- `e2e/shots.spec.ts` writes the pictures in `docs/screenshots/`.
+- **Restart the cloud between full runs.** A run joins 10 shops, and the cloud lets one address join 20 times an hour (5 waiting-list entries an hour, 20 sign-ins in 5 minutes). It keeps these counts in memory, so a restart clears them; its data can stay, because every run makes new shops. The ordering site's own suite joins 3 more.
+- Each spec makes its own shops, so the specs run in any order and a failed run leaves nothing in the way of the next. Never point them at a cloud with shops in service.
+- Shared steps live in `e2e/create-order.ts` (open New order, place an order by saying whether it is paid, go back to the orders), `e2e/cloud-join.ts` (join a new shop through the screens and pass the guided setup), `e2e/cloud-shop.ts` (a shop of its own, made by calls) and `e2e/settings.ts`.
+- `e2e/shots.spec.ts`, and the demo test in `e2e/options.spec.ts`, write the pictures in `docs/screenshots/` each time they run. Keep the new pictures only when a screen has changed.
 
-### Testing against a real server
+What some of them cover:
 
-`e2e/real-server.spec.ts` drives the dashboard against a real shop as its owner. It is skipped unless you point it at one, and it changes data, so never use a shop in service. Until DAN-95 it still signs in through the old Connect page:
-
-```bash
-DAN_E2E_SERVER_URL=http://127.0.0.1:2283 DAN_E2E_OWNER_EMAIL=you@example.com DAN_E2E_OWNER_PASSWORD='…' npx playwright test real-server
-```
-
-`e2e/touch.spec.ts` runs the demo on an iPad-sized touch screen: a double tap moves an order one step, the lock is held with a finger, nothing is selected by a long press, and controls are big enough.
-
-`e2e/orders.spec.ts` uses the order list in the demo (search, day, status, a row's docket), creates orders from the menu, Paid and Not paid yet, marks one Paid from its card, finds it with To pay, and follows the old Till address.
-
-The same file changes an order as the owner in the demo (details, items, what was paid, the record, a move back, a cancelled order), and cancels orders (the refund said first, a card given back what was taken, a completed order).
-
-`e2e/refund.spec.ts` is the card refund end to end, with the stand-in Stripe in [`e2e/stand-ins/fake-stripe.mjs`](e2e/stand-ins/fake-stripe.mjs) (never the real Stripe): a customer's card order is paid, the owner cancels it from its page, the cloud refunds it once and in full with Dan's fee returned, and the tablet shows it with no reload; then a refund that fails is shown on the order and on the Orders page. Run it by itself with `DAN_E2E_REFUND=1` (see the top of the file): the cloud limits orders from one address, and a full run is already close to that.
-
-`e2e/focus.spec.ts` locks the demo to the orders board and unlocks it with a 3 second hold, and opens a tablet locked to the kitchen before DAN-93 as locked to the orders board.
+- `e2e/cloud-orders.spec.ts`: on a real shop, the owner edits an item; an online order arrives live and is numbered at once; a table's order is served; the day's sales show the takings.
+- `e2e/refund.spec.ts`: a customer's card order is paid; the owner cancels it from its page; the cloud refunds it once, in full, on the shop's own Stripe account, with Dan's fee returned; the tablet shows it with no reload. Then a refund that fails is shown on the order and on the Orders page.
+- `e2e/deal.spec.ts`: card payments wait for the owner to accept Dan's terms and deal; then customers can pay by card.
+- `e2e/touch.spec.ts` runs the demo on an iPad-sized touch screen: a double tap moves an order one step, the lock is held with a finger, nothing is selected by a long press, and controls are big enough.
+- `e2e/orders.spec.ts` uses the order list in the demo (search, day, status, a row's docket), creates orders from the menu, Paid and Not paid yet, marks one Paid from its card, finds it with To pay, and follows the old Till address. It also changes an order as the owner (details, items, what was paid, the record, a move back, a cancelled order), and cancels orders (the refund said first, a card given back what was taken, a completed order).
+- `e2e/focus.spec.ts` locks the demo to the orders board and unlocks it with a 3 second hold, and opens a tablet locked to the kitchen before DAN-93 as locked to the orders board.
 
 ## In the browser
 
@@ -138,9 +159,9 @@ The same file changes an order as the owner in the demo (details, items, what wa
 | One order | `/shop/orders/<id>`: the order's docket, and who took it (the owner, Dan support, someone on an order from before DAN-94, or Online). **The owner** also gets **Change this order** (name, phone, address, an eat-in order's table, the note, the items: quantities, remove, add by name or number, and the add-ons on the bill), **Move the ticket** (to any column, back included; a completed order is reopened by moving it back) **Cancel this order**, and the **Record of changes**. The bill is shown as it will be before saving; items already on the order keep their price, added ones cost what the menu says now. The page shows the bill's charges and discounts above the total, and a set meal's parts in a quiet line under the set, as the board's docket does (DAN-93). **View ticket** on a docket, an order list row, New order's placed order and an online order's notice all open this page. Collection or delivery is not changed here. The address is locked while a courier is booked. A cancelled order cannot be changed. The owner opens it with **Edit** on a docket. |
 | Changed orders | A docket the owner has changed says **Changed**, for everyone. When the bill of an order already paid has moved, the docket says what was taken, the bill now, and the difference to collect or refund ("Paid by card: £16.20. Bill is now £12.00. £4.20 to refund."). Dan charges and refunds nothing by itself: the owner takes the extra at the counter, or refunds in Stripe. |
 | Cancelling an order | **Cancel this order** on the order's page, for the owner. Any order not already cancelled, a completed one included. The page says first what will happen to money paid online: a card payment is refunded in full by the Dan cloud, through Stripe, for what was taken; a bank transfer is the owner's to send back; otherwise there is nothing to refund. The second tap names the order and the refund ("Yes, cancel #1856 and refund £16.20"), with **Keep the order** beside it. It cannot be undone. Afterwards the docket says **Cancelled** and where the money stands: being refunded, refunded, or "The card refund failed. Refund this in Stripe". A failed refund is also flagged at the top of the Orders page. The cancel is in the record of changes. |
-| Bank transfers | With bank transfer on, the orders board lists transfers waiting for payment (held in the Dan cloud): reference, amount, customer, when it lapses. **Paid** sends the order to the board, "Paid by bank transfer"; **Not received** tells the customer. Unmarked, it lapses after 30 minutes. Dockets also show "Delivery · Shop delivery" or "Uber Direct", the delivery fee, and cash on delivery. |
+| Bank transfers | With bank transfer on, the orders board lists transfers waiting for payment (held in the Dan cloud): reference, amount, customer, when it lapses. **Paid** sends the order to the board, "Paid by bank transfer"; **Not received** tells the customer. Unmarked, it lapses after 30 minutes. Dockets also show "Delivery · Shop delivery" (or "Uber Direct", on an order from before Uber was parked), the delivery fee, and cash on delivery. |
 | New-order sound | One built-in sound on the Orders page when an order is first seen in the New column (DAN-93): an online order, a card order once paid, a bank transfer once marked Paid. Not a manual order, not a ticket moved back, not a column preset change, not a load or reconnect. On by default; each device can mute it from the Orders page's top row. Until the browser allows sound, a line on the Orders page says "Tap anywhere to turn on the new-order sound." |
-| Menu | English and Traditional Chinese, item numbers, allergens, prices in pounds. Edit an item. Toggle sold out. An item's **options** (in its editor) and the shop's **add-ons** (under the menu): see [Options and add-ons](#options-and-add-ons). **Item photos** (owner): Add, Replace or Remove in the item's editor, with the tablet's camera or photos. Added only while the Dan cloud's light is green: the photo is shrunk on the device (and turned upright, HEIC included where the browser reads it), then sent to the cloud, which checks it, strips its metadata and keeps it. Shown as a thumbnail here, on the till beside the item being keyed and on the slip, and on the customer site. Without internet the counter simply shows none. A server from before photos still works: the menu is asked for again without them. |
+| Menu | English and Traditional Chinese, item numbers, allergens, prices in pounds. Edit an item. Toggle sold out. An item's **options** (in its editor) and the shop's **add-ons** (under the menu): see [Options and add-ons](#options-and-add-ons). **Item photos** (owner): Add, Replace or Remove in the item's editor, with the tablet's camera or photos. Added only while the Dan cloud's light is green: the photo is shrunk on the device (and turned upright, HEIC included where the browser reads it), then sent to the cloud, which checks it, strips its metadata and keeps it. Shown as a thumbnail here and on New order's menu, and on the customer site. Without internet the counter simply shows none. A server from before photos still works: the menu is asked for again without them. |
 | Stamps | Customers by phone. Ten stamps, then a reward. **Switched off for now** (`FEATURES.stamps` in [`src/lib/features.ts`](src/lib/features.ts)): hidden everywhere, data kept. |
 | Sales | Today and this week. Paying in person: **Paid in person** and **To pay** (DAN-91); orders marked cash or card machine before count as paid in person. |
 | Settings | At the bottom of the menu (in **More** on a phone): every setting of the shop, one page per section, from a list (DAN-33). **Shop**: details, and the shop's colour and logo for its ordering site (DAN-92; the dashboard has no theme). **Ordering**: order types, ways to pay, delivery fee and minimum, bank details. **Order columns**: the column preset. **QR codes**: the skip-the-queue card and table cards. **Activity**: everything done in the shop (DAN-94). **Integrations**: Stripe, with its state and its own page. **Subscription**: Dan's deal and terms. See [Settings](#settings). |
@@ -193,7 +214,7 @@ Decided 27 Nov 2026 (RK), built in DAN-33. Every setting of the shop in one plac
 | Section | Address | What is there |
 |---|---|---|
 | Shop | `/shop/settings/shop` | Shop details, the colour and logo for the ordering site (DAN-92). |
-| Ordering | `/shop/settings/ordering` | Open or closed; the one way of service, Collection or Table service (DAN-89; the shop's rules refuse both and neither, `one_service`); the till; delivery by the shop's own driver, with its fee and minimum; ways to pay for each; bank details. While Stripe is not connected, card says so with a link to connect it. Uber Direct is parked (DAN-89): not offered here or anywhere. |
+| Ordering | `/shop/settings/ordering` | Open or closed; the one way of service, Collection or Table service (DAN-89; the shop's rules refuse both and neither, `one_service`); delivery by the shop's own driver, with its fee and minimum; ways to pay for each; bank details. While Stripe is not connected, card says so with a link to connect it. New order is always there: there is no till switch (DAN-91). Uber Direct is parked (DAN-89): not offered here or anywhere. |
 | Order columns | `/shop/settings/flow` | The column preset (RK, 1 Dec 2026, DAN-90): **New, Preparing, Ready, Served**, or, for a shop working alongside its own till, **New, Imported, Ready, Collected**, as two cards with their columns. Picking one saves it; tickets in the second column move to the new one's. There is no column editor. |
 | QR codes | `/shop/settings/tables` | Every shop's **skip the queue** card for its ordering address, for the counter or the window, and for a table-service shop a card per table (DAN-89). Dan prints no tickets (DAN-93). |
 | Activity | `/shop/settings/activity` | Everything done in the shop, newest first, by who (everyone, the owner, online customers) and by day (DAN-44; its own page since DAN-94, when staff went). |
@@ -214,7 +235,7 @@ On a phone the Orders page starts with one thin row (DAN-80): Board and List as 
 
 ### New order as a till screen
 
-On a tablet or desktop, new order is one screen and takes the whole of it (RK, 1 Dec 2026, DAN-82): Dan's side menu is not shown on this page, and **Back to orders** leaves it. The menu is on the left as a grid of tiles (number, name in both languages, price, the photo as a thumb beside the number, and how many are on the order), under the search and a strip of categories that wraps so none is out of sight. The order is on the right and stays in view. Its lines, bill add-ons and the note or customer's details scroll inside the panel, and a new line is scrolled to; the total and the buttons that place the order stay put beneath, **Not paid yet** first where the shop's payment rule offers it, then **Paid**. The panel is as tall as the screen below where it starts, measured, so the focus line or a notice above does not push the buttons off the screen (DAN-83). Once placed, the panel says so, and the next tile tapped starts the next order. The till's keypad takes the place of the tiles in till mode.
+On a tablet or desktop, new order is one screen and takes the whole of it (RK, 1 Dec 2026, DAN-82): Dan's side menu is not shown on this page, and **Back to orders** leaves it. The menu is on the left as a grid of tiles (number, name in both languages, price, the photo as a thumb beside the number, and how many are on the order), under the search and a strip of categories that wraps so none is out of sight. The order is on the right and stays in view. Its lines, bill add-ons and the note or customer's details scroll inside the panel, and a new line is scrolled to; the total and the buttons that place the order stay put beneath, **Not paid yet** first where the shop's payment rule offers it, then **Paid**. The panel is as tall as the screen below where it starts, measured, so the focus line or a notice above does not push the buttons off the screen (DAN-83). Once placed, the panel says so, and the next tile tapped starts the next order. There is no number keypad (DAN-91).
 
 A phone keeps one section a page: the items as a list, then the bill. Which of the two is shown follows the window's width ([`src/lib/use-wide.ts`](src/lib/use-wide.ts)), so both are the same pieces of [`src/components/create-order.tsx`](src/components/create-order.tsx), placed differently.
 
@@ -242,7 +263,7 @@ The dashboard is always in Dan's look, for every shop: ivory paper, near-black i
 
 ## Mark and icons
 
-The mark is 單 drawn from flat strokes, with the last stroke falling as a torn receipt. `DanMark` is the seal (white on a vermilion rounded square) and `DanGlyph` is the character alone, both in [`src/components/mark.tsx`](src/components/mark.tsx). The same torn edge finishes order dockets and the till slip (`torn` in `globals.css`).
+The mark is 單 drawn from flat strokes, with the last stroke falling as a torn receipt. `DanMark` is the seal (white on a vermilion rounded square) and `DanGlyph` is the character alone, both in [`src/components/mark.tsx`](src/components/mark.tsx). The same torn edge finishes order dockets and New order's slip (`torn` in `globals.css`).
 
 `src/app/icon.svg` is the source. The favicon, the iOS home screen icon and the install icons in `public/icons/` are rendered from it:
 
@@ -258,7 +279,7 @@ Nothing on the orders board pops (DAN-57, after the website's hero demo). `src/l
 
 ## Fonts
 
-IBM Plex Sans for headings and text, Noto Sans TC for Chinese. The `[data-typeface]` blocks in [`src/app/globals.css`](src/app/globals.css) stay for the shared `theme.ts`; the dashboard sets `plex` on `<html>`.
+IBM Plex Sans for headings and text, Noto Sans TC for Chinese. [`src/app/globals.css`](src/app/globals.css) has one `[data-typeface]` block, Plex, the one id in the shared `theme.ts` (DAN-92, DAN-95); the dashboard sets it on `<html>`.
 
 - **Not themed:** the word "Dan" is the brand wordmark and stays in Bodoni Moda (`font-wordmark`).
 - Latin fonts are loaded through `next/font`: Plex and the wordmark, nothing else. With no printed ticket there is no mono face (DAN-93).

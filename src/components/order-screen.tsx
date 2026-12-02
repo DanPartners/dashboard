@@ -468,7 +468,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
                 </IconButton>
               </span>
               <span className="w-16 text-right font-display" data-testid="edit-line-total">
-                {priced ? formatPence(lineTotal(priced)) : "—"}
+                {priced ? formatPence(lineTotal(priced)) : null}
               </span>
               <LinkButton className="min-w-control px-1 text-sm" onClick={() => edit({ lines: draft.lines.filter((entry) => entry.key !== line.key) })}>
                 {t("tillRemove")}

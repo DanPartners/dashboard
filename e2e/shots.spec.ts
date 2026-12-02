@@ -51,6 +51,8 @@ test("capture the sign-in page and the counter", async ({ page }) => {
   await addDish(page, 42);
   await addDish(page, 80);
   await expect(page.getByText("Crispy chilli beef").first()).toBeVisible();
+  // Tapping 80 scrolled the menu down: back to the top, so the picture shows the whole screen.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: `${out}/till.png` });
   // Saying whether it is paid sends it (DAN-75, DAN-91).
   await placeOrder(page);

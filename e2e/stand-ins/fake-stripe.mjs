@@ -9,8 +9,8 @@
 //   GET  /__state            what was asked: intents, refunds
 //   POST /__refunds/fail     refunds from now on come back "failed"
 //   POST /__refunds/ok       refunds succeed again (the default)
-//   POST /__payouts/hold     the shop's account has payouts on hold
-//   POST /__payouts/ok       payouts are on again (the default)
+//   POST /__payouts/hold?account=acct_…   that account has payouts on hold
+//   POST /__payouts/ok?account=acct_…     its payouts are on again (the default)
 //
 // Dan's card fee (DAN-41): the Free plan's price with the fee in its metadata.
 //
@@ -20,7 +20,7 @@
 import http from "node:http";
 
 const port = Number(process.argv[2] ?? process.env.PORT ?? 9130);
-const state = { intents: [], refunds: [], refundsFail: false, payoutsHeld: false };
+const state = { accounts: 0, intents: [], refunds: [], refundsFail: false, payoutsHeld: [] };
 const send = (res, status, body) => {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
@@ -35,8 +35,11 @@ http
       const path = new URL(req.url, "http://x").pathname;
       if (path === "/__state") return send(res, 200, state);
       // Stripe holding the shop's payouts (it needs something from the owner), or paying out again.
+      // One account at a time, so specs on other shops are not affected.
       if (path === "/__payouts/hold" || path === "/__payouts/ok") {
-        state.payoutsHeld = path.endsWith("hold");
+        const held = new URL(req.url, "http://x").searchParams.get("account") ?? "";
+        state.payoutsHeld = state.payoutsHeld.filter((id) => id !== held);
+        if (path.endsWith("hold") && held) state.payoutsHeld.push(held);
         return send(res, 200, { payoutsHeld: state.payoutsHeld });
       }
       if (path === "/__refunds/fail" || path === "/__refunds/ok") {
@@ -51,10 +54,15 @@ http
             metadata: { dan_fee_percent: "0.5", dan_fee_fixed_pence: "10", dan_fee_cap_pence: "100", promo_name: "launch", promo_free_online_orders_per_month: "100", promo_duration_months: "6" } },
         ] });
       }
-      if (path === "/v1/accounts" && req.method === "POST") return send(res, 200, { id: "acct_e2e", charges_enabled: false, details_submitted: false });
+      // Each shop gets an account of its own, as on Stripe: the cloud finds a shop by its account (a payment's notice names it).
+      if (path === "/v1/accounts" && req.method === "POST") {
+        state.accounts += 1;
+        return send(res, 200, { id: `acct_e2e${Date.now().toString(36)}${state.accounts}`, charges_enabled: false, details_submitted: false });
+      }
       const account = path.match(/^\/v1\/accounts\/([^/]+)$/);
-      if (account) return send(res, 200, { id: account[1], charges_enabled: true, details_submitted: true, payouts_enabled: !state.payoutsHeld });
-      if (path === "/v1/account_links") return send(res, 200, { url: "https://connect.stripe.test/onboarding" });
+      if (account) return send(res, 200, { id: account[1], charges_enabled: true, details_submitted: true, payouts_enabled: !state.payoutsHeld.includes(account[1]) });
+      // The onboarding page names the account, so a test can tell which one its shop has.
+      if (path === "/v1/account_links") return send(res, 200, { url: `https://connect.stripe.test/onboarding?account=${form.account ?? ""}` });
       if (path === "/v1/payment_intents" && req.method === "POST") {
         // Each run gets its own ids, so a restart never reuses one an order already holds.
         const id = `pi_e2e${Date.now().toString(36)}${state.intents.length + 1}`;

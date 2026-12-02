@@ -1,25 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openTill } from "./create-order";
+import { cloudShopOn, cloudShopSkip, makeCloudShop, orderingSite, signInOwner } from "./cloud-shop";
+import { backToOrders, openTill } from "./create-order";
 
 /**
- * Dish photos, end to end: the owner adds one through the Dan cloud; it is
- * on the Menu page and the till at once, on the shop server after its sync,
- * and on the customer site; then it is removed.
- *
- * Opt in with a shop server syncing to a cloud that keeps photos, and the
- * shop's customer site:
- *
- *   DAN_E2E_SERVER_URL=http://127.0.0.1:2283 DAN_E2E_CLOUD_URL=http://localhost:2290 \
- *   DAN_E2E_OWNER_EMAIL=… DAN_E2E_OWNER_PASSWORD=… DAN_E2E_CUSTOMER_ORIGIN=http://localhost:3001 \
- *   npx playwright test photos
+ * Item photos, end to end, on a shop of its own in a local Dan cloud
+ * (e2e/cloud-shop.ts): the owner adds one; it is on the Menu page and New
+ * order at once, and on the ordering site; then it is removed.
  */
-const server = process.env.DAN_E2E_SERVER_URL;
-const cloud = process.env.DAN_E2E_CLOUD_URL;
-const ownerEmail = process.env.DAN_E2E_OWNER_EMAIL ?? "";
-const ownerPassword = process.env.DAN_E2E_OWNER_PASSWORD ?? "";
-const customerSite = process.env.DAN_E2E_CUSTOMER_ORIGIN;
-
-test.skip(!server || !cloud || !ownerEmail || !customerSite, "Set the shop server, cloud, owner and customer site to run this.");
+test.skip(!cloudShopOn, cloudShopSkip);
 
 /** A real JPEG, drawn by the browser: a plate of egg fried rice, roughly. */
 async function aPhoto(page: Page): Promise<Buffer> {
@@ -43,24 +31,18 @@ async function aPhoto(page: Page): Promise<Buffer> {
   return Buffer.from(dataUrl.split(",")[1], "base64");
 }
 
-test("the owner adds a dish photo through the cloud; the menu, till and customer site show it", async ({ page, browser }) => {
+test("the owner adds an item photo through the cloud; the menu, New order and the ordering site show it", async ({ page, browser, request }) => {
   test.setTimeout(120_000);
+  const shop = await makeCloudShop(request, "photos");
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/connect");
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
-  await page.getByLabel("Shop server").fill(server!);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await page.getByLabel("Email").fill(ownerEmail);
-  await page.getByLabel("Password").fill(ownerPassword);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-  await expect(page.getByTestId("connection-status")).toHaveAttribute("data-cloud", "connected");
+  await signInOwner(page, shop);
+  await expect(page.getByTestId("connection-status")).toHaveAttribute("data-cloud", "connected", { timeout: 20_000 });
 
   await page.getByRole("link", { name: /^Menu/ }).first().click();
   await page.getByRole("button", { name: /Rice/ }).first().click();
   await page.getByRole("button", { name: /Egg fried rice/ }).first().click();
+  // The item's photo is a section of its editor (DAN-77).
+  await page.getByTestId("dish-section-photo").click();
   const picker = page.getByTestId("photo-picker");
   await expect(picker.getByRole("button", { name: /Add photo|Replace photo/ })).toBeEnabled();
   await page.getByTestId("photo-input").setInputFiles({ name: "rice.jpg", mimeType: "image/jpeg", buffer: await aPhoto(page) });
@@ -69,36 +51,39 @@ test("the owner adds a dish photo through the cloud; the menu, till and customer
   await expect(thumb).toBeVisible();
   const src = await thumb.getAttribute("src");
   // On the cloud's one address, under the shop (DAN-45).
-  expect(src).toMatch(/^http:\/\/(localhost|127\.0\.0\.1):2290\/shops\/goldendragon\/images\/[0-9a-f]{64}\/thumb\.jpg$/);
+  expect(src).toMatch(new RegExp(`^http://(localhost|127\\.0\\.0\\.1):2290/shops/${shop.address}/images/[0-9a-f]{64}/thumb\\.jpg$`));
   expect(await thumb.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Cancel" }).click();
 
-  // On the shop server too, after its sync (a reload fetches the menu from it).
+  // Still there after a reload, which fetches the menu from the cloud again.
   await page.reload();
   await page.getByRole("button", { name: /Rice/ }).first().click();
   await expect(page.locator(`img[src="${src}"]`).first()).toBeVisible({ timeout: 20_000 });
 
-  // New order's menu shows the dish's photo.
+  // New order's menu shows the item's photo.
   await openTill(page);
   await expect(page.locator(`img[src="${src}"]`).first()).toBeVisible();
+  await backToOrders(page);
 
-  // The customer site: small in the list, large when tapped.
+  // The ordering site: small on the menu, large in the item's sheet.
   const customer = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
-  await customer.goto(`${customerSite}/`);
-  await customer.getByRole("button", { name: /Rice/ }).first().click();
+  await customer.goto(orderingSite(shop));
   const listed = customer.getByTestId("photo-81");
   await expect(listed).toBeVisible({ timeout: 15_000 });
-  expect(await listed.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-  await customer.getByRole("button", { name: /Photo of .*Egg fried rice/ }).click();
-  const large = customer.getByRole("img", { name: "Egg fried rice" });
+  await expect.poll(() => listed.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  // An item with no choices opens its sheet from its card (the + adds it straight away).
+  await customer.getByRole("button", { name: "81 Egg fried rice", exact: true }).click();
+  const sheet = customer.getByTestId("dish-chooser");
+  const large = sheet.getByRole("img", { name: "Egg fried rice" });
   await expect(large).toBeVisible();
   await expect.poll(() => large.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(480);
-  await customer.getByRole("button", { name: "Close" }).click();
+  await sheet.getByRole("button", { name: "Close" }).first().click();
 
   // Removed by the owner: gone from the menu.
   await page.getByRole("link", { name: /^Menu/ }).first().click();
   await page.getByRole("button", { name: /Rice/ }).first().click();
   await page.getByRole("button", { name: /Egg fried rice/ }).first().click();
+  await page.getByTestId("dish-section-photo").click();
   await picker.getByRole("button", { name: "Remove photo" }).click();
   await expect(page.getByTestId("photo-status")).toHaveText("Photo removed.");
   await expect(picker.getByTestId("dish-photo")).toHaveCount(0);
