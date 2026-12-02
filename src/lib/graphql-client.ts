@@ -7,6 +7,7 @@ import type {
   ActivityQuery,
   Addon,
   AwaitingPayment,
+  Brand,
   Category,
   CategoryNames,
   CreateOrderInput,
@@ -33,7 +34,6 @@ import type {
   Station,
 } from "./types";
 import { DAN_PRODUCT, DEFAULT_STATIONS } from "./types";
-import { normalizeTheme, type ThemeChoice } from "./theme";
 import { DEFAULT_SETUP, normalised, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "./ordering";
 import { DEFAULT_BOARD, type Board, type BoardPreset } from "./board";
 import { DEFAULT_TRIGGERS, TRIGGER_FIELDS, type Triggers } from "./triggers";
@@ -53,7 +53,6 @@ import { DEFAULT_UBER, UBER_FIELDS, type UberKeys, type UberOptions, type UberOp
 const PING_TIMEOUT_MS = 6000;
 
 const SHOP = "id name nameZh address city phone";
-const THEME = "preset typeface custom { paper ink accent chrome }";
 const STAFF = "id name role";
 const STAFF_MEMBER = "id name createdAt";
 const ACTIVITY_ENTRY = "id at byId byName byRole action orderId orderNumber detail";
@@ -214,7 +213,7 @@ export async function pingServer(input: string, fetchImpl: typeof fetch = fetch,
     const ask = (extra: string) =>
       graphql<{ ping: ServerPing }>(
         base,
-        `query Ping { ping { ok product version shop { ${SHOP} } auth { password pin } theme { ${THEME} }${extra} } }`,
+        `query Ping { ping { ok product version shop { ${SHOP} } auth { password pin }${extra} } }`,
         {},
         { fetchImpl, signal: controller.signal, token },
       );
@@ -230,7 +229,6 @@ export async function pingServer(input: string, fetchImpl: typeof fetch = fetch,
         throw error;
       });
     const ping = data.ping;
-    if (ping?.theme) ping.theme = normalizeTheme(ping.theme);
     if (!ping || ping.ok !== true || ping.product !== DAN_PRODUCT || !ping.shop?.name) {
       throw new DanError("not_dan", "That address answered, but it is not a Dan server.");
     }
@@ -945,19 +943,6 @@ export class GraphQLDanClient implements DanClient {
     return data.redeemReward;
   }
 
-  async getTheme(): Promise<ThemeChoice> {
-    const data = await this.run<{ theme: ThemeChoice }>(`query Theme { theme { ${THEME} } }`);
-    return normalizeTheme(data.theme);
-  }
-
-  async updateTheme(theme: ThemeChoice): Promise<ThemeChoice> {
-    const data = await this.run<{ updateTheme: ThemeChoice }>(
-      `mutation UpdateTheme($theme: ThemeInput!) { updateTheme(theme: $theme) { ${THEME} } }`,
-      { theme: { preset: theme.preset, typeface: theme.typeface, custom: theme.custom } },
-    );
-    return normalizeTheme(data.updateTheme);
-  }
-
   /** Any signed-in staff. For the status corner; not part of DanClient. */
   async getSyncStatus(): Promise<SyncStatus> {
     // The versions are new with DAN-49 and `connected` with DAN-34: an older shop server is asked without them.
@@ -971,6 +956,28 @@ export class GraphQLDanClient implements DanClient {
       });
     });
     return data.syncStatus;
+  }
+
+  /** The shop's colour and logo for its ordering site (DAN-92). A cloud from before: null. */
+  async getBrand(): Promise<Brand | null> {
+    try {
+      return (await this.run<{ brand: Brand }>("query Brand { brand { colour logo } }")).brand;
+    } catch (error) {
+      if (error instanceof DanError && error.code === "bad_response") return null;
+      throw error;
+    }
+  }
+
+  /** Owner only. Null: back to Dan's vermilion. */
+  async setBrandColour(colour: string | null): Promise<Brand> {
+    const data = await this.run<{ setBrandColour: Brand }>("mutation SetBrandColour($colour: String) { setBrandColour(colour: $colour) { colour logo } }", { colour });
+    return data.setBrandColour;
+  }
+
+  /** Owner only. */
+  async removeBrandLogo(): Promise<Brand> {
+    const data = await this.run<{ removeBrandLogo: Brand }>("mutation RemoveBrandLogo { removeBrandLogo { colour logo } }");
+    return data.removeBrandLogo;
   }
 
   async getSales(range: SalesRange): Promise<SalesSummary> {
@@ -991,6 +998,29 @@ export class GraphQLDanClient implements DanClient {
       return (await ask(SALES)).sales;
     }
   }
+}
+
+/**
+ * Sends the shop's logo to the Dan cloud (owner only, DAN-92), kept as a dish
+ * photo is. Answers its path, `images/<hash>`.
+ */
+export async function uploadLogo(base: string, token: string, logo: Blob, fetchImpl: typeof fetch = fetch): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetchImpl(`${base}/logo`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": logo.type || "image/jpeg" },
+      body: logo,
+      credentials: "omit",
+    });
+  } catch {
+    throw new DanError("unreachable", "The Dan cloud could not be reached. Check the internet connection.");
+  }
+  const body = (await response.json().catch(() => null)) as { logo?: string; code?: string; message?: string } | null;
+  if (!response.ok || !body?.logo) {
+    throw new DanError(body?.code ?? "photo_failed", body?.message ?? "The logo was not saved. Try again.");
+  }
+  return body.logo;
 }
 
 /**

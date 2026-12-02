@@ -1,7 +1,6 @@
 import { FEATURES } from "../src/lib/features";
 import { expect, test } from "@playwright/test";
 import { addDish, backToOrders, openTill, placeOrder } from "./create-order";
-import { openSettings } from "./settings";
 
 const out = "docs/screenshots";
 
@@ -87,22 +86,7 @@ test("capture the connect screen and the counter", async ({ page }) => {
 
   await page.getByRole("link", { name: /^Orders/ }).click();
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-  await openSettings(page, "shop");
-  await page.getByTestId("theme-button").filter({ visible: true }).click();
-  await expect(page.getByRole("dialog").getByRole("heading", { name: "Theme" })).toBeVisible();
-  await page.screenshot({ path: `${out}/themes.png` });
-  await page.getByRole("button", { name: "Customise" }).click();
-  await expect(page.getByRole("heading", { name: "Customise theme" })).toBeVisible();
-  await page.screenshot({ path: `${out}/theme-customise.png` });
-  await page.getByRole("button", { name: "Back to themes" }).click();
-  await page.getByTestId("theme-seal").click();
-  await page.getByRole("button", { name: "Done" }).click();
-  await page.screenshot({ path: `${out}/orders-seal.png` });
-  await openSettings(page, "shop");
-  await page.getByTestId("theme-button").filter({ visible: true }).click();
-  await page.getByTestId("theme-ink").click();
-  await page.getByRole("button", { name: "Done" }).click();
-  await page.screenshot({ path: `${out}/orders-ink.png` });
+  // The dashboard is always in Dan's look: there are no themes to capture (DAN-92).
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");

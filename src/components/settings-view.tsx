@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { SETTINGS_ROUTE, SETTINGS_SECTIONS, sectionsFor, settingsRoute, stripeState, type IntegrationState, type SettingsSection } from "@/lib/settings";
 import type { SettingsAccess } from "@/lib/server-health";
@@ -9,10 +8,10 @@ import { SETUP_ROUTE } from "@/lib/setup";
 import { useIsOwner, useShop } from "@/lib/shop-context";
 import { useSetupPending } from "@/lib/use-setup";
 import { usePaymentsStatus } from "./payments-view";
+import { BrandSection } from "./brand-section";
 import { ShopDetailsSection } from "./shop-settings-section";
 import { WordsSection } from "./words-section";
 import { ConstraintsSection } from "./constraints-section";
-import { ThemeButton, ThemeDialog } from "./theme-dialog";
 import { PageTitle } from "./ui";
 
 const READ_ONLY_COPY: Partial<Record<SettingsAccess, CopyKey>> = {
@@ -138,23 +137,18 @@ export function SettingsFrame({ section, sub, children }: { section: SettingsSec
   );
 }
 
-/** Settings, Shop: the shop's details and the theme. Staff and their PINs are under Settings, Staff (DAN-44). */
+/**
+ * Settings, Shop: the shop's details, its colour and logo for the ordering
+ * site (DAN-92), the words and the constraints. The dashboard itself is
+ * always in Dan's look: there is no theme. Staff and their PINs are under
+ * Settings, Staff (DAN-44).
+ */
 export function ShopSettings() {
-  const { t } = useI18n();
-  const [themeOpen, setThemeOpen] = useState(false);
   const readOnly = useSettingsReadOnly() !== null;
   return (
     <div className="max-w-list">
-      <section aria-labelledby="theme-title" className="no-print" data-testid="theme-section">
-        <h2 id="theme-title" className="type-section">
-          {t("themeSection")}
-        </h2>
-        <p className="mt-1 mb-4 text-ink-soft">{t("themeSectionLede")}</p>
-        {/* A dialog, not a form on the page: every change applies at once, and the counter behind it is the preview. */}
-        <ThemeButton label={t("theme")} gloss={t("themeZh")} className="w-full max-w-xs" onClick={() => setThemeOpen(true)} />
-        <ThemeDialog open={themeOpen} onClose={() => setThemeOpen(false)} />
-      </section>
       <ShopDetailsSection />
+      <BrandSection />
       <WordsSection readOnly={readOnly} />
       <ConstraintsSection readOnly={readOnly} />
     </div>

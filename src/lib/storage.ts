@@ -1,6 +1,5 @@
 import type { SoundPlace } from "./triggers";
 import type { DemoState } from "./seed";
-import { DEFAULT_THEME, normalizeTheme, type ThemeChoice } from "./theme";
 import { normalizeFocus, normalizeStations, type Focus } from "./focus";
 import type { Session } from "./types";
 
@@ -19,8 +18,6 @@ export type Persisted = {
   locale: Locale;
   demoState: DemoState | null;
   activeOrderId: string | null;
-  /** Saved on this device only. A shop-wide theme would need the shop server. */
-  theme: ThemeChoice;
   /** Focus mode: this tablet locked to one position. */
   focus: Focus | null;
   /** The kitchen screen's station filter on this tablet: station ids. Empty: all. */
@@ -52,7 +49,6 @@ export const EMPTY_PERSISTED: Persisted = {
   locale: "en",
   demoState: null,
   activeOrderId: null,
-  theme: DEFAULT_THEME,
   focus: null,
   kitchenStations: [],
   orderingAddress: null,
@@ -133,7 +129,6 @@ export function normalizePersisted(value: unknown): Persisted {
     locale: isLocale(record.locale) ? record.locale : "en",
     demoState: demo,
     activeOrderId: typeof record.activeOrderId === "string" ? record.activeOrderId : null,
-    theme: normalizeTheme(record.theme),
     focus: normalizeFocus(record.focus),
     kitchenStations: normalizeStations(record.kitchenStations),
     orderingAddress: typeof record.orderingAddress === "string" && record.orderingAddress.length <= 200 ? record.orderingAddress : null,

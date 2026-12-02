@@ -20,8 +20,6 @@ The client signs in to a shop in the **Dan cloud**, connects to a shop's own ser
 
 ![Kitchen ticket, split by station](docs/screenshots/ticket.png)
 
-![Choose a theme, or customise one](docs/screenshots/themes.png)
-
 ## Run
 
 ```bash
@@ -36,8 +34,8 @@ Open [http://localhost:3000](http://localhost:3000).
 - **Try the demo / 試用示範** signs into Golden Dragon with no backend. Orders, the menu, stamp cards and today’s takings persist in `localStorage`. **Reset demo** in the side menu loads the shop again.
 
 ```bash
-npm test          # mock server, GraphQL client, theme colours and contrast
-npm run test:e2e  # connect → demo → till → kitchen ticket, and themes
+npm test          # mock server, GraphQL client, colours and contrast
+npm run test:e2e  # connect → demo → till → kitchen ticket
 npm run lint
 npm run build
 ```
@@ -60,7 +58,7 @@ A business joins in the [Dan cloud](https://github.com/DanPartners/cloud), with 
 - **Building the menu** (owner): on Menu, **Add dish**, **Edit categories** (add, rename, put in order, remove an empty one), and **Remove dish** inside a dish. One name is enough for a dish or a category; it is used for both languages. The demo does the same in the browser.
 - **Stations** (owner, in Settings, Order columns): add, rename, reorder and remove the shop's stations, or have none. A station with dishes on it cannot be removed. The dish form, the kitchen's filter, tickets and printers follow the list. The counter PIN sees it read-only. `e2e/stations.spec.ts` covers the demo, the PIN and a cloud restaurant with no stations.
 - **Views** (owner, in Settings, Order columns): see [Views](#views) below.
-- **Settings, Shop** (owner): **Shop details** (name, Chinese name, address, town, phone) and the theme.
+- **Settings, Shop** (owner): **Shop details** (name, Chinese name, address, town, phone), and **Your ordering site**: the shop's colour and logo for its ordering site (DAN-92).
 - **Settings, Staff** (owner; RK, 27 Nov 2026, DAN-44): the shop's staff, each with their own name and PIN (add, rename, new PIN, remove; a new PIN or removing someone signs their tablets out). A shop with no shop server is told that PINs need one, with the way to Subscription; its owner can still add staff, ready for it (DAN-79, [`src/lib/staff-pins.ts`](src/lib/staff-pins.ts)). There is no shared counter PIN: a shop has no PIN sign-in until the owner adds the first person, which also ends any old shared PIN. Staff sign in with their name (any capitals) and PIN; five wrong PINs pause that device for five minutes. **Activity** (Settings, Staff, Activity): everything done in the shop, newest first, by person and by day: orders taken, moved, changed and cancelled, couriers, bank transfers, sold out, stamps, printers, sign-ins, online orders and every setting changed. Only the owner sees it, and only the owner sees who took each order (on its page, and in the order list). Staff screens show no names.
 - Passwords are cleared from a form once it has signed in, because a page already visited can stay in memory.
 
@@ -100,7 +98,7 @@ A shop that takes the shop server (a paid extra, DAN-34) runs [DanPartners/serve
 - **Status, top right.** A light for each server (green connected, amber reconnecting, red offline), the one in use underlined, and the sync line ("Synced", "Waiting to sync: 12 changes", "Key not valid", or "Sync not running yet"). Tap for the addresses and the last sync. Both servers are checked every 10 seconds; a server is offline after three missed checks. Any staff member sees it.
 - **Connect** sends `ping`. The answer must say `product: "dan"`. A server with no shop yet answers `not_set_up`, and the connect screen says so.
 - **Sign in** with the owner's email and password, or a staff member's name and PIN. The token goes in `Authorization: Bearer <token>`.
-- **Live, over a WebSocket.** After sign-in the dashboard opens the server's live channel (`<server>/graphql/ws`, the standard `graphql-transport-ws` protocol) and sends its token in the first message. New and moved orders arrive at once, in full; a menu, stamp card or theme change arrives as a notice and the dashboard fetches just that part. Nothing polls. If the connection drops, the dashboard shows that the shop server is not answering, reconnects by itself, and fetches everything again so nothing is missed. The client is [`src/lib/live.ts`](src/lib/live.ts), shared with the customer site. A new online order shows a banner, as in the demo.
+- **Live, over a WebSocket.** After sign-in the dashboard opens the server's live channel (`<server>/graphql/ws`, the standard `graphql-transport-ws` protocol) and sends its token in the first message. New and moved orders arrive at once, in full; a menu or stamp card change arrives as a notice and the dashboard fetches just that part. Nothing polls. If the connection drops, the dashboard shows that the shop server is not answering, reconnects by itself, and fetches everything again so nothing is missed. The client is [`src/lib/live.ts`](src/lib/live.ts), shared with the customer site. A new online order shows a banner, as in the demo.
 - **Card payments and the shop server** (owner, Settings, Integrations and Subscription) are GraphQL fields of the shop's staff schema that only the cloud answers (`payments`, `connectStripe`, `acceptTerms`, `shopServer`, `buyShopServer`, `manageBilling`; DAN-43). A shop's own machine answers `cloud_only`; the dashboard always asks the cloud ([`src/lib/payments.ts`](src/lib/payments.ts)).
 - **Staff run service** (each with their own PIN): orders, the till, tickets, stamp cards, and marking dishes sold out. Only the owner edits dishes and prices or sees sales. The server enforces this. The dashboard hides the Sales link, makes dish rows read-only and explains why, so nobody hits an error mid-rush. The side menu shows who is signed in.
 - **Online orders** from the customer site show how they are paid: "Paid by card", or "To pay at the shop" with the amount, on the docket and on the ticket.
@@ -181,7 +179,7 @@ It also cancels orders as the owner (the refund said first, a card given back wh
 | Ticket | An 80mm bill, by station, in Chinese and English. One slip, or torn by station. What was chosen for a dish is under it; the bill's add-ons are above the total. Print uses the browser. |
 | Stamps | Customers by phone. Ten stamps, then a reward. **Switched off for now** (`FEATURES.stamps` in [`src/lib/features.ts`](src/lib/features.ts)): hidden everywhere, data kept. |
 | Sales | Today and this week. Paying in person: **Paid in person** and **To pay** (DAN-91); orders marked cash or card machine before count as paid in person. |
-| Settings | At the bottom of the menu (in **More** on a phone): every setting of the shop, one page per section, from a list (DAN-33). **Shop**: details, counter PIN, and **Theme** (the dialog that used to sit beside the menu). **Ordering**: order types, ways to pay, delivery fee and minimum, bank details. **Order columns**: the column preset, views, sounds, stations. **QR codes & printers**: the skip-the-queue card, table cards and receipt printers. **Integrations**: Stripe, with its state and its own page. **Subscription**: Dan's deal and terms. The counter PIN sees **QR codes & printers only**. See [Settings](#settings). |
+| Settings | At the bottom of the menu (in **More** on a phone): every setting of the shop, one page per section, from a list (DAN-33). **Shop**: details, counter PIN, and the shop's colour and logo for its ordering site (DAN-92; the dashboard has no theme). **Ordering**: order types, ways to pay, delivery fee and minimum, bank details. **Order columns**: the column preset, views, sounds, stations. **QR codes & printers**: the skip-the-queue card, table cards and receipt printers. **Integrations**: Stripe, with its state and its own page. **Subscription**: Dan's deal and terms. The counter PIN sees **QR codes & printers only**. See [Settings](#settings). |
 
 ### Open and closed
 
@@ -231,7 +229,7 @@ Decided 27 Nov 2026 (RK), built in DAN-33. Every setting of the shop in one plac
 
 | Section | Address | What is there |
 |---|---|---|
-| Shop | `/shop/settings/shop` | Shop details, counter PIN, theme. |
+| Shop | `/shop/settings/shop` | Shop details, counter PIN, the colour and logo for the ordering site (DAN-92). |
 | Ordering | `/shop/settings/ordering` | Open or closed; the one way of service, Collection or Table service (DAN-89; the shop's rules refuse both and neither, `one_service`); the till; delivery by the shop's own driver, with its fee and minimum; ways to pay for each; bank details. While Stripe is not connected, card says so with a link to connect it. Uber Direct is parked (DAN-89): not offered here or anywhere. |
 | Order columns | `/shop/settings/flow` | The column preset (RK, 1 Dec 2026, DAN-90): **New, Preparing, Ready, Served**, or, for a shop working alongside its own till, **New, Imported, Ready, Collected**, as two cards with their columns. Picking one saves it; tickets in the second column move to the new one's. There is no column editor. Views, sounds and stations are here too, until they go (DAN-93). |
 | QR codes & printers | `/shop/settings/tables` | Every shop's **skip the queue** card for its ordering address, for the counter or the window, and for a table-service shop a card per table (DAN-89); receipt printers (set up on the shop's machine only). |
@@ -294,36 +292,12 @@ On a real shop server with no Dan cloud set up, the owner sees a warning across 
 
 UI copy is English, with Chinese beside the labels that staff already say. The language control switches the chrome to Traditional Chinese (`zh-Hant`). Strings live in [`src/lib/i18n.ts`](src/lib/i18n.ts); dish names are data, not chrome, and both languages are always stored on the menu.
 
-## Themes
+## Look
 
-The theme belongs to the **shop**. It is stored on the shop server, and every tablet and the shop's [customer site](https://github.com/DanPartners/customer) use it. **Theme / 主題** is in Settings, Shop (it was beside the menu until DAN-33). Only the owner can change it, because customers see it; the counter PIN does not see it. In the browser demo it stays in the browser.
+The dashboard is always in Dan's look, for every shop: ivory paper, near-black ink and vermilion, in IBM Plex Sans (RK, 1 Dec 2026, DAN-92). There is no theme and no typeface to pick. The shop's own colour and logo are for its ordering site only, set in **Settings, Shop, Your ordering site**: a colour (saved with **Save colour**, or back to Dan's with **Use Dan's colour**), shown on a sample of the site with its text kept readable, and a logo to upload, replace or remove, kept by the Dan cloud like a dish photo (`POST <cloud>/logo`). The demo keeps a colour in this browser and no logo.
 
-| View | What it does |
-| --- | --- |
-| Choose | Six colour presets and Custom, and five typefaces. A choice applies at once, so the counter behind the dialog is the preview. |
-| Customise | Three colours (background, text, accent) and where the side menu sits (on the background, the accent, or the text colour). It starts from the theme on screen and becomes Custom at the first change. **Reset to Dan** puts the default back. |
-
-| Preset | Look |
-| --- | --- |
-| Dan 單 | The default. Ivory paper, near-black ink, vermilion. |
-| Seal 印 | Dan with the side menu on vermilion. |
-| Ink 墨 | Dark, for evening service. |
-| Jade 玉 | Green accent. |
-| Porcelain 青花 | White and cobalt. |
-| Contrast 高對比 | Black on white, black side menu. |
-
-![Orders in the Ink theme](docs/screenshots/orders-ink.png)
-
-How it works:
-
-- **Roles, not colours.** Components paint with `paper`, `paper-raised`, `paper-deep`, `ink`, `ink-soft`, `accent`, `accent-deep`, `accent-ink`, `on-accent` and `rule` (for example `bg-paper`, `text-accent-ink`). Do not put a hex value in a component. The roles are declared in [`src/app/globals.css`](src/app/globals.css).
-- **Derived and checked.** [`src/lib/theme.ts`](src/lib/theme.ts) derives every role from the three chosen colours and moves any that would be hard to read: body text aims for 7:1 against its background and nothing falls below 4.5:1. The Customise view says when it has done this.
-- **The side menu is its own surface.** Inside an element with the `chrome` class the same roles resolve to the side menu's colours, so a button placed there needs no variant.
-- **Saved on the shop server.** `updateTheme` (owner only) stores it; every tablet hears about it at once over the live channel, and the connect screen gets it from `ping`. An owner's edit shows at once and is saved half a second after the last change, so dragging a colour picker sends one save. [`src/lib/use-theme.ts`](src/lib/use-theme.ts) holds this.
-- **A copy on each tablet.** The last theme is kept in `localStorage` with the rest of `dan.v1`, and a small inline script paints it before React loads, so a reload does not flash the default.
-- **Shared with the customer site.** The customer site uses the same `theme.ts` rules and colour roles, so a shop looks the same to staff and customers.
-- **Storage is not trusted.** Only six-digit hex colours and known property names are applied, both in the app and in the inline script.
-- **Not themed.** The mark stays vermilion and the word "Dan" stays in its serif in every theme. The 80mm ticket stays black on white, on screen and in print.
+- **Derived and checked.** [`src/lib/theme.ts`](src/lib/theme.ts), shared with the ordering site, derives every colour role from paper, ink and accent and moves any that would be hard to read: body text aims for 7:1, nothing goes below 4.5:1. The ordering site paints Dan's paper and ink with the shop's colour as the accent through it; the sample in Settings uses the same rules.
+- **Not themed.** The mark stays vermilion and the word "Dan" stays in its serif. The 80mm ticket stays black on white, on screen and in print.
 
 ## Mark and icons
 
@@ -343,19 +317,10 @@ Nothing on the orders board pops (DAN-57, after the website's hero demo). `src/l
 
 ## Fonts
 
-A typeface is picked in the Theme dialog and works with any colours.
+IBM Plex Sans for headings and text, Noto Sans TC for Chinese. The `[data-typeface]` blocks in [`src/app/globals.css`](src/app/globals.css) stay for the shared `theme.ts`; the dashboard sets `plex` on `<html>`.
 
-| Typeface | Headings and text | Chinese |
-| --- | --- | --- |
-| Plex (default) | IBM Plex Sans | Noto Sans TC |
-| Inter | Inter | Noto Sans TC |
-| DM Sans | DM Sans | Noto Sans TC |
-| Source Serif | Source Serif 4 | Noto Serif TC |
-| Bodoni | Bodoni Moda headings, Source Serif 4 text | Noto Serif TC |
-
-- Components use `font-display` (headings and labels), the body font, and `font-zh`. Each typeface sets those three in a `[data-typeface]` block in [`src/app/globals.css`](src/app/globals.css). Only the typeface's id is stored.
 - **Not themed:** the word "Dan" is the brand wordmark and stays in Bodoni Moda (`font-wordmark`). The ticket stays in IBM Plex Mono (`font-ticket`).
-- Latin fonts are loaded through `next/font`. Only Plex and the wordmark are preloaded; the others are fetched when someone picks them.
+- Latin fonts are loaded through `next/font`: Plex, the wordmark and the ticket's mono, nothing else.
 - Traditional Chinese is a subset of [Noto Sans TC](https://fonts.google.com/noto/specimen/Noto+Sans+TC) and [Noto Serif TC](https://fonts.google.com/noto/specimen/Noto+Serif+TC), shipped in `public/fonts/` under the SIL Open Font License (`OFL-noto-sans-tc.txt`, `OFL.txt`). The subsets hold the characters the app's own copy and demo menu use. Anything else a shop types falls back to the device's Chinese font. After adding Chinese copy, rebuild them:
 
 ```bash
@@ -363,4 +328,3 @@ pip install fonttools brotli
 python3 scripts/subset-zh-fonts.py "NotoSansTC[wght].ttf" "NotoSerifTC[wght].ttf"
 ```
 
-To add a typeface: load it in `src/app/layout.tsx`, add its id to `TYPEFACE_IDS` in `src/lib/theme.ts`, and add its `[data-typeface]` block.

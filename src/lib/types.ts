@@ -17,7 +17,6 @@ import type { OrderingSetup } from "./ordering";
  * https://github.com/DanPartners/server.
  */
 
-import type { ThemeChoice } from "./theme";
 
 export const DAN_PRODUCT = "dan" as const;
 
@@ -89,8 +88,6 @@ export type ServerPing = {
     password: boolean;
     pin: boolean;
   };
-  /** The shop's theme. Older servers may not send it. */
-  theme?: ThemeChoice;
   /**
    * A shop server whose shop lives in the Dan cloud (DAN-34): the cloud's
    * one address (DAN-43), where the shop's settings are saved. Null until the
@@ -549,10 +546,6 @@ export interface DanClient {
   addStamp(phone: string): Promise<Customer>;
   redeemReward(phone: string): Promise<Customer>;
   getSales(range: SalesRange): Promise<SalesSummary>;
-  /** The shop's theme, stored on the server. */
-  getTheme(): Promise<ThemeChoice>;
-  /** Owner only. */
-  updateTheme(theme: ThemeChoice): Promise<ThemeChoice>;
 }
 
 export type SessionMode = "demo" | "remote";
@@ -653,3 +646,10 @@ export type AwaitingPayment = {
   createdAt: string;
   expiresAt: string;
 };
+
+/**
+ * The shop's colour and logo, for its ordering site only (RK, 1 Dec 2026,
+ * DAN-92). The dashboard is always in Dan's look. `colour` is `#rrggbb`, or
+ * null for Dan's vermilion; `logo` is a path the cloud keeps (`images/<hash>`).
+ */
+export type Brand = { colour: string | null; logo: string | null };

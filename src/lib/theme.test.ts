@@ -125,19 +125,11 @@ describe("what storage is allowed to carry", () => {
     expect(specOf(normalizeTheme({ preset: "jade" }))).toEqual(PRESETS.jade);
   });
 
-  it("loads data saved before themes existed", () => {
-    const persisted = normalizePersisted({ version: 1, locale: "zh-Hant", recentServers: ["http://192.168.1.20:2283"] });
-    expect(persisted.theme).toEqual(DEFAULT_THEME);
-    expect(persisted.locale).toBe("zh-Hant");
-  });
-
-  it("keeps a saved custom theme", () => {
+  it("is no longer kept by the dashboard: a theme saved on this device before is dropped (DAN-92)", () => {
     const custom = { paper: "#101820", ink: "#f2f2f2", accent: "#e0a030", chrome: "ink" };
-    expect(normalizePersisted({ theme: { preset: "custom", custom, typeface: "source" } }).theme).toEqual({
-      preset: "custom",
-      custom,
-      typeface: "source",
-    });
+    const persisted = normalizePersisted({ locale: "zh-Hant", theme: { preset: "custom", custom, typeface: "source" } });
+    expect("theme" in persisted).toBe(false);
+    expect(persisted.locale).toBe("zh-Hant");
   });
 });
 

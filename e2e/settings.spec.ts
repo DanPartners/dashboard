@@ -3,7 +3,7 @@ import { expectPinCannotSee, openSettings, STAFF_NAME } from "./settings";
 
 /**
  * Settings (DAN-33): every setting in one place, a page per section. In the
- * demo (the owner): the eight sections (Staff since DAN-44), each page, the theme, Integrations,
+ * demo (the owner): the eight sections (Staff since DAN-44), each page, Integrations,
  * Subscription, and the old pages forwarding. With a real shop server
  * (DAN_E2E_SERVER_URL, DAN_E2E_PIN): what staff see.
  */
@@ -27,7 +27,7 @@ test("the owner finds every setting under Settings, a page per section", async (
   await nav.getByRole("link", { name: /^Settings/ }).click();
   const index = page.getByTestId("settings-index").filter({ visible: true });
   await expect(index.getByTestId("settings-section")).toHaveText([
-    /^Shop店舖Name, address and theme/,
+    /^Shop店舖Name, address, colour and logo/,
     /^Domain網址/,
     /^Staff員工/,
     /^Ordering點餐/,
@@ -45,13 +45,26 @@ test("the owner finds every setting under Settings, a page per section", async (
   await page.getByTestId("settings-back").filter({ visible: true }).click();
   await expect(page).toHaveURL(/\/shop\/settings$/);
 
-  // Shop: the details and the theme, which opens as before.
+  // Shop: the details. No theme: the dashboard is always in Dan's look (DAN-92).
   await openSettings(page, "shop");
   await expect(page.getByTestId("shop-details")).toBeVisible();
-  await page.getByTestId("theme-button").filter({ visible: true }).click();
-  await page.getByTestId("theme-jade").click();
-  await page.getByRole("button", { name: "Done" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "jade");
+  await expect(page.getByTestId("theme-button")).toHaveCount(0);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dan");
+  // The shop's colour and logo, for its ordering site only (DAN-92).
+  const brand = page.getByTestId("brand-section").filter({ visible: true });
+  await expect(brand.getByTestId("brand-colour-hex")).toHaveText("#b83a2e");
+  await brand.getByTestId("brand-colour").fill("#1f6f4a");
+  await brand.getByTestId("brand-colour-save").click();
+  await expect(brand.getByTestId("brand-colour-status")).toHaveText("Saved. Your ordering site shows it now.");
+  // The dashboard itself stays in Dan's look.
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dan");
+  await page.reload();
+  await expect(page.getByTestId("brand-section").filter({ visible: true }).getByTestId("brand-colour-hex")).toHaveText("#1f6f4a");
+  // The demo keeps no logo: logos are kept by the Dan cloud.
+  await page.getByTestId("brand-logo-file").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from("not really a picture") });
+  await expect(page.getByTestId("brand-logo-status").filter({ visible: true })).toHaveText("Logos are kept by the Dan cloud. The demo has none.");
+  await page.getByTestId("brand-section").filter({ visible: true }).getByTestId("brand-colour-reset").click();
+  await expect(page.getByTestId("brand-section").filter({ visible: true }).getByTestId("brand-colour-hex")).toHaveText("#b83a2e");
 
   // QR codes & printers.
   await openSettings(page, "tables");

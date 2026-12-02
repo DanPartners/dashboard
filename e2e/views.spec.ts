@@ -1,6 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectPinCannotSee, openSettings, STAFF_NAME } from "./settings";
-import { backToOrders, openTill, placeOrder } from "./create-order";
 import { cloudOn, cloudSkip, joinNewShop } from "./cloud-join";
 
 /**

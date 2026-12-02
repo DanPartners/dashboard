@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { expectPinCannotSee, openSettings } from "./settings";
+import { openSettings } from "./settings";
 import { expect, test, type Page } from "@playwright/test";
 import { addDish, backToOrders, openTill, placeOrder } from "./create-order";
 import { chooseKindAndSkipSetup, finishJoining } from "./cloud-join";

@@ -10,7 +10,7 @@ import { english } from "./i18n";
 import { summarizeSales } from "./sales";
 import { historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
 import type { OrderEdit, OrderEditInput } from "./order-edit";
-import { GraphQLDanClient, orderFields, pingServer, uploadMenuPhoto, type CourierAction } from "./graphql-client";
+import { GraphQLDanClient, orderFields, uploadLogo, uploadMenuPhoto, type CourierAction } from "./graphql-client";
 import { shrinkPhoto } from "./photos";
 import { expectMine, noteBoard, seeOrder } from "./arrivals";
 import { normalizeTriggers, onlyOn, type Triggers } from "./triggers";
@@ -20,8 +20,6 @@ import { normalizeSetup, type BankDetails, type Opening, type OrderingSettings, 
 import { live } from "./live";
 import { endpointFor, settingsAccess, settingsEndpointFor, useServerHealth, type Endpoint, type Servers, type SettingsAccess } from "./server-health";
 import type { ServerName } from "./server-links";
-import type { ThemeChoice } from "./theme";
-import { editingThemeNow } from "./use-theme";
 import { nextOnlineDraft } from "./online-drafts";
 import {
   forgetServer,
@@ -34,6 +32,7 @@ import {
   type Persisted,
 } from "./storage";
 import type {
+  Brand,
   Addon,
   CreateOrderInput,
   Customer,
@@ -111,6 +110,14 @@ type ShopContextValue = {
   updateItem: (id: string, patch: MenuItemPatch) => Promise<void>;
   /** Owner only, through the Dan cloud. */
   addItemPhoto: (id: string, file: Blob) => Promise<void>;
+  /** The shop's colour and logo for its ordering site (DAN-92). Null: a cloud from before them. */
+  loadBrand: () => Promise<Brand | null>;
+  /** Owner only. Null: back to Dan's vermilion. */
+  setBrandColour: (colour: string | null) => Promise<Brand>;
+  /** Owner only, through the Dan cloud: the logo, kept as a dish photo is. */
+  uploadLogo: (file: Blob) => Promise<Brand>;
+  /** Owner only. */
+  removeLogo: () => Promise<Brand>;
   /** Owner only: how the shop takes orders and payment (and its bank details). */
   saveOrdering: (settings: OrderingSettings, bank?: BankDetails | null) => Promise<OrderingSetup>;
   /** Owner only: opens or closes the shop (DAN-88). */
@@ -206,13 +213,12 @@ function snapshotFromPersisted(persisted: Persisted): ShopSnapshot | null {
   };
 }
 
-async function pullRemote(baseUrl: string, token: string): Promise<Omit<ShopSnapshot, "shop"> & { theme: ThemeChoice }> {
+async function pullRemote(baseUrl: string, token: string): Promise<Omit<ShopSnapshot, "shop">> {
   const client = new GraphQLDanClient(baseUrl, token);
-  const [menu, orders, customers, theme, ordering, board, triggers, stations, addons, words, constraints] = await Promise.all([
+  const [menu, orders, customers, ordering, board, triggers, stations, addons, words, constraints] = await Promise.all([
     client.getMenu(),
     client.getOrders(),
     client.getCustomers(),
-    client.getTheme(),
     client.getOrderingSettings(),
     client.getBoard(),
     client.getTriggers(),
@@ -236,16 +242,14 @@ async function pullRemote(baseUrl: string, token: string): Promise<Omit<ShopSnap
     words,
     constraints,
     views,
-    theme,
   };
 }
 
 /** The shop's settings and menu alone, without its orders or customers. */
 async function pullSettings(baseUrl: string, token: string) {
   const client = new GraphQLDanClient(baseUrl, token);
-  const [menu, theme, ordering, board, triggers, stations, addons, words, constraints] = await Promise.all([
+  const [menu, ordering, board, triggers, stations, addons, words, constraints] = await Promise.all([
     client.getMenu(),
-    client.getTheme(),
     client.getOrderingSettings(),
     client.getBoard(),
     client.getTriggers(),
@@ -255,7 +259,7 @@ async function pullSettings(baseUrl: string, token: string) {
     client.getConstraintGroups(),
   ]);
   const views = await client.getViews(board);
-  return { categories: menu.categories, items: menu.items, ordering, board, triggers, stations, addons, words, constraints, views, theme };
+  return { categories: menu.categories, items: menu.items, ordering, board, triggers, stations, addons, words, constraints, views };
 }
 
 /** What the shop server's live channel sends. */
@@ -276,12 +280,6 @@ let demoNoted = false;
 let remoteOrders: Order[] = [];
 function getRemoteOrders() {
   return remoteOrders;
-}
-
-/** Takes the shop's theme from the server, unless the owner is editing it on this tablet. */
-function adoptShopTheme(theme: ThemeChoice | undefined) {
-  if (!theme || editingThemeNow()) return;
-  if (JSON.stringify(theme) !== JSON.stringify(getSnapshot().theme)) writePersisted({ theme });
 }
 
 /**
@@ -329,10 +327,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   /** Saves a sign-in and loads the shop it is for. */
-  const openSession = useCallback(async (next: Session, theme: ThemeChoice | undefined) => {
+  const openSession = useCallback(async (next: Session) => {
     if (!next.serverUrl || !next.token) throw new Error("Sign in first.");
     writePersisted({ session: next });
-    adoptShopTheme(theme);
     const authed = new GraphQLDanClient(next.serverUrl, next.token);
     const [menu, orders, customers, ordering, board, triggers, stations, addons, words, constraints] = await Promise.all([
       authed.getMenu(),
@@ -367,13 +364,11 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     setRemoteError(null);
   }, []);
 
-  /** Opens a sign-in at the cloud's one address, with the shop's theme from its ping. */
+  /** Opens a sign-in at the cloud's one address. */
   const openCloudSession = useCallback(
     async (cloud: CloudSession) => {
-      // The shop's theme comes with its ping; without it the page keeps its colours.
-      const ping = await pingServer(cloud.cloudUrl, fetch, cloud.token).catch(() => null);
       writePersisted({ lastShopName: cloud.addressName, lastWay: "cloud" });
-      await openSession(cloudHome(cloud), ping?.theme);
+      await openSession(cloudHome(cloud));
     },
     [openSession],
   );
@@ -384,8 +379,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     if (!current || !end) return;
     try {
       const startedAt = liveOrders.tick;
-      const { theme, ...next } = await pullRemote(end.url, end.token);
-      adoptShopTheme(theme);
+      const next = await pullRemote(end.url, end.token);
       // A change the live channel brought while this was on its way is newer than what it fetched.
       next.orders = afterFetch(liveOrders, next.orders, startedAt);
       remoteOrders = next.orders;
@@ -414,8 +408,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     async (end: Endpoint) => {
       const current = getSnapshot().session;
       if (end.server !== "cloud" || endpointFor(current)?.server === "cloud") return refreshRemote();
-      const { theme, ...settings } = await pullSettings(end.url, end.token);
-      adoptShopTheme(theme);
+      const settings = await pullSettings(end.url, end.token);
       boardNow = settings.board;
       setRemote((snapshot) => (snapshot ? { ...snapshot, ...settings } : snapshot));
     },
@@ -491,8 +484,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             .getCustomers()
             .then(({ customers }) => setRemote((current) => (current ? { ...current, customers } : current)))
             .catch(() => undefined);
-        } else if (event.kind === "theme") {
-          void client.getTheme().then(adoptShopTheme).catch(() => undefined);
         } else if (event.kind === "settings") {
           void client
             .getOrderingSettings()
@@ -661,7 +652,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             shop,
             staff: result.staff,
           },
-          ping.theme,
         );
       },
       async adoptCloudSession(cloud) {
@@ -855,6 +845,32 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         setRemote((snapshot) =>
           snapshot ? { ...snapshot, items: snapshot.items.map((item) => (item.id === id ? { ...item, photo } : item)) } : snapshot,
         );
+      },
+      async loadBrand() {
+        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.getBrand());
+        const end = settingsEndpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        return new GraphQLDanClient(end.url, end.token).getBrand();
+      },
+      async setBrandColour(colour) {
+        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.setBrandColour(colour));
+        const end = settingsEndpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        return new GraphQLDanClient(end.url, end.token).setBrandColour(colour);
+      },
+      async uploadLogo(file) {
+        const current = getSnapshot().session;
+        if (current?.mode === "demo") throw new DanError("photos_demo", english("brandLogoDemo"));
+        if (!current?.cloudUrl || !current.cloudToken) throw new DanError("photos_cloud_only", english("menuPhotoNeedsCloud"));
+        const logo = await uploadLogo(current.cloudUrl, current.cloudToken, await shrinkPhoto(file));
+        const end = settingsEndpointFor(current);
+        const now = end ? await new GraphQLDanClient(end.url, end.token).getBrand() : null;
+        return now ?? { colour: null, logo };
+      },
+      async removeLogo() {
+        const end = settingsEndpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        return new GraphQLDanClient(end.url, end.token).removeBrandLogo();
       },
       async removeItemPhoto(id) {
         const end = settingsEndpointFor(getSnapshot().session);

@@ -25,6 +25,7 @@ import type {
   ActivityEntry,
   ActivityPage,
   ActivityQuery,
+  Brand,
   Addon,
   Category,
   CategoryNames,
@@ -48,7 +49,6 @@ import type {
 import { ALLERGENS, DEFAULT_STATIONS, FULFILMENTS, ORDER_SOURCES, ORDER_STATUSES } from "./types";
 import { checkRemovals, checkStations, normalizeStations } from "./stations";
 import { MAX_WORD, normalizeWords, RESTAURANT_WORDS, WORD_FIELDS, type Words, type WordsInput } from "./words";
-import { normalizeTheme, type ThemeChoice } from "./theme";
 
 const NEXT_STATUS: Record<OrderStatus, OrderStatus | null> = {
   new: "preparing",
@@ -897,13 +897,17 @@ export class MockDanServer implements DanClient {
     return Promise.resolve(clone(customer));
   }
 
-  getTheme(): Promise<ThemeChoice> {
-    return Promise.resolve(normalizeTheme(this.state.theme));
+  /** The demo shop's colour (DAN-92). The demo keeps no logo: logos are kept by the Dan cloud. */
+  getBrand(): Promise<Brand> {
+    return Promise.resolve({ colour: this.state.brand?.colour ?? null, logo: null });
   }
 
-  updateTheme(theme: ThemeChoice): Promise<ThemeChoice> {
-    this.state.theme = normalizeTheme(theme);
-    return Promise.resolve(clone(this.state.theme));
+  /** As the shop's rules check it: six-digit hex, kept lowercase; null or empty is Dan's vermilion. */
+  setBrandColour(colour: string | null): Promise<Brand> {
+    const value = colour?.trim().toLowerCase() ?? "";
+    if (value && !/^#[0-9a-f]{6}$/.test(value)) return Promise.reject(new DanError("brand_colour", "Choose a colour as six-digit hex, such as #b83a2e."));
+    this.state.brand = { colour: value || null, logo: null };
+    return Promise.resolve(clone(this.state.brand));
   }
 
   getSales(range: SalesRange) {
