@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FEATURES } from "@/lib/features";
+import { featureState, type ProFeature } from "@/lib/plans";
 import { formatStamp } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { CREATE_ORDER_ROUTE } from "@/lib/focus";
@@ -19,16 +20,21 @@ import { FocusDialog } from "./focus-dialog";
 import { FocusFrame } from "./focus-frame";
 import { DashboardName } from "./brand-header";
 import { DanGlyph } from "./mark";
+import { LockIcon, usePlan } from "./pro-feature";
 import { ClosedBand, OpenSwitch, useLeaveWarning } from "./open-switch";
 import { Button, Dialog, Splash } from "./ui";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
 
-type NavLink = { href: string; label: CopyKey; gloss: CopyKey };
+/** `pro`: a Dan Pro feature (DAN-109), with a lock while the shop's plan does not include it. */
+type NavLink = { href: string; label: CopyKey; gloss: CopyKey; pro?: ProFeature };
 
 const LINKS: NavLink[] = [
   { href: "/shop/orders", label: "navOrders", gloss: "navOrdersZh" },
+  { href: "/shop/bookings", label: "navBookings", gloss: "navBookingsZh", pro: "BOOKINGS" },
   { href: "/shop/menu", label: "navMenu", gloss: "navMenuZh" },
-  ...(FEATURES.stamps ? [{ href: "/shop/loyalty", label: "navStamps" as CopyKey, gloss: "navStampsZh" as CopyKey }] : []),
+  FEATURES.stamps
+    ? { href: "/shop/loyalty", label: "navStamps", gloss: "navStampsZh" }
+    : { href: "/shop/loyalty", label: "navLoyalty", gloss: "navLoyaltyZh", pro: "LOYALTY" },
   { href: "/shop/sales", label: "navSales", gloss: "navSalesZh" },
   // Last, at the bottom of the menu: setting-up tools.
   // Every setting, one place (DAN-33).
@@ -38,6 +44,8 @@ const LINKS: NavLink[] = [
 export function ShopFrame({ children }: { children: React.ReactNode }) {
   const { t, locale, setLocale } = useI18n();
   const shop = useShop();
+  // Dan Basic or Dan Pro (DAN-109): a Pro item in the menu has a lock on Basic.
+  const plan = usePlan();
   const { ready, session } = useSessionRedirect("home");
   const pathname = usePathname();
   const [more, setMore] = useState(false);
@@ -132,16 +140,19 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   // New order is a till screen, and takes the whole of a tablet or desktop: no side menu (RK, 1 Dec 2026, DAN-82).
   const whole = pathname === CREATE_ORDER_ROUTE;
   // What a link shows: its name, and the name in the other language.
-  type Shown = { href: string; name: string; gloss: string };
+  type Shown = { href: string; name: string; gloss: string; locked?: boolean };
   const links: Shown[] = LINKS.map((link) => ({
     href: link.href,
     name: t(link.label),
     gloss: t(link.gloss),
+    locked: link.pro ? featureState(plan, link.pro) === "locked" : false,
   }));
+  const lock = (link: Shown) => (link.locked ? <LockIcon className="ml-1.5 align-[-1px]" /> : null);
   // On a phone, creating an order is one tap from anywhere: it sits in the bar where the till was.
   const newOrder: Shown[] = [{ href: CREATE_ORDER_ROUTE, name: t("navNewOrder"), gloss: t("navNewOrderZh") }];
-  const mobile = [...links.filter((link) => link.href === "/shop/orders"), ...newOrder, ...links.filter((link) => ["/shop/menu", "/shop/loyalty"].includes(link.href))];
-  const inMore = (href: string) => ["/shop/sales", SETTINGS_ROUTE].includes(href);
+  // The bar holds what a counter uses all day; Dan Pro's items, coming soon, are under More (DAN-109).
+  const mobile = [...links.filter((link) => link.href === "/shop/orders"), ...newOrder, ...links.filter((link) => link.href === "/shop/menu" || (FEATURES.stamps && link.href === "/shop/loyalty"))];
+  const inMore = (href: string) => ["/shop/bookings", "/shop/sales", SETTINGS_ROUTE].includes(href) || (!FEATURES.stamps && href === "/shop/loyalty");
 
   return (
     // --corner: the room the corner tools take, so a page's title does not run under them (DAN-78).
@@ -183,7 +194,10 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                 aria-current={active ? "page" : undefined}
                 className={`flex min-h-control items-baseline justify-between gap-3 py-2.5 pr-3 pl-3 ${active ? "bg-ink text-paper" : "text-ink-soft hover:bg-paper-deep hover:text-ink"}`}
               >
-                <span className="type-sub leading-none">{link.name}</span>
+                <span className="type-sub leading-none" data-locked={link.locked ? "true" : undefined}>
+                  {link.name}
+                  {lock(link)}
+                </span>
                 <span className="font-zh text-xs">{link.gloss}</span>
               </Link>
             );
@@ -267,7 +281,10 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                 aria-current={active ? "page" : undefined}
                 className={`flex min-h-12 flex-col items-center justify-center border-t-[3px] ${active ? "border-accent text-accent-ink" : "border-transparent text-ink-soft"}`}
               >
-                <span className="font-display text-sm leading-none">{link.name}</span>
+                <span className="font-display text-sm leading-none">
+                  {link.name}
+                  {lock(link)}
+                </span>
                 <span className="font-zh text-[10px]">{link.gloss}</span>
               </Link>
             );
@@ -298,7 +315,10 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           </div>
           {links.filter((link) => inMore(link.href)).map((link) => (
             <Link key={link.href} href={link.href} className="flex min-h-control items-center justify-between border-b border-rule" onClick={() => setMore(false)}>
-              <span className="type-sub">{link.name}</span>
+              <span className="type-sub" data-locked={link.locked ? "true" : undefined}>
+                {link.name}
+                {lock(link)}
+              </span>
               <span className="font-zh text-accent-ink">{link.gloss}</span>
             </Link>
           ))}

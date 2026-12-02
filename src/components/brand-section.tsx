@@ -8,6 +8,7 @@ import { useShop } from "@/lib/shop-context";
 import { BRAND, resolveTheme } from "@/lib/theme";
 import type { Brand } from "@/lib/types";
 import { Button, LinkButton } from "./ui";
+import { ProFeatureCard } from "./pro-feature";
 
 type Saving = { busy: boolean; message: string | null; failed: boolean };
 const IDLE: Saving = { busy: false, message: null, failed: false };
@@ -192,6 +193,8 @@ export function BrandSection() {
           </div>
         </div>
       )}
+      {/* Dan Pro (DAN-109): the shop's own content on its ordering page. Coming soon. */}
+      <ProFeatureCard feature="ORDERING_PAGE_CONTENT" className="mt-6" />
     </section>
   );
 }

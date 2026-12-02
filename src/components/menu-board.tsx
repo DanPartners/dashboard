@@ -14,6 +14,7 @@ import { ConstraintPicker } from "./constraint-picker";
 import { DishPhoto } from "./dish-photo";
 import { fromOptionRows, OptionsEditor, toOptionRows, type GroupRow } from "./options-editor";
 import { Button, Dialog, IconButton, PageTitle, Toggle } from "./ui";
+import { ProFeatureCard } from "./pro-feature";
 
 export function MenuBoard() {
   const { t, locale } = useI18n();
@@ -187,6 +188,8 @@ export function MenuBoard() {
       ) : null}
       {arranging ? <CategoriesDialog onClose={() => setArranging(false)} /> : null}
       <AddonsSection />
+      {/* Dan Pro (DAN-109): promo codes and offers, beside the charges and discounts. Coming soon. */}
+      <ProFeatureCard feature="PROMO_CODES" className="mt-6 max-w-list" />
     </div>
   );
 }

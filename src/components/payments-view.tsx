@@ -10,6 +10,7 @@ import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
 import { TermsBox } from "./terms-gate";
 import { Button } from "./ui";
+import { PlanSection } from "./pro-feature";
 
 /** Where Stripe sends the owner back after connecting. The cloud checks only its origin. */
 export const STRIPE_RETURN = `${settingsRoute("integrations")}/stripe`;
@@ -244,6 +245,7 @@ export function SubscriptionView() {
       <p className="font-display text-lg" data-testid="nothing-else">
         {t("subscriptionNothingElse")}
       </p>
+      <PlanSection />
       {error ? (
         <p className="notice type-hint text-accent-ink" role="alert">
           {error}

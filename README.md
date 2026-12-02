@@ -93,16 +93,16 @@ Prices are integer pence. Times are ISO-8601. The sales day and week are calenda
 
 ### The e2e suites
 
-The Playwright suites in `e2e/` are 43 tests in 20 files, in two groups by what they need. A test that lacks what it needs skips itself and says why. On 2 Dec 2026 (DAN-95) both groups passed in full: 30 tests on the demo with nothing else running (the other 13 skip), and all 43 against a local Dan cloud.
+The Playwright suites in `e2e/` are 45 tests in 21 files, in two groups by what they need. A test that lacks what it needs skips itself and says why. On 2 Dec 2026 (DAN-95) both groups passed in full: 30 tests on the demo with nothing else running (the other 13 skip), and all 43 against a local Dan cloud. `e2e/plans.spec.ts` (DAN-109) adds one test to each group.
 
 | Group | Needs | Tests |
 |---|---|---|
-| The demo | Nothing: the demo shop runs in the browser | 30 |
-| A local Dan cloud | MongoDB, a Dan cloud with its Stripe pointed at the stand-in, the stand-in Stripe, and the ordering site as a production build (below) | 13 |
+| The demo | Nothing: the demo shop runs in the browser | 31 |
+| A local Dan cloud | MongoDB, a Dan cloud with its Stripe pointed at the stand-in, the stand-in Stripe, and the ordering site as a production build (below) | 14 |
 
-The demo group is `npx playwright test` with nothing set: `smoke`, `board`, `orders`, `phone`, `touch`, `focus`, `sounds`, `printing`, `tools`, `shots`, and the demo tests in `options`, `opening`, `ordering` and `settings`.
+The demo group is `npx playwright test` with nothing set: `smoke`, `board`, `orders`, `phone`, `touch`, `focus`, `sounds`, `printing`, `tools`, `shots`, and the demo tests in `plans`, `options`, `opening`, `ordering` and `settings`.
 
-The cloud group signs in to the cloud as a shop's owner: there is no shop server (DAN-94). `e2e/accounts.spec.ts` and the cloud test in `e2e/opening.spec.ts` join a new shop through the screens (`e2e/cloud-join.ts`). Every other cloud spec makes a shop of its own with [`e2e/cloud-shop.ts`](e2e/cloud-shop.ts), as Dan would: an invite from the cloud's command, joining, then the owner's own calls. The shop gets items 1, 2, 3, 42, 80 and 81 from Golden Dragon's menu (`server/demo/golden-dragon.csv` in the cloud's repository), takes collection orders paid in person or by card, and has Stripe connected through the stand-in, with Dan's deal accepted unless the spec asks otherwise (`deal.spec.ts` does). The cloud specs are `accounts`, `cloud-orders`, `deal`, `photos`, `refund` and `sounds-real`, and one test each in `opening`, `options`, `ordering` and `settings`.
+The cloud group signs in to the cloud as a shop's owner: there is no shop server (DAN-94). `e2e/accounts.spec.ts` and the cloud test in `e2e/opening.spec.ts` join a new shop through the screens (`e2e/cloud-join.ts`). Every other cloud spec makes a shop of its own with [`e2e/cloud-shop.ts`](e2e/cloud-shop.ts), as Dan would: an invite from the cloud's command, joining, then the owner's own calls. The shop gets items 1, 2, 3, 42, 80 and 81 from Golden Dragon's menu (`server/demo/golden-dragon.csv` in the cloud's repository), takes collection orders paid in person or by card, and has Stripe connected through the stand-in, with Dan's deal accepted unless the spec asks otherwise (`deal.spec.ts` does). The cloud specs are `accounts`, `cloud-orders`, `deal`, `photos`, `refund` and `sounds-real`, and one test each in `opening`, `options`, `ordering`, `plans` and `settings`.
 
 To run the cloud group:
 
@@ -135,7 +135,7 @@ To run the cloud group:
 
 Things to know when running them:
 
-- **Restart the cloud between full runs.** A run joins 10 shops, and the cloud lets one address join 20 times an hour (5 waiting-list entries an hour, 20 sign-ins in 5 minutes). It keeps these counts in memory, so a restart clears them; its data can stay, because every run makes new shops. The ordering site's own suite joins 3 more.
+- **Restart the cloud between full runs.** A run joins 11 shops, and the cloud lets one address join 20 times an hour (5 waiting-list entries an hour, 20 sign-ins in 5 minutes). It keeps these counts in memory, so a restart clears them; its data can stay, because every run makes new shops. The ordering site's own suite joins 3 more.
 - Each spec makes its own shops, so the specs run in any order and a failed run leaves nothing in the way of the next. They also publish stand-in terms (`e2e-1`), which become the terms in force for every shop in that database: never point them at a cloud with shops in service.
 - `e2e/global-setup.ts` publishes the stand-in terms once, before any spec, so a spec that joins a shop through the screens meets them while joining, never halfway through.
 - Shared steps live in `e2e/create-order.ts` (open New order, place an order by saying whether it is paid, go back to the orders), `e2e/cloud-join.ts` (join a new shop through the screens and pass the guided setup), `e2e/cloud-shop.ts` (a shop of its own, made by calls) and `e2e/settings.ts`.
@@ -168,6 +168,24 @@ What some of them cover:
 | Stamps | Customers by phone. Ten stamps, then a reward. **Switched off for now** (`FEATURES.stamps` in [`src/lib/features.ts`](src/lib/features.ts)): hidden everywhere, data kept. |
 | Sales | Today and this week. Paying in person: **Paid in person** and **To pay** (DAN-91); orders marked cash or card machine before count as paid in person. |
 | Settings | At the bottom of the menu (in **More** on a phone): every setting of the shop, one page per section, from a list (DAN-33). **Shop**: details, and the shop's colour and logo for its ordering site (DAN-92; the dashboard has no theme). **Ordering**: order types, ways to pay, delivery fee and minimum, bank details. **Order columns**: the column preset. **QR codes**: the skip-the-queue card and table cards. **Activity**: everything done in the shop (DAN-94). **Integrations**: Stripe, with its state and its own page. **Subscription**: Dan's deal and terms. See [Settings](#settings). |
+
+### Dan Basic and Dan Pro
+
+Every shop is on a plan (RK, 2 Dec 2026, DAN-109): **Dan Basic**, which every shop is on today, or **Dan Pro**, a subscription that unlocks every Pro feature at once. The Dan cloud keeps the plan and Dan sets it by hand (the admin app, or `dan-cloud shop plan`) until Pro has a price. The dashboard reads it from the owner's API (`plan`; [`src/lib/plans.ts`](src/lib/plans.ts)); the demo, and a cloud from before plans, are on Basic.
+
+None of Pro's features is built yet. Each shows where it will live ([`src/components/pro-feature.tsx`](src/components/pro-feature.tsx)): with a lock on Basic, and "Coming soon" on either plan, until its own ticket builds it and the cloud says it is built.
+
+| Pro feature | Where it shows |
+|---|---|
+| Bookings | **Bookings** in the side menu (under More on a phone), its own page |
+| Loyalty and stamp cards | **Loyalty** in the side menu (under More on a phone). The stamp book is built but switched off (`FEATURES.stamps`) |
+| Sales analytics, Reports and exports | The Sales page, at the foot |
+| Promo codes and offers | The Menu page, under the charges and discounts |
+| Your own page content | Settings, Shop, Your ordering site |
+| Scheduled orders | Settings, Ordering |
+| A lower card fee | Settings, Subscription, under "Your plan" |
+
+A tap on one says "Part of Dan Pro. Coming soon." on Basic, and "Included in your plan. Coming soon." on Pro. Settings, Subscription names the plan. No price is shown: Pro's is undecided.
 
 ### Open and closed
 

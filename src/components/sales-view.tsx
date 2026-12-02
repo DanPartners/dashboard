@@ -6,6 +6,7 @@ import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import type { SalesRange, SalesSummary } from "@/lib/types";
 import { PageTitle, Toggle } from "./ui";
+import { ProFeatureCard } from "./pro-feature";
 
 export function SalesView() {
   const { t, locale } = useI18n();
@@ -101,6 +102,11 @@ export function SalesView() {
           </section>
         </>
       ) : null}
+      {/* Dan Pro (DAN-109): more detail, and downloads, where the sales are. Coming soon. */}
+      <div className="mt-section grid max-w-list gap-3">
+        <ProFeatureCard feature="SALES_ANALYTICS" />
+        <ProFeatureCard feature="REPORTS" />
+      </div>
     </div>
   );
 }

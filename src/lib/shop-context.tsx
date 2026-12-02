@@ -1,5 +1,6 @@
 "use client";
 
+import { BASIC_PLAN, type ShopPlan } from "./plans";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { demoMutate, enterDemo, resetDemo } from "./demo-runtime";
@@ -85,6 +86,8 @@ type ShopContextValue = {
   addItemPhoto: (id: string, file: Blob) => Promise<void>;
   /** The shop's colour and logo for its ordering site (DAN-92). Null: a cloud from before them. */
   loadBrand: () => Promise<Brand | null>;
+  /** The shop's plan, Dan Basic or Dan Pro (DAN-109). The demo is on Basic. */
+  loadPlan: () => Promise<ShopPlan>;
   /** Owner only. Null: back to Dan's vermilion. */
   setBrandColour: (colour: string | null) => Promise<Brand>;
   /** Owner only, through the Dan cloud: the logo, kept as an item photo is. */
@@ -610,6 +613,12 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         return new GraphQLDanClient(end.url, end.token).getBrand();
+      },
+      async loadPlan() {
+        if (getSnapshot().session?.mode === "demo") return BASIC_PLAN;
+        const end = endpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        return new GraphQLDanClient(end.url, end.token).getPlan();
       },
       async setBrandColour(colour) {
         if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.setBrandColour(colour));

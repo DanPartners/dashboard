@@ -1,3 +1,4 @@
+import { BASIC_PLAN, readPlan, type ShopPlan } from "./plans";
 import { allergensOf, carried, groupsInput, normalizeGroups, type ConstraintGroup, type GroupDraft } from "./constraints";
 import { normalizeAddons } from "./addons";
 import { asDanError, DanError } from "./errors";
@@ -716,6 +717,17 @@ export class GraphQLDanClient implements DanClient {
       return (await this.run<{ brand: Brand }>("query Brand { brand { colour logo } }")).brand;
     } catch (error) {
       if (error instanceof DanError && error.code === "bad_response") return null;
+      throw error;
+    }
+  }
+
+  /** The shop's plan (DAN-109). A cloud from before plans has every shop on Dan Basic. */
+  async getPlan(): Promise<ShopPlan> {
+    try {
+      const data = await this.run<{ plan: unknown }>("query Plan { plan { plan bannerLimit videoBanners features { feature unlocked built } } }");
+      return readPlan(data.plan);
+    } catch (error) {
+      if (error instanceof DanError && error.code === "bad_response") return BASIC_PLAN;
       throw error;
     }
   }

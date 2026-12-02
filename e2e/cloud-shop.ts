@@ -64,7 +64,7 @@ export type CloudShop = {
 };
 
 /** Runs the cloud's command against the test cloud's database. */
-function cloudCommand(args: string[]): string {
+export function cloudCommand(args: string[]): string {
   return execFileSync(cloudBin, args, {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],

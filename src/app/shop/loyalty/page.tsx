@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { LoyaltyBook } from "@/components/loyalty-book";
+import { ProFeaturePage } from "@/components/pro-feature";
 import { FEATURES } from "@/lib/features";
 
-export const metadata: Metadata = { title: "Stamps" };
+export const metadata: Metadata = { title: "Loyalty" };
 
+/**
+ * Loyalty and stamp cards are part of Dan Pro (DAN-109). The stamp book is
+ * built but switched off (FEATURES.stamps): until it comes back, the page
+ * says Coming soon, locked on Dan Basic.
+ */
 export default function LoyaltyPage() {
-  // Switched off for now: see FEATURES.
-  if (!FEATURES.stamps) redirect("/shop/orders");
+  if (!FEATURES.stamps) return <ProFeaturePage feature="LOYALTY" title="navLoyalty" gloss="navLoyaltyZh" />;
   return <LoyaltyBook />;
 }

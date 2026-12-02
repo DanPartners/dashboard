@@ -11,6 +11,7 @@ import { Button, TextField } from "./ui";
 import { OpenSwitch } from "./open-switch";
 import { usePaymentsStatus } from "./payments-view";
 import { WayPaymentsFields } from "./way-payments";
+import { ProFeatureCard } from "./pro-feature";
 
 export type Flag = Exclude<keyof OrderingSettings, "deliveryFeePence" | "deliveryMinimumPence" | "payments">;
 
@@ -261,6 +262,8 @@ export function OrderingView() {
       <Button variant="accent" className="mt-6 min-h-control px-4" disabled={busy} onClick={save}>
         {t("orderingSave")}
       </Button>
+      {/* Dan Pro (DAN-109): customers ordering ahead, for a time they choose. Coming soon. */}
+      <ProFeatureCard feature="SCHEDULED_ORDERS" className="mt-section max-w-list" />
     </div>
   );
 }
