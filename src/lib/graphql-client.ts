@@ -466,7 +466,14 @@ export class GraphQLDanClient implements DanClient {
 
   /** How the shop takes orders and payment. A shop server from before them: v0.1's defaults. */
   async getOrderingSettings(): Promise<OrderingSetup> {
-    // With whether the shop is open (DAN-88), asked in the same request.
+    // With whether customers see the estimated wait (DAN-58), and whether the shop is open (DAN-88).
+    try {
+      const data = await this.run<{ orderingSettings: OrderingSetup; opening: Opening }>(`query Ordering { orderingSettings { ${ORDERING} showWait } opening { ${OPENING} } }`);
+      return { ...withWays(data.orderingSettings), opening: data.opening };
+    } catch (error) {
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+    }
+    // A cloud from before the estimated wait: no switch to show.
     try {
       const data = await this.run<{ orderingSettings: OrderingSetup; opening: Opening }>(`query Ordering { orderingSettings { ${ORDERING} } opening { ${OPENING} } }`);
       return { ...withWays(data.orderingSettings), opening: data.opening };
@@ -487,6 +494,12 @@ export class GraphQLDanClient implements DanClient {
       if (error instanceof DanError && error.code === "bad_response") return DEFAULT_SETUP;
       throw error;
     }
+  }
+
+  /** Owner only. Whether customers see the estimated wait on their order's page (DAN-58). */
+  async setShowWait(show: boolean): Promise<boolean> {
+    const data = await this.run<{ setShowWait: { showWait: boolean } }>("mutation SetShowWait($show: Boolean!) { setShowWait(show: $show) { showWait } }", { show });
+    return data.setShowWait.showWait;
   }
 
   /** Owner only. Opens or closes the shop (DAN-88). */

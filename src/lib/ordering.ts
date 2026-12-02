@@ -70,6 +70,12 @@ export type OrderingSetup = {
   uberReady: boolean;
   /** Open or closed. Null: a cloud from before open and closed, which is always open. */
   opening?: Opening | null;
+  /**
+   * Customers see the estimated wait on their order's page (DAN-58). Off
+   * until the owner turns it on. Undefined: a cloud from before, which has no
+   * such switch.
+   */
+  showWait?: boolean;
 };
 
 /** A new shop and the Golden Dragon demo: what v0.1 has always offered. */

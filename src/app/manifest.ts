@@ -2,9 +2,10 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Dan",
-    short_name: "Dan",
-    description: "The counter for a small shop, in the Dan cloud.",
+    // The dashboard's name (RK, 2 Dec 2026, DAN-97); under the icon, the Chinese name alone.
+    name: "online.dan.partners | 網上單拍檔",
+    short_name: "網上單拍檔",
+    description: "The dashboard for a small business taking orders and payments online.",
     start_url: "/",
     display: "standalone",
     background_color: "#F5EEDC",

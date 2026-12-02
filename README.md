@@ -1,6 +1,6 @@
 # Dan
 
-Dan (單, Cantonese *daan1*, an order slip) helps small UK businesses take orders and payments online; its job ends when the order reaches the shop. It is not a restaurant till: no kitchen screens, no business types, no printing, and every shop starts the same (DAN-93). Every shop lives in the Dan cloud: there is no server in the shop (RK, 1 Dec 2026, DAN-94). This repository is the web client, the glass on the counter, served at [my.dan.partners](https://my.dan.partners). The name is a pun on 埋單夥記.
+Dan (單, Cantonese *daan1*, an order slip) helps small UK businesses take orders and payments online; its job ends when the order reaches the shop. It is not a restaurant till: no kitchen screens, no business types, no printing, and every shop starts the same (DAN-93). Every shop lives in the Dan cloud: there is no server in the shop (RK, 1 Dec 2026, DAN-94). This repository is the dashboard, served at [online.dan.partners](https://online.dan.partners) under the name `online.dan.partners | 網上單拍檔` (DAN-97).
 
 The client signs in to a shop in the **Dan cloud**, or opens a full mock of **Golden Dragon, Watford** that lives entirely in the browser.
 
@@ -37,7 +37,7 @@ npm run build
 
 ## Deploy
 
-The app is a Next.js project with no required environment variables (`NEXT_PUBLIC_DAN_CLOUD_URL` is only for a cloud other than `https://cloud.dan.partners`). On Vercel, import this repository (framework preset Next.js) and attach the domain `my.dan.partners`. The demo works as soon as the deployment is live. `https://my.dan.partners/shop/orders?demo=1` opens the demo straight on the orders board (the website links there); someone already signed in to a shop stays signed in.
+The app is a Next.js project with no required environment variables (`NEXT_PUBLIC_DAN_CLOUD_URL` is only for a cloud other than `https://cloud.dan.partners`). On Vercel, import this repository (framework preset Next.js) and attach the domain `online.dan.partners`. The demo works as soon as the deployment is live. `https://online.dan.partners/shop/orders?demo=1` opens the demo straight on the orders board (the website links there); someone already signed in to a shop stays signed in.
 
 ## Accounts in the Dan cloud
 

@@ -83,6 +83,60 @@ export function BankFields({ bank, onChange }: { bank: BankDetails; onChange: (b
   );
 }
 
+/**
+ * Whether customers see the estimated wait on their order's page (DAN-58):
+ * about how long, and how many orders are ahead, learned from the orders
+ * moved on to the last column. Saved at once, like open and closed, and off
+ * until the owner turns it on. A cloud from before has no such switch, so
+ * none is shown.
+ */
+function WaitSwitch() {
+  const { t } = useI18n();
+  const shop = useShop();
+  const shown = shop.snapshot?.ordering.showWait;
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  if (shown === undefined) return null;
+  const flip = () => {
+    setBusy(true);
+    setFailed(null);
+    void shop
+      .setShowWait(!shown)
+      .catch((error: unknown) => setFailed(messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <section aria-labelledby="ordering-wait" className="mb-section" data-testid="wait-setting">
+      <h2 id="ordering-wait" className="type-section">
+        {t("waitTitle")}
+      </h2>
+      <div className="mt-2 flex items-center justify-between gap-4 border-y border-rule py-3">
+        <div className="min-w-0">
+          <p className="type-sub">{t("waitShow")}</p>
+          <p className="type-hint text-ink-soft">{t("waitShowHint")}</p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={shown}
+          aria-label={t("waitShow")}
+          disabled={busy}
+          data-testid="switch-show-wait"
+          className={`relative h-control w-20 shrink-0 cursor-pointer border transition-colors active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${shown ? "border-ink bg-ink" : "border-rule bg-paper-deep"}`}
+          onClick={flip}
+        >
+          <span className={`absolute top-1 size-8 bg-paper transition-[left] ${shown ? "left-[calc(100%-2.25rem)]" : "left-1"}`} aria-hidden />
+        </button>
+      </div>
+      {failed ? (
+        <p className="mt-2 notice text-accent-ink" role="alert">
+          {failed}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
 /** The owner chooses how the shop takes orders and payment. */
 export function OrderingView() {
   const { t } = useI18n();
@@ -150,6 +204,9 @@ export function OrderingView() {
       <div className="mb-section border-y border-rule py-3">
         <OpenSwitch place="settings" />
       </div>
+
+      {/* The estimated wait customers see (DAN-58): saved at once too. */}
+      <WaitSwitch />
 
       <section aria-labelledby="ordering-methods">
         <h2 id="ordering-methods" className="type-section">

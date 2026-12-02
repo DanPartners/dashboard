@@ -352,7 +352,13 @@ export class MockDanServer implements DanClient {
   }
 
   getOrderingSettings(): Promise<OrderingSetup> {
-    return Promise.resolve(clone({ ...normalizeSetup(this.state.ordering), opening: this.opening() }));
+    return Promise.resolve(clone({ ...normalizeSetup(this.state.ordering), opening: this.opening(), showWait: this.state.showWait === true }));
+  }
+
+  /** The demo signs in as the owner, so it may show or hide the estimated wait (DAN-58). Off when missing. */
+  setShowWait(show: boolean): Promise<boolean> {
+    this.state.showWait = show;
+    return Promise.resolve(show);
   }
 
   /** Open when nothing was saved (DAN-88). The demo never closes by itself: nobody watches it from elsewhere. */

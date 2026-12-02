@@ -50,4 +50,15 @@ describe("the demo shop's order and payment methods", () => {
     await server.setOpen(true);
     expect((await server.createOrder({ ...counterOrder, source: "online" })).source).toBe("online");
   });
+
+  it("shows customers no estimated wait until the owner turns it on (DAN-58)", async () => {
+    const server = new MockDanServer();
+    expect((await server.getOrderingSettings()).showWait).toBe(false);
+    expect(await server.setShowWait(true)).toBe(true);
+    expect((await server.getOrderingSettings()).showWait).toBe(true);
+    // Kept in the demo's state, so it lasts across a reload; saving the other settings leaves it.
+    expect(server.getState().showWait).toBe(true);
+    await server.updateOrderingSettings({ ...DEFAULT_ORDERING });
+    expect((await server.getOrderingSettings()).showWait).toBe(true);
+  });
 });
