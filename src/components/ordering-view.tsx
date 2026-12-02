@@ -8,6 +8,7 @@ import { useIsOwner, useShop } from "@/lib/shop-context";
 import Link from "next/link";
 import { settingsRoute } from "@/lib/settings";
 import { Button, TextField } from "./ui";
+import { OpenSwitch } from "./open-switch";
 import { usePaymentsStatus } from "./payments-view";
 import { WayPaymentsFields } from "./way-payments";
 
@@ -130,6 +131,11 @@ export function OrderingView() {
           {t("orderingOwnerOnly")}
         </p>
       ) : null}
+
+      {/* Open or closed: the same switch as under the shop's name (DAN-88). */}
+      <div className="mb-section border-y border-rule py-3">
+        <OpenSwitch place="settings" />
+      </div>
 
       <section aria-labelledby="ordering-methods">
         <h2 id="ordering-methods" className="type-section">

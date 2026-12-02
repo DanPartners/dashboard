@@ -22,6 +22,7 @@ import { FocusFrame } from "./focus-frame";
 import { DanGlyph } from "./mark";
 import { PrintStrip } from "./print-strip";
 import { ServerSwitchNotice } from "./server-switch-notice";
+import { ClosedBand, OpenSwitch, useLeaveWarning } from "./open-switch";
 import { Button, Dialog, Splash } from "./ui";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
 
@@ -52,6 +53,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const [focusOpen, setFocusOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const router = useRouter();
+  // While the shop is open, leaving the dashboard is asked first (DAN-88).
+  useLeaveWarning();
   // The owner accepts Dan's terms before anything else (RK, 30 Nov 2026, DAN-73).
   const terms = useTermsGate();
   // Nothing but the guided setup until it is finished (RK, 29 Nov 2026).
@@ -188,6 +191,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           </p>
           {/* The clock, where the header had it: a screen that is full has no other. */}
           <p className="mt-2 type-tag text-ink-soft">{formatStamp(now)}</p>
+          {/* Open or closed, under the shop's name (DAN-88). */}
+          <OpenSwitch place="menu" />
         </div>
         <nav className="flex flex-col px-2 pt-3" aria-label="Dan">
           {links.map((link) => {
@@ -253,6 +258,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           ) : null}
         </Collapse>
 
+        {/* While the shop is closed, every screen says so (DAN-88). */}
+        <ClosedBand />
         <ServerSwitchNotice />
         <PrintStrip />
 
@@ -314,6 +321,9 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
               {t("signedInAs")} {session.support ? session.staff.name : session.staff.role === "owner" ? t("roleOwner") : session.staff.name || t("roleCounter")}
             </span>
           </p>
+          <div className="border-b border-rule pb-3">
+            <OpenSwitch place="more" />
+          </div>
           {/* The views first, under the name of what they are views of. */}
           {viewLinks.length > 0 ? <p className="pt-1 type-label text-ink-soft">{t("navOrders")}</p> : null}
           {links.filter((link) => inMore(link.href)).map((link) => (

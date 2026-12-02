@@ -183,6 +183,15 @@ It also cancels orders as the owner (the refund said first, a card given back wh
 | Sales | Today and this week. |
 | Settings | At the bottom of the menu (in **More** on a phone): every setting of the shop, one page per section, from a list (DAN-33). **Shop**: details, counter PIN, and **Theme** (the dialog that used to sit beside the menu). **Ordering**: order types, ways to pay, delivery fee and minimum, bank details. **Order flow**: board columns, views, sounds, stations. **Tables & printers**: table QR cards and receipt printers. **Integrations**: Stripe and Uber Direct, each with its state and its own page. **Subscription**: Dan's deal and terms. The counter PIN sees **Tables & printers only**. See [Settings](#settings). |
 
+### Open and closed
+
+The owner opens and closes the shop (RK, 1 Dec 2026, DAN-88). Closed, customers can read the menu but cannot order online or at a table; the shop's own orders in New order still work.
+
+- **The switch** sits under the shop's name in the side menu, at the top of More on a phone, and at the top of Settings, Ordering ([`src/components/open-switch.tsx`](src/components/open-switch.tsx)). Only the owner can flip it; anyone else reads it. A cloud from before open and closed shows no switch.
+- **While closed**, a band on every screen says so, with Open the shop beside it. When the cloud closed the shop by itself, the band says when and why.
+- **The cloud closes a shop nobody watches:** with no dashboard open for 5 minutes (no live channel to the shop), it closes the shop, so an order never waits with nobody to see it. While the shop is open, the browser asks before the dashboard is left; the browser words that question itself, and a page cannot add to it. The demo never closes by itself, and asks nothing before it is left.
+- Opening and closing are in the owner's activity log, the cloud's own closing as "Dan".
+
 ### Options and add-ons
 
 Three things can change what a dish or a bill comes to: a dish's **options**, **extras** on a dish or a category, and **charges and discounts** on the whole bill (RK, 1 Dec 2026, DAN-86). The owner sets all three on the **Menu** page, each on the thing it belongs to; the counter PIN sees them read-only. The server calls extras, charges and discounts all "add-ons", at three levels: item, category and bill.

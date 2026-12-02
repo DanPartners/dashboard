@@ -4,7 +4,7 @@ import type { View } from "./views";
 import type { Words } from "./words";
 import type { Triggers } from "./triggers";
 import type { Board } from "./board";
-import type { OrderingSetup } from "./ordering";
+import type { Opening, OrderingSetup } from "./ordering";
 import type { ThemeChoice } from "./theme";
 import type {
   ActivityEntry,
@@ -694,6 +694,8 @@ export type DemoState = {
   theme?: ThemeChoice;
   /** How the demo shop takes orders and payment. Kept in this browser; v0.1's defaults when missing. */
   ordering?: OrderingSetup;
+  /** Whether the demo shop is open (DAN-88). Kept in this browser; open when missing. */
+  opening?: Opening;
   /** The demo shop's board columns. Kept in this browser; the four defaults when missing. */
   board?: Board;
   /** The demo shop's ticket sounds. Kept in this browser; the kitchen 叮 when missing. */

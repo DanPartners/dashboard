@@ -30,4 +30,20 @@ describe("the demo shop's order and payment methods", () => {
     const online = await server.createOrder({ ...counterOrder, source: "online" });
     expect(online.payment?.method).toBe("at_shop");
   });
+
+  it("is open until the owner closes it; closed, it takes no online order but the shop's own still go through (DAN-88)", async () => {
+    const server = new MockDanServer();
+    expect((await server.getOrderingSettings()).opening).toEqual({ open: true, reason: "owner", since: null });
+    const closed = await server.setOpen(false);
+    expect(closed).toMatchObject({ open: false, reason: "owner" });
+    expect(closed.since).not.toBeNull();
+    // Closing a closed shop again changes nothing, its time included.
+    expect((await server.setOpen(false)).since).toBe(closed.since);
+    await expect(server.createOrder({ ...counterOrder, source: "online" })).rejects.toMatchObject({ code: "not_taking_orders" });
+    expect((await server.createOrder(counterOrder)).source).toBe("counter");
+    // Kept in the demo's state, so it lasts across a reload.
+    expect(server.getState().opening?.open).toBe(false);
+    await server.setOpen(true);
+    expect((await server.createOrder({ ...counterOrder, source: "online" })).source).toBe("online");
+  });
 });

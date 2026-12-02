@@ -51,11 +51,25 @@ export type BankDetails = {
   referencePrefix: string;
 };
 
+/**
+ * Whether the shop is open: taking online and table orders (DAN-88). The
+ * owner opens and closes it; the cloud closes it by itself when no dashboard
+ * has been open for five minutes (`no_dashboard`).
+ */
+export type Opening = {
+  open: boolean;
+  reason: "owner" | "no_dashboard";
+  /** When it last opened or closed (ISO); null when nothing was ever saved. */
+  since: string | null;
+};
+
 export type OrderingSetup = {
   settings: OrderingSettings;
   bank: BankDetails | null;
   /** Uber Direct can be switched on (its account is connected). */
   uberReady: boolean;
+  /** Open or closed. Null: a cloud from before open and closed, which is always open. */
+  opening?: Opening | null;
 };
 
 /** A new shop and the Golden Dragon demo: what v0.1 has always offered. */

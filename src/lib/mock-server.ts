@@ -5,7 +5,7 @@ import { historyPage, type OrderHistoryFilter, type OrderPage } from "./history"
 import { checkPlaces, checkTriggers, DEFAULT_TRIGGERS, normalizeTriggers, onlyOn, type Triggers } from "./triggers";
 import { checkViews, followBoard, normalizeViews, restaurantViews, type View } from "./views";
 import { checkBoard, columnOf, DEFAULT_BOARD, nextAfter, normalizeBoard, planMoves, roleOf, startFor, statusAfter, statusOf, summarise, type Board, type BoardPreview, type PlannedMove } from "./board";
-import { bankIsEmpty, checkedBank, checkOrdering, normalizeSetup, type BankDetails, type OrderingSettings, type OrderingSetup } from "./ordering";
+import { bankIsEmpty, checkedBank, checkOrdering, normalizeSetup, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "./ordering";
 import { checkAddons, checkOptions, checkTargets, normalizeAddons, pruneAddons } from "./addons";
 import { DanError } from "./errors";
 import { phoneDigits } from "./format";
@@ -522,7 +522,21 @@ export class MockDanServer implements DanClient {
   }
 
   getOrderingSettings(): Promise<OrderingSetup> {
-    return Promise.resolve(clone(normalizeSetup(this.state.ordering)));
+    return Promise.resolve(clone({ ...normalizeSetup(this.state.ordering), opening: this.opening() }));
+  }
+
+  /** Open when nothing was saved (DAN-88). The demo never closes by itself: nobody watches it from elsewhere. */
+  private opening(): Opening {
+    const saved = this.state.opening;
+    return saved && typeof saved.open === "boolean" ? { open: saved.open, reason: saved.reason === "no_dashboard" ? "no_dashboard" : "owner", since: typeof saved.since === "string" ? saved.since : null } : { open: true, reason: "owner", since: null };
+  }
+
+  /** The demo signs in as the owner, so it may open and close the shop, as the cloud allows. */
+  setOpen(open: boolean): Promise<Opening> {
+    const current = this.opening();
+    if (current.open === open && current.since) return Promise.resolve(clone(current));
+    this.state.opening = { open, reason: "owner", since: new Date().toISOString() };
+    return Promise.resolve(clone(this.state.opening));
   }
 
   /** The demo signs in as the owner, so it may change them; the same checks as the shop server. */
@@ -546,7 +560,10 @@ export class MockDanServer implements DanClient {
     if (input.source !== "online" && !rules.till) {
       return Promise.reject(new DanError("till_off", "The till is switched off for this shop."));
     }
-    // The demo's own online orders follow the owner's methods, as the cloud would.
+    // The demo's own online orders follow the owner's methods, as the cloud would; a closed shop takes none (DAN-88).
+    if (input.source === "online" && !this.opening().open) {
+      return Promise.reject(new DanError("not_taking_orders", "This shop is closed for now. Please try again later."));
+    }
     if (input.source === "online") {
       const allowed = input.table ? rules.table : input.fulfilment === "delivery" ? rules.delivery : rules.collection;
       if (!allowed) return Promise.reject(new DanError("method_off", "This shop is not taking that kind of order."));

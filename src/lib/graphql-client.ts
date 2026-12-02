@@ -34,7 +34,7 @@ import type {
 } from "./types";
 import { DAN_PRODUCT, DEFAULT_STATIONS } from "./types";
 import { normalizeTheme, type ThemeChoice } from "./theme";
-import { DEFAULT_SETUP, normalised, type BankDetails, type OrderingSettings, type OrderingSetup } from "./ordering";
+import { DEFAULT_SETUP, normalised, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "./ordering";
 import { DEFAULT_BOARD, type Board, type BoardPreview } from "./board";
 import { DEFAULT_TRIGGERS, TRIGGER_FIELDS, type Triggers } from "./triggers";
 import type { PaidWith } from "./paying";
@@ -124,6 +124,7 @@ const ORDERING = ORDERING_BEFORE.replace(
 );
 /** What the server sent, with each way's payments always there. */
 const withWays = (setup: OrderingSetup): OrderingSetup => ({ ...setup, settings: normalised(setup.settings) });
+const OPENING = "open reason since";
 /** The order fields a shop server from before delivery and bank transfer knows. */
 const ORDER_HEAD = "id number createdAt source fulfilment status customerName phone address notes table totalPence payment { method status }";
 const LINE_FIELDS = "itemId number nameEn nameZh qty unitPricePence station kind components { number nameEn nameZh qty station }";
@@ -675,6 +676,13 @@ export class GraphQLDanClient implements DanClient {
 
   /** How the shop takes orders and payment. A shop server from before them: v0.1's defaults. */
   async getOrderingSettings(): Promise<OrderingSetup> {
+    // With whether the shop is open (DAN-88), asked in the same request.
+    try {
+      const data = await this.run<{ orderingSettings: OrderingSetup; opening: Opening }>(`query Ordering { orderingSettings { ${ORDERING} } opening { ${OPENING} } }`);
+      return { ...withWays(data.orderingSettings), opening: data.opening };
+    } catch (error) {
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+    }
     try {
       const data = await this.run<{ orderingSettings: OrderingSetup }>(`query Ordering { orderingSettings { ${ORDERING} } }`);
       return withWays(data.orderingSettings);
@@ -689,6 +697,12 @@ export class GraphQLDanClient implements DanClient {
       if (error instanceof DanError && error.code === "bad_response") return DEFAULT_SETUP;
       throw error;
     }
+  }
+
+  /** Owner only. Opens or closes the shop (DAN-88). */
+  async setOpen(open: boolean): Promise<Opening> {
+    const data = await this.run<{ setOpen: Opening }>(`mutation SetOpen($open: Boolean!) { setOpen(open: $open) { ${OPENING} } }`, { open });
+    return data.setOpen;
   }
 
   /** Owner only. `bank` replaces the bank details (all empty clears them); left out, they stay. */

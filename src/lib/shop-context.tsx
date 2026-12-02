@@ -16,7 +16,7 @@ import { expectMine, noteBoard, seeOrder } from "./arrivals";
 import { normalizeTriggers, onlyOn, type Triggers } from "./triggers";
 import { backStep, columnOf, DEFAULT_BOARD, nextAfter, normalizeBoard, statusAfter, type Board, type BoardPreview } from "./board";
 import { normalizeWords, setWordsInUse, type Words, type WordsInput } from "./words";
-import { normalizeSetup, type BankDetails, type OrderingSettings, type OrderingSetup } from "./ordering";
+import { normalizeSetup, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "./ordering";
 import { live } from "./live";
 import { endpointFor, settingsAccess, settingsEndpointFor, useServerHealth, type Endpoint, type Servers, type SettingsAccess } from "./server-health";
 import type { ServerName } from "./server-links";
@@ -113,6 +113,8 @@ type ShopContextValue = {
   addItemPhoto: (id: string, file: Blob) => Promise<void>;
   /** Owner only: how the shop takes orders and payment (and its bank details). */
   saveOrdering: (settings: OrderingSettings, bank?: BankDetails | null) => Promise<OrderingSetup>;
+  /** Owner only: opens or closes the shop (DAN-88). */
+  setOpen: (open: boolean) => Promise<Opening>;
   /** Runs something on the server in use (printers, reprints). Not in the demo. */
   onServer: <T>(work: (client: GraphQLDanClient) => Promise<T>) => Promise<T>;
   /**
@@ -189,7 +191,8 @@ function snapshotFromPersisted(persisted: Persisted): ShopSnapshot | null {
     items: state.items,
     orders: state.orders,
     customers: state.customers,
-    ordering: normalizeSetup(state.ordering),
+    // Open when the demo never saved it (DAN-88).
+    ordering: { ...normalizeSetup(state.ordering), opening: state.opening ?? { open: true, reason: "owner", since: null } },
     board: normalizeBoard(state.board),
     stations: normalizeStations(state.stations, DEFAULT_STATIONS),
     addons: normalizeAddons(state.addons),
@@ -806,8 +809,17 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const end = settingsEndpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const saved = await new GraphQLDanClient(end.url, end.token).updateOrderingSettings(settings, bank);
-        setRemote((current) => (current ? { ...current, ordering: saved } : current));
+        // Saving the settings says nothing about open or closed: keep what is known.
+        setRemote((current) => (current ? { ...current, ordering: { ...saved, opening: current.ordering.opening } } : current));
         return saved;
+      },
+      async setOpen(open) {
+        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.setOpen(open));
+        const end = settingsEndpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        const opening = await new GraphQLDanClient(end.url, end.token).setOpen(open);
+        setRemote((current) => (current ? { ...current, ordering: { ...current.ordering, opening } } : current));
+        return opening;
       },
       onSettings(work) {
         const current = getSnapshot().session;

@@ -75,6 +75,27 @@ describe("drafts on the wire", () => {
   });
 });
 
+describe("a cloud from before open and closed (DAN-88)", () => {
+  it("reads the ordering settings without it, so the switch stays hidden", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const { query } = JSON.parse(String(init.body)) as { query: string };
+        asked.push(query);
+        if (query.includes("opening")) return reply({ data: null, errors: [{ message: 'Unknown field "opening" on type "Query".' }] });
+        return reply({ data: { orderingSettings: { settings: { till: true, table: true, collection: true, delivery: false, uberDirect: false, payInPerson: true, stripe: false, bankTransfer: false, deliveryFeePence: null, deliveryMinimumPence: null, payments: null }, bank: null, uberReady: false } } });
+      }),
+    );
+    const client = new GraphQLDanClient("http://shop.test", "token");
+    const setup = await client.getOrderingSettings();
+    expect(setup.opening ?? null).toBeNull();
+    expect(setup.settings.collection).toBe(true);
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).not.toContain("opening");
+  });
+});
+
 describe("a shop server from before board columns", () => {
   it("gives the board without columns, and the four default columns", async () => {
     vi.resetModules();
