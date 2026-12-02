@@ -39,3 +39,15 @@ export function RefundNote({ order, className = "" }: { order: Pick<Order, "stat
     </p>
   );
 }
+
+/** Cancelled card orders whose refund Stripe would not make: staff refund them in Stripe. */
+export function RefundFailures({ orders }: { orders: Order[] }) {
+  const { t } = useI18n();
+  const failed = orders.filter((order) => order.status === "cancelled" && order.refund === "failed");
+  if (failed.length === 0) return null;
+  return (
+    <p className="mb-4 notice text-sm" role="alert" data-testid="refund-failed">
+      {t("refundFailedFor")} {failed.map((order) => (order.number > 0 ? `#${order.number}` : order.customerName)).join(", ")}
+    </p>
+  );
+}

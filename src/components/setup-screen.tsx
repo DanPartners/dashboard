@@ -273,9 +273,9 @@ function TypeStep({ flow }: { flow: SetupFlow }) {
   return (
     <StepFrame step="type" title={t("setupFlowTitle")} lede={t("setupFlowLede")} flow={flow} onContinue={() => void next()} canContinue={selected !== null || locked}>
       <div role="radiogroup" aria-label={t("setupFlowTitle")} className="space-y-6">
-        {FLOW_GROUPS.map((group) => (
-          <section key={group.title} aria-label={t(group.title)}>
-            <h3 className="mb-2 type-label text-ink-soft">{t(group.title)}</h3>
+        {FLOW_GROUPS.map((group, index) => (
+          <section key={group.title ?? index} aria-label={group.title ? t(group.title) : undefined}>
+            {group.title ? <h3 className="mb-2 type-label text-ink-soft">{t(group.title)}</h3> : null}
             <div className="grid gap-3 sm:grid-cols-2">
               {group.flows.map((option) => {
                 const on = selected === option.flow;

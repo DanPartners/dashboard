@@ -16,10 +16,10 @@ function cloud(...replies: { data?: unknown; errors?: { message: string; extensi
 }
 
 describe("the order flows a new owner picks from", () => {
-  it("are the cloud's eight, each shown once, in two groups", () => {
+  it("are collection or table service, collection first (DAN-89), and the cloud still knows its eight", () => {
     const shown = FLOW_GROUPS.flatMap((group) => group.flows.map((card) => card.flow));
-    expect(shown).toEqual([...ORDER_FLOWS]);
-    expect(FLOW_GROUPS.map((group) => group.flows.length)).toEqual([5, 3]);
+    expect(shown).toEqual(["takeaway", "table_service"]);
+    expect(shown.every((flow) => ORDER_FLOWS.includes(flow))).toBe(true);
     expect(isOrderFlow("takeaway")).toBe(true);
     expect(isOrderFlow("restaurant")).toBe(false);
   });

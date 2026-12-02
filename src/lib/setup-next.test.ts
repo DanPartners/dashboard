@@ -19,8 +19,8 @@ const ids = (now: ShopNow) => nextSteps(now).map((step) => `${step.id}:${step.st
 
 describe("what a new owner does next", () => {
   it("a restaurant with drafts only and no card payments: publish, connect, then its link waits", () => {
-    // Dine in and takeaway: tables pay afterwards or by card, collection by card first.
-    const now = shop({ payments: { table: { ...after, card: true }, collection: card, delivery: card } });
+    // Table service: tables pay afterwards or by card.
+    const now = shop({ table: true, collection: false, payments: { table: { ...after, card: true }, collection: card, delivery: card } });
     expect(ids(now)).toEqual(["publish:todo", "connect_card:todo", "link:todo", "tables:ready", "till:ready"]);
     const steps = nextSteps(now);
     // Tables can already order (paid afterwards), so only some ways wait for card.
@@ -32,6 +32,9 @@ describe("what a new owner does next", () => {
     const now = shop({ payments: { table: after, collection: after, delivery: card } }, { published: 2 });
     expect(ids(now)).toEqual(["link:ready", "tables:ready", "till:ready"]);
     expect(nextSteps(now)[0]).toMatchObject({ title: "nextLinkTitle", href: null });
+    // Collection's QR code is the skip-the-queue card; table service's are the tables' (DAN-89).
+    expect(nextSteps(now).find((step) => step.id === "tables")?.title).toBe("nextQrTitle");
+    expect(nextSteps(shop({ table: true, collection: false }, { published: 2 })).find((step) => step.id === "tables")?.title).toBe("nextTablesTitle");
   });
 
   it("an online shop paid by card takes nothing until card payments are connected", () => {

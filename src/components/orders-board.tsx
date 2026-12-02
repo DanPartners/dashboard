@@ -19,12 +19,11 @@ import { lineSignature } from "@/lib/pricing";
 import { LineDetails } from "./line-details";
 import { Button, PageTitle, Toggle } from "./ui";
 import { AwaitingTransfers } from "./awaiting-transfers";
-import { CourierPanel, RefundFailures } from "./courier-panel";
 import { ReprintButton } from "./print-strip";
 import { WhereStrip } from "./where-strip";
 import { OrdersList } from "./orders-list";
 import { PaidDifference } from "./paid-difference";
-import { RefundNote } from "./refund-note";
+import { RefundFailures, RefundNote } from "./refund-note";
 import { CREATE_ORDER_ROUTE } from "@/lib/focus";
 import { writePersisted } from "@/lib/storage";
 
@@ -337,7 +336,6 @@ export function Docket({
         </p>
         <PaidDifference order={order} className="mt-2" />
         <RefundNote order={order} className="mt-2" />
-        <CourierPanel order={order} uberReady={shop.snapshot?.ordering.uberReady ?? false} guard={guard} onError={onError} />
         {/* What staff do to the order, then the quiet ways to look at it: two rows, so nothing wraps by chance. */}
         <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
           {next ? (

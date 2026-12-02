@@ -27,24 +27,16 @@ export function isOrderFlow(value: unknown): value is OrderFlow {
 
 export type FlowCard = { flow: OrderFlow; label: CopyKey; hint: CopyKey; pays: CopyKey };
 
-/** The two groups the setup shows, in order, each with its flows. */
-export const FLOW_GROUPS: { title: CopyKey; flows: FlowCard[] }[] = [
+/**
+ * What the setup offers: collection or table service, one of them (RK, 1 Dec
+ * 2026, DAN-89). Each is one of the cloud's flows for now; the other flows
+ * stay known to the cloud until templates go (DAN-93).
+ */
+export const FLOW_GROUPS: { title?: CopyKey; flows: FlowCard[] }[] = [
   {
-    title: "flowGroupFood",
     flows: [
-      { flow: "table_service", label: "flowTableService", hint: "flowTableServiceHint", pays: "flowTableServicePays" },
       { flow: "takeaway", label: "flowTakeaway", hint: "flowTakeawayHint", pays: "flowTakeawayPays" },
-      { flow: "dine_in_and_takeaway", label: "flowDineInTakeaway", hint: "flowDineInTakeawayHint", pays: "flowDineInTakeawayPays" },
-      { flow: "takeaway_with_delivery", label: "flowTakeawayDelivery", hint: "flowTakeawayDeliveryHint", pays: "flowTakeawayDeliveryPays" },
-      { flow: "pay_at_table", label: "flowPayAtTable", hint: "flowPayAtTableHint", pays: "flowPayAtTablePays" },
-    ],
-  },
-  {
-    title: "flowGroupGoods",
-    flows: [
-      { flow: "online_shop", label: "flowOnlineShop", hint: "flowOnlineShopHint", pays: "flowOnlineShopPays" },
-      { flow: "bank_transfer_shop", label: "flowBankShop", hint: "flowBankShopHint", pays: "flowBankShopPays" },
-      { flow: "pay_on_collection", label: "flowPayOnCollection", hint: "flowPayOnCollectionHint", pays: "flowPayOnCollectionPays" },
+      { flow: "table_service", label: "flowTableService", hint: "flowTableServiceHint", pays: "flowTableServicePays" },
     ],
   },
 ];

@@ -61,7 +61,6 @@ test("a held bank transfer stays quiet, dings once in the kitchen when paid, and
   // Collection paid by bank transfer.
   await openSettings(counter, "ordering");
   await turn(counter, "collection", true);
-  if (await sw(counter, "uberDirect").isEnabled()) await turn(counter, "uberDirect", false);
   await turn(counter, "bankTransfer", true);
   await counter.getByLabel("Account name").fill("Golden Dragon Ltd");
   await counter.getByLabel("Sort code").fill("12-34-56");

@@ -73,9 +73,10 @@ export type OrderingSetup = {
 };
 
 /** A new shop and the Golden Dragon demo: what v0.1 has always offered. */
+/** A new shop: collection (DAN-89). A shop offers table service or collection, never both. */
 export const DEFAULT_ORDERING: OrderingSettings = {
   till: true,
-  table: true,
+  table: false,
   collection: true,
   delivery: false,
   uberDirect: false,
@@ -182,7 +183,8 @@ export function composeOrdering(
   uberReady: boolean,
 ): { settings: OrderingSettings; bank: BankDetails | null } {
   const money = (text: string) => (text.trim() === "" ? null : parsePoundsToPence(text));
-  const next: OrderingSettings = normalised({ ...settings, deliveryFeePence: money(feeText), deliveryMinimumPence: money(minimumText) });
+  // Uber Direct is parked (DAN-89): never switched on from here.
+  const next: OrderingSettings = normalised({ ...settings, uberDirect: false, deliveryFeePence: money(feeText), deliveryMinimumPence: money(minimumText) });
   const checked = bankIsEmpty(bank) ? null : checkedBank(bank);
   checkOrdering(next, checked, uberReady);
   return { settings: next, bank: checked };
@@ -191,6 +193,8 @@ export function composeOrdering(
 /** The server's checks on a whole set of settings, with its codes. */
 export function checkOrdering(settings: OrderingSettings, bank: BankDetails | null, uberReady: boolean) {
   if (!(settings.till || online(settings))) throw new DanError("no_order_method", "Keep at least one way to order switched on.");
+  // One way of service: table service or collection (RK, 1 Dec 2026, DAN-89).
+  if (settings.table === settings.collection) throw new DanError("one_service", "Choose table service or collection: a shop offers one of them.");
   // Each way a customer orders takes at least one payment (DAN-63).
   const payments = byWay(settings);
   const names: Record<Way, string> = { table: "table orders", collection: "collection", delivery: "delivery" };
@@ -231,7 +235,8 @@ export function normalizeSetup(value: unknown): OrderingSetup {
     // Kept only when whole; otherwise every way takes what the switches say.
     payments: table && collection && delivery ? { table, collection, delivery } : null,
     till: flag("till"),
-    table: flag("table"),
+    // Saved before a shop offered one way of service (DAN-89): both on reads as collection, as the cloud reads it.
+    table: flag("table") && !flag("collection"),
     collection: flag("collection"),
     delivery: flag("delivery"),
     uberDirect: false,

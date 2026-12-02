@@ -24,8 +24,10 @@ describe("the demo shop's order and payment methods", () => {
     const server = new MockDanServer();
     await server.updateOrderingSettings({ ...DEFAULT_ORDERING, till: false });
     await expect(server.createOrder(counterOrder)).rejects.toMatchObject({ code: "till_off" });
-    await server.updateOrderingSettings({ ...DEFAULT_ORDERING, collection: false });
+    // Table service: an online collection order is not taken (DAN-89, one way of service).
+    await server.updateOrderingSettings({ ...DEFAULT_ORDERING, table: true, collection: false });
     await expect(server.createOrder({ ...counterOrder, source: "online" })).rejects.toMatchObject({ code: "method_off" });
+    await expect(server.updateOrderingSettings({ ...DEFAULT_ORDERING, table: true })).rejects.toMatchObject({ code: "one_service" });
     await server.updateOrderingSettings({ ...DEFAULT_ORDERING, stripe: false });
     const online = await server.createOrder({ ...counterOrder, source: "online" });
     expect(online.payment?.method).toBe("at_shop");

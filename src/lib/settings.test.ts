@@ -17,7 +17,7 @@ describe("Settings", () => {
     for (const { from, to } of MOVED_PAGES) {
       expect(sections.some((route) => to === route || to.startsWith(`${route}/`)), `${from} → ${to}`).toBe(true);
     }
-    expect(MOVED_PAGES.map((page) => page.from).sort()).toEqual(["/shop/board", "/shop/ordering", "/shop/payments", "/shop/tools"]);
+    expect(MOVED_PAGES.map((page) => page.from).sort()).toEqual(["/shop/board", "/shop/ordering", "/shop/payments", "/shop/settings/integrations/uber", "/shop/tools"]);
   });
 
   it("says how Stripe stands, and that a payout hold needs the owner", () => {

@@ -32,7 +32,7 @@ test("the owner finds every setting under Settings, a page per section", async (
     /^Staff員工/,
     /^Ordering點餐/,
     /^Order flow訂單流程/,
-    /^Tables & printers枱號及打印機/,
+    /^QR codes & printers二維碼及打印機/,
     /^Integrations整合服務/,
     /^Subscription訂閱/,
   ]);
@@ -53,24 +53,23 @@ test("the owner finds every setting under Settings, a page per section", async (
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "jade");
 
-  // Tables & printers.
+  // QR codes & printers.
   await openSettings(page, "tables");
-  await expect(page.getByRole("heading", { name: "Table QR codes" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "QR codes", exact: true })).toBeVisible();
   await expect(page.getByTestId("printers")).toBeVisible();
 
-  // Ordering: no Uber section here any more; Uber Direct's switch says where to connect it.
+  // Ordering: one way of service, and no Uber (parked, DAN-89).
   await openSettings(page, "ordering");
-  await expect(page.getByTestId("uber-section")).toHaveCount(0);
-  await page.getByTestId("connect-uberDirect").filter({ visible: true }).click();
-  await expect(page).toHaveURL(/\/shop\/settings\/integrations\/uber$/);
+  await expect(page.getByTestId("service-choice").filter({ visible: true })).toHaveAttribute("data-service", "collection");
+  await expect(page.getByTestId("connect-uberDirect")).toHaveCount(0);
 
   // Integrations: the demo has no Dan cloud, and says so.
   await openSettings(page, "integrations");
   const rows = page.getByTestId("integration").filter({ visible: true });
-  await expect(rows).toHaveCount(2);
+  // Stripe only: Uber Direct is parked (DAN-89).
+  await expect(rows).toHaveCount(1);
   await expect(rows.nth(0)).toHaveAttribute("data-integration", "stripe");
   await expect(rows.nth(0)).toHaveAttribute("data-state", "needs_cloud");
-  await expect(rows.nth(1)).toHaveAttribute("data-state", "needs_cloud");
   await rows.nth(0).click();
   await expect(page.getByTestId("stripe-integration")).toContainText("Card payments go through the Dan cloud");
 
@@ -85,6 +84,7 @@ test("the old pages forward to their place in Settings, the address's details wi
     ["/shop/ordering", "/shop/settings/ordering"],
     ["/shop/board", "/shop/settings/flow"],
     ["/shop/tools", "/shop/settings/tables"],
+    ["/shop/settings/integrations/uber", "/shop/settings/integrations"],
     ["/shop/payments?from=stripe", "/shop/settings/integrations/stripe?from=stripe"],
   ]) {
     await page.goto(from);

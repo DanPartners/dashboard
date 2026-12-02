@@ -4,6 +4,7 @@ import { DanError } from "./errors";
 import { english } from "./i18n";
 import { GraphQLDanClient, pingServer } from "./graphql-client";
 import { MockDanServer } from "./mock-server";
+import { DEFAULT_ORDERING } from "./ordering";
 import { nextOnlineDraft } from "./online-drafts";
 import { DEMO_EMAIL, DEMO_PASSWORD, DEMO_PIN, STAMP_GOAL } from "./seed";
 import { normalizePersisted } from "./storage";
@@ -107,6 +108,8 @@ describe("mock shop", () => {
 
   it("keeps an eat-in order's table, tidied, and refuses a table name a link should not carry", async () => {
     const shop = server();
+    // A table-service shop: a new shop is collection (DAN-89).
+    await shop.updateOrderingSettings({ ...DEFAULT_ORDERING, table: true, collection: false });
     const order = await shop.createOrder({ source: "online", fulfilment: "eat_in", table: "  Patio   2 ", lines: [{ number: 71, qty: 1 }] });
     expect(order).toMatchObject({ fulfilment: "eat_in", table: "Patio 2" });
     expect(fulfilmentLabel(order, english)).toBe("Eat in · Table Patio 2");

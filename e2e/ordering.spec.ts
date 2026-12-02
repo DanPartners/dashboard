@@ -44,26 +44,36 @@ test("in the demo, the owner switches methods on and off, with the server's rule
   await openSettings(page, "ordering");
   await expect(page.getByRole("heading", { name: "Ordering", exact: true })).toBeVisible();
 
-  // v0.1's offer. Payments are set for each way of ordering that is on (DAN-63): in person and card, no bank transfer.
-  for (const [key, on] of [["till", true], ["table", true], ["collection", true], ["delivery", false], ["uberDirect", false]] as const) {
+  // A shop offers one way of service (DAN-89): a new shop takes collection orders. No Uber: it is parked.
+  const service = page.getByTestId("service-choice").filter({ visible: true });
+  await expect(service).toHaveAttribute("data-service", "collection");
+  for (const [key, on] of [["till", true], ["delivery", false]] as const) {
     await expect(sw(page, key)).toHaveAttribute("aria-checked", String(on));
   }
-  await expect(sw(page, "uberDirect")).toBeDisabled();
-  for (const way of ["table", "collection"] as const) {
-    await expect(pay(page, way, "inPerson")).toBeChecked();
-    await expect(pay(page, way, "card")).toBeChecked();
-    await expect(pay(page, way, "bankTransfer")).not.toBeChecked();
-  }
-  // Delivery is off, so it has no payments to choose.
+  await expect(page.getByTestId("switch-uberDirect")).toHaveCount(0);
+  // Payments are set for each way of ordering that is on (DAN-63): in person and card, no bank transfer.
+  await expect(pay(page, "collection", "inPerson")).toBeChecked();
+  await expect(pay(page, "collection", "card")).toBeChecked();
+  await expect(pay(page, "collection", "bankTransfer")).not.toBeChecked();
+  // Table service is off, and delivery too, so they have no payments to choose.
+  await expect(page.getByTestId("ordering-way-table")).toHaveCount(0);
   await expect(page.getByTestId("ordering-way-delivery")).toHaveCount(0);
 
-  // A way with nothing to pay with is refused, in plain words, though collection still takes payment (DAN-63).
-  await pay(page, "table", "inPerson").uncheck();
-  await pay(page, "table", "card").uncheck();
-  await expect(page.getByTestId("ordering-way-table").getByRole("alert")).toHaveText("Choose at least one way to pay.");
+  // Table service instead: collection goes, and table service has its own payments.
+  await page.getByTestId("service-table").filter({ visible: true }).click();
+  await expect(service).toHaveAttribute("data-service", "table");
+  await expect(page.getByTestId("ordering-way-collection")).toHaveCount(0);
+  await expect(pay(page, "table", "inPerson")).toBeChecked();
+  await page.getByTestId("service-collection").filter({ visible: true }).click();
+  await expect(service).toHaveAttribute("data-service", "collection");
+
+  // A way with nothing to pay with is refused, in plain words (DAN-63).
+  await pay(page, "collection", "inPerson").uncheck();
+  await pay(page, "collection", "card").uncheck();
+  await expect(page.getByTestId("ordering-way-collection").getByRole("alert")).toHaveText("Choose at least one way to pay.");
   await expect(await save(page)).toHaveText("Choose at least one way to pay for each way of ordering that is switched on.");
-  await pay(page, "table", "inPerson").check();
-  await pay(page, "table", "card").check();
+  await pay(page, "collection", "inPerson").check();
+  await pay(page, "collection", "card").check();
 
   // Delivery needs its fee and minimum; bank transfer its details.
   await sw(page, "delivery").click();
@@ -143,8 +153,6 @@ test("a customer's delivery paid by bank transfer waits until staff mark it paid
   await turn(page, "table", true);
   await turn(page, "collection", true);
   await turn(page, "delivery", true);
-  // Uber off too: with both deliveries on, staff would choose who delivers.
-  if (await sw(page, "uberDirect").isEnabled()) await turn(page, "uberDirect", false);
   await page.getByLabel("Delivery fee (£)").fill("2.50");
   await page.getByLabel("Minimum order for delivery (£)").fill("10");
   // Bank transfer is ticked for delivery, the way this customer orders: each way has its own payments (DAN-63).

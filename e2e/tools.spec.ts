@@ -1,17 +1,24 @@
 import { expect, test } from "@playwright/test";
 import { openSettings } from "./settings";
 
-test("Tools makes a QR card per table, for the shop's ordering address", async ({ page }) => {
+test("every shop gets a skip-the-queue QR card, and a shop with table service a card per table", async ({ page }) => {
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
   await page.goto("/shop/orders?demo=1");
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
 
-  // Settings is at the bottom of the menu, for everyone; table cards are under Tables & printers.
+  // Settings is at the bottom of the menu, for everyone; the cards are under QR codes & printers.
   const links = page.getByRole("navigation", { name: "Dan" }).first().getByRole("link");
   await expect(links.last()).toHaveText(/^Settings/);
   await openSettings(page, "tables");
-  await expect(page.getByRole("heading", { name: "Table QR codes" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "QR codes", exact: true })).toBeVisible();
+
+  // The demo takes collection orders (DAN-89): one card, for the counter or the window, and no tables to fill in.
+  const shopCard = page.getByTestId("qr-shop-card");
+  await expect(shopCard).toContainText("Skip the queue");
+  await expect(page.getByTestId("qr-count")).toHaveText("1 card");
+  await expect(page.getByLabel("Tables")).toHaveCount(0);
+  await expect(page.getByTestId("qr-card")).toHaveCount(0);
 
   // The demo's address is filled in; a shop's own domain can replace it, and is kept.
   // An address is tidied to https, and its path is kept: a shop on Dan's address is a path (order.dan.partners/<shop>).
@@ -20,6 +27,14 @@ test("Tools makes a QR card per table, for the shop's ordering address", async (
   await address.fill("order.dan.partners/goldendragon/");
   await address.blur();
   await expect(address).toHaveValue("https://order.dan.partners/goldendragon");
+  await expect(shopCard.locator("svg")).toHaveAttribute("data-qr", "https://order.dan.partners/goldendragon");
+
+  // A shop with table service gets a card per table as well.
+  await openSettings(page, "ordering");
+  await page.getByTestId("service-table").filter({ visible: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByTestId("ordering-message")).toBeVisible();
+  await openSettings(page, "tables");
   await page.getByLabel("Tables").fill("7");
   await expect(page.getByTestId("qr-card").first().locator("svg")).toHaveAttribute("data-qr", "https://order.dan.partners/goldendragon?table=7");
   await address.fill("order.goldendragon.co.uk");
@@ -29,7 +44,9 @@ test("Tools makes a QR card per table, for the shop's ordering address", async (
   await page.getByLabel("Tables").fill("1-3, A1");
   const cards = page.getByTestId("qr-card");
   await expect(cards).toHaveCount(4);
-  await expect(page.getByTestId("qr-count")).toHaveText("4 cards");
+  // The shop's own card stays first.
+  await expect(page.getByTestId("qr-count")).toHaveText("5 cards");
+  await expect(shopCard.locator("svg")).toHaveAttribute("data-qr", "https://order.goldendragon.co.uk");
   await expect(cards.nth(3)).toContainText("A1");
   await expect(cards.nth(3).locator("svg")).toHaveAttribute("data-qr", "https://order.goldendragon.co.uk/?table=A1");
 

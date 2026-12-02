@@ -14,13 +14,49 @@ import { WayPaymentsFields } from "./way-payments";
 
 export type Flag = Exclude<keyof OrderingSettings, "deliveryFeePence" | "deliveryMinimumPence" | "payments">;
 
+/**
+ * The switches beside the way of service: the till, and delivery by the
+ * shop's own driver. Uber Direct is parked (DAN-89): Dan books no couriers.
+ */
 export const ORDER_ROWS: { key: Flag; label: CopyKey; hint: CopyKey }[] = [
   { key: "till", label: "methodTill", hint: "methodTillHint" },
-  { key: "table", label: "methodTable", hint: "methodTableHint" },
-  { key: "collection", label: "methodCollection", hint: "methodCollectionHint" },
   { key: "delivery", label: "methodDelivery", hint: "methodDeliveryHint" },
-  { key: "uberDirect", label: "methodUber", hint: "methodUberHint" },
 ];
+
+/**
+ * How customers get their order: collection or table service, one of them
+ * (RK, 1 Dec 2026, DAN-89). Delivery is its own switch beside it.
+ */
+export function ServiceChoice({ settings, disabled = false, onChange, idPrefix }: { settings: OrderingSettings; disabled?: boolean; onChange: (service: "collection" | "table") => void; idPrefix: string }) {
+  const { t } = useI18n();
+  const options = [
+    { id: "collection" as const, label: t("serviceCollection"), hint: t("serviceCollectionHint"), on: settings.collection && !settings.table },
+    { id: "table" as const, label: t("serviceTable"), hint: t("serviceTableHint"), on: settings.table },
+  ];
+  return (
+    <fieldset className="grid gap-3 sm:grid-cols-2" data-testid="service-choice" data-service={settings.table ? "table" : "collection"}>
+      <legend className="sr-only">{t("serviceTitle")}</legend>
+      {options.map((option) => (
+        <label
+          key={option.id}
+          className={`flex cursor-pointer flex-col border-2 p-4 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${option.on ? "border-ink bg-paper-deep" : "border-rule bg-paper-raised"} ${disabled ? "cursor-not-allowed opacity-70" : ""}`}
+          data-testid={`service-${option.id}`}
+        >
+          <span className="flex items-center gap-3 type-sub leading-tight">
+            <input type="radio" name={`${idPrefix}-service`} value={option.id} checked={option.on} disabled={disabled} onChange={() => onChange(option.id)} className="size-5 shrink-0" />
+            {option.label}
+          </span>
+          <span className="mt-2 block type-hint text-ink-soft">{option.hint}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** The settings with one way of service on and the other off. */
+export function withService(settings: OrderingSettings, service: "collection" | "table"): OrderingSettings {
+  return normalised({ ...settings, payments: byWay(settings), table: service === "table", collection: service === "collection" });
+}
 
 
 /** The delivery fee and the minimum order, as pounds typed in two fields. */
@@ -89,30 +125,18 @@ export function OrderingView() {
 
   const rows = (list: typeof ORDER_ROWS) =>
     list.map((row) => {
-      const locked = row.key === "uberDirect" && !setup.uberReady && !settings.uberDirect;
-      // Greyed with a way to connect while its service is not connected (RK, 27 Nov 2026).
-      const missing = row.key === "uberDirect" ? !setup.uberReady : false;
       return (
         <li key={row.key} className="flex items-center justify-between gap-4 py-3">
-          <div className={`min-w-0 ${missing ? "opacity-70" : ""}`}>
+          <div className="min-w-0">
             <p className="type-sub">{t(row.label)}</p>
             <p className="type-hint text-ink-soft">{t(row.hint)}</p>
-            {missing ? (
-              <Link
-                href={`${settingsRoute("integrations")}/uber`}
-                className="inline-flex min-h-control items-center text-sm text-accent-ink underline"
-                data-testid={`connect-${row.key}`}
-              >
-                {t("orderingConnectUber")} ›
-              </Link>
-            ) : null}
           </div>
           <button
             type="button"
             role="switch"
             aria-checked={settings[row.key]}
             aria-label={t(row.label)}
-            disabled={!isOwner || locked}
+            disabled={!isOwner}
             data-testid={`switch-${row.key}`}
             className={`relative h-control w-20 shrink-0 cursor-pointer border transition-colors active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${settings[row.key] ? "border-ink bg-ink" : "border-rule bg-paper-deep"}`}
             onClick={() => toggle(row.key)}
@@ -139,9 +163,12 @@ export function OrderingView() {
 
       <section aria-labelledby="ordering-methods">
         <h2 id="ordering-methods" className="type-section">
-          {t("orderingMethods")}
+          {t("serviceTitle")}
         </h2>
-        <ul className="mt-2 divide-y divide-rule border-y border-rule">{rows(ORDER_ROWS)}</ul>
+        <div className="mt-2">
+          <ServiceChoice idPrefix="ordering" settings={settings} disabled={!isOwner} onChange={(service) => setSettings((current) => withService(current, service))} />
+        </div>
+        <ul className="mt-stack divide-y divide-rule border-y border-rule">{rows(ORDER_ROWS)}</ul>
         {delivering ? (
           <div className="mt-4">
             <DeliveryFields fee={fee} minimum={minimum} disabled={!isOwner} onFee={setFee} onMinimum={setMinimum} />

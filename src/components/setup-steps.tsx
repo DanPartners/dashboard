@@ -8,7 +8,7 @@ import { countDrafts, publishPatch, withCount } from "@/lib/drafts";
 import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings } from "@/lib/ordering";
 import { cardStepReady, SETUP_ROUTE } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
-import { BankFields, DeliveryFields, ORDER_ROWS, type Flag } from "./ordering-view";
+import { BankFields, DeliveryFields, ORDER_ROWS, ServiceChoice, withService, type Flag } from "./ordering-view";
 import { DealSection, StripeConnect, usePaymentsStatus } from "./payments-view";
 import { ChoiceRow, StepFrame, type SetupFlow } from "./setup-frame";
 import { Button } from "./ui";
@@ -42,22 +42,14 @@ export function OrderingStep({ flow }: { flow: SetupFlow }) {
     });
 
   const rows = (list: typeof ORDER_ROWS) =>
-    list.map((row) => {
-      // Uber Direct is offered only while the shop's Uber account is connected.
-      if (row.key === "uberDirect" && !setup.uberReady) return null;
-      return <ChoiceRow key={row.key} id={`setup-${row.key}`} checked={settings[row.key]} onChange={(on) => set(row.key, on)} label={t(row.label)} hint={t(row.hint)} />;
-    });
+    list.map((row) => <ChoiceRow key={row.key} id={`setup-${row.key}`} checked={settings[row.key]} onChange={(on) => set(row.key, on)} label={t(row.label)} hint={t(row.hint)} />);
 
   return (
     <StepFrame step="ordering" title={t("setupOrderingTitle")} lede={t("setupOrderingLede")} flow={flow} onContinue={() => void save()} form>
       <fieldset className="space-y-2">
-        <legend className="mb-2 type-sub">{t("orderingMethods")}</legend>
-        {rows(ORDER_ROWS)}
-        {setup.uberReady ? null : (
-          <p className="type-hint text-ink-soft" data-testid="setup-uber-later">
-            {t("setupUberLater")}
-          </p>
-        )}
+        <legend className="mb-2 type-sub">{t("serviceTitle")}</legend>
+        <ServiceChoice idPrefix="setup" settings={settings} onChange={(service) => setSettings((current) => withService(current, service))} />
+        <div className="pt-2">{rows(ORDER_ROWS)}</div>
         {settings.delivery ? (
           <div className="pt-2">
             <DeliveryFields fee={fee} minimum={minimum} onFee={setFee} onMinimum={setMinimum} />

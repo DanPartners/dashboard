@@ -169,20 +169,15 @@ const STATE_COPY: Record<IntegrationState, CopyKey> = {
   checking: "integrationsChecking",
 };
 
-/** Settings, Integrations: Stripe and Uber Direct, each with how it stands, each its own page. */
+/** Settings, Integrations: Stripe, with how it stands, on its own page. Uber Direct is parked (DAN-89). */
 export function IntegrationsList() {
   const { t } = useI18n();
   const shop = useShop();
   const session = shop.persisted.session;
   const cloud = Boolean(session?.cloudUrl) && session?.mode !== "demo";
   const payments = usePaymentsStatus();
-  // The shop server says when Uber Direct is set up (its account connected and checked).
-  const uber: IntegrationState = !cloud ? "needs_cloud" : shop.snapshot?.ordering.uberReady ? "connected" : "not_connected";
   const stripe: IntegrationState = payments.error ? "attention" : stripeState(payments.status, cloud && Boolean(session?.cloudToken));
-  const rows: { id: "stripe" | "uber"; name: CopyKey; what: CopyKey; state: IntegrationState }[] = [
-    { id: "stripe", name: "stripeName", what: "stripeWhat", state: stripe },
-    { id: "uber", name: "uberName", what: "uberWhat", state: uber },
-  ];
+  const rows: { id: "stripe"; name: CopyKey; what: CopyKey; state: IntegrationState }[] = [{ id: "stripe", name: "stripeName", what: "stripeWhat", state: stripe }];
   return (
     <div className="max-w-list">
       <p className="mb-6 max-w-form text-ink-soft">{t("integrationsLede")}</p>

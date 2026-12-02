@@ -28,10 +28,16 @@ export function TablesSettings() {
   );
 }
 
+/**
+ * The shop's QR codes (DAN-89): every shop's "skip the queue" card for its
+ * address, for the counter or the window, and table cards for a shop that
+ * offers table service.
+ */
 function TableQrCodes() {
   const { t } = useI18n();
   const shop = useShop();
   const session = shop.persisted.session;
+  const tableService = shop.snapshot?.ordering.settings.table ?? false;
   const suggested = session?.mode === "demo" ? DEMO_ORDERING : shopAddressOf(session);
   const [address, setAddress] = useState(() => shop.persisted.orderingAddress ?? suggested);
   const [tables, setTables] = useState("1-12");
@@ -53,12 +59,15 @@ function TableQrCodes() {
   }
   let tablesError: string | null = null;
   let labels: string[] = [];
-  try {
-    labels = parseTables(tables);
-  } catch (error) {
-    tablesError = isDanError(error) ? error.message : String(error);
+  if (tableService) {
+    try {
+      labels = parseTables(tables);
+    } catch (error) {
+      tablesError = isDanError(error) ? error.message : String(error);
+    }
   }
-  const ready = Boolean(origin) && !tablesError && labels.length > 0 && session;
+  // The shop's own card needs only the address; table cards need their tables too.
+  const ready = Boolean(origin) && !tablesError && session;
 
   return (
     <section aria-labelledby="qr-title">
@@ -66,7 +75,9 @@ function TableQrCodes() {
         <h2 id="qr-title" className="type-section">
           {t("qrTitle")}
         </h2>
-        <p className="mt-1 mb-4 text-ink-soft">{t("qrLede")}</p>
+        <p className="mt-1 text-ink-soft">{t("qrShopLede")}</p>
+        {tableService ? <p className="mt-1 text-ink-soft">{t("qrLede")}</p> : null}
+        <div className="mb-4" />
         <div className="grid gap-4 md:grid-cols-2">
           <TextField
             name="ordering-address"
@@ -85,15 +96,17 @@ function TableQrCodes() {
               }
             }}
           />
-          <TextField
-            name="tables"
-            label={t("qrTables")}
-            value={tables}
-            autoComplete="off"
-            hint={t("qrTablesHint")}
-            error={tablesError ?? undefined}
-            onChange={(event) => setTables(event.target.value)}
-          />
+          {tableService ? (
+            <TextField
+              name="tables"
+              label={t("qrTables")}
+              value={tables}
+              autoComplete="off"
+              hint={t("qrTablesHint")}
+              error={tablesError ?? undefined}
+              onChange={(event) => setTables(event.target.value)}
+            />
+          ) : null}
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button
@@ -108,7 +121,7 @@ function TableQrCodes() {
           </Button>
           {ready ? (
             <span className="text-ink-soft" data-testid="qr-count">
-              {labels.length} {t("qrCards")}
+              {labels.length + 1} {t(labels.length === 0 ? "qrCard" : "qrCards")}
             </span>
           ) : null}
         </div>
@@ -116,6 +129,7 @@ function TableQrCodes() {
 
       {ready ? (
         <div className="qr-sheet mt-6" data-testid="qr-sheet">
+          <TableCard shopInfo={session.shop} table={null} link={origin} />
           {labels.map((label) => (
             <TableCard key={label} shopInfo={session.shop} table={label} link={tableLink(origin, label)} />
           ))}
@@ -125,33 +139,39 @@ function TableQrCodes() {
   );
 }
 
-/** One card to cut out and stand on a table. Black on white, whatever the theme. */
-function TableCard({ shopInfo, table, link }: { shopInfo: Shop; table: string; link: string }) {
+/**
+ * One card to cut out: a table's, to stand on that table, or with no table
+ * the shop's own "skip the queue" card (DAN-89), for the counter or the
+ * window. Black on white, whatever the theme.
+ */
+function TableCard({ shopInfo, table, link }: { shopInfo: Shop; table: string | null; link: string }) {
   const { t } = useI18n();
   const card = useRef<HTMLDivElement>(null);
   return (
-    <div ref={card} className="qr-card" data-testid="qr-card" data-table={table}>
+    <div ref={card} className="qr-card" data-testid={table === null ? "qr-shop-card" : "qr-card"} data-table={table ?? undefined}>
       <p className="font-display text-lg leading-tight">
         {shopInfo.name} <span className="font-zh">{shopInfo.nameZh}</span>
       </p>
-      <p className="mt-1 font-display text-sm tracking-[0.18em] uppercase">
-        {t("table")} · 枱號
-      </p>
-      <p className="qr-table font-display text-6xl leading-none">{table}</p>
-      <QrCode text={link} className="qr-image" label={`${t("table")} ${table}: ${link}`} />
+      <p className="mt-1 font-display text-sm tracking-[0.18em] uppercase">{table === null ? SKIP_QUEUE : `${t("table")} · 枱號`}</p>
+      {table === null ? <p className="qr-table font-display text-2xl leading-tight">{ORDER_AND_PAY}</p> : <p className="qr-table font-display text-6xl leading-none">{table}</p>}
+      <QrCode text={link} className="qr-image" label={`${table === null ? SKIP_QUEUE : `${t("table")} ${table}`}: ${link}`} />
       <p className="font-display text-lg leading-tight">
         Scan to order · <span className="font-zh">掃碼點餐</span>
       </p>
       <p className="qr-link text-[0.7rem] break-all">{link}</p>
       <Button type="button" variant="line" className="no-print mt-2" onClick={() => downloadCard(card.current, shopInfo, table, link)}>
-        {t("qrDownload")} · {t("table")} {table}
+        {t("qrDownload")} · {table === null ? t("qrShopCard") : `${t("table")} ${table}`}
       </Button>
     </div>
   );
 }
 
+/** On every shop's own card, in both languages, as the table cards print theirs. */
+const SKIP_QUEUE = "Skip the queue · 免排隊";
+const ORDER_AND_PAY = "Order and pay on your phone · 手機落單付款";
+
 /** The card as a PNG, for a print shop: drawn on a canvas in the page's own fonts. */
-function downloadCard(element: HTMLElement | null, shopInfo: Shop, table: string, link: string) {
+function downloadCard(element: HTMLElement | null, shopInfo: Shop, table: string | null, link: string) {
   if (!element) return;
   const family = getComputedStyle(element.querySelector(".font-display") ?? element).fontFamily;
   const zh = getComputedStyle(element.querySelector(".font-zh") ?? element).fontFamily;
@@ -170,9 +190,14 @@ function downloadCard(element: HTMLElement | null, shopInfo: Shop, table: string
   context.font = `56px ${family}, ${zh}`;
   context.fillText(`${shopInfo.name} ${shopInfo.nameZh}`.trim(), width / 2, 130, width - 120);
   context.font = `40px ${family}, ${zh}`;
-  context.fillText("TABLE · 枱號", width / 2, 220);
-  context.font = `240px ${family}`;
-  context.fillText(table, width / 2, 450, width - 120);
+  context.fillText(table === null ? SKIP_QUEUE.toUpperCase() : "TABLE · 枱號", width / 2, 220);
+  if (table === null) {
+    context.font = `64px ${family}, ${zh}`;
+    context.fillText(ORDER_AND_PAY, width / 2, 400, width - 120);
+  } else {
+    context.font = `240px ${family}`;
+    context.fillText(table, width / 2, 450, width - 120);
+  }
   const rows = qrModules(link);
   const quiet = 4;
   const cell = Math.floor(760 / (rows.length + quiet * 2));
@@ -189,7 +214,7 @@ function downloadCard(element: HTMLElement | null, shopInfo: Shop, table: string
   context.font = `30px ${family}`;
   context.fillText(link, width / 2, top + side + 150, width - 120);
   const anchor = document.createElement("a");
-  anchor.download = `table-${table}.png`;
+  anchor.download = table === null ? "skip-the-queue.png" : `table-${table}.png`;
   anchor.href = canvas.toDataURL("image/png");
   anchor.click();
 }

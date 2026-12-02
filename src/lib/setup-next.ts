@@ -59,7 +59,10 @@ export function nextSteps(now: ShopNow): NextStep[] {
     steps.push({ id: "link", state: ready ? "ready" : "todo", title: ready ? "nextLinkTitle" : "nextLinkWaitTitle", body: ready ? "nextLinkBody" : "nextLinkWaitBody", href: null });
   }
   // What works from today, whatever customers can do yet.
-  if (now.settings.table) steps.push({ id: "tables", state: "ready", title: "nextTablesTitle", body: "nextTablesBody", href: settingsRoute("tables") });
+  // Its QR codes (DAN-89): table cards for table service, the "skip the queue" card for collection.
+  if (now.settings.table || now.settings.collection) {
+    steps.push({ id: "tables", state: "ready", title: now.settings.table ? "nextTablesTitle" : "nextQrTitle", body: now.settings.table ? "nextTablesBody" : "nextQrBody", href: settingsRoute("tables") });
+  }
   if (now.settings.till) steps.push({ id: "till", state: "ready", title: "nextTillTitle", body: "nextTillBody", href: "/shop/till" });
   return steps;
 }

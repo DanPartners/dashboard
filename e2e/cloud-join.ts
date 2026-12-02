@@ -59,9 +59,9 @@ export async function finishJoining(page: Page) {
 /** The guided setup of a new shop: pick the kind on step 1, skip the rest (card payments are passed over by themselves). */
 export async function chooseKindAndSkipSetup(page: Page, kind: "Online shop" | "Restaurant") {
   await expect(page.getByTestId("setup-step-type")).toBeVisible({ timeout: 20_000 });
-  // The first step asks how the shop works, not what kind it is (DAN-63): a
-  // restaurant here is "Dine in and takeaway", an online shop "Online shop".
-  await page.getByTestId(`setup-flow-${kind === "Restaurant" ? "dine_in_and_takeaway" : "online_shop"}`).getByRole("radio").check();
+  // The first step asks how customers get their order (DAN-89): a restaurant
+  // here is table service, an online shop collection.
+  await page.getByTestId(`setup-flow-${kind === "Restaurant" ? "table_service" : "takeaway"}`).getByRole("radio").check();
   await page.getByTestId("setup-continue").click();
   // Business details, then how customers order and pay, then the starter items: each skipped.
   for (const step of ["details", "ordering", "items"]) {
