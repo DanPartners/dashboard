@@ -63,7 +63,9 @@ test("card payments wait for the owner to accept Dan's terms and deal; then cust
   }).toPass({ timeout: 30_000 });
   await customer.getByTestId("pay-card").check();
   await customer.getByTestId("send-order").click();
+  // Only this shop's account: other specs make payments on the same stand-in at the same time.
   await expect(async () => {
-    expect((await stripeAsked()).intents.at(-1)).toMatchObject({ account: shop.account, fee: null });
+    const mine = (await stripeAsked()).intents.filter((intent) => intent.account === shop.account);
+    expect(mine.at(-1)).toMatchObject({ fee: null });
   }).toPass({ timeout: 15_000 });
 });

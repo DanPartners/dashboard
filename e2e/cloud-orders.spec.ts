@@ -8,6 +8,8 @@ import { cloud, cloudGraphql, cloudShopOn, cloudShopSkip, customerSite, makeClou
  * service), and the shop is made for this file alone.
  */
 test.skip(!cloudShopOn, cloudShopSkip);
+// One shop, in order: the sales at the end count the orders before them.
+test.describe.configure({ mode: "serial" });
 
 let shop: CloudShop;
 test.beforeAll(async ({ playwright }) => {
@@ -25,7 +27,7 @@ async function placeOrder(page: Page, customerName: string, phone: string, extra
       variables: { i: { customerName, phone, lines: [{ number: 81, qty: 1 }], payWith: "at_shop", allergensConfirmed: true, ...extra } },
     },
   });
-  // The customer API limits orders from one address: a rerun too soon is refused here, plainly.
+  // A refusal from the customer API (a closed shop, a limit) shows here, plainly.
   expect((await placed.json()) as { errors?: unknown }).not.toHaveProperty("errors");
 }
 
@@ -80,7 +82,9 @@ test("an order from a table's link shows its table and is marked served", async 
   // A person's pause: taps in the moment after a change count as a double tap.
   await page.waitForTimeout(1500);
   await docket.getByRole("button", { name: "Ready", exact: true }).click();
-  await expect(docket.getByRole("button", { name: "Served", exact: true })).toBeVisible();
+  await page.waitForTimeout(1500);
+  await docket.getByRole("button", { name: "Served", exact: true }).click();
+  await expect(page.locator("section[data-column='completed'] article", { hasText: customer })).toBeVisible();
 });
 
 test("the day's sales count the orders taken", async ({ page }) => {
@@ -88,6 +92,5 @@ test("the day's sales count the orders taken", async ({ page }) => {
   await signInOwner(page, shop);
   await page.getByRole("link", { name: /^Sales/ }).click();
   // The two orders above, one egg fried rice each.
-  await expect(page.getByText("Takings")).toBeVisible();
-  await expect(page.getByText("£7.80").first()).toBeVisible();
+  await expect(page.locator("dt", { hasText: "Takings" }).locator("xpath=following-sibling::dd")).toHaveText("£7.80");
 });

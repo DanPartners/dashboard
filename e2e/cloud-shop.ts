@@ -77,15 +77,19 @@ function cloudCommand(args: string[]): string {
   });
 }
 
-/** Publishes the stand-in terms, unless a test run already did. */
-function ensureTerms(): string {
-  const file = path.join(os.tmpdir(), `dan-e2e-terms-${TERMS_VERSION}.md`);
+/** Publishes the stand-in terms, unless a test run already did. e2e/global-setup.ts does it once before any spec. */
+export function ensureTerms(): string {
+  // A file of its own each time: two workers can publish at the same moment.
+  const file = path.join(os.tmpdir(), `dan-e2e-terms-${process.pid}-${crypto.randomUUID()}.md`);
   fs.writeFileSync(file, TERMS_TEXT);
   try {
     cloudCommand(["terms", "publish", "--version", TERMS_VERSION, "--file", file]);
   } catch (error) {
-    const text = String((error as { stderr?: string }).stderr ?? error);
-    if (!text.includes("already published")) throw error;
+    // Published before, or by another worker just now (the cloud then answers with an error of its own):
+    // all that matters is that these are the terms in force.
+    if (!cloudCommand(["terms", "show"]).startsWith(`Terms ${TERMS_VERSION} `)) throw error;
+  } finally {
+    fs.rmSync(file, { force: true });
   }
   return TERMS_VERSION;
 }
