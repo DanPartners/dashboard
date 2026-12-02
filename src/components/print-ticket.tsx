@@ -1,0 +1,206 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import { createPortal, flushSync } from "react-dom";
+import { formatPence, formatStamp, fulfilmentLabel, orderLabel, paymentLabel, primaryName, secondaryName } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
+import { onPrintingChange, printedOrder, printingOrder, setPrintingOrder } from "@/lib/printing";
+import { useShop } from "@/lib/shop-context";
+import { writePersisted } from "@/lib/storage";
+import type { Order } from "@/lib/types";
+import { IconButton } from "./ui";
+
+/** Takes the last ticket out of the page, if one is still there. */
+let clearTicket: (() => void) | null = null;
+
+/**
+ * Prints `order` (RK, 2 Dec 2026, DAN-107): its ticket goes into the page,
+ * then the browser's own print dialog opens with only the ticket on the
+ * paper, for whatever printer this device uses. On most devices the dialog
+ * asks once more; a computer set up for kiosk printing prints at once.
+ *
+ * The ticket stays in the page, hidden, until the device is used again (a
+ * tap, a click or a key) or the next ticket replaces it. Not on the browser's
+ * "printed" event: a tablet can fire that while its print sheet is still
+ * open, and changing the printer there would then lay out a page without it.
+ */
+export function printOrder(order: Order) {
+  if (typeof window === "undefined") return;
+  clearTicket?.();
+  const root = document.documentElement;
+  const done = () => {
+    window.removeEventListener("pointerdown", done, true);
+    window.removeEventListener("keydown", done, true);
+    root.classList.remove("printing-ticket");
+    setPrintingOrder(null);
+    if (clearTicket === done) clearTicket = null;
+  };
+  clearTicket = done;
+  // Printing never stands in the way of the order itself: a failure here only means no ticket.
+  try {
+    flushSync(() => setPrintingOrder(order));
+    root.classList.add("printing-ticket");
+    window.print();
+  } catch {
+    done();
+    return;
+  }
+  window.addEventListener("pointerdown", done, true);
+  window.addEventListener("keydown", done, true);
+}
+
+/** Holds the ticket being printed. Use it once, beside the shop's pages: it shows nothing on screen. */
+export function PrintHost() {
+  const order = useSyncExternalStore(onPrintingChange, printingOrder, () => null);
+  if (!order) return null;
+  return createPortal(
+    <div id="print-ticket" data-testid="print-ticket" data-order={order.id}>
+      {/* Only while a ticket prints: narrow margins, on whatever paper the printer has. */}
+      <style>{"@page { margin: 3mm; }"}</style>
+      <TicketSlip order={order} />
+    </div>,
+    document.body,
+  );
+}
+
+/** The order as it prints: with prices, for the kitchen and the counter alike. */
+function TicketSlip({ order }: { order: Order }) {
+  const { t, locale } = useI18n();
+  const shop = useShop();
+  const info = shop.snapshot?.shop;
+  const printed = printedOrder(order);
+  const payment = paymentLabel(order, t);
+  const name = (en: string, zh: string) => primaryName(en, zh, locale);
+  const other = (en: string, zh: string) => secondaryName(en, zh, locale);
+
+  return (
+    <article className="ticket">
+      {info?.name || info?.nameZh ? (
+        <header className="ticket-head">
+          <p className="ticket-shop">{info.name || info.nameZh}</p>
+          {info.name && info.nameZh ? <p>{info.nameZh}</p> : null}
+        </header>
+      ) : null}
+      <p className="ticket-row ticket-big">
+        <span data-testid="ticket-number">{orderLabel(order.number, t("numberWaiting"))}</span>
+        <span className="ticket-end" data-testid="ticket-fulfilment">
+          {fulfilmentLabel(order, t)}
+        </span>
+      </p>
+      <p className="ticket-row">
+        <span>{formatStamp(new Date(order.createdAt))}</span>
+        <span className="ticket-end">{t(order.source === "online" ? "sourceOnline" : order.source === "phone" ? "sourcePhone" : "sourceCounter")}</span>
+      </p>
+      {order.customerName ? (
+        <p className="ticket-name" data-testid="ticket-name">
+          {order.customerName}
+        </p>
+      ) : null}
+      {printed.address ? <p data-testid="ticket-address">{printed.address}</p> : null}
+      {printed.phone ? <p data-testid="ticket-phone">{printed.phone}</p> : null}
+      <hr />
+      <ul className="ticket-lines">
+        {printed.lines.map((line) => (
+          <li key={line.key} className="ticket-line" data-testid="ticket-line">
+            <span className="ticket-num">{line.number}</span>
+            <span>
+              {name(line.nameEn, line.nameZh)}
+              {other(line.nameEn, line.nameZh) ? <span className="ticket-other"> {other(line.nameEn, line.nameZh)}</span> : null}
+            </span>
+            <span className="ticket-qty">×{line.qty}</span>
+            <span className="ticket-end">{formatPence(line.totalPence)}</span>
+            {line.parts.map((part, index) => (
+              <span key={`p${index}`} className="ticket-sub">
+                · {part.qty > 1 ? `${part.qty}× ` : ""}
+                {name(part.nameEn, part.nameZh)}
+              </span>
+            ))}
+            {line.details.map((detail, index) => (
+              <span key={`d${index}`} className="ticket-sub">
+                {detail.addon ? "+ " : "· "}
+                {name(detail.nameEn, detail.nameZh)}
+              </span>
+            ))}
+          </li>
+        ))}
+      </ul>
+      {order.notes ? (
+        <>
+          <hr />
+          <p className="ticket-note" data-testid="ticket-note">
+            {t("editNote")}: {order.notes}
+          </p>
+        </>
+      ) : null}
+      <hr />
+      {printed.charges.map((charge) => (
+        <p key={charge.id} className="ticket-row">
+          <span>
+            {name(charge.nameEn, charge.nameZh)}
+            {charge.rate ? ` ${charge.rate}` : ""}
+          </span>
+          <span className="ticket-end">{charge.amount}</span>
+        </p>
+      ))}
+      {printed.deliveryFeePence ? (
+        <p className="ticket-row">
+          <span>{t("printDeliveryFee")}</span>
+          <span className="ticket-end">{formatPence(printed.deliveryFeePence)}</span>
+        </p>
+      ) : null}
+      <p className="ticket-row ticket-total">
+        <span>{t("tillTotal")}</span>
+        <span className="ticket-end" data-testid="ticket-total">
+          {formatPence(printed.totalPence)}
+        </span>
+      </p>
+      {printed.paid === null ? null : (
+        <p className="ticket-paid" data-testid="ticket-paid" data-paid={printed.paid ? "true" : "false"}>
+          {printed.paid ? payment?.text : printed.cashOnDelivery ? `${t("newOrderNotPaid")} · ${t("paymentCashOnDelivery")}` : t("newOrderNotPaid")}
+        </p>
+      )}
+    </article>
+  );
+}
+
+/** Print, on an order's docket: on the board, in the list and on its own page. */
+export function PrintButton({ order, className = "" }: { order: Order; className?: string }) {
+  const { t } = useI18n();
+  return (
+    <button
+      type="button"
+      className={`inline-flex min-h-control cursor-pointer items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline ${className}`}
+      onClick={() => printOrder(order)}
+      data-testid="docket-print"
+    >
+      {t("print")}
+    </button>
+  );
+}
+
+/**
+ * This device prints the orders accepted on it, or stops: beside the
+ * new-order sound's mute on the Orders page, and like it, kept on the device.
+ */
+export function PrintOnAcceptToggle({ className = "" }: { className?: string }) {
+  const { t } = useI18n();
+  const shop = useShop();
+  const on = shop.persisted.printOnAccept;
+  return (
+    <IconButton
+      label={t(on ? "printOnAcceptTurnOff" : "printOnAcceptTurnOn")}
+      aria-pressed={on}
+      className={`shrink-0 ${on ? "border-ink bg-ink text-paper" : "text-ink-soft"} ${className}`}
+      onClick={() => writePersisted({ printOnAccept: !on })}
+      data-testid="print-on-accept"
+      data-on={on ? "true" : "false"}
+    >
+      <svg viewBox="0 0 24 24" className="size-5" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M7 9V4h10v5" />
+        <rect x="4" y="9" width="16" height="7" rx="1" />
+        <path d="M7 14h10v6H7z" />
+        {on ? null : <path d="M3 3l18 18" />}
+      </svg>
+    </IconButton>
+  );
+}

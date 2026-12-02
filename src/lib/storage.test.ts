@@ -103,6 +103,13 @@ describe("what a device saved before DAN-93", () => {
     expect("sounds" in saved).toBe(false);
   });
 
+  it("prints on accept only once this device is switched to (DAN-107)", async () => {
+    const storage = await import("./storage");
+    expect(storage.getSnapshot().printOnAccept).toBe(false);
+    expect(storage.normalizePersisted({ printOnAccept: true }).printOnAccept).toBe(true);
+    expect(storage.normalizePersisted({ printOnAccept: "yes" }).printOnAccept).toBe(false);
+  });
+
   it("reads a support tab's old view lock as locked to the orders board", async () => {
     tab.kept.set("dan.support", JSON.stringify({ session: { ...session("theirs"), support: { endsAt: "2026-11-30T12:30:00Z" } }, saved: { focus: { position: "pass" } } }));
     const storage = await import("./storage");

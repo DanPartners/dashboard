@@ -18,6 +18,12 @@ export type Persisted = {
   soundMuted: boolean;
   /** How this device shows the Orders page: the board, or the list. */
   ordersLayout: "board" | "list";
+  /**
+   * This device prints the orders accepted on it (DAN-107): Accept on the
+   * board, a New order moved on from its own page, and a manual order placed
+   * here. Off until switched on.
+   */
+  printOnAccept: boolean;
 };
 
 export const STORAGE_KEY = "dan.v1";
@@ -38,6 +44,7 @@ export const EMPTY_PERSISTED: Persisted = {
   orderingAddress: null,
   soundMuted: false,
   ordersLayout: "board",
+  printOnAccept: false,
 };
 
 const listeners = new Set<() => void>();
@@ -129,6 +136,7 @@ export function normalizePersisted(value: unknown): Persisted {
     orderingAddress: typeof record.orderingAddress === "string" && record.orderingAddress.length <= 200 ? record.orderingAddress : null,
     soundMuted: record.soundMuted === true,
     ordersLayout: record.ordersLayout === "list" ? "list" : "board",
+    printOnAccept: record.printOnAccept === true,
   };
 }
 
