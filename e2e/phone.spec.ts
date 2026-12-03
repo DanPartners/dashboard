@@ -3,11 +3,11 @@ import { cloudShopOn, cloudShopSkip, demoOn, demoSkip, openAsVisitor, ownerShop 
 
 /**
  * The dashboard on a phone, used as an ordering device (RK, 1 Dec 2026:
- * DAN-78, DAN-80). No header; the corner holds the connection, focus mode
- * and full screen; the Orders page starts with one thin row and Create order
- * floats; a new order is two pages, and asks the customer nothing. The first
- * two on a demo shop, as its visitor (DAN-111); New order on a shop of the
- * spec's own, as its owner (e2e/cloud-shop.ts).
+ * DAN-78, DAN-80). No header; the corner holds the connection and focus
+ * mode; the Orders page starts with one thin row and Create order floats; a
+ * new order is two pages, and asks the customer nothing. The first two on a
+ * demo shop, as its visitor (DAN-111); New order on a shop of the spec's
+ * own, as its owner (e2e/cloud-shop.ts).
  */
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -16,7 +16,7 @@ async function expectFits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 }
 
-test("a phone has no header: the corner holds the connection, focus mode and full screen", async ({ page }) => {
+test("a phone has no header: the corner holds the connection and focus mode", async ({ page }) => {
   test.skip(!demoOn, demoSkip);
   await openAsVisitor(page);
   // The header went, to give the row to the page (DAN-78).
@@ -25,9 +25,9 @@ test("a phone has no header: the corner holds the connection, focus mode and ful
   const box = (await corner.boundingBox())!;
   expect(box.x + box.width).toBeGreaterThan(380);
   expect(box.y).toBeLessThan(16);
-  // No wider than the room the page's titles leave for it (--corner, 9.5rem on a phone).
-  expect(box.width).toBeLessThanOrEqual(152);
-  expect(await page.evaluate(() => getComputedStyle(document.querySelector("[data-testid='corner-tools']")!).getPropertyValue("--corner").trim())).toBe("9.5rem");
+  // No wider than the room the page's titles leave for it (--corner, 7rem on a phone).
+  expect(box.width).toBeLessThanOrEqual(112);
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector("[data-testid='corner-tools']")!).getPropertyValue("--corner").trim())).toBe("7rem");
   await expect(corner.getByTestId("connection-status")).toContainText("Demo");
   // The page's title keeps clear of it.
   const title = (await page.getByRole("heading", { name: "Orders" }).boundingBox())!;
@@ -36,18 +36,10 @@ test("a phone has no header: the corner holds the connection, focus mode and ful
 
   // Focus mode is here, and nowhere else: not in the side menu, not under More.
   await expect(page.getByTestId("focus-button")).toHaveCount(1);
+  await expect(page.getByTestId("fullscreen-button")).toHaveCount(0);
   await corner.getByTestId("focus-button").click();
   await expect(page.getByTestId("focus-dialog")).toBeVisible();
   await page.keyboard.press("Escape");
-
-  // Full screen is the browser's own: the button enters it, then leaves it.
-  const full = corner.getByTestId("fullscreen-button");
-  await expect(full).toHaveAttribute("aria-pressed", "false");
-  await full.click();
-  await expect(full).toHaveAttribute("aria-pressed", "true");
-  expect(await page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
-  await full.click();
-  await expect(full).toHaveAttribute("aria-pressed", "false");
 
   // Whose counter it is, now that no header says so: under More.
   await page.getByRole("navigation", { name: "Dan" }).last().getByRole("button", { name: /^More/ }).click();

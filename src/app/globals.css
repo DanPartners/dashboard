@@ -369,9 +369,9 @@ textarea {
 }
 
 /*
- * A locked tablet (focus mode): no pull-to-refresh or bounce, which would
- * reload it out of full screen, and no text selection or copy menu when a
- * ticket is pressed. The till's fields still take typing.
+ * A locked tablet (focus mode): no pull-to-refresh or bounce, and no text
+ * selection or copy menu when a ticket is pressed. The till's fields still
+ * take typing.
  */
 html[data-focus] {
   overscroll-behavior: none;

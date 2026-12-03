@@ -2,14 +2,12 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { enterFullscreen, exitFullscreen, fullscreenAvailable, focusRoute, type Focus } from "@/lib/focus";
+import { focusRoute, type Focus } from "@/lib/focus";
 import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { writePersisted } from "@/lib/storage";
-import { useIsFullscreen } from "@/lib/use-fullscreen";
 import type { Session } from "@/lib/types";
 import { ConnectionStatus } from "./connection-status";
-import { Button } from "./ui";
 
 /** How long the lock must be held to leave focus mode. */
 export const HOLD_MS = 3000;
@@ -24,7 +22,6 @@ export function FocusFrame({ session, focus, children }: { session: Session; foc
   const shop = useShop();
   const pathname = usePathname();
   const router = useRouter();
-  const fullscreen = useIsFullscreen();
   const route = focusRoute(focus);
   // What the page is locked to, for the touch rules in globals.css and for tests: till or board.
   const position = focus.position;
@@ -52,14 +49,6 @@ export function FocusFrame({ session, focus, children }: { session: Session; foc
           <span className="text-ink-soft"> · {t("focusHold")}</span>
         </p>
         <div className="order-1 ml-auto flex shrink-0 items-center gap-3 sm:order-2">
-          {!fullscreen && fullscreenAvailable() ? (
-            <Button variant="line" className="min-h-control px-3 text-base" onClick={enterFullscreen} data-testid="focus-fullscreen" aria-label={t("focusFullscreen")}>
-              <svg viewBox="0 0 24 24" className="size-5" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
-              </svg>
-              <span className="hidden sm:inline">{t("focusFullscreen")}</span>
-            </Button>
-          ) : null}
           <ConnectionStatus session={session} compact />
           <HoldToUnlock />
         </div>
@@ -97,7 +86,6 @@ function HoldToUnlock() {
     setHint(false);
     timer.current = window.setTimeout(() => {
       setHolding(false);
-      exitFullscreen();
       writePersisted({ focus: null });
       router.replace("/shop/orders");
     }, HOLD_MS);
