@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { boardOrders, cloud, cloudShopOn, cloudShopSkip, counterOrder, customerOrder, makeCloudShop, openAsOwner } from "./cloud-shop";
+import { boardOrders, cloud, cloudShopOn, cloudShopSkip, counterOrder, customerOrder, makeCloudShop, openAsOwner, paidCardOrder } from "./cloud-shop";
 
 /*
  * The one board every shop has (RK, 3 Dec 2026, DAN-118): New, Preparing,
@@ -62,4 +62,55 @@ test("on a phone New's tab counts both, and To pay sits above Paid", async ({ pa
   await expect(toPay.locator("article", { hasText: `#${first}` })).toBeVisible();
   const [above, below] = await Promise.all([toPay.boundingBox(), paid.boundingBox()]);
   expect(above!.y + above!.height).toBeLessThanOrEqual(below!.y);
+});
+
+test("below 1536px wide To pay sits above Paid in one column; from 1536px they sit side by side", async ({ page }) => {
+  // A tablet beside the sidebar first: New is one column wide, like the others.
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const shop = await makeCloudShop(page.request, "board-widths");
+  const toPayOrder = await customerOrder(page.request, shop.address, { name: "To Pay Customer" });
+  await paidCardOrder(page.request, shop, "Card Customer", [{ number: 81, qty: 1 }]);
+  await counterOrder(page.request, shop);
+  await openAsOwner(page, shop);
+
+  const columns = page.getByTestId("board-columns");
+  const newColumn = page.locator("section[data-column='new']");
+  const preparing = page.locator("section[data-column='preparing']");
+  const toPay = newColumn.locator("[data-split='to_pay']");
+  const paid = newColumn.locator("[data-split='paid']");
+  await expect(toPay.locator("article", { hasText: `#${toPayOrder}` })).toBeVisible();
+  await expect(paid.locator("article", { hasText: "Card Customer" })).toBeVisible();
+  await expect(preparing.locator("article")).toHaveCount(1);
+
+  const layout = async () => {
+    const [n, p, a, b, docket] = await Promise.all([newColumn.boundingBox(), preparing.boundingBox(), toPay.boundingBox(), paid.boundingBox(), page.locator("article[data-order-id]").first().boundingBox()]);
+    return { newWidth: n!.width, preparingWidth: p!.width, toPay: a!, paid: b!, docketWidth: docket!.width };
+  };
+  const scrollsSideways = () => columns.evaluate((element) => element.scrollWidth > element.clientWidth + 1);
+
+  for (const width of [1024, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(async () => {
+      const { newWidth, preparingWidth, toPay: above, paid: below, docketWidth } = await layout();
+      expect(Math.abs(newWidth - preparingWidth)).toBeLessThanOrEqual(2);
+      expect(above.y + above.height).toBeLessThanOrEqual(below.y);
+      expect(Math.abs(above.x - below.x)).toBeLessThanOrEqual(1);
+      // Room to read a docket, with no sideways scroll.
+      expect(docketWidth).toBeGreaterThanOrEqual(160);
+    }).toPass();
+    expect(await scrollsSideways()).toBe(false);
+    await page.screenshot({ path: test.info().outputPath(`board-${width}.png`) });
+  }
+
+  // A wide screen: New is two columns wide, To pay and Paid side by side.
+  await page.setViewportSize({ width: 1536, height: 900 });
+  await expect(async () => {
+    const { newWidth, preparingWidth, toPay: left, paid: right, docketWidth } = await layout();
+    expect(newWidth).toBeGreaterThan(preparingWidth * 2);
+    expect(Math.abs(left.y - right.y)).toBeLessThanOrEqual(1);
+    expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
+    expect(docketWidth).toBeGreaterThanOrEqual(200);
+  }).toPass();
+  expect(await scrollsSideways()).toBe(false);
+  await page.screenshot({ path: test.info().outputPath("board-1536.png") });
 });

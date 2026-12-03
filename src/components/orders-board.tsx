@@ -226,13 +226,16 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
       </div>
 
       {/*
-        New takes two tracks, To pay and Paid side by side (RK, 3 Dec 2026, DAN-118); the other
-        columns one each, with closer gaps below a wide screen. Never narrower than a docket can be read: it scrolls sideways instead.
+        A track per column. From 1536px wide, New takes two, To pay and Paid side by side (RK, 3 Dec
+        2026, DAN-118); below that, on a tablet or a small laptop beside the sidebar, To pay sits above
+        Paid in one track, so every docket keeps room to be read. Closer gaps below a wide screen.
+        Never narrower than a docket can be read: it scrolls sideways instead.
       */}
       <div
         ref={columnsRef}
-        className="relative gap-6 md:grid md:gap-4 md:overflow-x-auto xl:gap-6"
-        style={{ gridTemplateColumns: `repeat(${board.columns.length + (board.columns.some(isIncoming) ? 1 : 0)}, minmax(8rem, 1fr))` }}
+        className="relative gap-6 md:grid md:grid-cols-[repeat(var(--columns),minmax(8rem,1fr))] md:gap-4 md:overflow-x-auto xl:gap-6 2xl:grid-cols-[repeat(var(--columns-wide),minmax(8rem,1fr))]"
+        style={{ "--columns": board.columns.length, "--columns-wide": board.columns.length + (board.columns.some(isIncoming) ? 1 : 0) } as React.CSSProperties}
+        data-testid="board-columns"
       >
         {board.columns.map((column) => {
           const list = inColumn(column.id).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
@@ -253,7 +256,7 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
           return (
             <section
               key={column.id}
-              className={`${focus === column.id ? "" : "hidden md:block"} ${split ? "md:col-span-2" : ""}`}
+              className={`${focus === column.id ? "" : "hidden md:block"} ${split ? "2xl:col-span-2" : ""}`}
               aria-label={columnName(column, locale)}
               data-column={column.id}
             >
@@ -268,8 +271,8 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
                 </span>
               </div>
               {split ? (
-                // To pay, then Paid: stacked on a phone, side by side beside the other columns.
-                <div className="grid gap-6 md:grid-cols-2 md:gap-4 xl:gap-6">
+                // To pay, then Paid: stacked below 1536px wide, side by side from there.
+                <div className="grid gap-6 2xl:grid-cols-2">
                   {(["to_pay", "paid"] as const).map((part) => {
                     const here = list.filter((order) => isToPay(order) === (part === "to_pay"));
                     return (
