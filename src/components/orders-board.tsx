@@ -28,6 +28,7 @@ import { PaidDifference } from "./paid-difference";
 import { RefundFailures, RefundNote } from "./refund-note";
 import { CREATE_ORDER_ROUTE } from "@/lib/focus";
 import { writePersisted } from "@/lib/storage";
+import { crossfade } from "@/lib/crossfade";
 
 /**
  * The Orders page: every order, as the board or as a list (kept per device),
@@ -56,6 +57,13 @@ export function OrdersScreen() {
   );
   // New order is always there: the till switch is gone (DAN-91).
 
+  // Board or list: the one crossfades into the other (DAN-113).
+  const view = useRef<HTMLDivElement>(null);
+  const choose = (choice: "board" | "list") => {
+    if (choice === layout) return;
+    crossfade(view.current, () => writePersisted({ ordersLayout: choice }));
+  };
+
   // Board or list on a phone: two icons, so the columns have the rest of the row.
   const iconToggle = (
     <Segmented label={t("ordersLayout")} className="shrink-0">
@@ -66,7 +74,7 @@ export function OrdersScreen() {
           aria-label={t(choice === "board" ? "ordersBoard" : "ordersList")}
           title={t(choice === "board" ? "ordersBoard" : "ordersList")}
           className="grid size-control place-content-center px-0"
-          onClick={() => writePersisted({ ordersLayout: choice })}
+          onClick={() => choose(choice)}
           data-testid={`orders-layout-icon-${choice}`}
         >
           {choice === "board" ? <Kanban className="size-5" aria-hidden /> : <List className="size-5" aria-hidden />}
@@ -83,7 +91,7 @@ export function OrdersScreen() {
         <div className="mb-5 hidden flex-wrap items-center justify-between gap-3 md:flex">
           <Segmented label={t("ordersLayout")}>
             {(["board", "list"] as const).map((choice) => (
-              <Segment key={choice} pressed={layout === choice} className="min-w-20" onClick={() => writePersisted({ ordersLayout: choice })} data-testid={`orders-layout-${choice}`}>
+              <Segment key={choice} pressed={layout === choice} className="min-w-20" onClick={() => choose(choice)} data-testid={`orders-layout-${choice}`}>
                 {t(choice === "board" ? "ordersBoard" : "ordersList")}
               </Segment>
             ))}
@@ -107,25 +115,28 @@ export function OrdersScreen() {
       <AwaitingTransfers />
       {/* Every order, cancelled ones included: that is where a refund fails. */}
       <RefundFailures orders={shop.snapshot?.orders ?? []} />
-      {/* On a phone the list has the two icons above it; the board takes them into its own row of tabs. */}
-      {layout === "list" && !locked ? (
-        <div className="mb-3 flex gap-1 md:hidden">
-          {iconToggle}
-          {deviceToggles}
-        </div>
-      ) : null}
-      {layout === "list" ? (
-        <OrdersList />
-      ) : (
-        <OrdersBoard
-          lead={
-            <>
-              {locked ? null : iconToggle}
-              {deviceToggles}
-            </>
-          }
-        />
-      )}
+      {/* What crosses over when Board or List is chosen (DAN-113): the top row stays as it is. */}
+      <div ref={view}>
+        {/* On a phone the list has the two icons above it; the board takes them into its own row of tabs. */}
+        {layout === "list" && !locked ? (
+          <div className="mb-3 flex gap-1 md:hidden">
+            {iconToggle}
+            {deviceToggles}
+          </div>
+        ) : null}
+        {layout === "list" ? (
+          <OrdersList />
+        ) : (
+          <OrdersBoard
+            lead={
+              <>
+                {locked ? null : iconToggle}
+                {deviceToggles}
+              </>
+            }
+          />
+        )}
+      </div>
       {/* On a phone, Create order floats in the thumb's corner, above the bottom bar. */}
       {!locked ? (
         <Link

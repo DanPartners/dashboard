@@ -86,6 +86,33 @@ function inputOf(order: Order, draft: Draft, explicit: boolean): OrderEditInput 
 
 const FIELD_LABEL: Record<string, CopyKey> = { customerName: "editName", phone: "editPhone", address: "editAddress", notes: "editNote", table: "table", column: "moveColumn", addons: "editAddons" };
 
+function BackToOrders() {
+  const { t } = useI18n();
+  return (
+    <p className="mb-5">
+      <Link href="/shop/orders" className="inline-flex min-h-control items-center font-display text-ink-soft underline">
+        ← {t("createBack")}
+      </Link>
+    </p>
+  );
+}
+
+/**
+ * The order page before its order is here: its title, the way back, and what
+ * is happening. It is also the page while its address is read, so opening an
+ * order never shows an empty page (DAN-113).
+ */
+export function OrderWaiting({ children }: { children?: React.ReactNode }) {
+  const { t } = useI18n();
+  return (
+    <div>
+      <PageTitle className="mb-4" title={t("orderTitle")} />
+      <BackToOrders />
+      {children ?? <p className="text-ink-soft">{t("orderLoading")}</p>}
+    </div>
+  );
+}
+
 /**
  * One order on its own page. The owner can change its details and items and
  * move the ticket to any column; every change is recorded, and the record is
@@ -134,27 +161,17 @@ export function OrderScreen({ id }: { id: string }) {
 
   const mine = fetched?.id === id ? fetched : null;
   const order = live ?? mine?.order ?? null;
-  const back = (
-    <p className="mb-5">
-      <Link href="/shop/orders" className="inline-flex min-h-control items-center font-display text-ink-soft underline">
-        ← {t("createBack")}
-      </Link>
-    </p>
-  );
+  const back = <BackToOrders />;
 
   if (!order) {
-    return (
-      <div>
-        <PageTitle className="mb-4" title={t("orderTitle")} />
-        {back}
-        {mine ? (
-          <p className="notice" role="alert" data-testid="order-missing">
-            {mine.error || t("orderMissing")}
-          </p>
-        ) : (
-          <p className="text-ink-soft">{t("orderLoading")}</p>
-        )}
-      </div>
+    return mine ? (
+      <OrderWaiting>
+        <p className="notice" role="alert" data-testid="order-missing">
+          {mine.error || t("orderMissing")}
+        </p>
+      </OrderWaiting>
+    ) : (
+      <OrderWaiting />
     );
   }
 

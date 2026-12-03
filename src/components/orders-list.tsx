@@ -10,6 +10,8 @@ import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { useTapGuard } from "@/lib/tap-guard";
 import { useBoardColour } from "@/lib/use-board-colour";
+import { usePresence } from "@/lib/use-presence";
+import { Collapse } from "@/stageshow/kit/motion/Collapse";
 import type { Order } from "@/lib/types";
 import { Docket } from "./orders-board";
 import { Button, Toggle } from "./ui";
@@ -94,6 +96,9 @@ export function OrdersList() {
     return which === "to_pay" ? shown.filter(isToPay) : shown;
   }, [current?.rows, live, which]);
 
+  // A new order opens its row's space, and one that leaves the list folds its space shut (DAN-113).
+  const shownRows = usePresence(rows, orderId, key, Boolean(current));
+
   const more = () => {
     if (!current?.next || loadingMore) return;
     setLoadingMore(true);
@@ -160,14 +165,17 @@ export function OrdersList() {
         <span>{t("listColPayment")}</span>
         <span className="text-right">{t("listColTotal")}</span>
       </div>
-      <ul className="divide-y divide-rule border-b border-rule" aria-busy={!current} data-testid="list-rows">
-        {rows.map((order) => (
+      {/* Each row draws its own rule, so a row folding away takes its line with it. */}
+      <ul aria-busy={!current} data-testid="list-rows">
+        {shownRows.map(({ item: order, arriving, leaving }) => (
           <Row
             key={order.id}
             order={order}
             board={board}
             now={now}
-            open={open === order.id}
+            open={!leaving && open === order.id}
+            arriving={arriving}
+            leaving={leaving}
             onToggle={() => setOpen(open === order.id ? null : order.id)}
             guard={guard}
             onError={setCardError}
@@ -201,11 +209,15 @@ export function OrdersList() {
 
 }
 
+const orderId = (order: Order) => order.id;
+
 function Row({
   order,
   board,
   now,
   open,
+  arriving,
+  leaving,
   onToggle,
   guard,
   onError,
@@ -214,10 +226,27 @@ function Row({
   board: Board;
   now: Date;
   open: boolean;
+  /** New to a list already on show: it opens its space as it comes in. */
+  arriving: boolean;
+  /** Gone from the list: it stays where it was while its space folds shut. */
+  leaving: boolean;
   onToggle: () => void;
   guard: ReturnType<typeof useTapGuard>;
   onError: (message: string | null) => void;
 }) {
+  // An arriving row is drawn shut first, then opens on the next frames.
+  const [entered, setEntered] = useState(!arriving);
+  useEffect(() => {
+    if (entered) return;
+    let second = 0;
+    const first = window.requestAnimationFrame(() => {
+      second = window.requestAnimationFrame(() => setEntered(true));
+    });
+    return () => {
+      window.cancelAnimationFrame(first);
+      window.cancelAnimationFrame(second);
+    };
+  }, [entered]);
   const { t, locale } = useI18n();
   const shop = useShop();
   const shown = useBoardColour();
@@ -233,46 +262,53 @@ function Row({
   const takenBy = takenByName(order, shop.persisted.session?.staff);
 
   return (
-    <li data-testid="list-row" data-order={order.id} data-status={order.status}>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className={`grid min-h-control w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 px-2 py-3 text-left hover:bg-paper-deep active:bg-paper-deep md:gap-3 ${COLUMNS} ${order.status === "cancelled" ? "text-ink-soft" : ""}`}
-      >
-        <span className={`type-sub leading-none ${order.status === "cancelled" ? "line-through" : ""}`} data-testid="list-number">
-          {number}
-        </span>
-        <span className="order-4 col-span-3 text-sm text-ink-soft md:order-none md:col-span-1 md:text-base md:text-ink" data-testid="list-time">
-          {time}
-        </span>
-        <span className="order-5 col-span-3 min-w-0 truncate text-sm md:order-none md:col-span-1 md:text-base" data-testid="list-customer">
-          {customer || <span className="text-ink-soft">{t("listNoCustomer")}</span>}
-        </span>
-        <span className="order-6 col-span-3 min-w-0 truncate text-sm text-ink-soft md:order-none md:col-span-1 md:text-base md:text-ink">
-          {type}
-          <span className="ml-2 text-sm text-ink-soft">{source}</span>
-          {/* Who took it, unless it was whoever is signed in (DAN-94). */}
-          {takenBy ? (
-            <span className="ml-2 text-sm text-ink-soft" data-testid="list-taken-by">
-              · {takenBy}
+    <li data-testid={leaving ? "list-row-leaving" : "list-row"} data-order={order.id} data-status={order.status} inert={leaving || undefined}>
+      <Collapse open={entered && !leaving}>
+        <div className="border-b border-rule">
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={onToggle}
+            className={`grid min-h-control w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 px-2 py-3 text-left hover:bg-paper-deep active:bg-paper-deep md:gap-3 ${COLUMNS} ${order.status === "cancelled" ? "text-ink-soft" : ""}`}
+          >
+            <span className={`type-sub leading-none ${order.status === "cancelled" ? "line-through" : ""}`} data-testid="list-number">
+              {number}
             </span>
-          ) : null}
-        </span>
-        <span className="order-2 min-w-0 truncate md:order-none" data-testid="list-where">
-          <span className="mr-2 inline-block size-2.5 align-middle" style={{ backgroundColor: colour }} aria-hidden="true" />
-          {where}
-        </span>
-        <span className="order-7 col-span-3 min-w-0 truncate text-sm text-ink-soft md:order-none md:col-span-1">{payment}</span>
-        <span className="order-3 text-right font-display md:order-none" data-testid="list-total">
-          {formatPence(order.totalPence)}
-        </span>
-      </button>
-      {open ? (
-        <div className="max-w-md px-2 pb-4" data-testid="list-docket">
-          <Docket order={order} board={board} colour={colour === "transparent" ? "var(--color-rule)" : colour} now={now.getTime()} rewardReady={false} locked={false} guard={guard} onError={onError} />
+            <span className="order-4 col-span-3 text-sm text-ink-soft md:order-none md:col-span-1 md:text-base md:text-ink" data-testid="list-time">
+              {time}
+            </span>
+            <span className="order-5 col-span-3 min-w-0 truncate text-sm md:order-none md:col-span-1 md:text-base" data-testid="list-customer">
+              {customer || <span className="text-ink-soft">{t("listNoCustomer")}</span>}
+            </span>
+            <span className="order-6 col-span-3 min-w-0 truncate text-sm text-ink-soft md:order-none md:col-span-1 md:text-base md:text-ink">
+              {type}
+              <span className="ml-2 text-sm text-ink-soft">{source}</span>
+              {/* Who took it, unless it was whoever is signed in (DAN-94). */}
+              {takenBy ? (
+                <span className="ml-2 text-sm text-ink-soft" data-testid="list-taken-by">
+                  · {takenBy}
+                </span>
+              ) : null}
+            </span>
+            <span className="order-2 min-w-0 truncate md:order-none" data-testid="list-where">
+              <span className="mr-2 inline-block size-2.5 align-middle" style={{ backgroundColor: colour }} aria-hidden="true" />
+              {where}
+            </span>
+            <span className="order-7 col-span-3 min-w-0 truncate text-sm text-ink-soft md:order-none md:col-span-1">{payment}</span>
+            <span className="order-3 text-right font-display md:order-none" data-testid="list-total">
+              {formatPence(order.totalPence)}
+            </span>
+          </button>
+          {/* The docket arrives whole from just above, and the rows below move down for it. */}
+          <Collapse open={open} reveal="drop">
+            {open ? (
+              <div className="max-w-md px-2 pb-4" data-testid="list-docket">
+                <Docket order={order} board={board} colour={colour === "transparent" ? "var(--color-rule)" : colour} now={now.getTime()} rewardReady={false} locked={false} guard={guard} onError={onError} />
+              </div>
+            ) : null}
+          </Collapse>
         </div>
-      ) : null}
+      </Collapse>
     </li>
   );
 }

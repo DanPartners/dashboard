@@ -4,13 +4,17 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 /**
  * How tickets move on a board (RK, 30 Nov 2026, DAN-57), after the website's
- * hero demo. Nothing pops:
+ * hero demo, at its pace since DAN-113 (the wiki's UI and motion standard).
+ * Nothing pops:
  *
- * - A ticket that changes column is one object on one trip: it travels from
- *   where it was to where it lands, while the tickets it leaves close up and
- *   the ones it joins make room, all in one motion.
- * - A new order drops in from just above as the tickets below move down.
- * - A ticket that leaves fades where it was as its neighbours close the gap.
+ * - A ticket that changes column is one object on one trip of about 0.9s:
+ *   lifted a little off the board with a warm shadow, set down again before
+ *   it lands. The tickets it leaves close up and the ones it joins make room
+ *   over 0.5s, so its space is open before it arrives.
+ * - A new order opens its space first (0.5s) and then is simply there,
+ *   dropping the last few pixels as it fades in.
+ * - A ticket that leaves for a column not on show moves off that way as its
+ *   neighbours close the gap.
  * - A column shown for the first time (the page opening, a column picked on a
  *   phone) brings its tickets in reading order, a short step apart.
  *
@@ -22,8 +26,17 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
  */
 const TRAVEL = "cubic-bezier(0.45, 0, 0.1, 1)";
 const ARRIVE = "cubic-bezier(0.25, 0.8, 0.25, 1)";
+/** A space opening or closing in a column, as the demo's Collapse. */
+const OPEN = "cubic-bezier(0.45, 0, 0.2, 1)";
+const OPEN_MS = 500;
+/** A new order shows once its space is mostly open: 0.36s in, over 0.18s. */
+const ARRIVAL_MS = 540;
+const ARRIVAL_SHOWS = 0.36 / 0.54;
+const LEAVE_MS = 320;
 const STEP_MS = 50;
 const MAX_STAGGER_MS = 300;
+/** The lift while a ticket is carried: the demo's, warm, gone before it lands. */
+const LIFT = "drop-shadow(0 14px 18px rgb(74 52 28 / 0.22))";
 
 type Seen = { x: number; y: number; width: number; height: number; column: string | null; clone: HTMLElement };
 
@@ -31,10 +44,10 @@ function reduced(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** How long a trip takes: a nudge is quick, a trip across the board a little longer. */
+/** How long a trip to another column takes: the next column 0.75s, across the board up to the demo's 0.9s. */
 export function travelMs(distance: number): number {
-  const far = Math.min(Math.max(distance, 0), 600) / 600;
-  return Math.round(220 + far * 130);
+  const far = Math.min(Math.max(distance, 0), 900) / 900;
+  return Math.round(750 + far * 150);
 }
 
 /** A copy of a ticket to fade out where it stood: no ids, no test hooks, not for assistive tech. */
@@ -63,10 +76,12 @@ export function useBoardTravel(root: RefObject<HTMLElement | null>): void {
     // Where the ticket is laid out, whatever is moving it at this moment: the
     // board is its offset parent, so these ignore every running animation.
     const laidOut = (el: HTMLElement) => ({ x: el.offsetLeft, y: el.offsetTop });
-    // Where it is drawn right now, in the same terms.
+    // Where it is drawn right now, in the same terms: by its centre, so a lift (a slight scale) does not shift it.
     const drawn = (el: HTMLElement) => {
       const rect = el.getBoundingClientRect();
-      return { x: rect.left - origin.left - board.clientLeft + board.scrollLeft, y: rect.top - origin.top - board.clientTop + board.scrollTop };
+      const left = rect.left + rect.width / 2 - el.offsetWidth / 2;
+      const top = rect.top + rect.height / 2 - el.offsetHeight / 2;
+      return { x: left - origin.left - board.clientLeft + board.scrollLeft, y: top - origin.top - board.clientTop + board.scrollTop };
     };
 
     const shownColumns = new Set<string>();
@@ -99,19 +114,26 @@ export function useBoardTravel(root: RefObject<HTMLElement | null>): void {
         // Crossing to another column, it passes over the tickets on its way.
         const crossing = Math.abs(dx) > 24;
         if (crossing) el.style.zIndex = "2";
-        const frames: Keyframe[] = [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }];
+        let trip: Animation;
         if (crossing) {
-          // Lifted off the board while it is carried, and set down again by the time it lands.
+          // Lifted off the board while it is carried, and set down again before it lands.
           const resting = getComputedStyle(el).filter;
           const base = resting === "none" ? "drop-shadow(0 0 0 rgb(0 0 0 / 0))" : resting;
-          frames[0].filter = base;
-          frames[1].filter = base;
-          frames.splice(1, 0, { filter: `${base} drop-shadow(0 10px 18px rgb(0 0 0 / 0.16))`, offset: 0.45 });
+          const lift = el.animate(
+            [
+              { scale: "1", filter: base },
+              { scale: "1.03", filter: `${base} ${LIFT}`, offset: 0.35 },
+              { scale: "1", filter: base, offset: 0.9 },
+              { scale: "1", filter: base },
+            ],
+            { duration: travelMs(Math.hypot(dx, dy)), easing: "ease-in-out" },
+          );
+          lift.id = "dan-travel";
+          trip = el.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }], { duration: travelMs(Math.hypot(dx, dy)), easing: TRAVEL });
+        } else {
+          // Making room, or closing up: the space opens or closes over half a second.
+          trip = el.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }], { duration: OPEN_MS, easing: OPEN });
         }
-        const trip = el.animate(frames, {
-          duration: travelMs(Math.hypot(dx, dy)),
-          easing: TRAVEL,
-        });
         trip.id = "dan-travel";
         const settle = () => {
           if (crossing) el.style.zIndex = "";
@@ -129,15 +151,15 @@ export function useBoardTravel(root: RefObject<HTMLElement | null>): void {
           { duration: 220, delay, easing: ARRIVE, fill: "backwards" },
         );
       } else {
-        // A new order: whole, from just above and over the others, as they make room.
+        // A new order: its space opens as the others make room, then it is there, whole, from just above.
         el.style.zIndex = "2";
         const drop = el.animate(
           [
-            { opacity: 0, transform: "translateY(-14px)" },
-            { opacity: 1, transform: "translateY(-8px)", offset: 0.35 },
+            { opacity: 0, transform: "translateY(-8px)" },
+            { opacity: 0, transform: "translateY(-8px)", offset: ARRIVAL_SHOWS },
             { opacity: 1, transform: "translateY(0)" },
           ],
-          { duration: 280, easing: ARRIVE },
+          { duration: ARRIVAL_MS, easing: ARRIVE },
         );
         const settle = () => {
           el.style.zIndex = "";
@@ -147,7 +169,8 @@ export function useBoardTravel(root: RefObject<HTMLElement | null>): void {
       }
     }
 
-    // Gone from a column still on show: fade where it stood, as the gap closes.
+    // Gone from a column still on show (to one that is not, or off the board):
+    // it moves off sideways, the way the columns run, as the gap closes.
     if (!still && !first.current) {
       for (const [id, before] of seen.current) {
         if (now.has(id) || before.column === null || !shownColumns.has(before.column)) continue;
@@ -165,10 +188,11 @@ export function useBoardTravel(root: RefObject<HTMLElement | null>): void {
         board.appendChild(ghost);
         const leave = ghost.animate(
           [
-            { opacity: 1, transform: "translateY(0)" },
-            { opacity: 0, transform: "translateY(-6px)" },
+            { opacity: 1, transform: "translateX(0)" },
+            { opacity: 1, transform: "translateX(12px)", offset: 0.4 },
+            { opacity: 0, transform: "translateX(32px)" },
           ],
-          { duration: 180, easing: "ease-out", fill: "forwards" },
+          { duration: LEAVE_MS, easing: TRAVEL, fill: "forwards" },
         );
         const remove = () => ghost.remove();
         leave.onfinish = remove;

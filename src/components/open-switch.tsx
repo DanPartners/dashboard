@@ -5,6 +5,7 @@ import { isDanError } from "@/lib/errors";
 import { formatClock } from "@/lib/format";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
+import { Collapse } from "@/stageshow/kit/motion/Collapse";
 import { Button, Switch } from "./ui";
 
 /**
@@ -69,33 +70,38 @@ export function ClosedBand() {
   const shop = useShop();
   const opening = useOpening();
   const [busy, setBusy] = useState(false);
-  if (!opening || opening.open) return null;
-  const at = opening.since ? formatClock(new Date(opening.since)) : null;
+  const closed = Boolean(opening && !opening.open);
+  const at = opening?.since ? formatClock(new Date(opening.since)) : null;
+  // It opens its space and the page below moves with it; opening the shop folds it away (DAN-113).
   return (
-    <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-rule bg-paper-deep py-2 pr-[calc(var(--corner)+0.75rem)] pl-3 md:pl-8" role="status" data-testid="closed-band" data-reason={opening.reason}>
-      <p className="min-w-0">
-        <span className="type-tag text-accent-ink">{t("shopClosed")}</span> <span>{t("closedBand")}</span>
-        {opening.reason === "no_dashboard" ? (
-          <span className="block type-hint text-ink-soft" data-testid="closed-why">
-            {t("closedByDan").replace("{time}", at ?? "")}
-          </span>
-        ) : null}
-      </p>
-      <Button
-        variant="accent"
-        disabled={busy}
-        data-testid="closed-band-open"
-        onClick={() => {
-          setBusy(true);
-          void shop
-            .setOpen(true)
-            .catch(() => undefined)
-            .finally(() => setBusy(false));
-        }}
-      >
-        {t("openShop")}
-      </Button>
-    </div>
+    <Collapse open={closed} className="no-print">
+      {opening && closed ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule bg-paper-deep py-2 pr-[calc(var(--corner)+0.75rem)] pl-3 md:pl-8" role="status" data-testid="closed-band" data-reason={opening.reason}>
+          <p className="min-w-0">
+            <span className="type-tag text-accent-ink">{t("shopClosed")}</span> <span>{t("closedBand")}</span>
+            {opening.reason === "no_dashboard" ? (
+              <span className="block type-hint text-ink-soft" data-testid="closed-why">
+                {t("closedByDan").replace("{time}", at ?? "")}
+              </span>
+            ) : null}
+          </p>
+          <Button
+            variant="accent"
+            disabled={busy}
+            data-testid="closed-band-open"
+            onClick={() => {
+              setBusy(true);
+              void shop
+                .setOpen(true)
+                .catch(() => undefined)
+                .finally(() => setBusy(false));
+            }}
+          >
+            {t("openShop")}
+          </Button>
+        </div>
+      ) : null}
+    </Collapse>
   );
 }
 

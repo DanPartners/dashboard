@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, ViewTransition } from "react";
 import { FEATURES } from "@/lib/features";
 import { featureState, type ProFeature } from "@/lib/plans";
 import { formatStamp } from "@/lib/format";
@@ -230,41 +230,52 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
             <div className="absolute top-1.5 right-1.5 md:top-3 md:right-4">
               <CornerTools session={session} onFocus={() => setFocusOpen(true)} />
             </div>
+            {/*
+              A new online order: a toast over the corner and the page's title,
+              where there is the least to tap, arriving whole from just above.
+              The page never moves for it (DAN-113, the hero demo's drop). It
+              leaves the same way, holding what it said until it has gone.
+            */}
+            <div className="pointer-events-none absolute inset-x-1.5 top-1.5 md:left-auto md:top-3 md:right-4 md:w-[26rem]">
+              <Collapse open={Boolean(shop.notice)} reveal="drop">
+                {shop.notice ? (
+                  <Link
+                    href={shop.notice.href ?? "/shop/orders"}
+                    className="pointer-events-auto flex min-h-control items-center gap-3 rounded-panel bg-paper-raised py-2 pr-4 pl-3.5 shadow-float"
+                    onClick={() => shop.dismissNotice()}
+                    data-testid="order-toast"
+                  >
+                    <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-accent" />
+                    <span className="shrink-0 type-tag text-accent-ink">{t("noticeOnline")}</span>
+                    <span className="shrink-0 type-sub tabular-nums">{shop.notice.title}</span>
+                    <span className="min-w-0 truncate text-ink-soft tabular-nums">{shop.notice.detail}</span>
+                  </Link>
+                ) : null}
+              </Collapse>
+            </div>
           </div>
         </div>
-
-        {/* A new online order: the band opens and closes its own height, so the page below glides rather than jumps (DAN-57). */}
-        <Collapse open={Boolean(shop.notice)} solid className="no-print">
-          {shop.notice ? (
-            <Link
-              href={shop.notice.href ?? "/shop/orders"}
-              className="flex items-baseline justify-between gap-4 border-b border-rule bg-accent py-3 pr-[calc(var(--corner)+0.75rem)] pl-3 text-on-accent md:pl-8"
-              onClick={() => shop.dismissNotice()}
-            >
-              <span className="type-tag">{t("noticeOnline")}</span>
-              <span className="type-sub tabular-nums">
-                {shop.notice.title}
-                <span className="ml-3 font-body text-base">{shop.notice.detail}</span>
-              </span>
-            </Link>
-          ) : null}
-        </Collapse>
 
         {/* While the shop is closed, every screen says so (DAN-88). */}
         <ClosedBand />
 
         {/* The live channel or a load could not reach the Dan cloud. */}
-        {shop.remoteError ? (
-          <div className="no-print flex items-center justify-between gap-4 border-b border-rule py-2 pr-[calc(var(--corner)+0.75rem)] pl-3 md:pl-8" role="alert">
-            <p>{t("serverDown")}</p>
-            <Button variant="line" onClick={() => void shop.retryRemote()}>
-              {t("retry")}
-            </Button>
-          </div>
-        ) : null}
+        <Collapse open={Boolean(shop.remoteError)} className="no-print">
+          {shop.remoteError ? (
+            <div className="flex items-center justify-between gap-4 border-b border-rule py-2 pr-[calc(var(--corner)+0.75rem)] pl-3 md:pl-8" role="alert">
+              <p>{t("serverDown")}</p>
+              <Button variant="line" onClick={() => void shop.retryRemote()}>
+                {t("retry")}
+              </Button>
+            </div>
+          ) : null}
+        </Collapse>
 
         <main id="main" className={`px-3 pt-2.5 pb-24 ${whole ? "md:px-4 md:pt-3 md:pb-4" : "md:px-8 md:pt-5 md:pb-10"}`}>
-          {children}
+          {/* A page change crossfades the body, the new page rising 8px (DAN-113); the frame around it simply changes. */}
+          <ViewTransition key={pathname} enter="dan-page" exit="dan-page" default="none">
+            {children}
+          </ViewTransition>
         </main>
 
         <nav

@@ -484,6 +484,57 @@ dialog.sheet:not([open])::backdrop {
 }
 
 /*
+ * A page change keeps the frame and crossfades the body (DAN-113): the old
+ * body fades as the new one fades in, rising 8px, over 200ms. The frame (the
+ * side menu, the bars, the corner) simply changes. Taps go straight through
+ * to the new page while it fades in: nothing waits for the motion. Used by
+ * the page's view transition in ShopFrame and by the Board/List switch
+ * (`crossfade` in src/lib/crossfade.ts).
+ */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+::view-transition-group(.dan-page) {
+  animation-duration: 200ms;
+  animation-timing-function: var(--ease-arrive);
+}
+
+::view-transition-old(.dan-page) {
+  animation: 200ms ease-out both dan-page-out;
+}
+
+::view-transition-new(.dan-page) {
+  animation: 200ms var(--ease-arrive) both dan-page-in;
+}
+
+@keyframes dan-page-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes dan-page-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/*
  * The torn edge from the icon, where the last stroke of 單 becomes a receipt.
  * .torn cuts the teeth; .torn-wrap draws the hairline that follows them.
  */

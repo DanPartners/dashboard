@@ -8,6 +8,7 @@ import { useShop } from "@/lib/shop-context";
 import { soundForArrival } from "@/lib/sound-queue";
 import { audioUnlocked, playSound, unlockAudio } from "@/lib/sounds";
 import { writePersisted } from "@/lib/storage";
+import { Collapse } from "@/stageshow/kit/motion/Collapse";
 import { IconButton } from "./ui";
 
 export type NewOrderSound = {
@@ -82,14 +83,20 @@ export function useNewOrderSound(): NewOrderSound {
   return { muted, unlocked, toggle };
 }
 
-/** One line, only while the sound is on and the browser has not allowed it yet. */
+/** One line, only while the sound is on and the browser has not allowed it yet. It opens and folds its own space (DAN-113). */
 export function NewOrderSoundNotice({ sound }: { sound: NewOrderSound }) {
   const { t } = useI18n();
-  if (sound.muted || sound.unlocked !== false) return null;
+  const show = !sound.muted && sound.unlocked === false;
   return (
-    <p className="mb-3 notice type-hint" role="status" data-testid="sounds-blocked">
-      {t("newOrderSoundBlocked")}
-    </p>
+    <Collapse open={show}>
+      {show ? (
+        <div className="pb-3">
+          <p className="notice type-hint" role="status" data-testid="sounds-blocked">
+            {t("newOrderSoundBlocked")}
+          </p>
+        </div>
+      ) : null}
+    </Collapse>
   );
 }
 
