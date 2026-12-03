@@ -115,9 +115,10 @@ export function takesAny(way: WayPayments): boolean {
 
 /** The payments of each way: as saved, or what the shop-wide switches say for every way (settings from before DAN-63). */
 export function byWay(settings: OrderingSettings): PaymentsByWay {
-  if (settings.payments) return settings.payments;
   const all: WayPayments = { inPerson: settings.payInPerson, card: settings.stripe, bankTransfer: settings.bankTransfer };
-  return { table: { ...all }, collection: { ...all }, delivery: { ...all } };
+  const ways = settings.payments ?? { table: { ...all }, collection: { ...all }, delivery: { ...all } };
+  // A delivery is paid online: cash on delivery is off (RK, 3 Dec 2026, DAN-118), as the cloud reads it.
+  return { ...ways, delivery: { ...ways.delivery, inPerson: false } };
 }
 
 /**

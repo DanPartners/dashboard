@@ -13,7 +13,7 @@ import { useTapGuard, type TapGuard } from "@/lib/tap-guard";
 import { useBoardColour } from "@/lib/use-board-colour";
 import { useBoardTravel } from "@/lib/use-board-travel";
 import { Roll } from "@/stageshow/kit/motion/Roll";
-import { backStep, columnGloss, columnName, columnOf, DEFAULT_BOARD, nextStep, type Board, type NextStep } from "@/lib/board";
+import { backStep, columnGloss, columnName, columnOf, DEFAULT_BOARD, nextStep, type Board, type BoardColumn, type NextStep } from "@/lib/board";
 import type { Order } from "@/lib/types";
 import { billLines, lineDetails } from "@/lib/ticket";
 import { lineSignature } from "@/lib/pricing";
@@ -225,15 +225,38 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
         </Segmented>
       </div>
 
+      {/*
+        New takes two tracks, To pay and Paid side by side (RK, 3 Dec 2026, DAN-118); the other
+        columns one each, with closer gaps below a wide screen. Never narrower than a docket can be read: it scrolls sideways instead.
+      */}
       <div
         ref={columnsRef}
-        className="relative gap-6 md:grid md:overflow-x-auto"
-        style={{ gridTemplateColumns: `repeat(${board.columns.length}, minmax(${board.columns.length > 4 ? "12.5rem" : "0"}, 1fr))` }}
+        className="relative gap-6 md:grid md:gap-4 md:overflow-x-auto xl:gap-6"
+        style={{ gridTemplateColumns: `repeat(${board.columns.length + (board.columns.some(isIncoming) ? 1 : 0)}, minmax(8rem, 1fr))` }}
       >
         {board.columns.map((column) => {
           const list = inColumn(column.id).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+          const docket = (order: Order) => (
+            <Docket
+              key={order.id}
+              order={order}
+              board={board}
+              colour={shown(column.colour)}
+              now={now}
+              rewardReady={customers.some((customer) => customer.id === phoneDigits(order.phone) && customer.stamps >= 10)}
+              locked={locked}
+              guard={guard}
+              onError={setCardError}
+            />
+          );
+          const split = isIncoming(column);
           return (
-            <section key={column.id} className={focus === column.id ? "" : "hidden md:block"} aria-label={columnName(column, locale)} data-column={column.id}>
+            <section
+              key={column.id}
+              className={`${focus === column.id ? "" : "hidden md:block"} ${split ? "md:col-span-2" : ""}`}
+              aria-label={columnName(column, locale)}
+              data-column={column.id}
+            >
               {/* Not on a phone: the tab above says the column and its count. A quiet rule: the colour is the tickets' (DAN-113). */}
               <div className="mb-3 hidden items-baseline justify-between border-b border-rule px-0.5 pb-2 md:flex">
                 <h2 className="type-sub leading-none">
@@ -244,22 +267,35 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
                   <Roll>{String(list.length)}</Roll>
                 </span>
               </div>
-              <div className="space-y-3">
-                {list.length === 0 ? <p className="arrive-late type-hint text-ink-soft">{t("emptyColumn")}</p> : null}
-                {list.map((order) => (
-                  <Docket
-                    key={order.id}
-                    order={order}
-                    board={board}
-                    colour={shown(column.colour)}
-                    now={now}
-                    rewardReady={customers.some((customer) => customer.id === phoneDigits(order.phone) && customer.stamps >= 10)}
-                    locked={locked}
-                    guard={guard}
-                    onError={setCardError}
-                  />
-                ))}
-              </div>
+              {split ? (
+                // To pay, then Paid: stacked on a phone, side by side beside the other columns.
+                <div className="grid gap-6 md:grid-cols-2 md:gap-4 xl:gap-6">
+                  {(["to_pay", "paid"] as const).map((part) => {
+                    const here = list.filter((order) => isToPay(order) === (part === "to_pay"));
+                    return (
+                      <div key={part} data-column={`${column.id}-${part}`} data-split={part} aria-label={t(part === "to_pay" ? "toPay" : "paidShort")} role="group">
+                        <div className="mb-3 flex items-baseline justify-between px-0.5">
+                          <h3 className="type-label text-ink-soft" data-testid="split-title">
+                            {t(part === "to_pay" ? "toPay" : "paidShort")}
+                          </h3>
+                          <span className="text-sm font-medium tabular-nums text-ink-soft" data-testid="split-count">
+                            <Roll>{String(here.length)}</Roll>
+                          </span>
+                        </div>
+                        <div className="space-y-3">
+                          {here.length === 0 ? <p className="arrive-late type-hint text-ink-soft">{t("emptyColumn")}</p> : null}
+                          {here.map(docket)}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {list.length === 0 ? <p className="arrive-late type-hint text-ink-soft">{t("emptyColumn")}</p> : null}
+                  {list.map(docket)}
+                </div>
+              )}
             </section>
           );
         })}
@@ -267,6 +303,9 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
     </div>
   );
 }
+
+/** The first column, split into To pay and Paid (DAN-118). */
+const isIncoming = (column: BoardColumn) => column.role === "incoming";
 
 /** One order as a docket: on the board, and under its row in the list. */
 export function Docket({

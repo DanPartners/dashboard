@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { boardOrders, cloudShopOn, cloudShopSkip, customerOrder, deliveryToo, makeCloudShop, openAsOwner, paidCardOrder, type CloudShop } from "./cloud-shop";
+import crypto from "node:crypto";
+import { boardOrders, cloudShopOn, cloudShopSkip, deliveryToo, makeCloudShop, openAsOwner, paidCardOrder, type CloudShop } from "./cloud-shop";
 import { addDish, backToOrders, openTill, placeOrder } from "./create-order";
 
 /*
@@ -63,14 +64,16 @@ async function openOrders(page: Page, label: string, { delivery = false }: { del
   return shop;
 }
 
-/** The id of the shop's order with this number. */
-async function idOf(page: Page, shop: CloudShop, number: number): Promise<string> {
-  return (await boardOrders(page.request, shop)).find((order) => order.number === number)!.id;
-}
-
-/** A customer's online order to pay at the shop: it reaches every open board live, in New. Its id. */
+/**
+ * A customer's online order paid by card: it reaches every open board live, in
+ * New under Paid, ready to accept (an order to pay at the counter waits for
+ * Paid first, DAN-118). A phone of its own: the cloud takes 3 orders in 10
+ * minutes from one phone. Its id.
+ */
 async function arrive(page: Page, shop: CloudShop, name: string): Promise<string> {
-  return idOf(page, shop, await customerOrder(page.request, shop.address, { name }));
+  const phone = `07700 9${String(crypto.randomInt(0, 100_000)).padStart(5, "0")}`;
+  await paidCardOrder(page.request, shop, name, [{ number: 81, qty: 1 }], { phone });
+  return (await boardOrders(page.request, shop)).find((order) => order.customerName === name)!.id;
 }
 
 const docket = (page: Page, id: string) => page.locator(`article[data-order-id="${id}"]`).filter({ visible: true });
@@ -80,11 +83,11 @@ test("Print on an order prints its ticket alone, with prices, and a phone number
   test.setTimeout(120_000);
   const orders = await context.newPage();
   const shop = await openOrders(orders, "print", { delivery: true });
-  // A collection paid by card, with a note; a delivery to pay on the door.
+  // A collection paid by card, with a note; a delivery paid by card too (no cash on delivery, DAN-118).
   await paidCardOrder(orders.request, shop, "Test", [{ number: 81, qty: 1 }], { notes: "No spring onion" });
   const collection = (await boardOrders(orders.request, shop)).find((order) => order.customerName === "Test")!;
-  const delivery = await customerOrder(orders.request, shop.address, { name: "Test", phone: "07700 900123", fulfilment: "delivery", street: "1 High Street, Leeds", postcode: "LS1 1AA" });
-  const deliveryId = await idOf(orders, shop, delivery);
+  await paidCardOrder(orders.request, shop, "Test", [{ number: 81, qty: 1 }], { phone: "07700 900123", street: "1 High Street, Leeds", postcode: "LS1 1AA" });
+  const deliveryId = (await boardOrders(orders.request, shop)).find((order) => order.customerName === "Test" && order.id !== collection.id)!.id;
   await expect(docket(orders, deliveryId)).toBeVisible();
 
   await docket(orders, collection.id).getByTestId("docket-print").click();
@@ -119,7 +122,7 @@ test("Print on an order prints its ticket alone, with prices, and a phone number
     address: expect.stringContaining("1 High Street, Leeds"),
     phone: "07700 900123",
     total: "£6.40",
-    paid: "Not paid yet · Cash on delivery",
+    paid: "Paid by card",
   });
 });
 

@@ -51,17 +51,15 @@ test("the owner finds every setting under Settings, a page per section", async (
     /^Shop店舖Name, address, colour and logo/,
     /^Domain網址/,
     /^Ordering點餐/,
-    /^Order columns訂單欄目/,
     /^QR codes二維碼/,
     /^Activity活動記錄Everything done in the shop/,
     /^Integrations整合服務/,
     /^Subscription訂閱/,
   ]);
-  // The menu says where you are, inside a section too.
-  await openSettings(page, "flow");
+  // No Order columns: every shop has the same board (DAN-118). The menu says where you are, inside a section too.
+  await openSettings(page, "ordering");
   await expect(nav.getByRole("link", { name: /^Settings/ })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByTestId("board-presets").filter({ visible: true })).toHaveAttribute("data-preset", "standard");
-  // The column preset only: no views, sounds or stations (DAN-93).
+  // No views, sounds or stations (DAN-93).
   await expect(page.getByTestId("views-section")).toHaveCount(0);
   await expect(page.getByTestId("sounds-section")).toHaveCount(0);
   await expect(page.getByTestId("stations-section")).toHaveCount(0);
@@ -149,7 +147,6 @@ test("the old pages forward to their place in Settings, the address's details wi
   await openShop(page, "forwards");
   for (const [from, to] of [
     ["/shop/ordering", "/shop/settings/ordering"],
-    ["/shop/board", "/shop/settings/flow"],
     ["/shop/tools", "/shop/settings/tables"],
     ["/shop/settings/integrations/uber", "/shop/settings/integrations"],
     ["/shop/payments?from=stripe", "/shop/settings/integrations/stripe?from=stripe"],
@@ -157,6 +154,11 @@ test("the old pages forward to their place in Settings, the address's details wi
     await page.goto(from);
     await expect(page).toHaveURL(new RegExp(`${to.replace("?", "\\?")}$`));
     await expect(page.getByTestId("settings-page").filter({ visible: true })).toBeVisible();
+  }
+  // The board's old page and Order columns go to the Orders board itself: one board for every shop (DAN-118).
+  for (const from of ["/shop/board", "/shop/settings/flow"]) {
+    await page.goto(from);
+    await expect(page).toHaveURL(/\/shop\/orders$/);
   }
 });
 
@@ -178,7 +180,7 @@ test("on a phone, Settings is under More", async ({ page }) => {
   await openShop(page, "phonesettings", { width: 390 });
   await page.getByRole("button", { name: /^More/ }).click();
   await page.getByRole("link", { name: /^Settings/ }).filter({ visible: true }).click();
-  await expect(page.getByTestId("settings-section").filter({ visible: true })).toHaveCount(8);
+  await expect(page.getByTestId("settings-section").filter({ visible: true })).toHaveCount(7);
 });
 
 test("Integrations says when Stripe holds the shop's payouts, and points the owner to Stripe", async ({ page, request }) => {

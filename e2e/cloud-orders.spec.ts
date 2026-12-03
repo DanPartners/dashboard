@@ -78,6 +78,10 @@ test("an order from a table's link shows its table and is marked served", async 
   const docket = page.locator("article", { hasText: customer });
   await expect(docket).toBeVisible({ timeout: 10_000 });
   await expect(docket.getByTestId("docket-table")).toHaveText("Eat in · Table 7");
+  // A table pays at the counter first (DAN-118): no Accept until it is marked Paid.
+  await expect(docket.getByRole("button", { name: "Accept", exact: true })).toHaveCount(0);
+  await docket.getByTestId("docket-paid").click();
+  await expect(page.locator("[data-split='paid'] article", { hasText: customer })).toBeVisible();
   await docket.getByRole("button", { name: "Accept", exact: true }).click();
   // A person's pause: taps in the moment after a change count as a double tap.
   await page.waitForTimeout(1500);

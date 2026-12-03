@@ -7,7 +7,7 @@ import { isPaidInPerson, staffPayment } from "../paying";
 import { ALLERGENS_GROUP, allergensGroup, allergensOf, carried, checkGroups, known, normalizeGroups, type ConstraintGroup, type GroupDraft } from "../constraints";
 import { applyEdit, cancelPlan, courierBooked, type Applied, type OrderEdit, type OrderEditInput } from "../order-edit";
 import { historyPage, type OrderHistoryFilter, type OrderPage } from "../history";
-import { boardFor, columnOf, nextAfter, normalizeBoard, planMoves, roleOf, startFor, statusAfter, statusOf, type Board, type BoardPreset, type PlannedMove } from "../board";
+import { columnOf, DEFAULT_BOARD, nextAfter, roleOf, startFor, statusAfter, statusOf, waitsToPay, type Board } from "../board";
 import { bankIsEmpty, checkedBank, checkOrdering, normalizeSetup, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "../ordering";
 import { checkAddons, checkOptions, checkTargets, normalizeAddons, pruneAddons } from "../addons";
 import { DanError } from "../errors";
@@ -445,7 +445,7 @@ export class MockDanServer implements DanClient {
       addons: priced.addons,
       // Online orders in the demo alternate between the ways the shop takes payment.
       payment: input.source === "online" ? demoPayment(rules, number) : payment,
-      column: startFor(normalizeBoard(this.state.board), input.source).id,
+      column: startFor(DEFAULT_BOARD, input.source).id,
       columnAt: this.now().toISOString(),
     };
     order.takenBy = input.source === "online" ? null : { id: this.state.staff.id, name: this.state.staff.name };
@@ -455,32 +455,14 @@ export class MockDanServer implements DanClient {
   }
 
   getBoard(): Promise<Board> {
-    return Promise.resolve(clone(normalizeBoard(this.state.board)));
-  }
-
-  /** The demo signs in as the owner: the same preset change and ticket moves as the shop's rules (DAN-90). */
-  setBoardPreset(preset: BoardPreset): Promise<Board> {
-    const current = normalizeBoard(this.state.board);
-    const next = boardFor(preset);
-    const { moves } = planMoves(current, next, this.state.orders);
-    this.state.board = next;
-    this.remap(moves);
-    return Promise.resolve(clone(next));
-  }
-
-  private remap(moves: PlannedMove[]) {
-    const at = this.now().toISOString();
-    for (const move of moves) {
-      const order = this.state.orders.find((entry) => entry.id === move.orderId);
-      if (order) Object.assign(order, { column: move.to, columnAt: at, columnRemap: true });
-    }
+    return Promise.resolve(clone(DEFAULT_BOARD));
   }
 
   /** Moves a ticket to the next column, one step at a time. */
   moveOrder(id: string, to: string): Promise<Order> {
     const order = this.state.orders.find((entry) => entry.id === id);
     if (!order) return Promise.reject(new DanError("not_found", "That order is not on the board."));
-    const board = normalizeBoard(this.state.board);
+    const board = DEFAULT_BOARD;
     const here = columnOf(board, order);
     if (!here || order.status === "completed") return Promise.reject(new DanError("order_finished", "That order is finished."));
     const forward = nextAfter(board, here.id);
@@ -488,6 +470,7 @@ export class MockDanServer implements DanClient {
     const before = at > 0 && board.columns[at - 1].role === here.role ? board.columns[at - 1] : null;
     const next = forward?.id === to ? forward : before?.id === to ? before : null;
     if (!next) return Promise.reject(new DanError("bad_status", "Move the order one step at a time; back only within the same stage."));
+    if (next.role !== "incoming" && waitsToPay(board, order)) return Promise.reject(paymentDue());
     Object.assign(order, { column: next.id, columnAt: this.now().toISOString(), columnRemap: false, status: statusAfter(order, next) });
     this.log("order_moved", order, next.id);
     return Promise.resolve(clone(order));
@@ -542,11 +525,12 @@ export class MockDanServer implements DanClient {
     const order = this.state.orders.find((entry) => entry.id === id);
     if (!order) return Promise.reject(new DanError("not_found", "That order is not here."));
     if (order.status === "cancelled") return Promise.reject(new DanError("order_cancelled", "A cancelled order cannot be changed."));
-    const board = normalizeBoard(this.state.board);
+    const board = DEFAULT_BOARD;
     const target = board.columns.find((column) => column.id === to);
     if (!target) return Promise.reject(new DanError("not_found", "That column is not on the board."));
     const here = columnOf(board, order);
     if (here?.id === target.id) return Promise.resolve(clone(order));
+    if (target.role !== "incoming" && waitsToPay(board, order)) return Promise.reject(paymentDue());
     this.record(order, "move", { changes: [{ field: "column", before: here?.nameEn ?? "", after: target.nameEn }], lines: [] }, order.totalPence);
     Object.assign(order, { column: target.id, columnAt: this.now().toISOString(), columnRemap: false, status: statusOf(target.role) });
     return Promise.resolve(clone(order));
@@ -580,7 +564,7 @@ export class MockDanServer implements DanClient {
     const order = this.state.orders.find((entry) => entry.id === id);
     if (!order) return Promise.reject(new DanError("not_found", "That order is not here."));
     if (order.status === "cancelled") return Promise.reject(new DanError("order_cancelled", "That order is already cancelled."));
-    const here = columnOf(normalizeBoard(this.state.board), order);
+    const here = columnOf(DEFAULT_BOARD, order);
     const plan = cancelPlan(order);
     this.record(
       order,
@@ -620,8 +604,9 @@ export class MockDanServer implements DanClient {
     if (NEXT_STATUS[order.status] !== patch.status) {
       return Promise.reject(new DanError("bad_status", "Move the order on one step at a time."));
     }
+    if (patch.status !== "new" && waitsToPay(DEFAULT_BOARD, order)) return Promise.reject(paymentDue());
     order.status = patch.status;
-    const column = normalizeBoard(this.state.board).columns.find((entry) => entry.role === roleOf(patch.status));
+    const column = DEFAULT_BOARD.columns.find((entry) => entry.role === roleOf(patch.status));
     if (column) Object.assign(order, { column: column.id, columnAt: this.now().toISOString(), columnRemap: false });
     return Promise.resolve(clone(order));
   }
@@ -715,6 +700,11 @@ export class MockDanServer implements DanClient {
     this.state.customers.unshift(created);
     return created;
   }
+}
+
+/** Paid first (DAN-118): an order to pay at the counter leaves New only once it is Paid. The cloud's refusal. */
+function paymentDue(): DanError {
+  return new DanError("payment_due", "Mark this order Paid before moving it on.");
 }
 
 function demoPayment(rules: OrderingSettings, number: number): Order["payment"] {

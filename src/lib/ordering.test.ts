@@ -57,10 +57,13 @@ describe("each way of ordering has its own payments (DAN-63)", () => {
   const transfer = { inPerson: false, card: false, bankTransfer: true };
   const nothing = { inPerson: false, card: false, bankTransfer: false };
 
-  it("gives every way what the shop-wide switches say, for settings from before", () => {
+  it("gives every way what the shop-wide switches say, for settings from before, but a delivery no cash (DAN-118)", () => {
     const before = on({ payInPerson: true, stripe: false, bankTransfer: false });
-    expect(byWay(before)).toEqual({ table: after, collection: after, delivery: after });
-    expect(normalised(before).payments).toEqual({ table: after, collection: after, delivery: after });
+    const noCash = { ...after, inPerson: false };
+    expect(byWay(before)).toEqual({ table: after, collection: after, delivery: noCash });
+    expect(normalised(before).payments).toEqual({ table: after, collection: after, delivery: noCash });
+    // Saved with cash on delivery before it was switched off: read as the cloud reads it.
+    expect(byWay(on({ payments: { table: after, collection: after, delivery: { ...card, inPerson: true } } })).delivery).toEqual(card);
   });
 
   it("keeps the shop-wide switches saying what the ways that are on take", () => {

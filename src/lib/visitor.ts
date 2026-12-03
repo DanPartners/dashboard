@@ -37,4 +37,4 @@ export function demoInLink(search: string): string | null {
  * subscription) are the owner's account: the cloud does not show them to a
  * visitor.
  */
-export const VISITOR_SECTIONS: readonly SettingsSection[] = ["shop", "ordering", "flow", "tables"];
+export const VISITOR_SECTIONS: readonly SettingsSection[] = ["shop", "ordering", "tables"];

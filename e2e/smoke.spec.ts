@@ -50,11 +50,12 @@ test("the first page is the owner's sign-in, and Try the demo opens a demo shop 
   await expect(page.getByTestId("connection-status").filter({ visible: true })).toContainText("Demo");
   await expect(page.getByTestId("visitor-note")).toBeVisible();
   await expect(page.getByTestId("signed-in-as")).toContainText("Demo visitor");
-  // Three samples, one in each of New, Preparing and Ready, each saying so. No New order.
-  for (const n of [1, 2, 3] as const) await expect(sample(page, n).getByTestId("docket-sample")).toHaveText("Sample");
-  await expect(page.locator("section[data-column='new']").locator('[data-order-id="sample-1"]')).toBeVisible();
-  await expect(page.locator("section[data-column='preparing']").locator('[data-order-id="sample-2"]')).toBeVisible();
-  await expect(page.locator("section[data-column='ready']").locator('[data-order-id="sample-3"]')).toBeVisible();
+  // Four samples, each saying so: two in New (To pay and Paid, DAN-118), then one in each of Preparing and Ready. No New order.
+  for (const n of [1, 2, 3, 4] as const) await expect(sample(page, n).getByTestId("docket-sample")).toHaveText("Sample");
+  await expect(page.locator("section[data-column='new'] [data-split='to_pay']").locator('[data-order-id="sample-1"]')).toBeVisible();
+  await expect(page.locator("section[data-column='new'] [data-split='paid']").locator('[data-order-id="sample-2"]')).toBeVisible();
+  await expect(page.locator("section[data-column='preparing']").locator('[data-order-id="sample-3"]')).toBeVisible();
+  await expect(page.locator("section[data-column='ready']").locator('[data-order-id="sample-4"]')).toBeVisible();
   await expect(page.getByTestId("create-order")).toHaveCount(0);
 
   // A ticket opens its page, with nothing to change on it.

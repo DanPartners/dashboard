@@ -28,7 +28,7 @@ import type {
 } from "./types";
 import { DAN_PRODUCT } from "./types";
 import { DEFAULT_SETUP, normalised, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "./ordering";
-import { DEFAULT_BOARD, type Board, type BoardPreset } from "./board";
+import { DEFAULT_BOARD, type Board } from "./board";
 import { HISTORY_PAGE, historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
 import { orderEditFields, type OrderEdit, type OrderEditInput } from "./order-edit";
 import { DEFAULT_UBER, UBER_FIELDS, type UberKeys, type UberOptions, type UberOptionsInput } from "./uber";
@@ -528,16 +528,10 @@ export class GraphQLDanClient implements DanClient {
   }
 
   /**
-   * The shop's board: its column preset and the preset's columns (DAN-90).
-   * A cloud from before presets: the columns alone; from before columns: the defaults.
+   * The shop's board: the same four columns for every shop (DAN-118). The
+   * preset is no longer asked for. A cloud from before columns: the defaults.
    */
   async getBoard(): Promise<Board> {
-    try {
-      const data = await this.run<{ board: Board }>(`query Board { board { preset columns { ${BOARD_COLUMN} } } }`);
-      return data.board;
-    } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
-    }
     try {
       const data = await this.run<{ board: Board }>(`query Board { board { columns { ${BOARD_COLUMN} } } }`);
       return data.board;
@@ -545,12 +539,6 @@ export class GraphQLDanClient implements DanClient {
       if (error instanceof DanError && error.code === "bad_response") return DEFAULT_BOARD;
       throw error;
     }
-  }
-
-  /** Owner only. Picks the board's column preset; tickets in the second column move to the new one's (DAN-90). */
-  async setBoardPreset(preset: BoardPreset): Promise<Board> {
-    const data = await this.run<{ setBoardPreset: Board }>(`mutation SetBoardPreset($preset: BoardPreset!) { setBoardPreset(preset: $preset) { preset columns { ${BOARD_COLUMN} } } }`, { preset });
-    return data.setBoardPreset;
   }
 
   /** Moves a ticket to the next column. A shop server from before columns: by status. */

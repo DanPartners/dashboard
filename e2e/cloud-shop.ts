@@ -254,7 +254,7 @@ export async function ownerShop(page: Page, label: string, options?: { acceptDea
 
 /**
  * A demo shop's visitor (DAN-111), signed in on its Orders page, with this
- * tab's three sample orders on the board. Takoyaki Party unless another demo
+ * tab's four sample orders on the board. Takoyaki Party unless another demo
  * is named. Several specs share a demo, so a spec moves the samples, not the
  * demo's own orders. The visitor's token, to ask the cloud as them.
  */
@@ -265,14 +265,15 @@ export async function openAsVisitor(page: Page, address = "demo"): Promise<strin
   return answer.demoSignIn.token;
 }
 
-/** A sample order on a visitor's board: sample-1 in New, sample-2 in Preparing (to pay at the shop), sample-3 in Ready. */
-export const sample = (page: Page, n: 1 | 2 | 3) => page.locator(`article[data-order-id="sample-${n}"]`).filter({ visible: true });
+/** A sample order on a visitor's board: sample-1 in New to pay at the counter, sample-2 in New paid, sample-3 in Preparing, sample-4 in Ready (DAN-118). */
+export const sample = (page: Page, n: 1 | 2 | 3 | 4) => page.locator(`article[data-order-id="sample-${n}"]`).filter({ visible: true });
 
 type Line = { number: number; qty: number };
 
 /**
- * A customer's order on the shop's ordering site, to pay at the shop, as the
- * ordering site sends it: it reaches the board live, in New. Its number.
+ * A customer's order on the shop's ordering site, to pay at the counter, as the
+ * ordering site sends it: it reaches the board live, in New under To pay, and
+ * waits there until it is marked Paid (DAN-118). Its number.
  */
 export async function customerOrder(
   request: APIRequestContext,
@@ -333,7 +334,7 @@ export async function boardOrders(request: APIRequestContext, shop: CloudShop) {
   return found.orders;
 }
 
-/** Delivery by the shop's own driver beside collection: a £2.50 fee, no minimum, paid in person or by card. */
+/** Delivery by the shop's own driver beside collection: a £2.50 fee, no minimum, paid by card (no cash on delivery, DAN-118). */
 export async function deliveryToo(request: APIRequestContext, shop: CloudShop) {
   await cloudGraphql(
     request,
@@ -342,7 +343,7 @@ export async function deliveryToo(request: APIRequestContext, shop: CloudShop) {
       s: {
         till: true, table: false, collection: true, delivery: true, uberDirect: false, payInPerson: true, stripe: true, bankTransfer: false,
         deliveryFeePence: 250, deliveryMinimumPence: 0,
-        payments: { table: EVERY_WAY(true, true), collection: EVERY_WAY(true, true), delivery: EVERY_WAY(true, true) },
+        payments: { table: EVERY_WAY(true, true), collection: EVERY_WAY(true, true), delivery: EVERY_WAY(false, true) },
       },
     },
     shop.token,
@@ -460,19 +461,20 @@ export async function cardPaid(request: APIRequestContext, intentId: string, tot
   expect(noticed.status()).toBe(200);
 }
 
-/** A customer's card order, placed on the shop's customer API and then paid: it reaches the board. */
+/** A customer's card order, placed on the shop's customer API and then paid: it reaches the board. A delivery when given a street. */
 export async function paidCardOrder(
   request: APIRequestContext,
   shop: CloudShop,
   name: string,
   lines: { number: number; qty: number }[] = [{ number: 81, qty: 2 }],
-  { notes }: { notes?: string } = {},
+  { notes, phone, street, postcode }: { notes?: string; phone?: string; street?: string; postcode?: string } = {},
 ) {
+  const delivery = street ? { fulfilment: "delivery", address: street, postcode: postcode ?? "" } : {};
   const placed = await request.post(`${cloud}/graphql?shop=${shop.address}`, {
     headers: { origin: customerSite, "x-forwarded-for": caller() },
     data: {
       query: "mutation($i: PlaceOrderInput!) { placeOrder(input: $i) { order { totalPence clientSecret } } }",
-      variables: { i: { customerName: name, phone: "07700 900555", lines, payWith: "card", allergensConfirmed: true, ...(notes ? { notes } : {}) } },
+      variables: { i: { customerName: name, phone: phone ?? "07700 900555", lines, payWith: "card", allergensConfirmed: true, ...(notes ? { notes } : {}), ...delivery } },
     },
   });
   const answer = (await placed.json()) as { data?: { placeOrder: { order: { totalPence: number; clientSecret: string } } }; errors?: { message: string }[] };

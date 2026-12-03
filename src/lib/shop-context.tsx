@@ -11,7 +11,7 @@ import type { OrderEdit, OrderEditInput } from "./order-edit";
 import { GraphQLDanClient, orderFields, uploadLogo, uploadMenuPhoto, type CourierAction } from "./graphql-client";
 import { shrinkPhoto } from "./photos";
 import { expectMine, noteBoard, seeOrder } from "./arrivals";
-import { backStep, columnOf, DEFAULT_BOARD, nextAfter, statusAfter, type Board, type BoardPreset } from "./board";
+import { backStep, columnOf, DEFAULT_BOARD, nextAfter, statusAfter, waitsToPay, type Board } from "./board";
 import type { BankDetails, Opening, OrderingSettings, OrderingSetup } from "./ordering";
 import { live } from "./live";
 import { useCloudLight, type Link } from "./cloud-light";
@@ -123,8 +123,6 @@ type ShopContextValue = {
   advanceOrder: (order: Order) => Promise<void>;
   /** Sends a ticket back one column, within the same stage. */
   sendBack: (order: Order) => Promise<void>;
-  /** Owner only: the board's column preset (DAN-90). */
-  setBoardPreset: (preset: BoardPreset) => Promise<Board>;
   /** Courier requests and changes to a delivery; cancelling an order. */
   courierAction: (action: CourierAction, id: string) => Promise<void>;
   createCustomer: (input: { phone: string; name: string }) => Promise<Customer>;
@@ -635,6 +633,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const here = columnOf(board, order);
         const next = here ? nextAfter(board, here.id) : null;
         if (!next) return;
+        // Paid first (DAN-118): the cloud refuses it too, and a sample follows the same rule.
+        if (waitsToPay(board, order)) throw new DanError("payment_due", "Mark this order Paid before moving it on.");
         const status = statusAfter(order, next);
         // This tablet's own move is not news to it.
         expectMine(order.id, next.id);
@@ -660,13 +660,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         if (!end) return;
         await new GraphQLDanClient(end.url, end.token).moveOrder(order.id, back.id, order.status);
         await refreshRemote();
-      },
-      async setBoardPreset(preset) {
-        const end = endpointFor(getSnapshot().session);
-        if (!end) throw new Error("Sign in first.");
-        const saved = await new GraphQLDanClient(end.url, end.token).setBoardPreset(preset);
-        await refreshRemote();
-        return saved;
       },
       async courierAction(action, id) {
         const end = endpointFor(getSnapshot().session);

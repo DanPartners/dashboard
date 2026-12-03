@@ -42,6 +42,16 @@ test("an order on a demo's ordering page reaches its visitor's board live, and t
   await expect(ticket).not.toContainText("Visitor Spec");
   await expect(ticket.getByTestId("docket-payment")).toContainText("To pay");
 
+  // To pay at the counter: under To pay in New, with Paid and no Accept, until it is paid (DAN-118).
+  const newColumn = page.locator("section[data-column='new']").filter({ visible: true });
+  await expect(newColumn.locator(`[data-split='to_pay'] article[data-order-id="${mine.id}"]`)).toBeVisible();
+  await expect(ticket.getByRole("button", { name: "Accept" })).toHaveCount(0);
+  // The visitor marks it paid at the counter: it moves across to Paid, and can be accepted.
+  await ticket.getByTestId("docket-paid").click();
+  await expect(newColumn.locator(`[data-split='paid'] article[data-order-id="${mine.id}"]`)).toBeVisible();
+  await expect(ticket.getByTestId("docket-paid")).toHaveCount(0);
+  await expect(ticket.getByTestId("docket-payment")).toHaveText("Paid");
+
   // The visitor accepts it: the cloud moves it on, for everyone.
   await ticket.getByRole("button", { name: "Accept" }).click();
   let moved = "new";
@@ -50,31 +60,32 @@ test("an order on a demo's ordering page reaches its visitor's board live, and t
     expect(moved).not.toBe("new");
   }).toPass({ timeout: 15_000 });
   await expect(page.locator(`section[data-column='${moved}']`).filter({ visible: true }).locator(`article[data-order-id="${mine.id}"]`)).toBeVisible();
-
-  // And marks it paid at the counter.
-  await ticket.getByTestId("docket-paid").click();
-  await expect(ticket.getByTestId("docket-paid")).toHaveCount(0);
-  await expect(ticket.getByTestId("docket-payment")).toHaveText("Paid");
   await customer.context().close();
 });
 
 test("a visitor marks a sample Paid in their tab; the cloud refuses a visitor's menu change", async ({ page, browser }) => {
   const token = await openAsVisitor(page);
 
-  // Sample 2, being prepared, is to pay at the shop: Paid, on the ticket itself.
-  const second = sample(page, 2);
-  await expect(second.getByTestId("docket-payment")).toContainText("To pay");
-  await second.getByTestId("docket-paid").click();
-  await expect(second.getByTestId("docket-paid")).toHaveCount(0);
-  await expect(second.getByTestId("docket-payment")).toHaveText("Paid");
+  // Sample 1, in New, is to pay at the counter: under To pay, with Paid and no Accept (DAN-118).
+  const first = sample(page, 1);
+  const newColumn = page.locator("section[data-column='new']").filter({ visible: true });
+  await expect(newColumn.locator("[data-split='to_pay'] article[data-order-id='sample-1']")).toBeVisible();
+  await expect(first.getByTestId("docket-payment")).toContainText("To pay");
+  await expect(first.getByRole("button", { name: "Accept" })).toHaveCount(0);
+  // Paid, on the ticket itself: across to Paid, and it can be accepted.
+  await first.getByTestId("docket-paid").click();
+  await expect(newColumn.locator("[data-split='paid'] article[data-order-id='sample-1']")).toBeVisible();
+  await expect(first.getByTestId("docket-paid")).toHaveCount(0);
+  await expect(first.getByTestId("docket-payment")).toHaveText("Paid");
+  await expect(first.getByRole("button", { name: "Accept" })).toBeVisible();
   // It stays paid in this tab, through a reload.
   await page.reload();
-  await expect(sample(page, 2).getByTestId("docket-payment")).toHaveText("Paid");
+  await expect(sample(page, 1).getByTestId("docket-payment")).toHaveText("Paid");
 
   // Someone else trying the demo has samples of their own, still to pay: the cloud never saw them.
   const other = await (await browser.newContext()).newPage();
   await openAsVisitor(other);
-  await expect(sample(other, 2).getByTestId("docket-payment")).toContainText("To pay");
+  await expect(sample(other, 1).getByTestId("docket-payment")).toContainText("To pay");
   await other.context().close();
 
   // Changing the menu is the owner's: the cloud refuses it before it runs, whatever the screen shows.
@@ -105,11 +116,11 @@ test("a visitor's menu and settings are to look at; the till, the open switch an
   await expect(page.getByTestId("menu-tools")).toHaveCount(0);
   await expect(page.getByText("Original Osaka").filter({ visible: true }).first()).toBeVisible();
 
-  // Settings: the four sections the cloud shows a visitor, switched off.
+  // Settings: the three sections the cloud shows a visitor, switched off.
   await page.getByRole("link", { name: /^Settings/ }).first().click();
   const sections = page.getByTestId("settings-section").filter({ visible: true });
-  await expect(sections).toHaveCount(4);
-  expect(await sections.evaluateAll((links) => links.map((link) => link.getAttribute("data-section")))).toEqual(["shop", "ordering", "flow", "tables"]);
+  await expect(sections).toHaveCount(3);
+  expect(await sections.evaluateAll((links) => links.map((link) => link.getAttribute("data-section")))).toEqual(["shop", "ordering", "tables"]);
   await page.locator('[data-testid="settings-section"][data-section="ordering"]').filter({ visible: true }).click();
   const ordering = page.locator('[data-testid="settings-page"][data-section="ordering"]').filter({ visible: true });
   await expect(ordering.getByTestId("visitor-read-only")).toBeVisible();

@@ -90,6 +90,12 @@ describe("mock shop", () => {
     });
     expect(created.status).toBe("new");
     await expect(shop.updateOrder(created.id, { status: "ready" })).rejects.toMatchObject({ code: "bad_status" });
+    // To pay at the counter: Paid first, on every way of moving it (DAN-118).
+    expect(created.payment).toEqual({ method: "at_shop", status: "due" });
+    await expect(shop.updateOrder(created.id, { status: "preparing" })).rejects.toMatchObject({ code: "payment_due" });
+    await expect(shop.moveOrder(created.id, "preparing")).rejects.toMatchObject({ code: "payment_due" });
+    await expect(shop.moveOrderTo(created.id, "ready")).rejects.toMatchObject({ code: "payment_due" });
+    await shop.markOrderPaid(created.id);
     const preparing = await shop.updateOrder(created.id, { status: "preparing" });
     expect(preparing.status).toBe("preparing");
   });

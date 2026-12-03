@@ -3,9 +3,9 @@ import { MOVED_PAGES } from "./old-addresses";
 import { SETTINGS_SECTIONS, settingsRoute, stripeState } from "./settings";
 
 describe("Settings", () => {
-  it("lists eight sections, in the owner's order of need", () => {
-    // As the wiki's Settings table has them: Activity between QR codes and Integrations (DAN-94).
-    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(["shop", "domain", "ordering", "flow", "tables", "activity", "integrations", "subscription"]);
+  it("lists seven sections, in the owner's order of need", () => {
+    // As the wiki's Settings table has them: Activity between QR codes and Integrations (DAN-94). No Order columns: one board for every shop (DAN-118).
+    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(["shop", "domain", "ordering", "tables", "activity", "integrations", "subscription"]);
   });
 
   it("forwards every page that moved into Settings to a section that exists", () => {
@@ -15,7 +15,6 @@ describe("Settings", () => {
       expect(sections.some((route) => to === route || to.startsWith(`${route}/`)), `${from} → ${to}`).toBe(true);
     }
     expect(intoSettings.map((page) => page.from).sort()).toEqual([
-      "/shop/board",
       "/shop/ordering",
       "/shop/payments",
       "/shop/settings/integrations/uber",

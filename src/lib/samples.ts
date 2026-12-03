@@ -1,10 +1,11 @@
-import { columnOf, nextAfter, statusAfter, type Board, type ColumnRole } from "./board";
+import { columnOf, nextAfter, statusAfter, waitsToPay, type Board, type ColumnRole } from "./board";
 import { optionsFor } from "./pricing";
 import type { MenuItem, Order, OrderLine } from "./types";
 
 /**
- * Sample orders on a demo shop's board (RK, 3 Dec 2026, DAN-111): three, one
- * in each of New, Preparing and Ready, made from the shop's own menu, so a
+ * Sample orders on a demo shop's board (RK, 3 Dec 2026, DAN-111): four, two
+ * in New (one To pay, one Paid, DAN-118) and one in each of Preparing and
+ * Ready, made from the shop's own menu, so a
  * visitor has something to move along before a real order arrives. They
  * live in this browser tab only and are gone when it closes: the cloud never
  * sees them, and nobody else does. Each says Sample on its ticket.
@@ -18,17 +19,20 @@ export function isSample(id: string): boolean {
   return id.startsWith(SAMPLE_PREFIX);
 }
 
-/** The columns the samples sit in, one each, newest first. */
-const ROLES: ColumnRole[] = ["incoming", "in_progress", "ready"];
+/** The columns the samples sit in, newest first: two in New, to pay at the counter and paid by card. */
+const ROLES: ColumnRole[] = ["incoming", "incoming", "in_progress", "ready"];
 /** How long ago each was placed, in minutes. */
-const AGES = [1, 6, 12];
+const AGES = [1, 3, 6, 12];
+/** The newest is to pay at the counter (DAN-118): it waits under To pay until the visitor marks it Paid. */
+const TO_PAY = 0;
 
 /**
- * Three sample orders for a shop's menu and board: one or two of its items
+ * Four sample orders for a shop's menu and board: one or two of its items
  * each, taken as they come (an item's first choice in each of its options),
- * collection, online. The one being prepared is to pay at the shop, so
- * the visitor can mark it Paid; the others were paid by card. Fewer when the
- * board has no column for a step, none when nothing on the menu can be taken.
+ * collection, online. The newest is to pay at the counter, so the visitor
+ * marks it Paid before accepting it (paid first, DAN-118); the others were
+ * paid by card. Fewer when the board has no column for a step, none when
+ * nothing on the menu can be taken.
  */
 export function makeSamples(items: MenuItem[], board: Board, now: Date): Order[] {
   const menu = items
@@ -67,7 +71,7 @@ export function makeSamples(items: MenuItem[], board: Board, now: Date): Order[]
       notes: "",
       lines,
       totalPence: lines.reduce((sum, line) => sum + line.qty * line.unitPricePence, 0),
-      payment: role === "in_progress" ? { method: "at_shop", status: "due" } : { method: "card", status: "paid" },
+      payment: index === TO_PAY ? { method: "at_shop", status: "due" } : { method: "card", status: "paid" },
       column: column.id,
       columnAt: placed,
     };
@@ -75,8 +79,13 @@ export function makeSamples(items: MenuItem[], board: Board, now: Date): Order[]
   });
 }
 
-/** A sample moved into a column, as the cloud moves a visitor's real order: on one column, never back (moving back is the owner's). */
+/**
+ * A sample moved into a column, as the cloud moves a visitor's real order: on
+ * one column, never back (moving back is the owner's), and out of New only
+ * once paid (DAN-118).
+ */
 export function moveSample(order: Order, board: Board, to: string, now: Date): Order {
+  if (waitsToPay(board, order)) return order;
   const here = columnOf(board, order);
   const column = here ? nextAfter(board, here.id) : null;
   if (!column || column.id !== to) return order;

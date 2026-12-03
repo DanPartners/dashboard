@@ -4,16 +4,20 @@ import { useI18n, type CopyKey } from "@/lib/i18n";
 import { byWay, PAY_KINDS, takesAny, usableNow, wayOn, WAYS, type OrderingSettings, type PayKind, type PaymentsByWay, type Way } from "@/lib/ordering";
 
 const WAY_LABEL: Record<Way, CopyKey> = { table: "wayTable", collection: "wayCollection", delivery: "wayDelivery" };
-/** Paying in person means something different for each way; card and bank transfer read the same. */
-const AFTER_LABEL: Record<Way, CopyKey> = { table: "payKindAfterTable", collection: "payKindAfterCollection", delivery: "payKindAfterDelivery" };
+/** In person is at the counter, paid first, for a table and for collection alike (DAN-118). */
+function kindLabel(kind: PayKind): CopyKey {
+  return kind === "inPerson" ? "payKindCounter" : kind === "card" ? "payKindCard" : "payKindBank";
+}
 
-function kindLabel(way: Way, kind: PayKind): CopyKey {
-  return kind === "inPerson" ? AFTER_LABEL[way] : kind === "card" ? "payKindCard" : "payKindBank";
+/** A delivery is paid online: cash on delivery is off (RK, 3 Dec 2026, DAN-118), so it has no in-person tick. */
+function kindsFor(way: Way): readonly PayKind[] {
+  return way === "delivery" ? PAY_KINDS.filter((kind) => kind !== "inPerson") : PAY_KINDS;
 }
 
 /**
  * How each way of ordering is paid (DAN-63): for every way that is switched
- * on, its own ticks for in person, card and bank transfer. A way whose only
+ * on, its own ticks for at the counter (paid first, DAN-118; not for a
+ * delivery), card and bank transfer. A way whose only
  * payments cannot be used yet (card with no Stripe, bank transfer with no
  * bank details) says customers are not offered it until then. Used by
  * Settings, Ordering and by the guided setup.
@@ -61,7 +65,7 @@ export function WayPaymentsFields({
             </p>
             <div className="min-w-0">
               <div className="flex flex-col gap-x-6 sm:flex-row sm:flex-wrap">
-                {PAY_KINDS.map((kind) => {
+                {kindsFor(way).map((kind) => {
                   const id = `${idPrefix}-${way}-${kind}`;
                   return (
                     <label key={kind} htmlFor={id} className="flex min-h-control cursor-pointer items-center gap-2">
@@ -73,7 +77,7 @@ export function WayPaymentsFields({
                         onChange={(event) => onChange({ ...payments, [way]: { ...takes, [kind]: event.target.checked } })}
                         data-testid={id}
                       />
-                      <span>{t(kindLabel(way, kind))}</span>
+                      <span>{t(kindLabel(kind))}</span>
                     </label>
                   );
                 })}

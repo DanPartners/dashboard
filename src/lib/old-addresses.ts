@@ -16,7 +16,9 @@ export type MovedPage = {
 export const MOVED_PAGES: MovedPage[] = [
   // Pages that moved into Settings (DAN-33).
   { from: "/shop/ordering", to: "/shop/settings/ordering" },
-  { from: "/shop/board", to: "/shop/settings/flow" },
+  // The board's columns were a setting (DAN-90) until every shop had the same four (RK, 3 Dec 2026, DAN-118): to the board itself.
+  { from: "/shop/board", to: "/shop/orders" },
+  { from: "/shop/settings/flow", to: "/shop/orders" },
   // Stripe sent owners back here after connecting; the connection now lives under Integrations.
   { from: "/shop/payments", to: "/shop/settings/integrations/stripe" },
   { from: "/shop/tools", to: "/shop/settings/tables" },
