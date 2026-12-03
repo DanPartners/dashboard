@@ -6,20 +6,17 @@ import { ConnectionStatus } from "./connection-status";
 import { IconButton } from "./ui";
 
 /**
- * Aim-and-eye mark for Focus mode: an outlined eye (almond with an arc above
- * and below) and a crosshair as the pupil. Same stroke and size as the other
- * corner icons (Lucide's 24 viewBox, 2px stroke). Drawn here because no stock
- * Lucide icon matches.
+ * Focus mode mark: an order ticket with an eye badge. Same stroke and size as
+ * the other corner icons (Lucide's 24 viewBox, 2px stroke).
  */
-function AimEyeIcon({ className }: { className?: string }) {
+function FocusIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M6.5 8.2C8.5 6.3 10.2 5.4 12 5.4s3.5.9 5.5 2.8" />
-      <path d="M6.5 15.8C8.5 17.7 10.2 18.6 12 18.6s3.5-.9 5.5-2.8" />
-      <path d="M3.5 12c2.8-4 6-5.8 8.5-5.8S17.7 8 20.5 12c-2.8 4-6 5.8-8.5 5.8S6.3 16 3.5 12Z" />
-      <circle cx="12" cy="12" r="3.25" />
-      <circle cx="12" cy="12" r="1" />
-      <path d="M12 7.1v1.5M12 15.4v1.5M7.1 12h1.5M15.4 12h1.5" />
+      <path d="M13 21.5l-1.5-1-2.25 1.5-2.25-1.5L4.75 22V2.5h12.5V10" />
+      <path d="M8 7h6" />
+      <path d="M8 11h3.5" />
+      <path d="M12.5 17.5c1-1.8 2.4-2.75 4.25-2.75S20 15.7 21 17.5c-1 1.8-2.4 2.75-4.25 2.75S13.5 19.3 12.5 17.5z" />
+      <circle cx="16.75" cy="17.5" r=".9" />
     </svg>
   );
 }
@@ -38,7 +35,7 @@ export function CornerTools({ session, onFocus }: { session: Session; onFocus: (
         <ConnectionStatus session={session} mini />
       </div>
       <IconButton bare label={t("focusButton")} onClick={onFocus} data-testid="focus-button">
-        <AimEyeIcon className="size-[1.125rem]" />
+        <FocusIcon className="size-[1.125rem]" />
       </IconButton>
     </div>
   );
