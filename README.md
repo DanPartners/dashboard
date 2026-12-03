@@ -111,7 +111,7 @@ Prices are integer pence. Times are ISO-8601. The sales day and week are calenda
 
 ### The e2e suites
 
-The Playwright suites in `e2e/` are 48 tests in 22 files, all against a local Dan cloud: since DAN-111 there is no demo in the browser to test on. A test that lacks what it needs skips itself and says why, so `npx playwright test` with nothing set runs none.
+The Playwright suites in `e2e/` are 48 tests in 22 files, all against a local Dan cloud: since DAN-111 there is no demo in the browser to test on. A test that lacks what it needs skips itself and says why, so `npx playwright test` with nothing set runs none. On 3 Dec 2026 (DAN-111) all 48 passed against a local Dan cloud, in 5 minutes.
 
 | Group | Needs | Tests |
 |---|---|---|
