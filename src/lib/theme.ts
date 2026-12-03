@@ -16,9 +16,23 @@
 export const BRAND = {
   vermilion: "#b83a2e",
   ivory: "#f5eedc",
+  /** The page behind everything: the hero demo's canvas (DAN-112). */
+  canvas: "#f4efe4",
   ink: "#1b1916",
   white: "#ffffff",
 } as const;
+
+/**
+ * Dan's own neutrals, picked by hand in the website's hero demo (RK, 3 Dec
+ * 2026, DAN-112; the wiki's UI and motion standard). Any other paper derives
+ * its own below. The secondary ink is darker than the demo's so it passes AA
+ * on the side menu and its current row.
+ */
+const DAN_NEUTRALS: Record<string, { raised: string; soft: string }> = {
+  [BRAND.canvas]: { raised: "#fffdf8", soft: "#645f56" },
+  "#ede7da": { raised: "#fffdf8", soft: "#645f56" },
+};
+const DAN_SIDE_MENU = "#ede7da";
 
 export const PRESET_IDS = ["dan", "seal", "ink", "jade", "porcelain", "contrast"] as const;
 export type PresetId = (typeof PRESET_IDS)[number];
@@ -34,15 +48,16 @@ export type ThemeSpec = {
 };
 
 /**
- * The typeface. The dashboard has one since DAN-92, IBM Plex Sans; no other is
- * loaded, and a theme saved with another id falls back to it. The font stacks
+ * The typeface. The dashboard has one since DAN-92: DM Sans since DAN-112, IBM
+ * Plex Sans before; no other is loaded, and a theme saved with another id
+ * (such as "plex") falls back to it. The font stacks
  * live in globals.css under [data-typeface]; only the id is stored, so storage
  * never carries a font name.
  */
-export const TYPEFACE_IDS = ["plex"] as const;
+export const TYPEFACE_IDS = ["dm"] as const;
 export type TypefaceId = (typeof TYPEFACE_IDS)[number];
 
-export const DEFAULT_TYPEFACE: TypefaceId = "plex";
+export const DEFAULT_TYPEFACE: TypefaceId = "dm";
 
 export type ThemeChoice = {
   preset: PresetId | "custom";
@@ -51,9 +66,9 @@ export type ThemeChoice = {
 };
 
 export const PRESETS: Record<PresetId, ThemeSpec> = {
-  dan: { paper: BRAND.ivory, ink: BRAND.ink, accent: BRAND.vermilion, chrome: "paper" },
-  seal: { paper: BRAND.ivory, ink: BRAND.ink, accent: BRAND.vermilion, chrome: "accent" },
-  ink: { paper: BRAND.ink, ink: BRAND.ivory, accent: BRAND.vermilion, chrome: "paper" },
+  dan: { paper: BRAND.canvas, ink: BRAND.ink, accent: BRAND.vermilion, chrome: "paper" },
+  seal: { paper: BRAND.canvas, ink: BRAND.ink, accent: BRAND.vermilion, chrome: "accent" },
+  ink: { paper: BRAND.ink, ink: BRAND.canvas, accent: BRAND.vermilion, chrome: "paper" },
   jade: { paper: "#f2f0e3", ink: "#18201b", accent: "#2e6b4f", chrome: "paper" },
   porcelain: { paper: "#f6f7f4", ink: "#141c2b", accent: "#1f4e9b", chrome: "paper" },
   contrast: { paper: "#ffffff", ink: "#000000", accent: "#9e2a1f", chrome: "ink" },
@@ -196,19 +211,28 @@ export function surface(paper: string, wantedInk: string, wantedAccent: string):
   const accent = ensureContrast(wantedAccent, paper, CONTRAST.fill);
   const onWhite = contrast(BRAND.white, accent);
   const onInk = contrast(BRAND.ink, accent);
+  const tuned = ink === BRAND.ink ? DAN_NEUTRALS[paper] : undefined;
   return {
     paper,
-    "paper-raised": dark ? mix(paper, ink, 0.06) : mix(paper, BRAND.white, 0.5),
-    "paper-deep": mix(paper, ink, 0.1),
+    "paper-raised": tuned?.raised ?? (dark ? mix(paper, ink, 0.06) : mix(paper, BRAND.white, 0.85)),
+    // The selected fill: ink at 6.5%, as the demo's current menu row.
+    "paper-deep": mix(paper, ink, 0.065),
     ink,
-    "ink-soft": ensureContrast(mix(ink, paper, 0.34), paper, CONTRAST.soft),
+    "ink-soft": ensureContrast(tuned?.soft ?? mix(ink, paper, 0.34), paper, CONTRAST.soft),
     accent,
     "accent-deep": luminance(accent) < 0.03 ? mix(accent, BRAND.white, 0.22) : mix(accent, "#000000", 0.22),
     "accent-ink": ensureContrast(accent, paper, CONTRAST.accentText),
     // White on the accent, as on the icon, unless white would be hard to read.
     "on-accent": onWhite >= CONTRAST.soft || onWhite >= onInk ? BRAND.white : BRAND.ink,
-    rule: alpha(ink, dark ? 0.24 : 0.16),
+    // Lines at 10% ink, as the demo's (DAN-112).
+    rule: alpha(ink, dark ? 0.24 : 0.1),
   };
+}
+
+/** The side menu on paper: a shade darker than the page, as the demo's (DAN-112). */
+function sideMenuOf(page: Surface): string {
+  if (page.paper === BRAND.canvas && page.ink === BRAND.ink) return DAN_SIDE_MENU;
+  return mix(page.paper, page.ink, 0.04);
 }
 
 export type ResolvedTheme = {
@@ -229,7 +253,7 @@ export function resolveTheme(input: ThemeSpec): ResolvedTheme {
       ? surface(page.accent, page["on-accent"], page["on-accent"])
       : spec.chrome === "ink"
         ? surface(page.ink, page.paper, page.accent)
-        : page;
+        : surface(sideMenuOf(page), page.ink, page.accent);
   const vars: Record<string, string> = {};
   for (const key of SURFACE_KEYS) {
     vars[`--dan-${key}`] = page[key];

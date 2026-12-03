@@ -42,7 +42,7 @@ export function boardFor(preset: BoardPreset): Board {
       ownTill
         ? { id: "imported", nameEn: "Imported", nameZh: "已入單", role: "in_progress", colour: "#2f6fdb" }
         : { id: "preparing", nameEn: "Preparing", nameZh: "製作中", role: "in_progress", colour: "#2f6fdb" },
-      { id: "ready", nameEn: "Ready", nameZh: "可取", role: "ready", colour: "#d7372a" },
+      { id: "ready", nameEn: "Ready", nameZh: "可取", role: "ready", colour: "#c8402f" },
       ownTill
         ? { id: "completed", nameEn: "Collected", nameZh: "已取", role: "completed", colour: "#8a8a8a" }
         : { id: "completed", nameEn: "Served", nameZh: "已出餐", role: "completed", colour: "#8a8a8a" },

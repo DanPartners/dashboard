@@ -21,15 +21,25 @@ import {
 } from "./theme";
 
 describe("the default theme", () => {
-  it("is the brand: ivory paper, near-black ink, vermilion", () => {
+  it("is the brand: the demo's canvas, near-black ink, vermilion", () => {
     const { page, scheme, adjusted } = resolveTheme(PRESETS.dan);
-    expect(page.paper).toBe(BRAND.ivory);
+    expect(page.paper).toBe(BRAND.canvas);
     expect(page.ink).toBe(BRAND.ink);
     expect(page.accent).toBe(BRAND.vermilion);
     expect(page["accent-ink"]).toBe(BRAND.vermilion);
     expect(page["on-accent"]).toBe(BRAND.white);
     expect(scheme).toBe("light");
     expect(adjusted).toEqual({ ink: false, accent: false });
+  });
+
+  it("has the hero demo's neutrals: surface, secondary ink, side menu and 10% lines (DAN-112)", () => {
+    const { page, chrome } = resolveTheme(PRESETS.dan);
+    expect(page["paper-raised"]).toBe("#fffdf8");
+    expect(page["ink-soft"]).toBe("#645f56");
+    expect(page.rule).toBe("#1b19161a");
+    expect(chrome.paper).toBe("#ede7da");
+    // The secondary ink still passes AA on the side menu's current row (ink at 6.5%).
+    expect(contrast(chrome["ink-soft"], chrome["paper-deep"])).toBeGreaterThanOrEqual(CONTRAST.soft);
   });
 
   it("matches the fallback values in globals.css, so nothing shifts when scripts load", () => {
@@ -116,7 +126,7 @@ describe("what storage is allowed to carry", () => {
 
   it("replaces a tampered colour with the default", () => {
     const spec = normalizeSpec({ paper: "#000000;}body{display:none", ink: "#FFFFFF", accent: "expression(1)", chrome: "top" });
-    expect(spec).toEqual({ paper: BRAND.ivory, ink: "#ffffff", accent: BRAND.vermilion, chrome: "paper" });
+    expect(spec).toEqual({ paper: BRAND.canvas, ink: "#ffffff", accent: BRAND.vermilion, chrome: "paper" });
   });
 
   it("falls back to Dan for an unknown preset", () => {
@@ -134,17 +144,18 @@ describe("what storage is allowed to carry", () => {
 });
 
 describe("typefaces", () => {
-  it("default to Plex, including for a theme saved before typefaces existed", () => {
-    expect(DEFAULT_THEME.typeface).toBe("plex");
-    expect(normalizeTheme({ preset: "ink", custom: PRESETS.ink }).typeface).toBe("plex");
+  it("default to DM Sans, including for a theme saved before typefaces existed", () => {
+    expect(DEFAULT_THEME.typeface).toBe("dm");
+    expect(normalizeTheme({ preset: "ink", custom: PRESETS.ink }).typeface).toBe("dm");
   });
 
   it("only accept a known id, so storage cannot name a font", () => {
-    for (const typeface of ["comic", "plex; } body { display: none", "Plex", 3, null, ["plex"]]) {
-      expect(normalizeTheme({ preset: "dan", typeface }).typeface).toBe("plex");
+    for (const typeface of ["comic", "dm; } body { display: none", "DM", 3, null, ["dm"]]) {
+      expect(normalizeTheme({ preset: "dan", typeface }).typeface).toBe("dm");
     }
-    // The typefaces a theme could pick before DAN-92 are not loaded any more: Plex instead.
-    expect(normalizeTheme({ preset: "dan", typeface: "classic" }).typeface).toBe("plex");
+    // The typefaces a theme could pick before DAN-92, and Plex before DAN-112, are not loaded any more: DM Sans instead.
+    expect(normalizeTheme({ preset: "dan", typeface: "classic" }).typeface).toBe("dm");
+    expect(normalizeTheme({ preset: "dan", typeface: "plex" }).typeface).toBe("dm");
   });
 
   it("each have a block of font stacks in globals.css", () => {
@@ -177,16 +188,16 @@ describe("the script that paints before React loads", () => {
 
   it("applies a cached theme and typeface", () => {
     const resolved = resolveTheme(PRESETS.ink);
-    const { applied, scheme, typeface } = boot(serializeResolved(resolved, "plex"));
+    const { applied, scheme, typeface } = boot(serializeResolved(resolved, "dm"));
     expect(applied).toEqual(resolved.vars);
     expect(scheme).toBe("dark");
-    expect(typeface).toBe("plex");
+    expect(typeface).toBe("dm");
   });
 
   it("ignores a typeface it does not know", () => {
     const resolved = resolveTheme(PRESETS.dan);
-    // "inter" was one of the typefaces before DAN-92: a cache from then is ignored too.
-    for (const typeface of ['x"]{} body{display:none}', "toString", 0, ["plex"], "inter"]) {
+    // "inter" was one of the typefaces before DAN-92, and "plex" before DAN-112: a cache from then is ignored too.
+    for (const typeface of ['x"]{} body{display:none}', "toString", 0, ["dm"], "inter", "plex"]) {
       expect(boot(JSON.stringify({ scheme: "light", vars: resolved.vars, typeface })).typeface).toBeUndefined();
     }
   });

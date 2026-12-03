@@ -58,23 +58,60 @@
   --container-read: 42rem;
   /* A list or a table. */
   --container-list: 48rem;
-  /* The small capital label over a field or a figure. */
-  --text-label: 0.72rem;
-  --tracking-label: 0.16em;
+  /* The small capital label over a field or a figure: 12px. */
+  --text-label: 0.75rem;
+  --tracking-label: 0.14em;
   /* A short word in capitals that says a state: PREPARING, DEMO, DRAFT. */
   --tracking-tag: 0.14em;
+
+  /*
+   * The look of the website's hero demo (RK, 3 Dec 2026, DAN-112). The wiki's
+   * UI and motion standard says where each is used.
+   */
+  /* Disabled controls and decoration only, never words to read. */
+  --color-ink-faint: color-mix(in srgb, var(--dan-ink) 42%, var(--dan-paper));
+  /* A faint line, between rows of a dense list. */
+  --color-rule-faint: color-mix(in srgb, var(--dan-ink) 6%, transparent);
+  /* Ink tints: 1 hover, 2 the current menu row and the switch's track, 3 an
+     off switch, 4 a pressed control, 5 a quiet pill on a tint. */
+  --color-tint-1: color-mix(in srgb, var(--dan-ink) 4%, transparent);
+  --color-tint-2: color-mix(in srgb, var(--dan-ink) 6.5%, transparent);
+  --color-tint-3: color-mix(in srgb, var(--dan-ink) 9%, transparent);
+  --color-tint-4: color-mix(in srgb, var(--dan-ink) 12%, transparent);
+  --color-tint-5: color-mix(in srgb, var(--dan-ink) 17%, transparent);
+  /* The accent, soft: 10%. */
+  --color-accent-soft: color-mix(in srgb, var(--dan-accent) 10%, transparent);
+
+  /* Corners. */
+  --radius-control: 7px;
+  --radius-small: 5px;
+  --radius-row: 6px;
+  --radius-panel: 12px;
+  --radius-stamp: 3px;
+
+  /* What floats (a dialog, a sheet, a popover, a dragged card, a toast). */
+  --shadow-float: 0 0 0 1px rgb(27 25 22 / 0.05), 0 16px 32px -12px rgb(74 52 28 / 0.3), 0 4px 10px -4px rgb(27 25 22 / 0.12);
+  /* The chosen segment of a switch, and a switch's knob. */
+  --shadow-knob: 0 0 0 1px rgb(27 25 22 / 0.08), 0 1px 2px rgb(27 25 22 / 0.12);
+
+  /* Two curves. Travel: from one place to another. Arrive: appearing. Open: a row opening its space. */
+  --ease-travel: cubic-bezier(0.45, 0, 0.1, 1);
+  --ease-arrive: cubic-bezier(0.25, 0.8, 0.25, 1);
+  --ease-open: cubic-bezier(0.45, 0, 0.2, 1);
 }
 
 /*
- * The typeface: IBM Plex Sans, always (RK, 1 Dec 2026, DAN-92). One block per
- * id in TYPEFACE_IDS (src/lib/theme.ts); a test keeps the two in step.
+ * The typeface: one, always (DAN-92). DM Sans since DAN-112, as the website's
+ * hero demo; it has no Chinese, so Chinese falls to the Noto Sans TC subset
+ * the app ships, then the device's. One block per id in TYPEFACE_IDS
+ * (src/lib/theme.ts); a test keeps the two in step.
  */
 :root,
-[data-typeface="plex"] {
-  --dan-font-display: var(--font-plex-sans), "Helvetica Neue", Arial, sans-serif;
-  --dan-font-body: var(--font-plex-sans), "Helvetica Neue", Arial, sans-serif;
+[data-typeface="dm"] {
+  --dan-font-display: var(--font-dm-sans), "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Helvetica Neue", Arial, sans-serif;
+  --dan-font-body: var(--font-dm-sans), "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Helvetica Neue", Arial, sans-serif;
   --dan-font-zh: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", sans-serif;
-  --dan-display-weight: 500;
+  --dan-display-weight: 600;
 }
 
 /* Headings carry the weight that suits the typeface. A weight utility still wins. */
@@ -103,39 +140,60 @@
 @utility type-tag {
   font-family: var(--font-display);
   font-weight: var(--dan-display-weight);
-  font-size: 0.875rem;
+  font-size: 0.75rem;
   line-height: 1.25rem;
   letter-spacing: var(--tracking-tag);
   text-transform: uppercase;
 }
-/* A page's title: one to a page. */
+/* A page's title: one to a page. 28px, 32px from tablet width. */
 @utility type-page {
   font-family: var(--font-display);
   font-weight: var(--dan-display-weight);
-  font-size: 1.5rem;
-  line-height: 1.1;
+  font-size: 1.75rem;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
   @variant md {
-    font-size: 2.25rem;
+    font-size: 2rem;
   }
 }
-/* A section's heading. */
+/* A section's heading: 21px. */
 @utility type-section {
   font-family: var(--font-display);
   font-weight: var(--dan-display-weight);
-  font-size: 1.5rem;
-  line-height: 2rem;
+  font-size: 1.3125rem;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
 }
-/* A heading inside a section, or a row's name. */
+/* A heading inside a section, a column's heading, or a row's name: 18px. */
 @utility type-sub {
   font-family: var(--font-display);
   font-weight: var(--dan-display-weight);
-  font-size: 1.25rem;
-  line-height: 1.75rem;
+  font-size: 1.125rem;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+/* The one big number on a card: an order's number. 21px, figures that line up. */
+@utility type-number {
+  font-family: var(--font-display);
+  font-weight: var(--dan-display-weight);
+  font-size: 1.3125rem;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+}
+/* An amount on a card or a bill: 18px, figures that line up. */
+@utility type-amount {
+  font-family: var(--font-display);
+  font-weight: var(--dan-display-weight);
+  font-size: 1.125rem;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
 }
 /* The sentence under a title that says what the page is for. */
 @utility type-lede {
-  font-size: 1.125rem;
-  line-height: 1.625;
+  font-size: 1.0625rem;
+  line-height: 1.5;
 }
 /* A hint under a field, or a line of small print. */
 @utility type-hint {
@@ -163,34 +221,40 @@
   min-height: var(--spacing-control);
   width: 100%;
   border: 1px solid var(--color-rule);
+  border-radius: var(--radius-control);
   background-color: var(--color-paper-raised);
   padding-inline: 0.75rem;
   font-size: 1rem;
   color: var(--color-ink);
 }
+/* A slip of paper (an order's ticket): a soft drop shadow that follows its torn edge. */
+@utility slip-shadow {
+  filter: drop-shadow(0 1px 0 rgb(27 25 22 / 0.16)) drop-shadow(0 5px 9px rgb(74 52 28 / 0.09));
+}
 
 :root {
-  --dan-paper: #f5eedc;
-  --dan-paper-raised: #faf7ee;
-  --dan-paper-deep: #dfd9c8;
+  --dan-paper: #f4efe4;
+  --dan-paper-raised: #fffdf8;
+  --dan-paper-deep: #e6e1d7;
   --dan-ink: #1b1916;
-  --dan-ink-soft: #656159;
+  --dan-ink-soft: #645f56;
   --dan-accent: #b83a2e;
   --dan-accent-deep: #902d24;
   --dan-accent-ink: #b83a2e;
   --dan-on-accent: #ffffff;
-  --dan-rule: #1b191629;
+  --dan-rule: #1b19161a;
 
-  --dan-chrome-paper: #f5eedc;
-  --dan-chrome-paper-raised: #faf7ee;
-  --dan-chrome-paper-deep: #dfd9c8;
+  /* The side menu: a shade darker than the page, as the hero demo's (DAN-112). */
+  --dan-chrome-paper: #ede7da;
+  --dan-chrome-paper-raised: #fffdf8;
+  --dan-chrome-paper-deep: #dfdacd;
   --dan-chrome-ink: #1b1916;
-  --dan-chrome-ink-soft: #656159;
+  --dan-chrome-ink-soft: #645f56;
   --dan-chrome-accent: #b83a2e;
   --dan-chrome-accent-deep: #902d24;
   --dan-chrome-accent-ink: #b83a2e;
   --dan-chrome-on-accent: #ffffff;
-  --dan-chrome-rule: #1b191629;
+  --dan-chrome-rule: #1b19161a;
 
   color-scheme: light;
 }
@@ -255,8 +319,8 @@ body {
   background: var(--color-paper);
   color: var(--color-ink);
   font-family: var(--font-body);
-  font-size: 1.0625rem;
-  line-height: 1.5;
+  font-size: 1rem;
+  line-height: 1.4;
   text-rendering: optimizeLegibility;
 }
 

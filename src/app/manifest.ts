@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "The dashboard for a small business taking orders and payments online.",
     start_url: "/",
     display: "standalone",
-    background_color: "#F5EEDC",
+    background_color: "#F4EFE4",
     theme_color: "#B83A2E",
     // Rendered from the SVG by scripts/render-icons.mjs. iOS uses src/app/apple-icon.png.
     icons: [

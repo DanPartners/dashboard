@@ -277,7 +277,7 @@ UI copy is English, with Chinese beside the labels a shop already says. The lang
 
 ## Look
 
-The dashboard is always in Dan's look, for every shop: ivory paper, near-black ink and vermilion, in IBM Plex Sans (RK, 1 Dec 2026, DAN-92). There is no theme and no typeface to pick. The shop's own colour and logo are for its ordering site only, set in **Settings, Shop, Your ordering site**: a colour (saved with **Save colour**, or back to Dan's with **Use Dan's colour**), shown on a sample of the site with its text kept readable, and a logo to upload, replace or remove, kept by the Dan cloud like an item photo (`POST <cloud>/logo`). The demo keeps a colour in this browser and no logo.
+The dashboard is always in Dan's look, for every shop: the website hero demo's warm paper, near-black ink and vermilion, in DM Sans (RK, 1 Dec 2026, DAN-92; the look and typeface since 3 Dec 2026, DAN-112). There is no theme and no typeface to pick. The shop's own colour and logo are for its ordering site only, set in **Settings, Shop, Your ordering site**: a colour (saved with **Save colour**, or back to Dan's with **Use Dan's colour**), shown on a sample of the site with its text kept readable, and a logo to upload, replace or remove, kept by the Dan cloud like an item photo (`POST <cloud>/logo`). The demo keeps a colour in this browser and no logo.
 
 - **Derived and checked.** [`src/lib/theme.ts`](src/lib/theme.ts), shared with the ordering site, derives every colour role from paper, ink and accent and moves any that would be hard to read: body text aims for 7:1, nothing goes below 4.5:1. The ordering site paints Dan's paper and ink with the shop's colour as the accent through it; the sample in Settings uses the same rules.
 - **Not themed.** The mark stays vermilion and the word "Dan" stays in its serif.
@@ -300,10 +300,10 @@ Nothing on the orders board pops (DAN-57, after the website's hero demo). `src/l
 
 ## Fonts
 
-IBM Plex Sans for headings and text, Noto Sans TC for Chinese. [`src/app/globals.css`](src/app/globals.css) has one `[data-typeface]` block, Plex, the one id in the shared `theme.ts` (DAN-92, DAN-95); the dashboard sets it on `<html>`.
+DM Sans for headings and text (400, 500 and 600), Noto Sans TC for Chinese: DM Sans has no Chinese, so the stack falls to it (DAN-112, replacing IBM Plex Sans). [`src/app/globals.css`](src/app/globals.css) has one `[data-typeface]` block, `dm`, the one id in the shared `theme.ts` (DAN-92, DAN-95); the dashboard sets it on `<html>`.
 
 - **Not themed:** the word "Dan" is the brand wordmark and stays in Bodoni Moda (`font-wordmark`).
-- Latin fonts are loaded through `next/font`: Plex and the wordmark, nothing else. The printed ticket (DAN-107) is in Plex too: there is no mono face.
+- Latin fonts are loaded through `next/font`: DM Sans and the wordmark, nothing else. The printed ticket (DAN-107) is in DM Sans too: there is no mono face.
 - Traditional Chinese is a subset of [Noto Sans TC](https://fonts.google.com/noto/specimen/Noto+Sans+TC) and [Noto Serif TC](https://fonts.google.com/noto/specimen/Noto+Serif+TC), shipped in `public/fonts/` under the SIL Open Font License (`OFL-noto-sans-tc.txt`, `OFL.txt`). The subsets hold the characters the app's own copy and demo menu use. Anything else a shop types falls back to the device's Chinese font. After adding Chinese copy, rebuild them:
 
 ```bash
