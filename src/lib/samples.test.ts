@@ -51,7 +51,7 @@ describe("a demo's sample orders (DAN-111)", () => {
     expect(makeSamples([item(1, { soldOut: true })], board, now)).toEqual([]);
   });
 
-  it("move as a real order does: on one column, or back within the same step, never anywhere else", () => {
+  it("move as a visitor's real order does: on one column, never back and never further", () => {
     const [fresh, cooking] = makeSamples(menu, board, now);
     const accepted = moveSample(fresh, board, "preparing", now);
     expect(accepted).toMatchObject({ column: "preparing", status: "preparing" });

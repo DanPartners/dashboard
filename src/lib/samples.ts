@@ -1,4 +1,4 @@
-import { backStep, columnOf, nextAfter, statusAfter, type Board, type ColumnRole } from "./board";
+import { columnOf, nextAfter, statusAfter, type Board, type ColumnRole } from "./board";
 import { optionsFor } from "./pricing";
 import type { MenuItem, Order, OrderLine } from "./types";
 
@@ -75,13 +75,11 @@ export function makeSamples(items: MenuItem[], board: Board, now: Date): Order[]
   });
 }
 
-/** A sample moved into a column, as the cloud would move a real order: on, or back one within its step. */
+/** A sample moved into a column, as the cloud moves a visitor's real order: on one column, never back (moving back is the owner's). */
 export function moveSample(order: Order, board: Board, to: string, now: Date): Order {
   const here = columnOf(board, order);
-  const next = here ? nextAfter(board, here.id) : null;
-  const back = backStep(board, order);
-  const column = next?.id === to ? next : back?.id === to ? back : null;
-  if (!column) return order;
+  const column = here ? nextAfter(board, here.id) : null;
+  if (!column || column.id !== to) return order;
   return { ...order, column: column.id, columnAt: now.toISOString(), status: statusAfter(order, column) };
 }
 

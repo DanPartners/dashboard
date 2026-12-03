@@ -306,7 +306,8 @@ export function Docket({
   const [busy, setBusy] = useState(false);
   const step = nextStep(board, order);
   const next = step ? { label: stepLabel(step, order, t, locale) } : null;
-  const back = backStep(board, order);
+  // Moving an order back is the owner's: the cloud refuses a visitor's (DAN-105).
+  const back = visitor ? null : backStep(board, order);
   const problem = Boolean(order.courier?.problem);
   // Still news (in the first column): "Paid by card" is ink. Once the shop has it in hand, a quiet tint (the hero demo).
   const news = order.status !== "cancelled" && columnOf(board, order)?.role === "incoming";
