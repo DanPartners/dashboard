@@ -81,6 +81,10 @@
   --color-tint-5: color-mix(in srgb, var(--dan-ink) 17%, transparent);
   /* The accent, soft: 10%. */
   --color-accent-soft: color-mix(in srgb, var(--dan-accent) 10%, transparent);
+  /* The surface under the pointer: the hover tint over it. */
+  --color-paper-raised-tint: color-mix(in srgb, var(--dan-ink) 4%, var(--dan-paper-raised));
+  /* Bars at the top of a sheet and the phone's bottom bar (#fbf8f1 on Dan's paper). */
+  --color-bar: color-mix(in srgb, var(--dan-paper-raised) 70%, var(--dan-paper));
 
   /* Corners. */
   --radius-control: 7px;
@@ -373,14 +377,69 @@ html[data-focus] {
   user-select: text;
 }
 
+/*
+ * A dialog (DAN-113): a panel that floats, with 12px corners and the float
+ * shadow, rising into place over a dim layer and sinking away when closed. It
+ * stays shown until its exit has finished, but takes no taps while leaving.
+ * On a phone it is a sheet from the bottom edge, and closes back to it.
+ */
 dialog.sheet {
   width: min(36rem, calc(100% - 2rem));
   margin: auto;
   padding: 0;
-  border: 1px solid var(--dan-rule);
-  border-top: 0.375rem solid var(--color-seal);
+  border: 0;
+  border-radius: var(--radius-panel);
   background: var(--dan-paper);
   color: var(--dan-ink);
+  box-shadow: var(--shadow-float);
+  transition:
+    opacity 0.16s ease-out,
+    transform 0.26s var(--ease-arrive),
+    overlay 0.26s allow-discrete,
+    display 0.26s allow-discrete;
+}
+
+dialog.sheet:not([open]) {
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(0.5rem);
+  transition-timing-function: ease-in, var(--ease-travel);
+}
+
+@starting-style {
+  dialog.sheet[open] {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+.sheet-bar {
+  background: var(--color-bar);
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+}
+
+@media (width < 48rem) {
+  dialog.sheet:not(.sheet-full) {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - 2rem);
+    margin: auto 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  }
+
+  /* A sheet is solid: it moves, it does not fade. */
+  dialog.sheet:not(.sheet-full):not([open]) {
+    opacity: 1;
+    transform: translateY(100%);
+  }
+
+  @starting-style {
+    dialog.sheet[open]:not(.sheet-full) {
+      opacity: 1;
+      transform: translateY(100%);
+    }
+  }
 }
 
 /* The whole page, for a flow shown one section at a time (DAN-77). */
@@ -390,13 +449,38 @@ dialog.sheet.sheet-full {
   height: 100dvh;
   max-height: 100dvh;
   margin: 0;
-  border-right: 0;
-  border-bottom: 0;
-  border-left: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+dialog.sheet-full .sheet-bar {
+  border-radius: 0;
 }
 
 dialog.sheet::backdrop {
-  background: rgb(0 0 0 / 46%);
+  background: rgb(27 25 22 / 0.4);
+  transition:
+    background-color 0.26s ease-out,
+    overlay 0.26s allow-discrete,
+    display 0.26s allow-discrete;
+}
+
+dialog.sheet:not([open])::backdrop {
+  pointer-events: none;
+  background: rgb(27 25 22 / 0);
+}
+
+@starting-style {
+  dialog.sheet[open]::backdrop {
+    background: rgb(27 25 22 / 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.sheet,
+  dialog.sheet::backdrop {
+    transition: none;
+  }
 }
 
 /*

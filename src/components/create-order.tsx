@@ -21,7 +21,7 @@ import { sellable } from "@/lib/drafts";
 import { DishPhoto } from "./dish-photo";
 import { LineDetails } from "./line-details";
 import { StepFrame } from "./step-frame";
-import { Button, IconButton, LinkButton, TextField, Toggle } from "./ui";
+import { Button, IconButton, LinkButton, Segment, Segmented, TextField, Toggle } from "./ui";
 import { printOrder } from "./print-ticket";
 
 /** The item being chosen: a new line, or (`editing`) one already on the slip. */
@@ -219,12 +219,14 @@ export function CreateOrder() {
 
   // What kind of order. Eating in, the table goes here too, and can be left empty.
   const kindRow = (
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("newOrderKind")} data-testid="order-kind" data-kind={fulfilment}>
-      {kinds.map((kind) => (
-        <Toggle key={kind} pressed={fulfilment === kind} onClick={() => setFulfilment(kind)} data-testid={`kind-${kind}`}>
-          {t(kindLabel(kind, tables))}
-        </Toggle>
-      ))}
+    <div className="flex flex-wrap items-center gap-2" data-testid="order-kind" data-kind={fulfilment}>
+      <Segmented label={t("newOrderKind")}>
+        {kinds.map((kind) => (
+          <Segment key={kind} pressed={fulfilment === kind} onClick={() => setFulfilment(kind)} data-testid={`kind-${kind}`}>
+            {t(kindLabel(kind, tables))}
+          </Segment>
+        ))}
+      </Segmented>
       {fulfilment === "eat_in" ? (
         <label className="flex min-w-0 flex-1 items-center gap-2">
           <span className="shrink-0 type-label text-ink-soft">{t("newOrderTable")}</span>
@@ -364,12 +366,12 @@ export function CreateOrder() {
   // puts Not paid yet first where it is offered: a table that pays at the end
   // is its commonest order.
   const notPaidButton = later ? (
-    <Button variant={wide ? "ink" : "line"} className="min-h-control" disabled={busy || lines.length === 0} onClick={() => void send("later")} data-testid="pay-later">
+    <Button variant={wide ? "accent" : "line"} className="min-h-control" disabled={busy || lines.length === 0} onClick={() => void send("later")} data-testid="pay-later">
       {t("newOrderNotPaid")}
     </Button>
   ) : null;
   const paidButton = (
-    <Button variant={wide && later ? "line" : "ink"} className="min-h-control" disabled={busy || lines.length === 0} onClick={() => void send("paid")} data-testid="pay-paid">
+    <Button variant={wide && later ? "line" : "accent"} className="min-h-control" disabled={busy || lines.length === 0} onClick={() => void send("paid")} data-testid="pay-paid">
       {t("newOrderPaid")}
     </Button>
   );
@@ -402,7 +404,7 @@ export function CreateOrder() {
         </p>
       ) : null}
       <div className="mt-section grid gap-2">
-        <Button variant="ink" className="min-h-control w-full" onClick={another} data-testid="create-another">
+        <Button className="min-h-control w-full" onClick={another} data-testid="create-another">
           {t("newOrderAnother")}
         </Button>
         {locked ? null : (
@@ -506,7 +508,7 @@ export function CreateOrder() {
           <div className="mt-3">{menuArea}</div>
           {/* What is on the order so far, and the way on: always in reach, above the menu bar on a phone. */}
           <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 mt-4 bg-paper md:bottom-3" data-testid="order-bar">
-            <Button variant="ink" className="flex min-h-control w-full items-center justify-between gap-3 px-3" disabled={lines.length === 0} onClick={() => next && go(next)} data-testid="step-next">
+            <Button className="flex min-h-control w-full items-center justify-between gap-3 px-3" disabled={lines.length === 0} onClick={() => next && go(next)} data-testid="step-next">
               <span>
                 {t("newOrderBar")} · ×{count}
               </span>

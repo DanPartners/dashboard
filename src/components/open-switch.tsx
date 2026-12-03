@@ -5,7 +5,7 @@ import { isDanError } from "@/lib/errors";
 import { formatClock } from "@/lib/format";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
-import { Button } from "./ui";
+import { Button, Switch } from "./ui";
 
 /**
  * Open and closed (DAN-88). Open, customers can order online and at a table;
@@ -46,18 +46,13 @@ export function OpenSwitch({ place }: { place: "menu" | "more" | "settings" }) {
           <span className={`block type-sub leading-tight ${opening.open ? "" : "text-accent-ink"}`}>{t(opening.open ? "shopOpen" : "shopClosed")}</span>
           {place === "settings" ? <span className="block type-hint text-ink-soft">{t("shopOpenHint")}</span> : null}
         </span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={opening.open}
+        <Switch
+          on={opening.open}
           aria-label={t("shopOpenLabel")}
           disabled={busy}
           data-testid="open-switch"
-          className={`relative h-control w-20 shrink-0 cursor-pointer border transition-colors active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${opening.open ? "border-ink bg-ink" : "border-rule bg-paper-deep"}`}
           onClick={flip}
-        >
-          <span className={`absolute top-1 size-8 bg-paper transition-[left] ${opening.open ? "left-[calc(100%-2.25rem)]" : "left-1"}`} aria-hidden />
-        </button>
+        />
       </div>
       {problem ? (
         <p role="alert" className="mt-1 type-hint text-accent-ink">

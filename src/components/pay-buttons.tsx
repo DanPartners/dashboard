@@ -26,7 +26,7 @@ export function PayButtons({ order, onPaid, onError }: { order: Order; onPaid?: 
   };
   return (
     <div className="grid gap-2" data-testid="pay-buttons">
-      <Button variant="ink" className="min-h-control" disabled={busy} onClick={pay} data-testid="pay-paid">
+      <Button className="min-h-control" disabled={busy} onClick={pay} data-testid="pay-paid">
         {t("markPaid")}
       </Button>
     </div>

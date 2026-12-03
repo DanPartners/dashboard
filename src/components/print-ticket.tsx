@@ -1,5 +1,6 @@
 "use client";
 
+import { Printer, PrinterX } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { formatPence, formatStamp, fulfilmentLabel, orderLabel, paymentLabel, primaryName, secondaryName } from "@/lib/format";
@@ -190,17 +191,12 @@ export function PrintOnAcceptToggle({ className = "" }: { className?: string }) 
     <IconButton
       label={t(on ? "printOnAcceptTurnOff" : "printOnAcceptTurnOn")}
       aria-pressed={on}
-      className={`shrink-0 ${on ? "border-ink bg-ink text-paper" : "text-ink-soft"} ${className}`}
+      className={`shrink-0 ${className}`}
       onClick={() => writePersisted({ printOnAccept: !on })}
       data-testid="print-on-accept"
       data-on={on ? "true" : "false"}
     >
-      <svg viewBox="0 0 24 24" className="size-5" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M7 9V4h10v5" />
-        <rect x="4" y="9" width="16" height="7" rx="1" />
-        <path d="M7 14h10v6H7z" />
-        {on ? null : <path d="M3 3l18 18" />}
-      </svg>
+      {on ? <Printer className="size-5" aria-hidden /> : <PrinterX className="size-5" aria-hidden />}
     </IconButton>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { Image as ImageIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { countDrafts, publishPatch, withCount } from "@/lib/drafts";
 import { isDanError } from "@/lib/errors";
@@ -13,7 +14,7 @@ import { AddonsSection, CategoryExtras, ItemExtras } from "./addons-section";
 import { ConstraintPicker } from "./constraint-picker";
 import { DishPhoto } from "./dish-photo";
 import { fromOptionRows, OptionsEditor, toOptionRows, type GroupRow } from "./options-editor";
-import { Button, Dialog, IconButton, PageTitle, Toggle } from "./ui";
+import { Button, Dialog, IconButton, PageTitle, Pill, Segment, Segmented, Toggle } from "./ui";
 import { ProFeatureCard } from "./pro-feature";
 
 export function MenuBoard() {
@@ -100,11 +101,11 @@ export function MenuBoard() {
                     <span className="mt-1 flex gap-3 pl-[3.25rem] type-hint text-ink-soft">
                       <span className="font-zh">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
                       {item.draft ? (
-                        <span className="border border-accent-ink px-1.5 type-tag text-accent-ink" data-testid="draft-badge">
+                        <Pill tone="accent" data-testid="draft-badge">
                           {t("menuDraft")}
-                        </span>
+                        </Pill>
                       ) : null}
-                      {item.soldOut ? <span className="type-tag text-accent-ink">{t("menuSoldOut")}</span> : null}
+                      {item.soldOut ? <Pill tone="accent">{t("menuSoldOut")}</Pill> : null}
                     </span>
                     {item.draft ? (
                       <span className="mt-1 block pl-[3.25rem] type-hint text-ink-soft" data-testid="draft-note">
@@ -313,12 +314,14 @@ function DishForm({
   return (
     <Dialog open full title={item ? t("menuEdit") : t("menuNew")} onClose={onClose}>
       {/* The sections of the item: one on the page, any of them a tap away. */}
-      <div className="mb-5 flex gap-0 overflow-x-auto" role="group" aria-label={item ? t("menuEdit") : t("menuNew")} data-testid="dish-sections">
-        {sections.map((entry) => (
-          <Toggle key={entry} pressed={section === entry} className="shrink-0 whitespace-nowrap sm:px-4" onClick={() => setSection(entry)} data-testid={`dish-section-${entry}`}>
-            {t(ITEM_SECTION_NAME[entry])}
-          </Toggle>
-        ))}
+      <div className="mb-5 overflow-x-auto">
+        <Segmented label={item ? t("menuEdit") : t("menuNew")} data-testid="dish-sections">
+          {sections.map((entry) => (
+            <Segment key={entry} pressed={section === entry} className="shrink-0 whitespace-nowrap sm:px-4" onClick={() => setSection(entry)} data-testid={`dish-section-${entry}`}>
+              {t(ITEM_SECTION_NAME[entry])}
+            </Segment>
+          ))}
+        </Segmented>
       </div>
       {item && section === "photo" ? <PhotoPicker itemId={item.id} /> : null}
       {/* The item's own extras (DAN-86). Like the photo they save at once, apart from the form below; they stay on the page so nothing typed is lost between sections. */}
@@ -398,7 +401,7 @@ function DishForm({
                 <Button type="button" variant="ghost" className="flex-1" onClick={() => setRemoving(false)}>
                   {t("cancel")}
                 </Button>
-                <Button type="button" variant="ink" className="flex-1" disabled={busy} onClick={() => void remove()} data-testid="dish-remove-confirm">
+                <Button type="button" className="flex-1" disabled={busy} onClick={() => void remove()} data-testid="dish-remove-confirm">
                   {t("menuRemoveConfirm")}
                 </Button>
               </div>
@@ -561,7 +564,7 @@ function CategoryRow({
           {extras > 0 ? ` (${extras})` : ""}
         </Toggle>
         {changed ? (
-          <Button type="button" variant="ink" className="ml-auto" disabled={busy || (!nameEn.trim() && !nameZh.trim())} onClick={() => onRename({ nameEn, nameZh })}>
+          <Button type="button" className="ml-auto" disabled={busy || (!nameEn.trim() && !nameZh.trim())} onClick={() => onRename({ nameEn, nameZh })}>
             {t("menuSave")}
           </Button>
         ) : null}
@@ -603,12 +606,8 @@ function PhotoPicker({ itemId }: { itemId: string }) {
         {item?.photo ? (
           <DishPhoto photo={item.photo} size="thumb" className="size-24 shrink-0 border border-rule" alt={item.nameEn} />
         ) : (
-          <div className="grid size-24 shrink-0 place-items-center border border-dashed border-rule text-ink-soft" aria-hidden>
-            <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth="1.6">
-              <rect x="3" y="5" width="18" height="14" rx="1" />
-              <circle cx="9" cy="10" r="2" />
-              <path d="m21 16-5-5-8 8" />
-            </svg>
+          <div className="grid size-24 shrink-0 place-items-center rounded-control border border-dashed border-rule text-ink-soft" aria-hidden>
+            <ImageIcon className="size-7" strokeWidth={1.75} />
           </div>
         )}
         <div className="min-w-0 flex-1 space-y-2">

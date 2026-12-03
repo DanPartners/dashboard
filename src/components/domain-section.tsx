@@ -5,7 +5,7 @@ import { getAddresses, followMainAddress, isValidMain, mainAfterSubdomain, mainC
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { getSnapshot, writePersisted } from "@/lib/storage";
-import { Button } from "./ui";
+import { Button, Switch } from "./ui";
 
 /** Makes the signed-in session (and the Tables page's address) follow the cloud's main address. */
 function adoptMain(addresses: ShopAddresses) {
@@ -162,18 +162,13 @@ export function DomainSettings() {
           </p>
           <p className="type-hint text-ink-soft">{t("domainSubdomainHint")}</p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={subdomain}
+        <Switch
+          on={subdomain}
           aria-labelledby="domain-subdomain-label"
           disabled={busy}
           data-testid="domain-subdomain"
-          className={`relative h-control w-20 shrink-0 cursor-pointer border transition-colors active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${subdomain ? "border-ink bg-ink" : "border-rule bg-paper-deep"}`}
           onClick={toggleSubdomain}
-        >
-          <span className={`absolute top-1 size-8 bg-paper transition-[left] ${subdomain ? "left-[calc(100%-2.25rem)]" : "left-1"}`} aria-hidden />
-        </button>
+        />
       </section>
 
       {addresses.domains.length > 0 ? (

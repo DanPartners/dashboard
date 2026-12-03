@@ -1,5 +1,6 @@
 "use client";
 
+import { Lock, Maximize, Minimize } from "lucide-react";
 import { useState } from "react";
 import { enterFullscreen, exitFullscreen, fullscreenAvailable, installedAsApp } from "@/lib/focus";
 import { useI18n } from "@/lib/i18n";
@@ -26,27 +27,22 @@ export function CornerTools({ session, onFocus }: { session: Session; onFocus: (
   const showFullscreen = can || !installedAsApp();
 
   return (
-    <div className="chrome-sm flex items-center border border-rule bg-paper/95 text-ink backdrop-blur" data-testid="corner-tools">
+    <div className="chrome-sm flex items-center rounded-control border border-rule bg-paper-raised/95 text-ink backdrop-blur" data-testid="corner-tools">
       <div className="px-2.5">
         <ConnectionStatus session={session} mini />
       </div>
-      <IconButton label={t("focusButton")} className="border-0 border-l" onClick={onFocus} data-testid="focus-button">
-        <svg viewBox="0 0 24 24" className="size-5" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-          <rect x="5" y="11" width="14" height="10" rx="1.5" />
-          <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-        </svg>
+      <IconButton bare label={t("focusButton")} onClick={onFocus} data-testid="focus-button">
+        <Lock className="size-[1.125rem]" aria-hidden />
       </IconButton>
       {showFullscreen ? (
         <IconButton
+          bare
           label={t(fullscreen ? "fullscreenExit" : "focusFullscreen")}
-          className="border-0 border-l"
           onClick={() => (fullscreen ? exitFullscreen() : can ? enterFullscreen() : setHint(true))}
           aria-pressed={fullscreen}
           data-testid="fullscreen-button"
         >
-          <svg viewBox="0 0 24 24" className="size-5" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            {fullscreen ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
-          </svg>
+          {fullscreen ? <Minimize className="size-[1.125rem]" aria-hidden /> : <Maximize className="size-[1.125rem]" aria-hidden />}
         </IconButton>
       ) : null}
 
@@ -54,7 +50,7 @@ export function CornerTools({ session, onFocus }: { session: Session; onFocus: (
         <p className="text-ink-soft" data-testid="fullscreen-hint">
           {t("fullscreenHint")}
         </p>
-        <Button variant="ink" className="mt-5 w-full" onClick={() => setHint(false)}>
+        <Button className="mt-5 w-full" onClick={() => setHint(false)}>
           {t("fullscreenGotIt")}
         </Button>
       </Dialog>

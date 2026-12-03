@@ -22,7 +22,7 @@ import { DashboardName } from "./brand-header";
 import { DanGlyph } from "./mark";
 import { LockIcon, usePlan } from "./pro-feature";
 import { ClosedBand, OpenSwitch, useLeaveWarning } from "./open-switch";
-import { Button, Dialog, Splash } from "./ui";
+import { Button, Dialog, Segment, Segmented, Splash } from "./ui";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
 
 /** `pro`: a Dan Pro feature (DAN-109), with a lock while the shop's plan does not include it. */
@@ -170,8 +170,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
             <span className="block font-wordmark text-4xl leading-none">Dan</span>
           </span>
         </Link>
-        <div className="border-b-[3px] border-ink px-4 pt-5 pb-4">
-          <p className="font-display text-2xl leading-tight">{session.shop.name}</p>
+        <div className="border-b border-rule px-4 pt-5 pb-4">
+          <p className="type-section">{session.shop.name}</p>
           <p className="font-zh text-accent-ink">{session.shop.nameZh}</p>
           <p className="type-hint text-ink-soft">{session.shop.city}</p>
           <p className="mt-2 type-hint text-ink-soft" data-testid="signed-in-as">
@@ -184,7 +184,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           {/* Open or closed, under the shop's name (DAN-88). */}
           <OpenSwitch place="menu" />
         </div>
-        <nav className="flex flex-col px-2 pt-3" aria-label="Dan">
+        <nav className="flex flex-col gap-0.5 px-3 pt-3" aria-label="Dan">
           {links.map((link) => {
             const active = pathname === link.href || ((link.href === "/shop/orders" || link.href === SETTINGS_ROUTE) && pathname.startsWith(`${link.href}/`));
             return (
@@ -192,9 +192,9 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                 key={link.href}
                 href={link.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-control items-baseline justify-between gap-3 py-2.5 pr-3 pl-3 ${active ? "bg-ink text-paper" : "text-ink-soft hover:bg-paper-deep hover:text-ink"}`}
+                className={`flex min-h-control items-center justify-between gap-3 rounded-row px-3 transition-colors duration-150 ${active ? "bg-tint-2 text-ink" : "text-ink-soft hover:bg-tint-1 hover:text-ink"}`}
               >
-                <span className="type-sub leading-none" data-locked={link.locked ? "true" : undefined}>
+                <span className="text-base leading-none font-medium" data-locked={link.locked ? "true" : undefined}>
                   {link.name}
                   {lock(link)}
                 </span>
@@ -268,7 +268,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         </main>
 
         <nav
-          className="no-print fixed inset-x-0 bottom-0 z-20 grid border-t border-rule bg-paper pb-[env(safe-area-inset-bottom)] md:hidden"
+          className="no-print fixed inset-x-0 bottom-0 z-20 grid border-t border-rule bg-bar px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden"
           style={{ gridTemplateColumns: `repeat(${mobile.length + 1}, minmax(0, 1fr))` }}
           aria-label="Dan"
         >
@@ -279,23 +279,27 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                 key={link.href}
                 href={link.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-12 flex-col items-center justify-center border-t-[3px] ${active ? "border-accent text-accent-ink" : "border-transparent text-ink-soft"}`}
+                className="group flex min-h-12 flex-col items-center justify-center"
               >
-                <span className="font-display text-sm leading-none">
-                  {link.name}
-                  {lock(link)}
+                <span className={`flex flex-col items-center rounded-full px-3 py-1 transition-colors duration-150 ${active ? "bg-tint-2 text-ink" : "text-ink-soft group-active:bg-tint-1"}`}>
+                  <span className="text-sm leading-none font-semibold">
+                    {link.name}
+                    {lock(link)}
+                  </span>
+                  <span className="font-zh text-[10px]">{link.gloss}</span>
                 </span>
-                <span className="font-zh text-[10px]">{link.gloss}</span>
               </Link>
             );
           })}
           <button
             type="button"
-            className="flex min-h-12 cursor-pointer flex-col items-center justify-center border-t-[3px] border-transparent text-ink-soft"
+            className="group flex min-h-12 cursor-pointer flex-col items-center justify-center text-ink-soft"
             onClick={() => setMore(true)}
           >
-            <span className="font-display text-sm leading-none">{t("navMore")}</span>
-            <span className="font-zh text-[10px]">{locale === "zh-Hant" ? "More" : "更多"}</span>
+            <span className="flex flex-col items-center rounded-full px-3 py-1 transition-colors duration-150 group-active:bg-tint-1">
+              <span className="text-sm leading-none font-semibold">{t("navMore")}</span>
+              <span className="font-zh text-[10px]">{locale === "zh-Hant" ? "More" : "更多"}</span>
+            </span>
           </button>
         </nav>
       </div>
@@ -303,7 +307,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
       <Dialog open={more} title={t("moreTitle")} onClose={() => setMore(false)}>
         <div className="flex flex-col">
           {/* Whose shop this is: on a phone the side menu that says so is not there. */}
-          <p className="border-b-[3px] border-ink pb-3" data-testid="more-shop">
+          <p className="border-b border-rule pb-3" data-testid="more-shop">
             <span className="block type-sub leading-tight">{session.shop.name}</span>
             {session.shop.nameZh ? <span className="block font-zh text-accent-ink">{session.shop.nameZh}</span> : null}
             <span className="mt-1 block type-hint text-ink-soft">
@@ -386,23 +390,13 @@ function LanguageToggle({
   labelZh: string;
 }) {
   return (
-    <div className="grid grid-cols-2 border border-rule" role="group" aria-label="Language">
-      <button
-        type="button"
-        aria-pressed={locale === "en"}
-        className={`min-h-control cursor-pointer font-display text-sm ${locale === "en" ? "bg-ink text-paper" : "text-ink-soft"}`}
-        onClick={() => setLocale("en")}
-      >
+    <Segmented label="Language" className="grid w-full grid-cols-2">
+      <Segment pressed={locale === "en"} className="text-sm" onClick={() => setLocale("en")}>
         {labelEn}
-      </button>
-      <button
-        type="button"
-        aria-pressed={locale === "zh-Hant"}
-        className={`min-h-control cursor-pointer font-zh text-sm ${locale === "zh-Hant" ? "bg-ink text-paper" : "text-ink-soft"}`}
-        onClick={() => setLocale("zh-Hant")}
-      >
+      </Segment>
+      <Segment pressed={locale === "zh-Hant"} className="font-zh text-sm" onClick={() => setLocale("zh-Hant")}>
         {labelZh}
-      </button>
-    </div>
+      </Segment>
+    </Segmented>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { onArrival } from "@/lib/arrivals";
 import { useI18n } from "@/lib/i18n";
@@ -103,10 +104,7 @@ export function NewOrderSoundToggle({ sound, className = "" }: { sound: NewOrder
       data-testid={sound.muted ? "sounds-unmute" : "sounds-mute"}
       data-unlocked={sound.unlocked ? "true" : "false"}
     >
-      <svg viewBox="0 0 24 24" className="size-5" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" />
-        {sound.muted ? <path d="M16 9.5l5 5M21 9.5l-5 5" /> : <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />}
-      </svg>
+      {sound.muted ? <VolumeX className="size-5" aria-hidden /> : <Volume2 className="size-5" aria-hidden />}
     </IconButton>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { DanMark } from "./mark";
 
 export function Splash() {
@@ -65,7 +65,11 @@ export function Notice({
   );
 }
 
-/** One choice of several, or something switched on: pressed is ink on paper turned round. */
+/**
+ * A chip: a filter or a section to show, one of a row (DAN-113). Off, it is a
+ * quiet action on the surface; chosen, its fill eases in to a tint, with the
+ * words in strong ink. For a choice of a few side by side, use Segmented.
+ */
 export function Toggle({
   pressed,
   className = "",
@@ -76,20 +80,141 @@ export function Toggle({
       type="button"
       aria-pressed={pressed}
       {...props}
-      className={`min-h-control cursor-pointer border px-3 font-display transition-colors duration-150 active:scale-[0.97] ${pressed ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft hover:bg-paper-deep"} ${className}`}
+      className={`min-h-control cursor-pointer rounded-control border px-3 font-medium transition-colors duration-150 active:bg-tint-4 ${pressed ? "border-transparent bg-tint-4 text-ink" : "border-rule bg-paper-raised text-ink-soft hover:bg-paper-raised-tint hover:text-ink"} ${className}`}
     />
   );
 }
 
-/** A button that is only a picture. Its name goes in `label`, for a screen reader and as the tip. */
+/**
+ * A choice of a few, side by side: Board and List, Today and Week, the
+ * language (DAN-113, after the website's hero demo). A track in the 6.5%
+ * tint; the chosen segment sits on the surface with a ring and a small
+ * shadow, and that highlight slides to a new choice. Each segment is a full
+ * 44px tap (DAN-78), so the track is 48px. The segments are
+ * `Segment`s; the one pressed is the one chosen.
+ */
+export function Segmented({ label, className = "", children, ...props }: React.HTMLAttributes<HTMLDivElement> & { label: string }) {
+  const track = useRef<HTMLDivElement>(null);
+  const mark = useRef<HTMLSpanElement>(null);
+  // Every render: the chosen segment may have changed, or its words.
+  useLayoutEffect(() => {
+    const box = track.current;
+    const knob = mark.current;
+    if (!box || !knob) return;
+    const place = () => {
+      const chosen = box.querySelector<HTMLElement>(':scope > [aria-pressed="true"]');
+      if (!chosen) {
+        knob.style.opacity = "0";
+        return;
+      }
+      // The first placing is where it is, with no slide in from the edge.
+      const first = knob.dataset.placed !== "true";
+      if (first) knob.style.transition = "none";
+      knob.style.width = `${chosen.offsetWidth}px`;
+      knob.style.height = `${chosen.offsetHeight}px`;
+      knob.style.transform = `translate(${chosen.offsetLeft}px, ${chosen.offsetTop}px)`;
+      knob.style.opacity = "1";
+      if (first) {
+        void knob.offsetWidth;
+        knob.style.transition = "";
+        knob.dataset.placed = "true";
+      }
+    };
+    place();
+    const resized = new ResizeObserver(place);
+    resized.observe(box);
+    return () => resized.disconnect();
+  });
+  return (
+    <div ref={track} role="group" aria-label={label} {...props} className={`relative inline-flex rounded-control bg-tint-2 p-0.5 ${className}`}>
+      <span
+        ref={mark}
+        aria-hidden
+        className="pointer-events-none absolute top-0 left-0 rounded-small bg-paper-raised opacity-0 shadow-knob transition-[transform,width] duration-200 ease-travel motion-reduce:transition-none"
+      />
+      {children}
+    </div>
+  );
+}
+
+/** One segment of a Segmented switch. */
+export function Segment({
+  pressed,
+  className = "",
+  ...props
+}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "type"> & { pressed: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      {...props}
+      className={`relative min-h-control cursor-pointer rounded-small px-3 font-medium transition-colors duration-150 ${pressed ? "text-ink" : "text-ink-soft hover:text-ink"} ${className}`}
+    />
+  );
+}
+
+/**
+ * An on and off switch (Open, a setting) (DAN-113): a pill track, the 9% tint
+ * off and the accent on, with a surface knob that slides. Its label sits
+ * beside it, never inside; pass it as aria-label or aria-labelledby.
+ */
+export function Switch({
+  on,
+  className = "",
+  ...props
+}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "type" | "role" | "aria-checked"> & { on: boolean }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      {...props}
+      className={`group grid h-control w-16 shrink-0 cursor-pointer place-items-center disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+    >
+      <span aria-hidden className={`relative h-8 w-14 rounded-full transition-colors duration-200 ${on ? "bg-accent" : "bg-tint-3 group-hover:bg-tint-4"}`}>
+        <span className={`absolute top-1 left-1 size-6 rounded-full bg-paper-raised shadow-knob transition-transform duration-200 ease-travel motion-reduce:transition-none ${on ? "translate-x-6" : ""}`} />
+      </span>
+    </button>
+  );
+}
+
+/**
+ * A status word: Coming soon, Draft, Sold out (DAN-113). A full pill. Quiet
+ * is a tint and the secondary ink; strong is ink, for the one thing that is
+ * news; accent is for something to act on.
+ */
+export function Pill({ tone = "quiet", className = "", ...props }: React.HTMLAttributes<HTMLSpanElement> & { tone?: "quiet" | "strong" | "accent" }) {
+  const style = { quiet: "bg-tint-2 text-ink-soft", strong: "bg-ink text-paper", accent: "bg-accent-soft text-accent-ink" }[tone];
+  return <span {...props} className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-sm leading-5 font-medium whitespace-nowrap ${style} ${className}`} />;
+}
+
+/**
+ * A button that is only a picture. Its name goes in `label`, for a screen
+ * reader and as the tip. A quiet action on the surface; `bare` has no box
+ * until the pointer is on it (for a group that has its own); pressed
+ * (aria-pressed) is the chosen tint.
+ */
 export function IconButton({
   label,
+  bare = false,
   className = "",
   children,
   ...props
-}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "type" | "aria-label"> & { label: string }) {
+}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "type" | "aria-label"> & { label: string; bare?: boolean }) {
+  const pressed = props["aria-pressed"] === true || props["aria-pressed"] === "true";
+  const look = pressed
+    ? `${bare ? "rounded-small" : "rounded-control border border-transparent"} bg-tint-4 text-ink`
+    : bare
+      ? "rounded-small hover:bg-tint-1 active:bg-tint-2"
+      : "rounded-control border border-rule bg-paper-raised hover:bg-paper-raised-tint active:bg-tint-2";
   return (
-    <button type="button" aria-label={label} title={label} {...props} className={`grid size-control cursor-pointer place-items-center border border-rule active:bg-paper-deep disabled:cursor-not-allowed disabled:opacity-40 ${className}`}>
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      {...props}
+      className={`grid size-control cursor-pointer place-items-center transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${look} ${className}`}
+    >
       {children}
     </button>
   );
@@ -112,7 +237,7 @@ export function PageTitle({
   className?: string;
 }) {
   return (
-    <header className={`border-b-[3px] border-ink pb-3 ${className}`}>
+    <header className={className}>
       {kicker ? <Kicker>{kicker}</Kicker> : null}
       {/* Clear of the corner tools, where the page has them (--corner, DAN-78). */}
       <div className="mt-1 flex min-h-10 items-center gap-3 pr-[var(--corner,0px)] md:items-baseline">
@@ -123,21 +248,26 @@ export function PageTitle({
   );
 }
 
+/**
+ * A button (DAN-113). `accent`, the default, is the main action (Accept,
+ * Save, Send): filled, white words, one step darker under the pointer, never
+ * grey. `ghost` is a second action: words only, a tint under the pointer.
+ * `line` is a quiet action: the surface with a 1px line.
+ */
 export function Button({
-  variant = "ink",
+  variant = "accent",
   className = "",
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "ink" | "accent" | "ghost" | "line" }) {
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "accent" | "ghost" | "line" }) {
   const styles = {
-    ink: "bg-ink text-paper hover:bg-ink/90 active:bg-ink/80",
     accent: "bg-accent text-on-accent hover:bg-accent-deep active:bg-accent-deep",
-    ghost: "bg-transparent text-ink hover:bg-paper-deep active:bg-paper-deep",
-    line: "border border-rule bg-paper-raised text-ink hover:bg-paper-deep active:bg-paper-deep",
+    ghost: "bg-transparent text-ink hover:bg-tint-1 active:bg-tint-2",
+    line: "border border-rule bg-paper-raised text-ink hover:bg-paper-raised-tint active:bg-tint-2",
   }[variant];
   return (
     <button
       {...props}
-      className={`inline-flex min-h-control cursor-pointer items-center justify-center gap-2 px-3.5 text-center font-display text-base leading-none transition-transform duration-75 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 ${styles} ${className}`}
+      className={`inline-flex min-h-control cursor-pointer items-center justify-center gap-2 rounded-control px-3.5 text-center text-base leading-none font-medium transition-[background-color,transform] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 ${styles} ${className}`}
     />
   );
 }
@@ -158,7 +288,7 @@ export function TextField({
         id={fieldId}
         aria-describedby={describedBy}
         {...props}
-        className="mt-2 field outline-none placeholder:text-ink-soft/70"
+        className="mt-2 field outline-none placeholder:text-ink-soft"
       />
       <FieldNote id={fieldId} hint={hint} error={error} />
     </div>
@@ -214,7 +344,7 @@ export function TextArea({
   return (
     <div>
       <Label htmlFor={fieldId}>{label}</Label>
-      <textarea id={fieldId} aria-describedby={error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined} rows={3} {...props} className="mt-2 field py-2 outline-none placeholder:text-ink-soft/70" />
+      <textarea id={fieldId} aria-describedby={error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined} rows={3} {...props} className="mt-2 field py-2 outline-none placeholder:text-ink-soft" />
       <FieldNote id={fieldId} hint={hint} error={error} />
     </div>
   );
@@ -272,8 +402,8 @@ export function Dialog({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className={`border-b border-rule px-5 py-4 ${full ? "mx-auto w-full max-w-read" : ""}`}>
-        <h2 id={titleId} className="font-display text-3xl leading-none">
+      <div className="sheet-bar border-b border-rule">
+        <h2 id={titleId} className={`px-5 py-4 type-section ${full ? "mx-auto w-full max-w-read" : ""}`}>
           {title}
         </h2>
       </div>

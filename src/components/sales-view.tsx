@@ -5,7 +5,7 @@ import { formatPence, primaryName, secondaryName } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import type { SalesRange, SalesSummary } from "@/lib/types";
-import { PageTitle, Toggle } from "./ui";
+import { PageTitle, Segment, Segmented } from "./ui";
 import { ProFeatureCard } from "./pro-feature";
 
 export function SalesView() {
@@ -37,14 +37,14 @@ export function SalesView() {
   return (
     <div>
       <PageTitle title={t("salesTitle")} gloss={locale === "zh-Hant" ? "Sales" : "營業"} />
-      <div className="flex gap-2">
-        <Toggle pressed={range === "today"} onClick={() => setRange("today")}>
+      <Segmented label={t("salesTitle")}>
+        <Segment pressed={range === "today"} className="min-w-20" onClick={() => setRange("today")}>
           {t("salesToday")}
-        </Toggle>
-        <Toggle pressed={range === "week"} onClick={() => setRange("week")}>
+        </Segment>
+        <Segment pressed={range === "week"} className="min-w-20" onClick={() => setRange("week")}>
           {t("salesWeek")}
-        </Toggle>
-      </div>
+        </Segment>
+      </Segmented>
       {error ? <p className="mt-4 notice text-accent-ink">{t("errGeneric")}</p> : null}
       {summary && summary.orderCount === 0 ? <p className="mt-section text-ink-soft">{t("salesEmpty")}</p> : null}
       {summary && summary.orderCount > 0 ? (

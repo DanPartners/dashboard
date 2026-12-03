@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Kanban, List, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { isToPay } from "@/lib/paying";
@@ -17,7 +18,7 @@ import type { Order } from "@/lib/types";
 import { billLines, lineDetails } from "@/lib/ticket";
 import { lineSignature } from "@/lib/pricing";
 import { LineDetails, SetParts } from "./line-details";
-import { Button, PageTitle, Toggle } from "./ui";
+import { Button, PageTitle, Segment, Segmented } from "./ui";
 import { AwaitingTransfers } from "./awaiting-transfers";
 import { NewOrderSoundNotice, NewOrderSoundToggle, useNewOrderSound } from "./new-order-sound";
 import { PrintButton, PrintOnAcceptToggle, printOrder } from "./print-ticket";
@@ -57,23 +58,21 @@ export function OrdersScreen() {
 
   // Board or list on a phone: two icons, so the columns have the rest of the row.
   const iconToggle = (
-    <div className="flex shrink-0" role="group" aria-label={t("ordersLayout")}>
+    <Segmented label={t("ordersLayout")} className="shrink-0">
       {(["board", "list"] as const).map((choice) => (
-        <Toggle
+        <Segment
           key={choice}
           pressed={layout === choice}
           aria-label={t(choice === "board" ? "ordersBoard" : "ordersList")}
           title={t(choice === "board" ? "ordersBoard" : "ordersList")}
-          className="grid size-control place-content-center"
+          className="grid size-control place-content-center px-0"
           onClick={() => writePersisted({ ordersLayout: choice })}
           data-testid={`orders-layout-icon-${choice}`}
         >
-          <svg viewBox="0 0 24 24" className="size-5" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            {choice === "board" ? <path d="M5 5v14M12 5v9M19 5v12" /> : <path d="M5 7h14M5 12h14M5 17h14" />}
-          </svg>
-        </Toggle>
+          {choice === "board" ? <Kanban className="size-5" aria-hidden /> : <List className="size-5" aria-hidden />}
+        </Segment>
       ))}
-    </div>
+    </Segmented>
   );
 
   return (
@@ -82,18 +81,18 @@ export function OrdersScreen() {
       {locked ? null : <PageTitle className="mb-4" title={t("ordersTitle")} gloss={locale === "zh-Hant" ? "Orders" : "訂單"} />}
       {locked ? null : (
         <div className="mb-5 hidden flex-wrap items-center justify-between gap-3 md:flex">
-          <div className="flex" role="group" aria-label={t("ordersLayout")}>
+          <Segmented label={t("ordersLayout")}>
             {(["board", "list"] as const).map((choice) => (
-              <Toggle key={choice} pressed={layout === choice} className="min-w-20" onClick={() => writePersisted({ ordersLayout: choice })} data-testid={`orders-layout-${choice}`}>
+              <Segment key={choice} pressed={layout === choice} className="min-w-20" onClick={() => writePersisted({ ordersLayout: choice })} data-testid={`orders-layout-${choice}`}>
                 {t(choice === "board" ? "ordersBoard" : "ordersList")}
-              </Toggle>
+              </Segment>
             ))}
-          </div>
+          </Segmented>
           <div className="flex items-center gap-3">
             {deviceToggles}
             <Link
               href={CREATE_ORDER_ROUTE}
-              className="inline-flex min-h-control items-center justify-center bg-accent px-4 font-display text-lg leading-none text-on-accent transition-transform duration-75 hover:bg-accent-deep active:scale-[0.97]"
+              className="inline-flex min-h-control items-center justify-center gap-2 rounded-control bg-accent px-4 leading-none font-medium text-on-accent transition-[background-color,transform] duration-150 hover:bg-accent-deep active:scale-[0.97]"
               data-testid="create-order"
             >
               {t("createOrder")}
@@ -133,12 +132,10 @@ export function OrdersScreen() {
           href={CREATE_ORDER_ROUTE}
           aria-label={t("createOrder")}
           title={t("createOrder")}
-          className="no-print fixed right-3 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-20 grid size-14 place-items-center rounded-full bg-accent text-on-accent shadow-lg shadow-ink/25 transition-transform duration-75 active:scale-[0.94] md:hidden"
+          className="no-print fixed right-3 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 grid size-14 place-items-center rounded-full bg-accent text-on-accent shadow-float transition-[background-color,transform] duration-150 hover:bg-accent-deep active:scale-[0.94] md:hidden"
           data-testid="create-order-fab"
         >
-          <svg viewBox="0 0 24 24" className="size-7" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
+          <Plus className="size-6" strokeWidth={2.5} aria-hidden />
         </Link>
       ) : null}
     </div>
@@ -180,32 +177,31 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
 
       {/*
         A phone's one row (DAN-80): Board or List, then the columns, each a
-        name and its count on one line. It scrolls sideways when they do not
-        all fit. The column shown carries its colour as a line beneath, where
-        the heading had it.
+        name and its count on one line, as the light switch (DAN-113). It
+        scrolls sideways when they do not all fit.
       */}
-      <div className="-mx-1 mb-3 flex gap-1 overflow-x-auto px-1 md:hidden" data-testid="orders-row">
+      <div className="-mx-1 mb-3 flex items-center gap-1 overflow-x-auto px-1 md:hidden" data-testid="orders-row">
         {lead}
-        {board.columns.map((column) => (
-          <button
-            key={column.id}
-            type="button"
-            aria-pressed={focus === column.id}
-            className={`flex min-h-control flex-1 shrink-0 cursor-pointer items-center justify-center gap-1 border border-b-[3px] px-2 font-display text-sm leading-none whitespace-nowrap transition-colors duration-150 ${focus === column.id ? "border-ink bg-ink text-paper" : "border-rule text-ink-soft"}`}
-            style={focus === column.id ? { borderBottomColor: shown(column.colour) } : undefined}
-            onClick={(event) => {
-              setFocus(column.id);
-              event.currentTarget.scrollIntoView({ inline: "nearest", block: "nearest" });
-            }}
-            data-testid="column-tab"
-            data-column={column.id}
-          >
-            {columnName(column, locale)}
-            <span className="tabular-nums" data-testid="tab-count">
-              <Roll>{String(inColumn(column.id).length)}</Roll>
-            </span>
-          </button>
-        ))}
+        <Segmented label={t("ordersTitle")} className="min-w-max flex-1">
+          {board.columns.map((column) => (
+            <Segment
+              key={column.id}
+              pressed={focus === column.id}
+              className="inline-flex flex-1 shrink-0 items-center justify-center gap-1 px-2.5 text-sm leading-none whitespace-nowrap"
+              onClick={(event) => {
+                setFocus(column.id);
+                event.currentTarget.scrollIntoView({ inline: "nearest", block: "nearest" });
+              }}
+              data-testid="column-tab"
+              data-column={column.id}
+            >
+              {columnName(column, locale)}
+              <span className="tabular-nums" data-testid="tab-count">
+                <Roll>{String(inColumn(column.id).length)}</Roll>
+              </span>
+            </Segment>
+          ))}
+        </Segmented>
       </div>
 
       <div

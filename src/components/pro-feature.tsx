@@ -1,10 +1,11 @@
 "use client";
 
+import { Lock } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { BASIC_PLAN, featureState, type ProFeature, type ShopPlan } from "@/lib/plans";
 import { useShop } from "@/lib/shop-context";
-import { PageTitle } from "./ui";
+import { PageTitle, Pill } from "./ui";
 
 /**
  * Dan Pro's features where they will live (RK, 2 Dec 2026, DAN-109): on Dan
@@ -50,14 +51,9 @@ export function usePlan(): ShopPlan {
   return plan;
 }
 
-/** A small padlock, drawn. */
+/** A small padlock, from the one icon set (DAN-113). */
 export function LockIcon({ className = "" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden className={`inline-block size-3.5 shrink-0 ${className}`} fill="none" stroke="currentColor" strokeWidth="1.6">
-      <rect x="3" y="7" width="10" height="7" rx="1" />
-      <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
-    </svg>
-  );
+  return <Lock aria-hidden strokeWidth={2.25} className={`inline-block size-3.5 shrink-0 ${className}`} />;
 }
 
 /** One Pro feature, where it will live: its name, a line on what it does, and "Coming soon". */
@@ -69,7 +65,7 @@ export function ProFeatureCard({ feature, className = "" }: { feature: ProFeatur
   const noteId = useId();
   const words = WORDS[feature];
   return (
-    <section className={`border border-dashed border-rule bg-paper-raised p-4 ${className}`} data-testid="pro-feature" data-feature={feature} data-state={state}>
+    <section className={`rounded-panel border border-dashed border-rule bg-paper-raised p-4 ${className}`} data-testid="pro-feature" data-feature={feature} data-state={state}>
       <button
         type="button"
         className="flex w-full min-h-control cursor-pointer items-start justify-between gap-3 text-left"
@@ -85,9 +81,9 @@ export function ProFeatureCard({ feature, className = "" }: { feature: ProFeatur
           </span>
           <span className="mt-1 block type-hint text-ink-soft">{t(words.body)}</span>
         </span>
-        <span className="shrink-0 border border-rule px-1.5 py-0.5 type-tag text-ink-soft" data-testid="pro-coming-soon">
+        <Pill className="shrink-0" data-testid="pro-coming-soon">
           {t("proComingSoon")}
-        </span>
+        </Pill>
       </button>
       {told ? (
         <p id={noteId} className="mt-2 type-hint" data-testid="pro-note">

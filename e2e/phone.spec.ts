@@ -62,9 +62,12 @@ test("on a phone the Orders page starts with one thin row, and Create order floa
   await openDemo(page);
   // Board or List as two icons, then the board's columns, each a name and its count on one line (DAN-80).
   const row = page.getByTestId("orders-row");
-  const places = await row.getByRole("button").evaluateAll((buttons) => buttons.map((button) => ({ top: Math.round(button.getBoundingClientRect().top), height: Math.round(button.getBoundingClientRect().height) })));
+  // One line: every button's middle at the same height (a switch's segments sit 2px in, on its track, DAN-113).
+  const places = await row.getByRole("button").evaluateAll((buttons) =>
+    buttons.map((button) => ({ middle: Math.round(button.getBoundingClientRect().top + button.getBoundingClientRect().height / 2), height: Math.round(button.getBoundingClientRect().height) })),
+  );
   expect(places.length).toBeGreaterThanOrEqual(6);
-  expect(new Set(places.map((place) => place.top)).size).toBe(1);
+  expect(new Set(places.map((place) => place.middle)).size).toBe(1);
   expect(Math.max(...places.map((place) => place.height))).toBeLessThanOrEqual(46);
   await expect(page.getByTestId("orders-layout-icon-board")).toHaveAttribute("aria-pressed", "true");
   await expect(row.getByTestId("column-tab").first()).toHaveText(/^New\s*\d+$/);

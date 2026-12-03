@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ALLERGENS_GROUP, draftOf, MAX_ENTRIES, MAX_GROUPS, MAX_NAME, MAX_SENTENCE, nameOf, newDraft, problemOf, type AskWhen, type ConstraintGroup, type GroupDraft, type GroupProblem } from "@/lib/constraints";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
-import { Button, LinkButton, TextField } from "./ui";
+import { Button, LinkButton, Switch, TextField } from "./ui";
 
 type Note = { text: string; failed: boolean } | null;
 
@@ -32,20 +32,8 @@ export function ConstraintsSection() {
   return <ConstraintsForm key={JSON.stringify(groups)} groups={groups} note={note} setNote={setNote} />;
 }
 
-function Switch({ on, label, onChange, testId }: { on: boolean; label: string; onChange: (on: boolean) => void; testId: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      data-testid={testId}
-      className={`relative h-control w-20 shrink-0 cursor-pointer border transition-colors active:scale-[0.97] ${on ? "border-ink bg-ink" : "border-rule bg-paper-deep"}`}
-      onClick={() => onChange(!on)}
-    >
-      <span className={`absolute top-1 size-8 bg-paper transition-[left] ${on ? "left-[calc(100%-2.25rem)]" : "left-1"}`} aria-hidden />
-    </button>
-  );
+function GroupSwitch({ on, label, onChange, testId }: { on: boolean; label: string; onChange: (on: boolean) => void; testId: string }) {
+  return <Switch on={on} aria-label={label} data-testid={testId} onClick={() => onChange(!on)} />;
 }
 
 function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[]; note: Note; setNote: (note: Note) => void }) {
@@ -107,7 +95,7 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
               <p className="mt-2 type-hint">{draft.entries.map((entry) => nameOf(entry, locale)).join(" · ")}</p>
               <div className="mt-4 flex items-center justify-between gap-4 border-y border-rule py-3">
                 <p className="min-w-0">{t("constraintsOn")}</p>
-                <Switch on={draft.on} label={`${nameOf(draft, locale)}: ${t("constraintsOn")}`} onChange={(on) => change(at, { on })} testId="constraint-on" />
+                <GroupSwitch on={draft.on} label={`${nameOf(draft, locale)}: ${t("constraintsOn")}`} onChange={(on) => change(at, { on })} testId="constraint-on" />
               </div>
               <div className="mt-3">{askPicker(at, draft)}</div>
               <p className="mt-3 type-hint text-ink-soft">
@@ -168,7 +156,7 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
               <div className="mt-4">{askPicker(at, draft)}</div>
               <div className="mt-4 flex items-center justify-between gap-4 border-y border-rule py-3">
                 <p className="min-w-0">{t("constraintsOn")}</p>
-                <Switch on={draft.on} label={`${nameOf(draft, locale)}: ${t("constraintsOn")}`} onChange={(on) => change(at, { on })} testId="constraint-on" />
+                <GroupSwitch on={draft.on} label={`${nameOf(draft, locale)}: ${t("constraintsOn")}`} onChange={(on) => change(at, { on })} testId="constraint-on" />
               </div>
               <button
                 type="button"

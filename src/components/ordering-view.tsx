@@ -7,7 +7,7 @@ import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normali
 import { useShop } from "@/lib/shop-context";
 import Link from "next/link";
 import { settingsRoute } from "@/lib/settings";
-import { Button, TextField } from "./ui";
+import { Button, Switch, TextField } from "./ui";
 import { OpenSwitch } from "./open-switch";
 import { usePaymentsStatus } from "./payments-view";
 import { WayPaymentsFields } from "./way-payments";
@@ -116,18 +116,13 @@ function WaitSwitch() {
           <p className="type-sub">{t("waitShow")}</p>
           <p className="type-hint text-ink-soft">{t("waitShowHint")}</p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={shown}
+        <Switch
+          on={shown}
           aria-label={t("waitShow")}
           disabled={busy}
           data-testid="switch-show-wait"
-          className={`relative h-control w-20 shrink-0 cursor-pointer border transition-colors active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${shown ? "border-ink bg-ink" : "border-rule bg-paper-deep"}`}
           onClick={flip}
-        >
-          <span className={`absolute top-1 size-8 bg-paper transition-[left] ${shown ? "left-[calc(100%-2.25rem)]" : "left-1"}`} aria-hidden />
-        </button>
+        />
       </div>
       {failed ? (
         <p className="mt-2 notice text-accent-ink" role="alert">
@@ -182,17 +177,12 @@ export function OrderingView() {
             <p className="type-sub">{t(row.label)}</p>
             <p className="type-hint text-ink-soft">{t(row.hint)}</p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={settings[row.key]}
+          <Switch
+            on={settings[row.key]}
             aria-label={t(row.label)}
             data-testid={`switch-${row.key}`}
-            className={`relative h-control w-20 shrink-0 cursor-pointer border transition-colors active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${settings[row.key] ? "border-ink bg-ink" : "border-rule bg-paper-deep"}`}
             onClick={() => toggle(row.key)}
-          >
-            <span className={`absolute top-1 size-8 bg-paper transition-[left] ${settings[row.key] ? "left-[calc(100%-2.25rem)]" : "left-1"}`} aria-hidden />
-          </button>
+          />
         </li>
       );
     });
