@@ -117,7 +117,7 @@ export function ChoiceRow({
   return (
     <label
       htmlFor={id}
-      className={`flex min-h-control cursor-pointer items-start gap-3 border px-3 py-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${checked ? "border-ink bg-paper-deep" : "border-rule bg-paper-raised"}`}
+      className={`flex min-h-control cursor-pointer items-start gap-3 rounded-control border bg-paper-raised px-3 py-3 transition-[border-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${checked ? "border-ink ring-1 ring-ink" : "border-rule hover:border-ink-soft"}`}
     >
       <input id={id} type={type} name={name} checked={checked} onChange={(event) => onChange(event.target.checked)} className="mt-1 size-5 shrink-0" />
       <span className="min-w-0">

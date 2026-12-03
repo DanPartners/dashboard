@@ -117,7 +117,7 @@ export function BrandSection() {
                   value={colour}
                   disabled={brand === undefined || colourState.busy}
                   onChange={(event) => setColour(event.target.value)}
-                  className="h-control w-16 cursor-pointer border border-rule bg-paper-raised"
+                  className="h-control w-16 cursor-pointer rounded-control border border-rule bg-paper-raised"
                   data-testid="brand-colour"
                 />
                 <span className="font-mono text-sm" data-testid="brand-colour-hex">
@@ -144,7 +144,7 @@ export function BrandSection() {
           </div>
 
           {/* A sample of the ordering site: Dan's look, with the shop's colour and logo. */}
-          <div className="border border-rule p-4" style={{ background: sample.paper, color: sample.ink }} aria-hidden data-testid="brand-sample">
+          <div className="rounded-panel border border-rule p-4" style={{ background: sample.paper, color: sample.ink }} aria-hidden data-testid="brand-sample">
             <div className="flex items-center gap-3">
               {/* The cloud's own photo address, already sized: not through Next's image optimiser, as the item photos. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}

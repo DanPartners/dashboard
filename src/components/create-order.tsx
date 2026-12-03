@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft, ArrowRight, Minus, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -272,14 +273,14 @@ export function CreateOrder() {
                 ) : null}
               </span>
               <span className="flex items-center gap-1">
-                <IconButton label="−" className="font-display text-lg" onClick={() => changeQty(key, -1)}>
-                  −
+                <IconButton label="−" onClick={() => changeQty(key, -1)}>
+                  <Minus className="size-5" aria-hidden />
                 </IconButton>
                 <span className="w-6 text-center font-display" data-testid="slip-qty">
                   {draft.qty}
                 </span>
-                <IconButton label="+" className="font-display text-lg" onClick={() => changeQty(key, 1)}>
-                  +
+                <IconButton label="+" onClick={() => changeQty(key, 1)}>
+                  <Plus className="size-5" aria-hidden />
                 </IconButton>
               </span>
               <span className="w-16 text-right font-display" data-testid="slip-line-total">
@@ -394,12 +395,12 @@ export function CreateOrder() {
   const SentNumber = wide ? "h2" : "h1";
   const sentBlock = sent ? (
     // Room at the top on a phone: the words are centred, and the corner tools are there.
-    <section className={wide ? "border border-rule bg-paper-raised px-4 py-8 text-center" : "mx-auto w-full max-w-form pt-14 pb-6 text-center"} data-testid="order-sent" role="status">
+    <section className={wide ? "rounded-panel border border-rule bg-paper-raised px-4 py-8 text-center" : "mx-auto w-full max-w-form pt-14 pb-6 text-center"} data-testid="order-sent" role="status">
       <p className="type-label text-ink-soft">{t("createPlaced")}</p>
       <SentNumber className="mt-2 font-display text-6xl leading-none">{orderLabel(sent.number, t("numberWaiting"))}</SentNumber>
       <p className="mt-4 font-display text-3xl">{formatPence(sent.totalPence)}</p>
       {sentPaid ? (
-        <p className={`mt-3 inline-block px-3 py-1 font-display text-lg ${sentPaid.paid ? "bg-ink text-paper" : "border-2 border-accent text-accent-ink"}`} data-testid="order-sent-payment">
+        <p className={`mt-3 inline-block rounded-stamp px-3 py-1 font-display text-lg ${sentPaid.paid ? "bg-ink text-paper" : "border border-accent text-accent-ink"}`} data-testid="order-sent-payment">
           {sentPaid.paid ? sentPaid.text : t("toPay")}
         </p>
       ) : null}
@@ -441,8 +442,9 @@ export function CreateOrder() {
         {/* Clear of the corner tools, which sit at the right of this row. */}
         <div className="flex min-h-control flex-wrap items-center gap-x-5 gap-y-2 pr-[var(--corner,0px)]">
           {locked ? null : (
-            <Link href="/shop/orders" className="inline-flex min-h-control items-center font-display text-ink-soft underline" data-testid="till-back">
-              ← {t("createBack")}
+            <Link href="/shop/orders" className="inline-flex min-h-control items-center gap-1.5 font-display text-ink-soft underline underline-offset-4" data-testid="till-back">
+              <ArrowLeft className="size-4 shrink-0" aria-hidden />
+              {t("createBack")}
             </Link>
           )}
           {kindRow}
@@ -464,7 +466,7 @@ export function CreateOrder() {
           >
             {sentBlock ?? (
               <>
-                <div ref={slipScroll} className="min-h-0 flex-1 overflow-y-auto border border-rule bg-paper-raised px-4 pb-2" data-testid="order-slip">
+                <div ref={slipScroll} className="min-h-0 flex-1 overflow-y-auto rounded-panel border border-rule bg-paper-raised px-4 pb-2" data-testid="order-slip">
                   {slipLines}
                   {extraBlock}
                 </div>
@@ -515,7 +517,10 @@ export function CreateOrder() {
               <span className="tabular-nums" data-testid="order-bar-total">
                 {formatPence(total)}
               </span>
-              <span>{t("newOrderToBill")} →</span>
+              <span className="inline-flex items-center gap-1.5">
+                {t("newOrderToBill")}
+                <ArrowRight className="size-4" aria-hidden />
+              </span>
             </Button>
           </div>
         </StepFrame>
@@ -574,7 +579,7 @@ function MenuPicker({ items, lines, onPick, grid = false }: { items: MenuItem[];
       </div>
       {categories.length > 1 ? (
         // The strip of categories. On the till screen it wraps, so none is out of sight.
-        <div className={`-mx-1 mt-3 flex gap-2 px-1 pb-1 ${grid ? "flex-wrap" : "overflow-x-auto"} ${searching ? "opacity-50" : ""}`} data-testid="menu-picker-categories">
+        <div className={`-mx-1 mt-3 flex gap-2 pl-1 pb-1 ${grid ? "flex-wrap pr-1" : "scroll-fade"} ${searching ? "opacity-50" : ""}`} data-testid="menu-picker-categories">
           <CategoryChip pressed={categoryId === null} onClick={() => setCategoryId(null)} name={t("createAll")} gloss="" />
           {categories.map((category) => (
             <CategoryChip
@@ -610,7 +615,7 @@ function MenuPicker({ items, lines, onPick, grid = false }: { items: MenuItem[];
                 type="button"
                 disabled={item.soldOut}
                 onClick={() => onPick(item)}
-                className="flex min-h-control w-full cursor-pointer items-center gap-3 px-1 py-2 text-left active:bg-paper-deep disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex min-h-control w-full cursor-pointer items-center gap-3 rounded-row px-2 py-2 text-left transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2 disabled:hover:bg-transparent disabled:cursor-not-allowed disabled:opacity-50"
                 data-testid="menu-picker-dish"
                 data-number={item.number}
               >
@@ -621,7 +626,7 @@ function MenuPicker({ items, lines, onPick, grid = false }: { items: MenuItem[];
                   <span className="font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
                 </span>
                 {inSlip > 0 ? (
-                  <span className="bg-ink px-1.5 py-0.5 font-display text-sm text-paper" aria-label={`${t("createInSlip")} ${inSlip}`}>
+                  <span className="rounded-stamp bg-ink px-1.5 py-0.5 font-display text-sm text-paper" aria-label={`${t("createInSlip")} ${inSlip}`}>
                     ×{inSlip}
                   </span>
                 ) : null}
@@ -648,7 +653,7 @@ function DishTile({ item, inSlip, onPick }: { item: MenuItem; inSlip: number; on
       type="button"
       disabled={item.soldOut}
       onClick={() => onPick(item)}
-      className={`flex min-h-28 w-full cursor-pointer flex-col gap-1 border bg-paper-raised p-2.5 text-left transition-transform duration-75 active:scale-[0.98] active:bg-paper-deep disabled:cursor-not-allowed disabled:opacity-50 ${inSlip > 0 ? "border-ink" : "border-rule"}`}
+      className={`flex min-h-28 w-full cursor-pointer flex-col gap-1 rounded-control border bg-paper-raised p-2.5 text-left transition-[transform,background-color] duration-150 hover:bg-paper-raised-tint active:scale-[0.98] active:bg-tint-2 disabled:cursor-not-allowed disabled:opacity-50 ${inSlip > 0 ? "border-ink" : "border-rule"}`}
       data-testid="menu-picker-dish"
       data-number={item.number}
     >
@@ -666,7 +671,7 @@ function DishTile({ item, inSlip, onPick }: { item: MenuItem; inSlip: number; on
       <span className="mt-auto flex items-baseline justify-between gap-2 pt-1">
         <span className="font-display">{item.soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
         {inSlip > 0 ? (
-          <span className="bg-ink px-1.5 py-0.5 font-display text-sm leading-none text-paper" aria-label={`${t("createInSlip")} ${inSlip}`} data-testid="tile-count">
+          <span className="rounded-stamp bg-ink px-1.5 py-0.5 font-display text-sm leading-none text-paper" aria-label={`${t("createInSlip")} ${inSlip}`} data-testid="tile-count">
             ×{inSlip}
           </span>
         ) : null}

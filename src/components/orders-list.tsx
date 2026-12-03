@@ -156,7 +156,7 @@ export function OrdersList() {
         </p>
       ) : null}
 
-      <div className={`hidden border-b-[3px] border-ink px-2 pb-2 type-label text-ink-soft md:grid md:gap-3 ${COLUMNS}`} aria-hidden="true">
+      <div className={`hidden border-b border-rule px-2 pb-2 type-label text-ink-soft md:grid md:gap-3 ${COLUMNS}`} aria-hidden="true">
         <span>{t("listColNumber")}</span>
         <span>{t("listColTime")}</span>
         <span>{t("listColCustomer")}</span>
@@ -269,7 +269,7 @@ function Row({
             type="button"
             aria-expanded={open}
             onClick={onToggle}
-            className={`grid min-h-control w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 px-2 py-3 text-left hover:bg-paper-deep active:bg-paper-deep md:gap-3 ${COLUMNS} ${order.status === "cancelled" ? "text-ink-soft" : ""}`}
+            className={`grid min-h-control w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 rounded-row px-2 py-3 text-left transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2 md:gap-3 ${COLUMNS} ${order.status === "cancelled" ? "text-ink-soft" : ""}`}
           >
             <span className={`type-sub leading-none ${order.status === "cancelled" ? "line-through" : ""}`} data-testid="list-number">
               {number}
@@ -291,7 +291,7 @@ function Row({
               ) : null}
             </span>
             <span className="order-2 min-w-0 truncate md:order-none" data-testid="list-where">
-              <span className="mr-2 inline-block size-2.5 align-middle" style={{ backgroundColor: colour }} aria-hidden="true" />
+              <span className="mr-2 inline-block size-2.5 rounded-full align-middle" style={{ backgroundColor: colour }} aria-hidden="true" />
               {where}
             </span>
             <span className="order-7 col-span-3 min-w-0 truncate text-sm text-ink-soft md:order-none md:col-span-1">{payment}</span>

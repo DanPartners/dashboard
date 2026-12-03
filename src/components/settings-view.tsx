@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { SETTINGS_ROUTE, SETTINGS_SECTIONS, settingsRoute, stripeState, type IntegrationState, type SettingsSection } from "@/lib/settings";
@@ -10,7 +11,7 @@ import { usePaymentsStatus } from "./payments-view";
 import { BrandSection } from "./brand-section";
 import { ShopDetailsSection } from "./shop-settings-section";
 import { ConstraintsSection } from "./constraints-section";
-import { PageTitle } from "./ui";
+import { PageTitle, Pill } from "./ui";
 
 /**
  * Settings: one list of sections, each its own page (RK, 27 Nov 2026,
@@ -27,16 +28,14 @@ export function SettingsIndex() {
       {setupPending ? (
         <Link
           href={SETUP_ROUTE}
-          className="mb-6 flex min-h-control items-center gap-4 notice-strong hover:bg-paper-deep"
+          className="mb-6 flex min-h-control items-center gap-4 notice-strong rounded-r-row transition-colors duration-150 hover:bg-[color-mix(in_oklab,var(--color-accent)_16%,transparent)]"
           data-testid="finish-setup-link"
         >
           <span className="min-w-0 flex-1">
             <span className="block type-sub leading-tight">{t("setupSettingsLink")}</span>
             <span className="block type-hint text-ink-soft">{t("setupSettingsLinkHint")}</span>
           </span>
-          <span aria-hidden className="font-display text-2xl text-ink-soft">
-            ›
-          </span>
+          <ChevronRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
         </Link>
       ) : null}
       <ul className="divide-y divide-rule border-y border-rule">
@@ -44,7 +43,7 @@ export function SettingsIndex() {
           <li key={section.id}>
             <Link
               href={settingsRoute(section.id)}
-              className="flex min-h-control items-center gap-4 px-1 py-3 hover:bg-paper-deep active:bg-paper-deep"
+              className="flex min-h-control items-center gap-4 rounded-row px-2 py-3 transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2"
               data-testid="settings-section"
               data-section={section.id}
             >
@@ -55,9 +54,7 @@ export function SettingsIndex() {
                 </span>
                 <span className="block type-hint text-ink-soft">{t(section.hint)}</span>
               </span>
-              <span aria-hidden className="font-display text-2xl text-ink-soft">
-                ›
-              </span>
+              <ChevronRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
             </Link>
           </li>
         ))}
@@ -78,8 +75,9 @@ export function SettingsFrame({ section, sub, children }: { section: SettingsSec
     <div data-testid="settings-page" data-section={section}>
       <PageTitle className="mb-4" title={sub ? t(sub.label) : t(entry.label)} gloss={sub ? t(sub.gloss) : t(entry.gloss)} />
       <p className="no-print mb-6">
-        <Link href={parent.href} className="inline-flex min-h-control items-center font-display text-ink-soft underline" data-testid="settings-back">
-          ← {parent.label}
+        <Link href={parent.href} className="inline-flex min-h-control items-center gap-1.5 font-display text-ink-soft underline underline-offset-4" data-testid="settings-back">
+          <ArrowLeft className="size-4 shrink-0" aria-hidden />
+          {parent.label}
         </Link>
       </p>
       {children}
@@ -127,7 +125,7 @@ export function IntegrationsList() {
           <li key={row.id}>
             <Link
               href={`${settingsRoute("integrations")}/${row.id}`}
-              className="flex min-h-control items-center gap-4 px-1 py-3 hover:bg-paper-deep active:bg-paper-deep"
+              className="flex min-h-control items-center gap-4 rounded-row px-2 py-3 transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2"
               data-testid="integration"
               data-integration={row.id}
               data-state={row.state}
@@ -136,16 +134,12 @@ export function IntegrationsList() {
                 <span className="block type-sub leading-tight">{t(row.name)}</span>
                 <span className="block type-hint text-ink-soft">{t(row.what)}</span>
               </span>
-              <span
-                className={`shrink-0 font-display text-sm ${row.state === "connected" ? "text-ink" : row.state === "attention" ? "text-accent-ink" : "text-ink-soft"}`}
-                data-testid="integration-state"
-              >
-                {row.state === "connected" ? "● " : row.state === "attention" ? "▲ " : "○ "}
+              {/* The state as a pill: a dot in its tone, the word beside it (DAN-113). */}
+              <Pill tone={row.state === "attention" ? "accent" : "quiet"} className="shrink-0" data-testid="integration-state" data-state={row.state}>
+                <span aria-hidden className={`mr-1.5 size-1.5 rounded-full ${row.state === "connected" ? "bg-ok" : row.state === "attention" ? "bg-accent" : "border border-ink-soft"}`} />
                 {t(STATE_COPY[row.state])}
-              </span>
-              <span aria-hidden className="font-display text-2xl text-ink-soft">
-                ›
-              </span>
+              </Pill>
+              <ChevronRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
             </Link>
           </li>
         ))}

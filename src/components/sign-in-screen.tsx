@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { cloudLogin, joinWaitlist } from "@/lib/cloud";
@@ -19,7 +20,7 @@ import { Button, Kicker, LinkButton, Splash, TextField } from "./ui";
  */
 const SCREENS = ["signin", "waitlist"] as const;
 /** One of the other ways in: a line to tap, with where it leads. */
-const WAY_ROW = "flex min-h-control w-full cursor-pointer items-center justify-between gap-4 py-3 text-left active:bg-paper-deep";
+const WAY_ROW = "-mx-2 flex min-h-control w-[calc(100%+1rem)] cursor-pointer items-center justify-between gap-4 rounded-row px-2 py-3 text-left transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2";
 
 export function SignInScreen() {
   const { t } = useI18n();
@@ -65,7 +66,8 @@ export function SignInScreen() {
       <SignedOutPage>
         <p className="mt-6">
           <LinkButton onClick={() => show("signin")} data-testid="waitlist-back">
-            ← {t("backToSignIn")}
+            <ArrowLeft className="size-4 shrink-0" aria-hidden />
+            {t("backToSignIn")}
           </LinkButton>
         </p>
         <Waitlist />
@@ -122,9 +124,7 @@ export function SignInScreen() {
                 <span className="block type-sub leading-tight">{t("waitlistTitle")}</span>
                 <span className="block type-hint text-ink-soft">{t("waitlistLede")}</span>
               </span>
-              <span className="font-display text-2xl text-ink-soft" aria-hidden>
-                →
-              </span>
+              <ChevronRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
             </button>
           </li>
           <li>
@@ -143,9 +143,7 @@ export function SignInScreen() {
                 </span>
                 <span className="block type-hint text-ink-soft">{t("connectDemoHint")}</span>
               </span>
-              <span className="font-display text-2xl text-ink-soft" aria-hidden>
-                →
-              </span>
+              <ChevronRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
             </button>
           </li>
         </ul>

@@ -38,7 +38,7 @@ export function BrandHeader() {
           <p className="font-wordmark text-6xl leading-none">Dan</p>
         </div>
       </div>
-      <p className="mt-4 border-t-[3px] border-ink pt-3 text-ink-soft">
+      <p className="mt-4 border-t border-rule pt-3 text-ink-soft">
         <span className="font-zh text-xl text-ink">單</span>
         <span className="ml-2 italic">
           daan<sup>1</sup>

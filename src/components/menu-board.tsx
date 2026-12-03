@@ -1,6 +1,6 @@
 "use client";
 
-import { Image as ImageIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, Image as ImageIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { countDrafts, publishPatch, withCount } from "@/lib/drafts";
 import { isDanError } from "@/lib/errors";
@@ -68,7 +68,8 @@ export function MenuBoard() {
         </div>
       ) : (
         <>
-          <div className="mb-5 flex gap-2 overflow-x-auto pb-1" data-testid="menu-categories">
+          {/* On a phone the strip scrolls, fading at the edge; wider, every category is in sight (DAN-113). */}
+          <div className="mb-5 flex gap-2 pb-1 max-md:scroll-fade md:flex-wrap" data-testid="menu-categories">
             {categories.map((category) => (
               <Toggle key={category.id} pressed={category.id === active} className="shrink-0" onClick={() => setCategoryId(category.id)}>
                 <span>{primaryName(category.nameEn, category.nameZh, locale)}</span>
@@ -314,7 +315,7 @@ function DishForm({
   return (
     <Dialog open full title={item ? t("menuEdit") : t("menuNew")} onClose={onClose}>
       {/* The sections of the item: one on the page, any of them a tap away. */}
-      <div className="mb-5 overflow-x-auto">
+      <div className="mb-5 scroll-fade">
         <Segmented label={item ? t("menuEdit") : t("menuNew")} data-testid="dish-sections">
           {sections.map((entry) => (
             <Segment key={entry} pressed={section === entry} className="shrink-0 whitespace-nowrap sm:px-4" onClick={() => setSection(entry)} data-testid={`dish-section-${entry}`}>
@@ -549,10 +550,10 @@ function CategoryRow({
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <IconButton label={`${t("menuCategoryUp")}: ${category.nameEn}`} disabled={busy || first} onClick={() => onMove(-1)}>
-          ↑
+          <ArrowUp className="size-5" aria-hidden />
         </IconButton>
         <IconButton label={`${t("menuCategoryDown")}: ${category.nameEn}`} disabled={busy || last} onClick={() => onMove(1)}>
-          ↓
+          <ArrowDown className="size-5" aria-hidden />
         </IconButton>
         {/* Only an empty category can go; its items are moved or removed first. */}
         <Button type="button" variant="line" disabled={busy || dishes > 0} onClick={onRemove} title={dishes > 0 ? t("menuCategoryNotEmpty") : undefined}>

@@ -50,7 +50,7 @@ export function BoardView() {
             return (
               <label
                 key={preset}
-                className={`flex flex-col border-2 p-4 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${on ? "border-ink bg-paper-deep" : "border-rule bg-paper-raised"} cursor-pointer`}
+                className={`flex cursor-pointer flex-col rounded-panel border bg-paper-raised p-4 transition-[border-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${on ? "border-ink ring-1 ring-ink" : "border-rule hover:border-ink-soft"}`}
                 data-testid={`board-preset-${preset}`}
               >
                 <span className="flex items-center gap-3 type-sub leading-tight">

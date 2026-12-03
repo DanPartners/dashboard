@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -55,7 +56,9 @@ export function LinkNotReady({ state }: { state: Exclude<LinkState, { name: "rea
             {state.message}
           </p>
           <p className="mt-6">
-            <Link href="/" className="inline-flex min-h-control items-center type-tag text-accent-ink">
+            {/* A way back reads as one, in sentence case and the page's ink (DAN-113). */}
+            <Link href="/" className="inline-flex min-h-control items-center gap-1.5 font-display text-ink-soft underline underline-offset-4">
+              <ArrowLeft className="size-4 shrink-0" aria-hidden />
               {t("backToSignIn")}
             </Link>
           </p>
@@ -169,7 +172,8 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
       <div className="flex min-h-control items-center justify-between gap-3">
         {before ? (
           <LinkButton onClick={() => go(before)} data-testid="step-back">
-            ← {t("stepBack")}
+            <ArrowLeft className="size-4 shrink-0" aria-hidden />
+            {t("stepBack")}
           </LinkButton>
         ) : (
           <Kicker>{t("joinKicker")}</Kicker>

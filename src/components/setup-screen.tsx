@@ -1,5 +1,6 @@
 "use client";
 
+import { Check, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -187,7 +188,7 @@ export function SetupScreen() {
               <li
                 key={step}
                 aria-current={step === view ? "step" : undefined}
-                className={`h-2 flex-1 ${index <= steps.indexOf(view) ? "bg-ink" : "bg-rule"}`}
+                className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${index <= steps.indexOf(view) ? "bg-ink-soft" : "bg-tint-3"}`}
               />
             ))}
           </ol>
@@ -264,7 +265,7 @@ function TypeStep({ flow }: { flow: SetupFlow }) {
           return (
             <label
               key={option.flow}
-              className={`flex cursor-pointer flex-col border-2 p-4 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${on ? "border-ink bg-paper-deep" : "border-rule bg-paper-raised"}`}
+              className={`flex cursor-pointer flex-col rounded-panel border bg-paper-raised p-4 transition-[border-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${on ? "border-ink ring-1 ring-ink" : "border-rule hover:border-ink-soft"}`}
               data-testid={`setup-flow-${option.flow}`}
             >
               <span className="flex items-center gap-3 type-sub leading-tight">
@@ -386,14 +387,14 @@ function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: Setup
           </h3>
           <ol className="mt-2 space-y-2">
             {steps.map((step, index) => (
-              <li key={step.id} className="step-arrive border border-rule bg-paper-raised p-4" style={delay(index + 1)} data-testid={`next-${step.id}`} data-state={step.state}>
+              <li key={step.id} className="step-arrive rounded-panel border border-rule bg-paper-raised p-4" style={delay(index + 1)} data-testid={`next-${step.id}`} data-state={step.state}>
                 <div className="flex items-start gap-3">
                   {/* A tick for what works now; a ring for what is still to do. */}
                   <span
-                    className={`mt-1 grid size-6 shrink-0 place-items-center rounded-full border-2 text-xs ${step.state === "ready" ? "border-ink bg-ink text-paper" : "border-accent text-accent"}`}
+                    className={`mt-1 grid size-6 shrink-0 place-items-center rounded-full text-xs ${step.state === "ready" ? "bg-tint-3 text-ink" : "border-2 border-accent text-accent"}`}
                     aria-hidden
                   >
-                    {step.state === "ready" ? "✓" : ""}
+                    {step.state === "ready" ? <Check className="size-3.5" strokeWidth={3} /> : null}
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="type-sub leading-tight">{t(step.title)}</p>
@@ -417,8 +418,9 @@ function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: Setup
                         </Button>
                       </div>
                     ) : step.href ? (
-                      <Link href={step.href} className="mt-2 inline-flex min-h-control items-center font-display text-accent-ink underline" data-testid={`next-${step.id}-go`}>
-                        {t(step.title)} ›
+                      <Link href={step.href} className="mt-2 inline-flex min-h-control items-center gap-1 font-display text-accent-ink underline" data-testid={`next-${step.id}-go`}>
+                        {t(step.title)}
+                        <ChevronRight className="size-4 shrink-0" aria-hidden />
                       </Link>
                     ) : null}
                   </div>
@@ -437,7 +439,7 @@ function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: Setup
               <li key={step}>
                 <Link href={LATER[step].href} className="flex min-h-control items-center justify-between gap-3 py-2 text-accent-ink underline">
                   <span>{t(LATER[step].label)}</span>
-                  <span aria-hidden>›</span>
+                  <ChevronRight className="size-4 shrink-0" aria-hidden />
                 </Link>
               </li>
             ))}

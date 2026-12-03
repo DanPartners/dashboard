@@ -72,7 +72,7 @@ test("the owner cancels a card order: the cloud refunds the card through Stripe,
   await refundsFail(true);
   const second = `Refund fails ${stamp}`;
   await paidCardOrder(request, shop, second);
-  await screen.getByRole("link", { name: "← Back to orders" }).click();
+  await screen.getByRole("link", { name: "Back to orders" }).click();
   await expect(onBoard(second)).toBeVisible({ timeout: 20_000 });
   const number = (await onBoard(second).getByTestId("docket-number").textContent())!.trim();
   await onBoard(second).getByTestId("docket-edit").click();
@@ -82,6 +82,6 @@ test("the owner cancels a card order: the cloud refunds the card through Stripe,
   await cancel.getByTestId("cancel-confirm").click();
   await expect(note).toHaveAttribute("data-refund", "failed", { timeout: 60_000 });
   await expect(note).toHaveText("The card refund failed. Refund this in Stripe: £7.80.");
-  await screen.getByRole("link", { name: "← Back to orders" }).click();
+  await screen.getByRole("link", { name: "Back to orders" }).click();
   await expect(page.getByTestId("refund-failed").filter({ visible: true })).toContainText(number);
 });

@@ -23,7 +23,7 @@ export function FocusDialog({ open, onClose }: { open: boolean; onClose: () => v
   };
 
   const choice = (testId: string, name: string, hint: string, focus: Focus) => (
-    <div key={testId} className="border border-rule bg-paper-raised p-3">
+    <div key={testId} className="rounded-panel border border-rule bg-paper-raised p-3">
       <button
         type="button"
         className="flex min-h-control w-full cursor-pointer flex-col items-start text-left transition-transform duration-75 active:scale-[0.99]"

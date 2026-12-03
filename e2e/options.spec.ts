@@ -191,7 +191,9 @@ test("options and add-ons: set up by the owner, chosen at the counter, shown on 
   const docket = page.locator(`[data-order-id="${id}"]`).filter({ visible: true }).first();
   await expect(docket.getByTestId("line-details")).toHaveText("Large · + Extra sauce");
   await expect(docket.getByTestId("docket-addon")).toHaveCount(0);
-  await expect(docket.getByTestId("docket-view")).toHaveAttribute("href", `/shop/orders/${id}`);
+  // One way to the order's page from the board: Edit (DAN-113).
+  await expect(docket.getByTestId("docket-edit")).toHaveAttribute("href", `/shop/orders/${id}`);
+  await expect(docket.getByTestId("docket-view")).toHaveCount(0);
 
   // Afterwards only the owner changes the bill's add-ons: the required charge comes off, and it is recorded.
   await page.goto(`/shop/orders/${id}`);

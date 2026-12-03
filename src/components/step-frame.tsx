@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useI18n } from "@/lib/i18n";
 import { Kicker, LinkButton } from "./ui";
@@ -45,7 +46,8 @@ export function StepFrame({
       <div className="flex min-h-control items-center justify-between gap-3 pr-[var(--corner,0px)]">
         {onBack ? (
           <LinkButton onClick={onBack} data-testid="step-back">
-            ← {backLabel ?? t("stepBack")}
+            <ArrowLeft className="size-4 shrink-0" aria-hidden />
+            {backLabel ?? t("stepBack")}
           </LinkButton>
         ) : (
           <span />
@@ -56,7 +58,7 @@ export function StepFrame({
           </span>
         ) : null}
       </div>
-      <h1 ref={heading} tabIndex={-1} className="mt-1 border-b-[3px] border-ink pb-2 type-page outline-none md:mt-2 md:pb-3">
+      <h1 ref={heading} tabIndex={-1} className="mt-1 pb-2 type-page outline-none md:mt-2 md:pb-3">
         {title}
       </h1>
       {lede ? <p className="mt-3 type-lede text-ink-soft">{lede}</p> : null}

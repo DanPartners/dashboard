@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft, ChevronRight, Minus, Plus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { columnName, columnOf, DEFAULT_BOARD } from "@/lib/board";
@@ -90,8 +91,9 @@ function BackToOrders() {
   const { t } = useI18n();
   return (
     <p className="mb-5">
-      <Link href="/shop/orders" className="inline-flex min-h-control items-center font-display text-ink-soft underline">
-        ← {t("createBack")}
+      <Link href="/shop/orders" className="inline-flex min-h-control items-center gap-1.5 font-display text-ink-soft underline underline-offset-4">
+        <ArrowLeft className="size-4 shrink-0" aria-hidden />
+        {t("createBack")}
       </Link>
     </p>
   );
@@ -197,7 +199,8 @@ export function OrderScreen({ id }: { id: string }) {
       <div data-testid="order-screen" data-order={order.id} data-section={section}>
         <p className="mb-4">
           <LinkButton onClick={() => open("order")} data-testid="order-back">
-            ← {title}
+            <ArrowLeft className="size-4 shrink-0" aria-hidden />
+            {title}
           </LinkButton>
         </p>
         <div className="max-w-read">
@@ -218,7 +221,8 @@ export function OrderScreen({ id }: { id: string }) {
 
   return (
     <div data-testid="order-screen" data-order={order.id} data-section="order">
-      <PageTitle className="mb-4" title={title} gloss={locale === "zh-Hant" ? "Order" : "訂單"} />
+      {/* The number is shown once, on the ticket below (DAN-113); the heading still says it to a screen reader. */}
+      <PageTitle className="mb-4" title={t("orderTitle")} spoken={orderLabel(order.number, t("numberWaiting"))} gloss={locale === "zh-Hant" ? "Order" : "訂單"} />
       {back}
       {cardError ? (
         <p className="mb-4 notice text-sm" role="alert">
@@ -244,7 +248,7 @@ export function OrderScreen({ id }: { id: string }) {
         <div className="min-w-0 space-y-6">
           {/* To pay in person: anyone signed in takes the money (DAN-75). */}
           {isToPay(order) ? (
-            <section className="border border-rule bg-paper-raised p-4" aria-labelledby="pay-title" data-testid="order-to-pay">
+            <section className="rounded-panel border border-rule bg-paper-raised p-4" aria-labelledby="pay-title" data-testid="order-to-pay">
               <h2 id="pay-title" className="flex items-baseline justify-between gap-3 type-section">
                 <span>{t("toPay")}</span>
                 <span className="tabular-nums">{formatPence(order.totalPence)}</span>
@@ -294,7 +298,7 @@ export function OrderScreen({ id }: { id: string }) {
                 <li key={action.section}>
                   <button
                     type="button"
-                    className="flex min-h-control w-full cursor-pointer items-center justify-between gap-4 px-1 py-3 text-left active:bg-paper-deep"
+                    className="flex min-h-control w-full cursor-pointer items-center justify-between gap-4 rounded-row px-2 py-3 text-left transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2"
                     onClick={() => open(action.section)}
                     data-testid={`order-open-${action.section}`}
                   >
@@ -302,9 +306,7 @@ export function OrderScreen({ id }: { id: string }) {
                       <span className="block type-sub leading-tight">{t(action.label)}</span>
                       <span className="block type-hint text-ink-soft">{t(action.hint)}</span>
                     </span>
-                    <span className="font-display text-2xl text-ink-soft" aria-hidden>
-                      →
-                    </span>
+                    <ChevronRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
                   </button>
                 </li>
               ))}
@@ -476,14 +478,14 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
                 {priced ? <LineDetails details={lineDetails(priced)} /> : null}
               </span>
               <span className="flex items-center gap-1">
-                <IconButton label={`${t("editDishes")} ${line.number} −`} className="font-display text-lg" onClick={() => setQty(line.key, -1)}>
-                  −
+                <IconButton label={`${t("editDishes")} ${line.number} −`} onClick={() => setQty(line.key, -1)}>
+                  <Minus className="size-5" aria-hidden />
                 </IconButton>
                 <span className="w-6 text-center font-display" data-testid="edit-qty">
                   {line.qty}
                 </span>
-                <IconButton label={`${t("editDishes")} ${line.number} +`} className="font-display text-lg" onClick={() => setQty(line.key, 1)}>
-                  +
+                <IconButton label={`${t("editDishes")} ${line.number} +`} onClick={() => setQty(line.key, 1)}>
+                  <Plus className="size-5" aria-hidden />
                 </IconButton>
               </span>
               <span className="w-16 text-right font-display" data-testid="edit-line-total">
@@ -508,7 +510,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
                 type="button"
                 disabled={item.soldOut && !order.lines.some((line) => line.number === item.number)}
                 onClick={() => addDish(item)}
-                className="flex min-h-control w-full cursor-pointer items-center gap-3 px-3 py-1 text-left active:bg-paper-deep disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex min-h-control w-full cursor-pointer items-center gap-3 rounded-row px-3 py-1 text-left transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2 disabled:hover:bg-transparent disabled:cursor-not-allowed disabled:opacity-50"
                 data-testid="edit-add-dish"
                 data-number={item.number}
               >
@@ -560,10 +562,10 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
 
       </div>
 
-      <div className={`mt-5 flex items-baseline justify-between border-t-[3px] border-ink pt-3 ${part === "items" ? "" : "hidden"}`}>
+      <div className={`mt-5 flex items-baseline justify-between border-t border-rule pt-3 ${part === "items" ? "" : "hidden"}`}>
         <span className="type-label text-ink-soft">{t("editBill")}</span>
-        <span className="font-display text-3xl" data-testid="edit-total">
-          {total !== order.totalPence ? <span className="mr-3 text-xl text-ink-soft line-through">{formatPence(order.totalPence)}</span> : null}
+        <span className="type-number" data-testid="edit-total">
+          {total !== order.totalPence ? <span className="mr-3 type-amount text-ink-soft line-through">{formatPence(order.totalPence)}</span> : null}
           {formatPence(total)}
         </span>
       </div>

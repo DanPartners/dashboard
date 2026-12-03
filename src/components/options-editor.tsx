@@ -89,7 +89,7 @@ export function OptionsEditor({ rows, onChange, groups }: { rows: GroupRow[]; on
       <legend className={label}>{t("optionsTitle")}</legend>
       <p className="mt-1 type-hint text-ink-soft">{t("optionsLede")}</p>
       {rows.map((group, at) => (
-        <div key={group.id ?? `new-${at}`} className="mt-3 border border-rule p-3" data-testid="option-group">
+        <div key={group.id ?? `new-${at}`} className="mt-3 rounded-panel border border-rule p-3" data-testid="option-group">
           <div className="grid gap-3 sm:grid-cols-2">
             <label>
               <span className={label}>{t("optionsGroupName")}</span>

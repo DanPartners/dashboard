@@ -281,6 +281,8 @@ The dashboard is always in Dan's look, for every shop: the website hero demo's w
 
 - **Derived and checked.** [`src/lib/theme.ts`](src/lib/theme.ts), shared with the ordering site, derives every colour role from paper, ink and accent and moves any that would be hard to read: body text aims for 7:1, nothing goes below 4.5:1. The ordering site paints Dan's paper and ink with the shop's colour as the accent through it; the sample in Settings uses the same rules.
 - **Not themed.** The mark stays vermilion and the word "Dan" stays in its serif.
+- **The hero demo's standard** (DAN-113; the rules are in the wiki's [UI and Motion Standard](https://github.com/DanPartners/wiki/blob/main/02-Engineering/Design-System/UI-and-Motion-Standard.md)). The tokens are in `src/app/globals.css`: five ink tints (`tint-1` to `tint-5`, 4% to 17%) for hover, the current menu row and quiet pills; radii by job (`rounded-control` 7px, `rounded-small` 5px, `rounded-row` 6px, `rounded-panel` 12px, `rounded-stamp` 3px); `shadow-float` for what floats; and the type steps `type-page`, `type-section`, `type-sub`, `type-number` and `type-amount`, figures tabular. The shared pieces are in [`src/components/ui.tsx`](src/components/ui.tsx): buttons, the switch, `Segmented` (a tinted track, the chosen segment on the surface), `Pill` (quiet, strong or accent), dialogs and sheets. Icons are [Lucide](https://lucide.dev) (`lucide-react`): a way back or on is an arrow icon beside its words, not a character in them. The heaviest mark goes on the one thing that is news: a fresh "Paid by card" is an ink stamp, a later one a quiet tint, and "Not paid yet" is outlined in the accent. On Sales only the takings is big.
+- **Strips that scroll** (the board's column tabs on a phone, the menu's categories): `scroll-fade` scrolls them sideways and fades their last 2rem, so a cut-off chip reads as "more this way".
 
 ## Mark and icons
 
@@ -296,7 +298,13 @@ The brand masters (app icon, Instagram square and circle) and the design languag
 
 ## Motion
 
-Nothing on the orders board pops (DAN-57, after the website's hero demo). `src/lib/use-board-travel.ts` follows every ticket from one render to the next: a ticket that changes column travels there as one object while its neighbours close up and make room, a new order drops in from just above, a ticket that leaves fades where it stood, and a column shown for the first time brings its tickets in a short step apart. Trips take 220 to 350ms. Counts roll and the new-order band opens its own height with the [StageShow](https://benji.org/stageshow) kit parts `Roll` and `Collapse`, vendored unchanged in `src/stageshow/kit` (MIT, see `src/stageshow/LICENSE`; ESLint skips that folder). With reduced motion every change is simply there.
+Nothing pops (DAN-57 and DAN-113, after the website's hero demo). The timings and curves are the wiki's [UI and Motion Standard](https://github.com/DanPartners/wiki/blob/main/02-Engineering/Design-System/UI-and-Motion-Standard.md). With reduced motion every change is simply there.
+
+- **The board.** [`src/lib/use-board-travel.ts`](src/lib/use-board-travel.ts) follows every ticket from one render to the next. A ticket that changes column is lifted and carried there as one object (750ms near, up to 900ms across the board, `travelMs`) while its neighbours close up and make room; a new order opens its space, then fades in; a ticket that leaves fades where it stood (320ms); a column shown for the first time brings its tickets in a short step apart.
+- **Opening and closing.** Counts roll and bands open their own height with the [StageShow](https://benji.org/stageshow) kit parts `Roll` and `Collapse`, vendored unchanged in `src/stageshow/kit` (MIT, see `src/stageshow/LICENSE`; ESLint skips that folder). `Collapse` opens the closed band, the server-error band, the sound notice and the list's docket, and holds what it showed while it folds shut.
+- **The new-order toast** drops in whole over the top strip (the corner tools and the title), one line: a dot, Online, the number and what was ordered. Tapping it opens the order.
+- **Pages** cross-fade with a short rise (200ms) through React's `ViewTransition` (`dan-page` in `globals.css`); taps pass through while it runs. An order's page says "Order" and the way back while it loads, never a blank page. Board and List cross-fade the same way with [`crossfade`](src/lib/crossfade.ts). The side menu changes at once.
+- **The list** keeps a row that arrives or leaves in place while its space opens or folds ([`usePresence`](src/lib/use-presence.ts), 600ms). A new search or a list still loading simply shows.
 
 ## Fonts
 

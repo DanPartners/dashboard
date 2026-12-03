@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Stripe · Integrations" };
 
 export default function StripePage() {
   return (
-    <SettingsFrame section="integrations" sub={{ label: "stripeName", gloss: "stripeWhat" }}>
+    <SettingsFrame section="integrations" sub={{ label: "stripeName", gloss: "stripeNameZh" }}>
       <StripeIntegration />
     </SettingsFrame>
   );

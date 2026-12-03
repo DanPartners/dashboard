@@ -329,7 +329,7 @@ test("the owner changes an order: details and dishes, what was paid, the record,
   await expect(docket.getByRole("button", { name: "Collected", exact: true })).toBeVisible();
 
   // On the board it is in Ready, marked, with the difference; the record is still there after a reload.
-  await screen.getByRole("link", { name: "← Back to orders" }).click();
+  await screen.getByRole("link", { name: "Back to orders" }).click();
   const onBoard = page.locator("section[data-column='ready'] article").filter({ visible: true }).filter({ has: page.getByTestId("docket-changed") });
   await expect(onBoard).toHaveCount(1);
   await expect(onBoard.getByTestId("docket-number")).toContainText(number);
@@ -342,13 +342,13 @@ test("the owner changes an order: details and dishes, what was paid, the record,
   await toOrder();
 
   // A cancelled order is final: its page shows it, and offers no change.
-  await screen.getByRole("link", { name: "← Back to orders" }).click();
+  await screen.getByRole("link", { name: "Back to orders" }).click();
   await page.locator("section[data-column='preparing'] article").filter({ visible: true }).filter({ hasText: "#1854" }).getByTestId("docket-edit").click();
   await open("cancel");
   await screen.getByTestId("cancel-start").click();
   await screen.getByTestId("cancel-confirm").click();
   await expect(screen.getByTestId("order-cancelled-note")).toBeVisible();
-  await screen.getByRole("link", { name: "← Back to orders" }).click();
+  await screen.getByRole("link", { name: "Back to orders" }).click();
   await page.getByTestId("orders-layout-list").filter({ visible: true }).click();
   await page.getByTestId("list-which").selectOption("cancelled");
   const cancelled = page.getByTestId("list-row");
@@ -427,7 +427,7 @@ test("the owner cancels any order from its page: the refund is said first, a car
   await toOrder();
 
   // It has left the board. In the list it is there, struck through, with the refund.
-  await screen.getByRole("link", { name: "← Back to orders" }).click();
+  await screen.getByRole("link", { name: "Back to orders" }).click();
   await expect(board("new")).toHaveCount(0);
   await page.getByTestId("orders-layout-list").filter({ visible: true }).click();
   await page.getByTestId("list-search").fill(number);

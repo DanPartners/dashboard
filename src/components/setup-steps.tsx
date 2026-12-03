@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useI18n } from "@/lib/i18n";
@@ -168,8 +169,9 @@ export function ItemsStep({ flow }: { flow: SetupFlow }) {
         </div>
       )}
       <p>
-        <Link href="/shop/menu" className="inline-flex min-h-control items-center font-display text-lg text-accent-ink underline" data-testid="setup-edit-menu">
-          {t("setupItemsEdit")} ›
+        <Link href="/shop/menu" className="inline-flex min-h-control items-center gap-1 font-display text-lg text-accent-ink underline" data-testid="setup-edit-menu">
+          {t("setupItemsEdit")}
+          <ChevronRight className="size-4 shrink-0" aria-hidden />
         </Link>
       </p>
     </StepFrame>

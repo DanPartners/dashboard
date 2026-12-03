@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { useState } from "react";
 import { amountLabel, categoryExtras, checkAddons, MAX_ADDON_NAME, MAX_ADDONS, newId } from "@/lib/addons";
 import { isDanError } from "@/lib/errors";
@@ -334,7 +335,7 @@ function AddonsEditor({ place }: { place: AddonPlace }) {
                       })
                     }
                   >
-                    ↑
+                    <ArrowUp className="size-5" aria-hidden />
                   </IconButton>
                   <IconButton
                     label={`${t("menuCategoryDown")}: ${name}`}
@@ -346,7 +347,7 @@ function AddonsEditor({ place }: { place: AddonPlace }) {
                       })
                     }
                   >
-                    ↓
+                    <ArrowDown className="size-5" aria-hidden />
                   </IconButton>
                   <Button type="button" variant="line" disabled={busy} aria-label={`${t("menuCategoryRemove")}: ${name}`} onClick={() => edit((list) => list.filter((_, at) => at !== index))}>
                     {t("menuCategoryRemove")}

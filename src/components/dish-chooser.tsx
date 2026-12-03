@@ -1,5 +1,6 @@
 "use client";
 
+import { Minus, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { amountLabel, plusPence } from "@/lib/addons";
 import { formatPence, primaryName, secondaryName } from "@/lib/format";
@@ -149,14 +150,14 @@ export function DishChooser({
         <div className="flex items-center justify-between gap-3">
           <span className="type-label text-ink-soft">{t("chooseQty")}</span>
           <span className="flex items-center gap-1">
-            <IconButton label="−" className="font-display text-lg" onClick={() => setQty(Math.max(1, qty - 1))}>
-              −
+            <IconButton label="−" onClick={() => setQty(Math.max(1, qty - 1))}>
+              <Minus className="size-5" aria-hidden />
             </IconButton>
             <span className="w-8 text-center font-display text-xl" data-testid="chooser-qty">
               {qty}
             </span>
-            <IconButton label="+" className="font-display text-lg" onClick={() => setQty(Math.min(99, qty + 1))}>
-              +
+            <IconButton label="+" onClick={() => setQty(Math.min(99, qty + 1))}>
+              <Plus className="size-5" aria-hidden />
             </IconButton>
           </span>
         </div>

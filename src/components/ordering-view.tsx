@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
@@ -40,7 +41,7 @@ function ServiceChoice({ settings, onChange, idPrefix }: { settings: OrderingSet
       {options.map((option) => (
         <label
           key={option.id}
-          className={`flex cursor-pointer flex-col border-2 p-4 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${option.on ? "border-ink bg-paper-deep" : "border-rule bg-paper-raised"}`}
+          className={`flex cursor-pointer flex-col rounded-panel border bg-paper-raised p-4 transition-[border-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${option.on ? "border-ink ring-1 ring-ink" : "border-rule hover:border-ink-soft"}`}
           data-testid={`service-${option.id}`}
         >
           <span className="flex items-center gap-3 type-sub leading-tight">
@@ -228,8 +229,9 @@ export function OrderingView() {
         />
         {/* Card is ticked somewhere but Stripe is not connected: the way to connect it. */}
         {stripeMissing && normalised(settings).stripe ? (
-          <Link href={`${settingsRoute("integrations")}/stripe`} className="mt-2 inline-flex min-h-control items-center text-sm text-accent-ink underline" data-testid="connect-stripe">
-            {t("orderingConnectStripe")} ›
+          <Link href={`${settingsRoute("integrations")}/stripe`} className="mt-2 inline-flex min-h-control items-center gap-1 text-sm text-accent-ink underline" data-testid="connect-stripe">
+            {t("orderingConnectStripe")}
+            <ChevronRight className="size-4 shrink-0" aria-hidden />
           </Link>
         ) : null}
       </section>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Kanban, List, Plus } from "lucide-react";
+import { ArrowLeft, Kanban, List, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { isToPay } from "@/lib/paying";
@@ -18,7 +18,7 @@ import type { Order } from "@/lib/types";
 import { billLines, lineDetails } from "@/lib/ticket";
 import { lineSignature } from "@/lib/pricing";
 import { LineDetails, SetParts } from "./line-details";
-import { Button, PageTitle, Segment, Segmented } from "./ui";
+import { Button, PageTitle, Pill, Segment, Segmented } from "./ui";
 import { AwaitingTransfers } from "./awaiting-transfers";
 import { NewOrderSoundNotice, NewOrderSoundToggle, useNewOrderSound } from "./new-order-sound";
 import { PrintButton, PrintOnAcceptToggle, printOrder } from "./print-ticket";
@@ -191,7 +191,7 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
         name and its count on one line, as the light switch (DAN-113). It
         scrolls sideways when they do not all fit.
       */}
-      <div className="-mx-1 mb-3 flex items-center gap-1 overflow-x-auto px-1 md:hidden" data-testid="orders-row">
+      <div className="-mx-1 mb-3 flex items-center gap-1 scroll-fade pl-1 md:hidden" data-testid="orders-row">
         {lead}
         <Segmented label={t("ordersTitle")} className="min-w-max flex-1">
           {board.columns.map((column) => (
@@ -224,13 +224,13 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
           const list = inColumn(column.id).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
           return (
             <section key={column.id} className={focus === column.id ? "" : "hidden md:block"} aria-label={columnName(column, locale)} data-column={column.id}>
-              {/* Not on a phone: the tab above says the column and its count. */}
-              <div className="mb-3 hidden items-baseline justify-between border-b-[3px] pb-2 md:flex" style={{ borderColor: shown(column.colour) }}>
-                <h2 className="type-section leading-none">
+              {/* Not on a phone: the tab above says the column and its count. A quiet rule: the colour is the tickets' (DAN-113). */}
+              <div className="mb-3 hidden items-baseline justify-between border-b border-rule px-0.5 pb-2 md:flex">
+                <h2 className="type-sub leading-none">
                   {columnName(column, locale)}
-                  {columnGloss(column, locale) ? <span className="ml-2 font-zh text-sm text-ink-soft">{columnGloss(column, locale)}</span> : null}
+                  {columnGloss(column, locale) ? <span className="ml-2 font-zh text-sm font-normal text-ink-soft">{columnGloss(column, locale)}</span> : null}
                 </h2>
-                <span className="font-display tabular-nums text-ink-soft" data-testid="column-count">
+                <span className="text-sm font-medium tabular-nums text-ink-soft" data-testid="column-count">
                   <Roll>{String(list.length)}</Roll>
                 </span>
               </div>
@@ -296,11 +296,14 @@ export function Docket({
   const next = step ? { label: stepLabel(step, order, t, locale) } : null;
   const back = backStep(board, order);
   const problem = Boolean(order.courier?.problem);
+  // Still news (in the first column): "Paid by card" is ink. Once the shop has it in hand, a quiet tint (the hero demo).
+  const news = order.status !== "cancelled" && columnOf(board, order)?.role === "incoming";
 
   return (
-    <div className="torn-wrap relative" data-travel={order.id}>
+    // A slip of paper: no border, a soft shadow under its torn foot, the column's colour along its top (DAN-113).
+    <div className="slip-shadow relative" data-travel={order.id}>
       <article
-        className={`torn border border-b-0 border-t-[3px] border-rule bg-paper-raised px-3 py-3 ${problem ? "border-t-accent" : ""}`}
+        className={`torn border-t-[3px] bg-paper-raised px-3.5 py-3 transition-[border-top-color] delay-500 duration-300 ${problem ? "border-t-accent" : ""}`}
         style={problem ? undefined : { borderTopColor: colour }}
         data-order-id={order.id}
       >
@@ -310,17 +313,17 @@ export function Docket({
           </div>
         ) : null}
         <div className="flex items-baseline justify-between gap-3">
-          <h3 className="font-display text-2xl leading-none" data-testid="docket-number">
+          <h3 className="type-number" data-testid="docket-number">
             {orderLabel(order.number, t("numberWaiting"))}
             {/* The owner changed it after it was placed: everyone can see that it was. */}
             {order.status === "cancelled" ? (
-              <span className="ml-2 bg-ink px-1 py-0.5 align-middle type-label text-paper" data-testid="docket-cancelled">
+              <Pill tone="strong" className="ml-2 align-middle" data-testid="docket-cancelled">
                 {t("statusCancelled")}
-              </span>
+              </Pill>
             ) : order.editCount ? (
-              <span className="ml-2 border border-ink px-1 py-0.5 align-middle type-label" data-testid="docket-changed">
+              <Pill className="ml-2 align-middle" data-testid="docket-changed">
                 {t("changedMark")}
-              </span>
+              </Pill>
             ) : null}
           </h3>
           <p className="shrink-0 type-hint tabular-nums text-ink-soft">{ago(order.createdAt, now, locale, t("justNow"))}</p>
@@ -337,7 +340,7 @@ export function Docket({
         {order.payment ? (
           <p
             data-testid="docket-payment"
-            className={`mt-2 inline-block px-1.5 py-0.5 font-display text-sm leading-tight ${order.payment.status === "paid" ? "bg-ink text-paper" : "border border-accent text-accent-ink"}`}
+            className={`mt-2 inline-block rounded-stamp px-1.5 py-0.5 text-sm leading-tight ${order.payment.status !== "paid" ? "border border-accent font-medium text-accent-ink" : news ? "bg-ink font-semibold text-paper" : "bg-tint-2 font-medium text-ink-soft"}`}
           >
             {paymentLabel(order, t)?.text}
           </p>
@@ -380,7 +383,7 @@ export function Docket({
           </ul>
         ) : null}
         {/* The order's number is the one big figure; the total is plain to read, not a second headline. */}
-        <p className="mt-3 font-display text-lg tabular-nums" data-testid="docket-total">
+        <p className="mt-3 type-amount" data-testid="docket-total">
           {formatPence(order.totalPence)}
           {order.deliveryFeePence ? (
             <span className="ml-2 font-body text-sm text-ink-soft">
@@ -429,7 +432,8 @@ export function Docket({
                 void done.catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric"))).finally(() => setBusy(false));
               }}
             >
-              ← {columnName(back, locale)}
+              <ArrowLeft className="size-4 shrink-0" aria-hidden />
+              {columnName(back, locale)}
             </Button>
           ) : null}
           {/* Still to pay in person: Paid, with one tap, on the card itself (DAN-91). */}
@@ -473,16 +477,16 @@ export function Docket({
           ) : null}
         </div>
         <div className="-mb-1 -ml-2 flex flex-wrap items-center empty:hidden">
-          {editLink && !locked && order.status !== "cancelled" ? (
+          {/* One way to the order's own page (DAN-113): Edit, or for a cancelled order, View ticket. */}
+          {locked ? null : editLink && order.status !== "cancelled" ? (
             <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-control items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline" data-testid="docket-edit">
               {t("editLink")}
             </Link>
-          ) : null}
-          {locked || !ticketLink ? null : (
+          ) : ticketLink ? (
             <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-control items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline" data-testid="docket-view">
               {t("viewTicket")}
             </Link>
-          )}
+          ) : null}
           {/* Every order can be printed through this device's own print dialog (DAN-107). */}
           {order.status === "cancelled" ? null : <PrintButton order={order} />}
         </div>

@@ -222,17 +222,20 @@ export function IconButton({
 
 /** A button that reads as a link: a way back, or something offered quietly. */
 export function LinkButton({ className = "", ...props }: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "type">) {
-  return <button type="button" {...props} className={`min-h-control cursor-pointer font-display text-ink-soft underline active:text-ink ${className}`} />;
+  return <button type="button" {...props} className={`inline-flex min-h-control cursor-pointer items-center gap-1.5 font-display text-ink-soft underline underline-offset-4 active:text-ink ${className}`} />;
 }
 
 export function PageTitle({
   kicker,
   title,
+  spoken,
   gloss,
   className = "mb-6",
 }: {
   kicker?: string;
   title: string;
+  /** Words the heading says to a screen reader but does not show (an order's number, which the page shows once elsewhere). */
+  spoken?: string;
   gloss?: string;
   className?: string;
 }) {
@@ -241,7 +244,10 @@ export function PageTitle({
       {kicker ? <Kicker>{kicker}</Kicker> : null}
       {/* Clear of the corner tools, where the page has them (--corner, DAN-78). */}
       <div className="mt-1 flex min-h-10 items-center gap-3 pr-[var(--corner,0px)] md:items-baseline">
-        <h1 className="type-page">{title}</h1>
+        <h1 className="type-page">
+          {title}
+          {spoken ? <span className="sr-only"> {spoken}</span> : null}
+        </h1>
         {gloss ? <p className="font-zh text-base text-accent-ink md:text-lg">{gloss}</p> : null}
       </div>
     </header>

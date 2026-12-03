@@ -89,7 +89,7 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
       <form onSubmit={save} className="space-y-6">
         {drafts.map((draft, at) =>
           draft.id === ALLERGENS_GROUP ? (
-            <fieldset key={keys[at]} className="min-w-0 border border-rule p-4" data-testid="constraint-group" data-group={ALLERGENS_GROUP}>
+            <fieldset key={keys[at]} className="min-w-0 rounded-panel border border-rule p-4" data-testid="constraint-group" data-group={ALLERGENS_GROUP}>
               <legend className="px-2 type-sub">{nameOf(draft, locale)}</legend>
               <p className="type-hint text-ink-soft">{t("constraintsLocked")}</p>
               <p className="mt-2 type-hint">{draft.entries.map((entry) => nameOf(entry, locale)).join(" · ")}</p>
@@ -103,7 +103,7 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
               </p>
             </fieldset>
           ) : (
-            <fieldset key={keys[at]} className="min-w-0 border border-rule p-4" data-testid="constraint-group" data-group={draft.id ?? "new"}>
+            <fieldset key={keys[at]} className="min-w-0 rounded-panel border border-rule p-4" data-testid="constraint-group" data-group={draft.id ?? "new"}>
               <legend className="px-2 type-sub">{nameOf(draft, locale) || t("constraintsNewGroup")}</legend>
               <div className="grid gap-4 md:grid-cols-2">
                 <TextField name={`constraint-name-${at}`} label={t("constraintsName")} value={draft.nameEn} maxLength={MAX_NAME} placeholder={t("constraintsNameExample")} onChange={(event) => change(at, { nameEn: event.target.value })} />

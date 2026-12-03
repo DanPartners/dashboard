@@ -45,7 +45,7 @@ export function SupportBanner({ session }: { session: Session }) {
       </p>
       <button
         type="button"
-        className="min-h-control shrink-0 cursor-pointer border border-paper/50 px-3 type-tag hover:bg-paper hover:text-ink"
+        className="min-h-control shrink-0 cursor-pointer rounded-control border border-paper/50 px-3 type-tag transition-colors duration-150 hover:bg-paper hover:text-ink"
         onClick={() => router.replace(SUPPORT_END)}
         data-testid="support-end"
       >

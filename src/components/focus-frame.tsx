@@ -158,7 +158,7 @@ function HoldToUnlock() {
         </svg>
       </button>
       {holding || hint ? (
-        <p className="absolute top-full right-0 z-30 mt-1 whitespace-nowrap bg-ink px-2 py-1 text-sm text-paper" role="status">
+        <p className="absolute top-full right-0 z-30 mt-1 whitespace-nowrap rounded-small bg-ink px-2 py-1 text-sm text-paper shadow-float" role="status">
           {holding ? t("focusKeepHolding") : t("focusHold")}
         </p>
       ) : null}

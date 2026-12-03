@@ -67,7 +67,7 @@ export function AwaitingTransfers() {
   };
 
   return (
-    <section className="mb-6 border border-rule border-l-[6px] border-l-warn bg-paper-raised p-4" aria-labelledby="awaiting-title" data-testid="awaiting-transfers">
+    <section className="mb-6 rounded-panel border border-rule border-l-[6px] border-l-warn bg-paper-raised p-4" aria-labelledby="awaiting-title" data-testid="awaiting-transfers">
       <h2 id="awaiting-title" className="type-section">
         {t("awaitingTitle")} <span className="text-ink-soft">({list.length})</span>
       </h2>

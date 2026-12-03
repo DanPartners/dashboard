@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
@@ -197,7 +198,8 @@ export function StripeIntegration() {
         <p className="max-w-form">{t("stripeBankLine")}</p>
         {/* The owner's own Stripe account: Dan has no say in it and no way into it. */}
         <a href="https://dashboard.stripe.com/" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-control items-center font-display text-accent-ink underline" data-testid="stripe-dashboard">
-          {t("stripeOpen")} ↗
+          {t("stripeOpen")}
+          <ArrowUpRight className="ml-1 size-4" aria-hidden />
         </a>
       </>
     );
@@ -357,7 +359,7 @@ export function DealSection({
           <p className="type-hint text-ink-soft">
             {t("dealTermsVersion")} {terms.version}
           </p>
-          <div className="max-h-80 overflow-y-auto border border-rule bg-paper-raised p-3 type-hint whitespace-pre-line" tabIndex={0} data-testid="terms-text" aria-label={t("dealTermsTitle")}>
+          <div className="max-h-80 overflow-y-auto rounded-control border border-rule bg-paper-raised p-3 type-hint whitespace-pre-line" tabIndex={0} data-testid="terms-text" aria-label={t("dealTermsTitle")}>
             {terms.text}
           </div>
           <label className="block">

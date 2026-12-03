@@ -10,7 +10,7 @@ import { Button, TextField } from "./ui";
 /** Dan's terms in a box the owner can scroll, as on Settings, Subscription. */
 export function TermsBox({ text, label }: { text: string; label: string }) {
   return (
-    <div className="max-h-80 overflow-y-auto border border-rule bg-paper-raised p-3 type-hint whitespace-pre-line" tabIndex={0} data-testid="terms-text" aria-label={label}>
+    <div className="max-h-80 overflow-y-auto rounded-control border border-rule bg-paper-raised p-3 type-hint whitespace-pre-line" tabIndex={0} data-testid="terms-text" aria-label={label}>
       {text}
     </div>
   );
