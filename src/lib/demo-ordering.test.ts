@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MockDanServer } from "./mock-server";
+import { MockDanServer } from "./testing/mock-server";
 import { DEFAULT_ORDERING } from "./ordering";
 
 const counterOrder = { source: "counter" as const, fulfilment: "collection" as const, lines: [{ number: 81, qty: 1 }] };

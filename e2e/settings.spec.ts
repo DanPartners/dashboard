@@ -1,23 +1,46 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cloudShopOn, cloudShopSkip, fakeStripe, makeCloudShop, signInOwner } from "./cloud-shop";
+import { cloudShopOn, cloudShopSkip, counterOrder, fakeStripe, makeCloudShop, openAsOwner, signInOwner } from "./cloud-shop";
 import { openSettings } from "./settings";
 
 /**
- * Settings (DAN-33): every setting in one place, a page per section. In the
- * demo (the owner, the only person who signs in): the eight sections
- * (Activity its own since DAN-94), each page, Integrations, Subscription, and
- * the old pages forwarding.
+ * Settings (DAN-33): every setting in one place, a page per section. As the
+ * owner (the only person who signs in) of a shop of the test's own in a local
+ * Dan cloud (e2e/cloud-shop.ts): the eight sections (Activity its own since
+ * DAN-94), each page, Integrations, Subscription, and the old pages
+ * forwarding. A demo shop's visitor's Settings are in e2e/visitor.spec.ts.
  */
-async function openDemo(page: Page, width = 1280) {
+test.skip(!cloudShopOn, cloudShopSkip);
+
+/** A new shop's owner, signed in; with one order taken at the counter, in Preparing, when asked. */
+async function openShop(page: Page, label: string, { width = 1280, order = false }: { width?: number; order?: boolean } = {}) {
+  test.setTimeout(120_000);
   await page.setViewportSize({ width, height: 900 });
-  await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
-  await page.goto("/shop/orders?demo=1");
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  const shop = await makeCloudShop(page.request, label);
+  if (order) await counterOrder(page.request, shop, { name: "Mr Lee" });
+  await openAsOwner(page, shop);
+}
+
+/** A small logo, drawn in the browser: a red square with a white ring. */
+async function aLogo(page: Page): Promise<Buffer> {
+  const dataUrl = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 200;
+    canvas.height = 200;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#b83a2e";
+    context.fillRect(0, 0, 200, 200);
+    context.strokeStyle = "#ffffff";
+    context.lineWidth = 16;
+    context.beginPath();
+    context.arc(100, 100, 60, 0, Math.PI * 2);
+    context.stroke();
+    return canvas.toDataURL("image/png");
+  });
+  return Buffer.from(dataUrl.split(",")[1], "base64");
 }
 
 test("the owner finds every setting under Settings, a page per section", async ({ page }) => {
-  await openDemo(page);
+  await openShop(page, "settings");
   // One Settings link in place of Ordering & payments, Order board, Payments and Tools; no Theme button beside the menu.
   const nav = page.getByRole("navigation", { name: "Dan" }).first();
   for (const gone of [/^Ordering & payments/, /^Order board/, /^Payments/, /^Tools/]) await expect(nav.getByRole("link", { name: gone })).toHaveCount(0);
@@ -63,9 +86,11 @@ test("the owner finds every setting under Settings, a page per section", async (
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dan");
   await page.reload();
   await expect(page.getByTestId("brand-section").filter({ visible: true }).getByTestId("brand-colour-hex")).toHaveText("#1f6f4a");
-  // The demo keeps no logo: logos are kept by the Dan cloud.
-  await page.getByTestId("brand-logo-file").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from("not really a picture") });
-  await expect(page.getByTestId("brand-logo-status").filter({ visible: true })).toHaveText("Logos are kept by the Dan cloud. The demo has none.");
+  // The logo is kept by the Dan cloud, and shown back from there.
+  await expect(page.getByTestId("brand-section").filter({ visible: true })).toContainText("No logo yet.");
+  await page.getByTestId("brand-logo-file").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: await aLogo(page) });
+  await expect(page.getByTestId("brand-logo-status").filter({ visible: true })).toHaveText("Saved.", { timeout: 15_000 });
+  await expect(page.getByTestId("brand-logo").filter({ visible: true })).toBeVisible();
   await page.getByTestId("brand-section").filter({ visible: true }).getByTestId("brand-colour-reset").click();
   await expect(page.getByTestId("brand-section").filter({ visible: true }).getByTestId("brand-colour-hex")).toHaveText("#b83a2e");
 
@@ -79,23 +104,21 @@ test("the owner finds every setting under Settings, a page per section", async (
   await expect(page.getByTestId("service-choice").filter({ visible: true })).toHaveAttribute("data-service", "collection");
   await expect(page.getByTestId("connect-uberDirect")).toHaveCount(0);
 
-  // Integrations: the demo has no Dan cloud, and says so.
+  // Integrations: Stripe, connected through the stand-in (e2e/cloud-shop.ts).
   await openSettings(page, "integrations");
   const rows = page.getByTestId("integration").filter({ visible: true });
   // Stripe only: Uber Direct is parked (DAN-89).
   await expect(rows).toHaveCount(1);
   await expect(rows.nth(0)).toHaveAttribute("data-integration", "stripe");
-  await expect(rows.nth(0)).toHaveAttribute("data-state", "needs_cloud");
-  await rows.nth(0).click();
-  await expect(page.getByTestId("stripe-integration")).toContainText("Card payments go through the Dan cloud");
+  await expect(rows.nth(0)).toHaveAttribute("data-state", "connected", { timeout: 15_000 });
 
-  // Subscription: the deal needs the cloud too; Dan charges nothing else.
+  // Subscription: Dan charges nothing else.
   await openSettings(page, "subscription");
   await expect(page.getByTestId("nothing-else").filter({ visible: true })).toHaveText("Dan charges nothing else today.");
 });
 
 test("Activity is a page of its own: what was done, by the owner or by online customers (DAN-94)", async ({ page }) => {
-  await openDemo(page);
+  await openShop(page, "activity", { order: true });
   // The owner moves an order on: that is in the log.
   const ticket = page.locator("section[data-column='preparing'] article").first();
   const number = (await ticket.getByTestId("docket-number").textContent())!.replace(/\D/g, "");
@@ -108,7 +131,7 @@ test("Activity is a page of its own: what was done, by the owner or by online cu
   await expect(activity.getByTestId("activity-by").locator("option")).toHaveText(["Everyone", "Owner", "Online customer"]);
   const moved = activity.locator('[data-testid="activity-entry"][data-action="order_moved"]').first();
   await expect(moved).toContainText(`#${number}`);
-  await expect(moved.getByTestId("activity-who")).toHaveText("Mei");
+  await expect(moved.getByTestId("activity-who")).toHaveText("Mei Chan");
   await activity.getByTestId("activity-by").selectOption({ label: "Owner" });
   await expect(activity.locator('[data-testid="activity-entry"][data-action="order_moved"]').first()).toContainText(`#${number}`);
   await activity.getByTestId("activity-by").selectOption({ label: "Online customer" });
@@ -123,7 +146,7 @@ test("Activity is a page of its own: what was done, by the owner or by online cu
 });
 
 test("the old pages forward to their place in Settings, the address's details with them", async ({ page }) => {
-  await openDemo(page);
+  await openShop(page, "forwards");
   for (const [from, to] of [
     ["/shop/ordering", "/shop/settings/ordering"],
     ["/shop/board", "/shop/settings/flow"],
@@ -138,7 +161,7 @@ test("the old pages forward to their place in Settings, the address's details wi
 });
 
 test("the Ticket page opens its order's own page; the kitchen, the pass and the views go to the Orders board (DAN-93)", async ({ page }) => {
-  await openDemo(page);
+  await openShop(page, "ticket", { order: true });
   const id = (await page.locator("article[data-order-id]").first().getAttribute("data-order-id"))!;
   // The query string goes with the forward.
   await page.goto(`/shop/ticket?order=${id}`);
@@ -152,15 +175,14 @@ test("the Ticket page opens its order's own page; the kitchen, the pass and the 
 });
 
 test("on a phone, Settings is under More", async ({ page }) => {
-  await openDemo(page, 390);
+  await openShop(page, "phonesettings", { width: 390 });
   await page.getByRole("button", { name: /^More/ }).click();
   await page.getByRole("link", { name: /^Settings/ }).filter({ visible: true }).click();
   await expect(page.getByTestId("settings-section").filter({ visible: true })).toHaveCount(8);
 });
 
 test("Integrations says when Stripe holds the shop's payouts, and points the owner to Stripe", async ({ page, request }) => {
-  // A shop of its own in a local Dan cloud, its Stripe account connected through the stand-in and Dan's deal accepted (e2e/cloud-shop.ts).
-  test.skip(!cloudShopOn, cloudShopSkip);
+  // Its Stripe account connected through the stand-in and Dan's deal accepted (e2e/cloud-shop.ts); signed in with the form.
   const shop = await makeCloudShop(request, "payouts");
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInOwner(page, shop);

@@ -67,9 +67,8 @@ describe("the session follows the main address", () => {
     expect(patch).not.toHaveProperty("orderingAddress");
   });
 
-  it("has nothing to do when it is already the main address, in the demo, or signed out", () => {
+  it("has nothing to do when it is already the main address, or signed out", () => {
     expect(followMainAddress({ session: session({ shopAddress: "https://order.dan.partners/goldendragon/" }), orderingAddress: null }, main)).toBeNull();
-    expect(followMainAddress({ session: session({ mode: "demo" }), orderingAddress: null }, main)).toBeNull();
     expect(followMainAddress({ session: null, orderingAddress: null }, main)).toBeNull();
   });
 });

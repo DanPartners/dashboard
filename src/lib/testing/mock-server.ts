@@ -1,15 +1,20 @@
-import { isPaidInPerson, staffPayment } from "./paying";
-import { ALLERGENS_GROUP, allergensGroup, allergensOf, carried, checkGroups, known, normalizeGroups, type ConstraintGroup, type GroupDraft } from "./constraints";
-import { applyEdit, cancelPlan, courierBooked, type Applied, type OrderEdit, type OrderEditInput } from "./order-edit";
-import { historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
-import { boardFor, columnOf, nextAfter, normalizeBoard, planMoves, roleOf, startFor, statusAfter, statusOf, type Board, type BoardPreset, type PlannedMove } from "./board";
-import { bankIsEmpty, checkedBank, checkOrdering, normalizeSetup, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "./ordering";
-import { checkAddons, checkOptions, checkTargets, normalizeAddons, pruneAddons } from "./addons";
-import { DanError } from "./errors";
-import { phoneDigits } from "./format";
-import { price } from "./pricing";
+/*
+ * For the unit tests only (DAN-111): what was the in-browser Golden Dragon
+ * demo, kept as a shop to test the dashboard's own rules against. Nothing
+ * in the app imports it; demo shops are shops in the Dan cloud.
+ */
+import { isPaidInPerson, staffPayment } from "../paying";
+import { ALLERGENS_GROUP, allergensGroup, allergensOf, carried, checkGroups, known, normalizeGroups, type ConstraintGroup, type GroupDraft } from "../constraints";
+import { applyEdit, cancelPlan, courierBooked, type Applied, type OrderEdit, type OrderEditInput } from "../order-edit";
+import { historyPage, type OrderHistoryFilter, type OrderPage } from "../history";
+import { boardFor, columnOf, nextAfter, normalizeBoard, planMoves, roleOf, startFor, statusAfter, statusOf, type Board, type BoardPreset, type PlannedMove } from "../board";
+import { bankIsEmpty, checkedBank, checkOrdering, normalizeSetup, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "../ordering";
+import { checkAddons, checkOptions, checkTargets, normalizeAddons, pruneAddons } from "../addons";
+import { DanError } from "../errors";
+import { phoneDigits } from "../format";
+import { price } from "../pricing";
 import { takesOnline } from "./online-drafts";
-import { summarizeSales } from "./sales";
+import { summarizeSales } from "../sales";
 import { createSeedState, type DemoState, STAMP_GOAL } from "./seed";
 import type {
   ActivityEntry,
@@ -31,8 +36,8 @@ import type {
   SalesRange,
   Shop,
   ShopPatch,
-} from "./types";
-import { ALLERGENS, FULFILMENTS, ORDER_SOURCES, ORDER_STATUSES } from "./types";
+} from "../types";
+import { ALLERGENS, FULFILMENTS, ORDER_SOURCES, ORDER_STATUSES } from "../types";
 
 const NEXT_STATUS: Record<OrderStatus, OrderStatus | null> = {
   new: "preparing",

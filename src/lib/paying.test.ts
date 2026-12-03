@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MockDanServer } from "./mock-server";
+import { MockDanServer } from "./testing/mock-server";
 import { DEFAULT_ORDERING, type OrderingSettings } from "./ordering";
 import { choiceFilter } from "./history";
 import { isToPay, mayPayLater, staffPayment, wayOf } from "./paying";

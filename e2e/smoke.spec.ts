@@ -1,13 +1,23 @@
 import { expect, test } from "@playwright/test";
-import { addDish, openTill, placeOrder } from "./create-order";
+import { demoOn, demoSkip, sample } from "./cloud-shop";
+
+/**
+ * The first page, and trying a demo shop from it (DAN-111): the cloud lists
+ * its demo shops, and a visitor signs in to one with no password. Needs the
+ * local Dan cloud, which seeds them as it starts (e2e/cloud-shop.ts).
+ */
+test.skip(!demoOn, demoSkip);
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
+  await page.evaluate(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
   await page.reload();
 });
 
-test("the first page is the owner's sign-in, and the demo takes an order", async ({ page }) => {
+test("the first page is the owner's sign-in, and Try the demo opens a demo shop from the cloud's list", async ({ page }) => {
   await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
   // The first page signs in to the shop in the Dan cloud. Only the owner signs in:
   // there is no staff PIN and no shop server to connect to (RK, 1 Dec 2026, DAN-94).
@@ -19,37 +29,65 @@ test("the first page is the owner's sign-in, and the demo takes an order", async
   await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 
+  // Try the demo lists the cloud's demo shops: a name in English and Chinese, a logo, and its ordering page.
   // (The page a link left behind can stay in the document, hidden: take the button on show.)
   await page.getByTestId("demo-button").filter({ visible: true }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-  await expect(page.getByText("Golden Dragon").first()).toBeVisible();
-  await expect(page.getByText("金龍").first()).toBeVisible();
+  const picker = page.getByTestId("demo-picker").filter({ visible: true });
+  await expect(picker).toBeVisible();
+  const takoyaki = picker.locator('[data-testid="demo-shop"][data-address="demo"]');
+  await expect(takoyaki).toContainText("Takoyaki Party");
+  await expect(takoyaki).toContainText("章魚燒派對");
+  await expect(picker.locator('[data-testid="demo-shop"][data-address="pearl-party"]')).toContainText("Pearl Party");
+  const ordering = takoyaki.getByTestId("demo-ordering-link");
+  await expect(ordering).toHaveAttribute("href", /\/demo$/);
+  await expect(ordering).toHaveAttribute("target", "_blank");
+  await expect(ordering).toHaveAttribute("rel", "noopener noreferrer");
 
-  await openTill(page);
-  await addDish(page, 81);
-  await expect(page.getByTestId("slip-line").filter({ visible: true })).toContainText("Egg fried rice");
-  // Saying whether it is paid sends it (DAN-75, DAN-91).
-  await placeOrder(page, "paid");
-  await expect(page.getByText(/Order placed/)).toBeVisible();
-  // View ticket opens the order's own page (DAN-93).
-  await page.getByRole("link", { name: "View ticket" }).click();
-  const own = page.getByTestId("order-screen");
-  await expect(own).toContainText("Egg fried rice");
-  await expect(own).toContainText("蛋炒飯");
+  // Open: the shop's Orders page, as its staff, with no password.
+  await takoyaki.getByTestId("demo-open").click();
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Takoyaki Party").first()).toBeVisible();
+  await expect(page.getByTestId("connection-status").filter({ visible: true })).toContainText("Demo");
+  await expect(page.getByTestId("visitor-note")).toBeVisible();
+  await expect(page.getByTestId("signed-in-as")).toContainText("Demo visitor");
+  // Three samples, one in each of New, Preparing and Ready, each saying so. No New order.
+  for (const n of [1, 2, 3] as const) await expect(sample(page, n).getByTestId("docket-sample")).toHaveText("Sample");
+  await expect(page.locator("section[data-column='new']").locator('[data-order-id="sample-1"]')).toBeVisible();
+  await expect(page.locator("section[data-column='preparing']").locator('[data-order-id="sample-2"]')).toBeVisible();
+  await expect(page.locator("section[data-column='ready']").locator('[data-order-id="sample-3"]')).toBeVisible();
+  await expect(page.getByTestId("create-order")).toHaveCount(0);
 
-  // Leaving the demo is signing out, as everywhere (DAN-94).
-  const signOut = page.getByTestId("sign-out").filter({ visible: true });
-  await expect(signOut).toHaveText("Sign out");
-  await signOut.click();
+  // A ticket opens its page, with nothing to change on it.
+  await sample(page, 1).getByTestId("docket-view").click();
+  const own = page.getByTestId("order-screen").filter({ visible: true });
+  await expect(own).toBeVisible();
+  await expect(own.getByTestId("order-actions")).toHaveCount(0);
+  await own.getByRole("link", { name: "Back to orders" }).click();
+
+  // Leave the demo, in place of Sign out: back to the first page.
+  const leave = page.getByTestId("sign-out").filter({ visible: true });
+  await expect(leave).toHaveText("Leave the demo");
+  await leave.click();
   await expect(page.getByTestId("sign-in").filter({ visible: true })).toBeVisible();
 });
 
-test("a link with ?demo=1 opens the demo straight on the orders board", async ({ page }) => {
-  await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
+test("a link with ?demo= opens a demo shop straight on its Orders page", async ({ page }) => {
+  // ?demo=1, the website's Try the demo from before there were several: Takoyaki Party.
   await page.goto("/shop/orders?demo=1");
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-  await expect(page.getByTestId("connection-status")).toContainText("Demo");
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Takoyaki Party").first()).toBeVisible();
+  await expect(page.getByTestId("connection-status").filter({ visible: true })).toContainText("Demo");
+
+  // Another demo by its address, from one already open: the visitor moves to it.
+  await page.goto("/shop/orders?demo=pearl-party");
+  await expect(page.getByText("Pearl Party").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("visitor-note")).toBeVisible();
+
+  // An address that is no demo shop: back to the first page, which says so.
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/shop/orders?demo=no-such-demo");
+  await expect(page.getByTestId("demo-failed").filter({ visible: true })).toBeVisible({ timeout: 20_000 });
+
   // Without it, nobody signed in is sent to the sign-in page.
   await page.evaluate(() => localStorage.clear());
   await page.goto("/shop/orders");

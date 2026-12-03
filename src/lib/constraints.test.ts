@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ALLERGENS_GROUP, allergensGroup, allergensOf, carried, checkGroups, draftOf, groupsInput, known, labels, newDraft, normalizeGroups, problemOf, type ConstraintGroup, type GroupDraft } from "./constraints";
-import { MockDanServer } from "./mock-server";
+import { MockDanServer } from "./testing/mock-server";
 
 const legal: ConstraintGroup = {
   id: "g-legal",

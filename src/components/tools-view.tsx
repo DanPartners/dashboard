@@ -11,9 +11,6 @@ import type { Shop } from "@/lib/types";
 import { QrCode, qrModules } from "./qr-code";
 import { Button, TextField } from "./ui";
 
-/** The demo's own ordering site: the website's "Try the demo" QR code opens it too. */
-const DEMO_ORDERING = "https://order.dan.partners";
-
 /** Settings, QR codes: the skip-the-queue card and table cards, to print or download. */
 export function TablesSettings() {
   return (
@@ -35,7 +32,7 @@ function TableQrCodes() {
   const shop = useShop();
   const session = shop.persisted.session;
   const tableService = shop.snapshot?.ordering.settings.table ?? false;
-  const suggested = session?.mode === "demo" ? DEMO_ORDERING : shopAddressOf(session);
+  const suggested = shopAddressOf(session);
   const [address, setAddress] = useState(() => shop.persisted.orderingAddress ?? suggested);
   const [tables, setTables] = useState("1-12");
   // The shop's main address changed (Settings, Domain): follow it, unless the owner typed their own.

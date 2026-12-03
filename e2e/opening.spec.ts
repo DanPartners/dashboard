@@ -1,23 +1,20 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { cloudOn, cloudSkip, joinNewShop } from "./cloud-join";
+import { cloudShopOn, cloudShopSkip, ownerShop } from "./cloud-shop";
 
 /**
  * Open and closed (DAN-88). The owner closes the shop under its name in the
  * side menu (or at the top of More on a phone, or in Settings, Ordering); every
- * screen then says so, and the band opens it again. In the demo, and on a new
- * shop in a real Dan cloud, where the customer's side is closed too.
+ * screen then says so, and the band opens it again. On shops of their own in
+ * a local Dan cloud, where the customer's side is closed too. A demo shop's
+ * visitor has no switch (e2e/visitor.spec.ts).
  */
 
-async function openDemo(page: Page) {
+test("the owner closes the shop, every screen says so, and the band opens it again", async ({ page }) => {
+  test.skip(!cloudShopOn, cloudShopSkip);
+  test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
-  await page.goto("/shop/orders?demo=1");
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-}
-
-test("in the demo, the owner closes the shop, every screen says so, and the band opens it again", async ({ page }) => {
-  await openDemo(page);
+  await ownerShop(page, "closing");
   const side = page.getByTestId("open-switch-menu");
   await expect(side).toHaveAttribute("data-open", "true");
   await expect(page.getByTestId("closed-band")).toHaveCount(0);
@@ -35,7 +32,7 @@ test("in the demo, the owner closes the shop, every screen says so, and the band
   await expect(page.getByTestId("closed-band")).toBeVisible();
   await expect(page.getByTestId("open-switch-settings")).toHaveAttribute("data-open", "false");
 
-  // The demo keeps it in this browser: a reload stays closed.
+  // The cloud keeps it: a reload stays closed.
   await page.reload();
   await expect(page.getByTestId("closed-band")).toBeVisible();
 

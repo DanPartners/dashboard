@@ -157,11 +157,20 @@ describe("what a device saved before DAN-94", () => {
     expect((await savedBefore({ ...session("machine"), home: undefined, staff: counter })).getSnapshot().session).toBeNull();
   });
 
-  it("keeps the owner's sign-in in the cloud, and the demo", async () => {
+  it("keeps the owner's sign-in in the cloud, and a demo shop's visitor's (DAN-111)", async () => {
     expect((await savedBefore(session("mine"))).getSnapshot().session?.shop.name).toBe("mine");
     vi.resetModules();
+    const visitor = { ...session("Takoyaki Party"), staff: { id: "demo", name: "Demo visitor", role: "demo" } };
+    expect((await savedBefore(visitor)).getSnapshot().session?.staff.role).toBe("demo");
+  });
+
+  it("reads the demo that ran in this browser as signed out, and forgets its shop (DAN-111)", async () => {
     const demo = { mode: "demo", serverUrl: null, token: "dan-demo-token", shop: session("demo").shop, staff: { id: "owner", name: "Mei", role: "owner" } };
-    expect((await savedBefore(demo)).getSnapshot().session?.mode).toBe("demo");
+    device.kept.set("dan.v1", JSON.stringify({ version: 1, session: demo, demoState: { version: 1, items: [] }, locale: "zh-Hant" }));
+    const storage = await import("./storage");
+    expect(storage.getSnapshot().session).toBeNull();
+    expect("demoState" in storage.getSnapshot()).toBe(false);
+    expect(storage.getSnapshot().locale).toBe("zh-Hant");
   });
 
   it("drops the shop server's addresses and how the device last signed in, for good with the next save", async () => {

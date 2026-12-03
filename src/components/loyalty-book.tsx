@@ -4,7 +4,7 @@ import { useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { phoneDigits } from "@/lib/format";
 import { messageForError, useI18n } from "@/lib/i18n";
-import { STAMP_GOAL } from "@/lib/seed";
+import { STAMP_GOAL } from "@/lib/stamps";
 import { useShop } from "@/lib/shop-context";
 import type { Customer } from "@/lib/types";
 import { DanGlyph } from "./mark";

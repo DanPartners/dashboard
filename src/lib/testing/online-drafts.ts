@@ -1,6 +1,11 @@
-import { normalizeSetup, type OrderingSettings } from "./ordering";
+/*
+ * For the unit tests only (DAN-111): what was the in-browser Golden Dragon
+ * demo, kept as a shop to test the dashboard's own rules against. Nothing
+ * in the app imports it; demo shops are shops in the Dan cloud.
+ */
+import { normalizeSetup, type OrderingSettings } from "../ordering";
 import type { DemoState } from "./seed";
-import type { CreateOrderInput } from "./types";
+import type { CreateOrderInput } from "../types";
 
 /** Whether the shop takes an online order this way now: a table order while table service is on, and so on. */
 export function takesOnline(settings: OrderingSettings, input: Pick<CreateOrderInput, "fulfilment" | "table">): boolean {

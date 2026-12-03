@@ -1,12 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cloudCommand, cloudShopOn, cloudShopSkip, makeCloudShop, signInOwner } from "./cloud-shop";
+import { cloudCommand, cloudShopOn, cloudShopSkip, makeCloudShop, ownerShop, signInOwner } from "./cloud-shop";
 import { openSettings } from "./settings";
 
 /**
  * Dan's plans (RK, 2 Dec 2026, DAN-109). Every Pro feature shows where it
  * will live: locked on Dan Basic, "Coming soon" either way, since none is
- * built yet. Dan moves a shop to Dan Pro, and the locks go.
+ * built yet. Dan moves a shop to Dan Pro, and the locks go. On shops of
+ * their own in a local Dan cloud (e2e/cloud-shop.ts).
  */
+test.skip(!cloudShopOn, cloudShopSkip);
 
 const card = (page: Page, feature: string) => page.locator(`[data-testid="pro-feature"][data-feature="${feature}"]`).filter({ visible: true });
 
@@ -38,12 +40,11 @@ async function everyFeature(page: Page, state: "locked" | "soon") {
   await expect(card(page, "FEE_DISCOUNT").getByTestId("pro-coming-soon")).toHaveText("Coming soon");
 }
 
-test("in the demo, on Dan Basic, every Pro feature is locked where it will live, and says Coming soon", async ({ page }) => {
+test("on Dan Basic, every Pro feature is locked where it will live, and says Coming soon", async ({ page }) => {
+  test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
-  await page.goto("/shop/orders?demo=1");
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  // A new shop is on Dan Basic.
+  await ownerShop(page, "basic");
   await everyFeature(page, "locked");
   await expect(page.getByTestId("plan-name").filter({ visible: true })).toHaveText("Dan Basic");
   // A tap says why it is locked.
@@ -52,7 +53,6 @@ test("in the demo, on Dan Basic, every Pro feature is locked where it will live,
 });
 
 test("Dan moves a shop to Dan Pro: its features unlock, still Coming soon, and back to Basic locks them again", async ({ page, request }) => {
-  test.skip(!cloudShopOn, cloudShopSkip);
   test.setTimeout(240_000);
   const shop = await makeCloudShop(request, "plans", { acceptDeal: false });
   await page.setViewportSize({ width: 1280, height: 900 });

@@ -1,7 +1,12 @@
-import type { AskWhen, ConstraintGroup } from "./constraints";
-import type { OrderEdit } from "./order-edit";
-import type { Board } from "./board";
-import type { Opening, OrderingSetup } from "./ordering";
+/*
+ * For the unit tests only (DAN-111): what was the in-browser Golden Dragon
+ * demo, kept as a shop to test the dashboard's own rules against. Nothing
+ * in the app imports it; demo shops are shops in the Dan cloud.
+ */
+import type { AskWhen, ConstraintGroup } from "../constraints";
+import type { OrderEdit } from "../order-edit";
+import type { Board } from "../board";
+import type { Opening, OrderingSetup } from "../ordering";
 import type {
   ActivityEntry,
   Addon,
@@ -15,9 +20,9 @@ import type {
   Shop,
   Staff,
   TicketComponent,
-} from "./types";
+} from "../types";
 
-export const STAMP_GOAL = 10;
+export { STAMP_GOAL } from "../stamps";
 
 export const shop: Shop = {
   id: "golden-dragon",

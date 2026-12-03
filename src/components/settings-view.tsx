@@ -12,19 +12,26 @@ import { BrandSection } from "./brand-section";
 import { ShopDetailsSection } from "./shop-settings-section";
 import { ConstraintsSection } from "./constraints-section";
 import { PageTitle, Pill } from "./ui";
+import { VISITOR_SECTIONS } from "@/lib/visitor";
+import { ReadOnly, useVisitor, VisitorNote } from "./visitor-view";
 
 /**
  * Settings: one list of sections, each its own page (RK, 27 Nov 2026,
  * DAN-33). All of them are the owner's, who is the only person who signs in.
+ * A demo shop's visitor sees the ones the cloud shows a visitor, to look at
+ * (DAN-111).
  */
 export function SettingsIndex() {
   const { t, locale } = useI18n();
   // Until the guided setup is finished, a way back to it.
   const setupPending = useSetupPending();
+  const visitor = useVisitor();
+  const sections = visitor ? SETTINGS_SECTIONS.filter((section) => VISITOR_SECTIONS.includes(section.id)) : SETTINGS_SECTIONS;
   return (
     <div className="max-w-list" data-testid="settings-index">
       <PageTitle title={t("settingsTitle")} gloss={locale === "zh-Hant" ? "Settings" : "設定"} />
       <p className="-mt-2 mb-6 text-ink-soft">{t("settingsLede")}</p>
+      <VisitorNote className="mb-6" />
       {setupPending ? (
         <Link
           href={SETUP_ROUTE}
@@ -39,7 +46,7 @@ export function SettingsIndex() {
         </Link>
       ) : null}
       <ul className="divide-y divide-rule border-y border-rule">
-        {SETTINGS_SECTIONS.map((section) => (
+        {sections.map((section) => (
           <li key={section.id}>
             <Link
               href={settingsRoute(section.id)}
@@ -65,10 +72,13 @@ export function SettingsIndex() {
 
 /**
  * One section's page: its title, the way back to Settings, and its settings.
- * `sub` names an integration's own page.
+ * `sub` names an integration's own page. For a demo shop's visitor, the
+ * settings are there to look at, switched off (DAN-111); a section the cloud
+ * does not show a visitor says so instead.
  */
 export function SettingsFrame({ section, sub, children }: { section: SettingsSection; sub?: { label: CopyKey; gloss: CopyKey }; children: React.ReactNode }) {
   const { t } = useI18n();
+  const visitor = useVisitor();
   const entry = SETTINGS_SECTIONS.find((candidate) => candidate.id === section)!;
   const parent = sub ? { href: settingsRoute(section), label: t(entry.label) } : { href: SETTINGS_ROUTE, label: t("settingsBack") };
   return (
@@ -80,7 +90,19 @@ export function SettingsFrame({ section, sub, children }: { section: SettingsSec
           {parent.label}
         </Link>
       </p>
-      {children}
+      {!visitor ? (
+        children
+      ) : VISITOR_SECTIONS.includes(section) ? (
+        <>
+          <VisitorNote className="mb-6" />
+          {/* The table QR codes are made in this browser and change nothing in the shop. */}
+          {section === "tables" ? children : <ReadOnly>{children}</ReadOnly>}
+        </>
+      ) : (
+        <p className="max-w-form notice" role="note" data-testid="visitor-owner-only">
+          {t("visitorOwnerOnly")}
+        </p>
+      )}
     </div>
   );
 }
@@ -113,7 +135,7 @@ export function IntegrationsList() {
   const { t } = useI18n();
   const shop = useShop();
   const session = shop.persisted.session;
-  const cloud = Boolean(session?.cloudUrl) && session?.mode !== "demo";
+  const cloud = Boolean(session?.cloudUrl);
   const payments = usePaymentsStatus();
   const stripe: IntegrationState = payments.error ? "attention" : stripeState(payments.status, cloud && Boolean(session?.cloudToken));
   const rows: { id: "stripe"; name: CopyKey; what: CopyKey; state: IntegrationState }[] = [{ id: "stripe", name: "stripeName", what: "stripeWhat", state: stripe }];

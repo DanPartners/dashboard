@@ -1,9 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
+import { demoOn, demoSkip, openAsVisitor } from "./cloud-shop";
 
 /**
  * Focus mode: a tablet locked to one job, New order or the orders board
- * (DAN-93). Runs on the demo.
+ * (DAN-93). On a demo shop, as its visitor (DAN-111), who can lock it to the
+ * board only: New order is the owner's. The owner's lock to New order is in
+ * e2e/touch.spec.ts.
  */
+test.skip(!demoOn, demoSkip);
 
 async function holdLock(page: Page, ms: number) {
   const box = (await page.getByTestId("focus-unlock").boundingBox())!;
@@ -15,18 +19,16 @@ async function holdLock(page: Page, ms: number) {
 
 async function openDemo(page: Page) {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
-  await page.goto("/shop/orders?demo=1");
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await openAsVisitor(page);
 }
 
 test("a tablet locked to the orders board stays locked, and unlocks after a 3 second hold", async ({ page }) => {
   await openDemo(page);
 
   await page.getByTestId("focus-button").first().click();
-  // Only New order and the orders board: no kitchen, pass or other views.
-  await expect(page.getByTestId("focus-dialog").getByRole("button")).toHaveCount(2);
+  // The orders board alone: no kitchen, pass or other views, and New order is the owner's.
+  await expect(page.getByTestId("focus-dialog").getByRole("button")).toHaveCount(1);
+  await expect(page.getByTestId("focus-till")).toHaveCount(0);
   await page.getByTestId("focus-board").click();
   await expect(page).toHaveURL(/\/shop\/orders$/);
   const status = page.getByTestId("focus-status");
@@ -54,7 +56,7 @@ test("a tablet locked to the orders board stays locked, and unlocks after a 3 se
   await expect(page.getByRole("link", { name: /^Sales/ })).toBeVisible();
 });
 
-test("a tablet locked to the kitchen before DAN-93 opens locked to the orders board", async ({ page }) => {
+test("a tablet locked to the kitchen before DAN-93 opens locked to the orders board, and a visitor's lock to New order too", async ({ page }) => {
   await openDemo(page);
   // What a kitchen tablet saved: locked to the kitchen view, with a station filter.
   await page.evaluate(() => {
@@ -74,5 +76,16 @@ test("a tablet locked to the kitchen before DAN-93 opens locked to the orders bo
   // Unlocked, the old lock is gone for good.
   await page.reload();
   await expect(page.getByRole("link", { name: /^Sales/ })).toBeVisible();
+  await expect(status).toHaveCount(0);
+
+  // A visitor's tablet locked to New order (left from the owner's sign-in on it) is locked to the board instead.
+  await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem("dan.v1")!);
+    localStorage.setItem("dan.v1", JSON.stringify({ ...state, focus: { position: "till" } }));
+  });
+  await page.goto("/shop/orders/new");
+  await expect(page).toHaveURL(/\/shop\/orders$/);
+  await expect(status).toHaveText("Focus mode on: Orders board · Hold the lock 3 seconds to exit");
+  await holdLock(page, 3300);
   await expect(status).toHaveCount(0);
 });

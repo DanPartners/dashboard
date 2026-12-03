@@ -29,6 +29,8 @@ import { RefundFailures, RefundNote } from "./refund-note";
 import { CREATE_ORDER_ROUTE } from "@/lib/focus";
 import { writePersisted } from "@/lib/storage";
 import { crossfade } from "@/lib/crossfade";
+import { isSample } from "@/lib/samples";
+import { isVisitor } from "@/lib/visitor";
 
 /**
  * The Orders page: every order, as the board or as a list (kept per device),
@@ -47,6 +49,8 @@ export function OrdersScreen() {
   const shop = useShop();
   const locked = shop.persisted.focus?.position === "board";
   const layout = locked ? "board" : shop.persisted.ordersLayout;
+  // A demo's visitor works the board; taking an order at the till is the owner's (DAN-111).
+  const visitor = isVisitor(shop.persisted.session);
   const sound = useNewOrderSound();
   // What this device does as orders come in: the new-order sound, and printing the orders it accepts (DAN-107).
   const deviceToggles = (
@@ -98,19 +102,25 @@ export function OrdersScreen() {
           </Segmented>
           <div className="flex items-center gap-3">
             {deviceToggles}
-            <Link
-              href={CREATE_ORDER_ROUTE}
-              className="inline-flex min-h-control items-center justify-center gap-2 rounded-control bg-accent px-4 leading-none font-medium text-on-accent transition-[background-color,transform] duration-150 hover:bg-accent-deep active:scale-[0.97]"
-              data-testid="create-order"
-            >
-              {t("createOrder")}
-            </Link>
+            {visitor ? null : (
+              <Link
+                href={CREATE_ORDER_ROUTE}
+                className="inline-flex min-h-control items-center justify-center gap-2 rounded-control bg-accent px-4 leading-none font-medium text-on-accent transition-[background-color,transform] duration-150 hover:bg-accent-deep active:scale-[0.97]"
+                data-testid="create-order"
+              >
+                {t("createOrder")}
+              </Link>
+            )}
           </div>
         </div>
       )}
       {/* Locked to the board: no top row, so the mute and the print switch stand alone above the board (on a phone they are in the one row). */}
       {locked ? <div className="mb-3 hidden justify-end gap-2 md:flex">{deviceToggles}</div> : null}
-      {shop.persisted.session?.mode === "demo" ? <p className="mb-5 type-hint text-ink-soft">{t("ordersDemoNote")}</p> : null}
+      {visitor ? (
+        <p className="mb-5 max-w-form type-hint text-ink-soft" data-testid="visitor-note">
+          {t("ordersVisitorNote")}
+        </p>
+      ) : null}
       <NewOrderSoundNotice sound={sound} />
       <AwaitingTransfers />
       {/* Every order, cancelled ones included: that is where a refund fails. */}
@@ -138,7 +148,7 @@ export function OrdersScreen() {
         )}
       </div>
       {/* On a phone, Create order floats in the thumb's corner, above the bottom bar. */}
-      {!locked ? (
+      {!locked && !visitor ? (
         <Link
           href={CREATE_ORDER_ROUTE}
           aria-label={t("createOrder")}
@@ -291,6 +301,8 @@ export function Docket({
 }) {
   const { t, locale } = useI18n();
   const shop = useShop();
+  // A demo's visitor opens an order to look at it, not to change it (DAN-111).
+  const visitor = isVisitor(shop.persisted.session);
   const [busy, setBusy] = useState(false);
   const step = nextStep(board, order);
   const next = step ? { label: stepLabel(step, order, t, locale) } : null;
@@ -323,6 +335,12 @@ export function Docket({
             ) : order.editCount ? (
               <Pill className="ml-2 align-middle" data-testid="docket-changed">
                 {t("changedMark")}
+              </Pill>
+            ) : null}
+            {/* A demo's sample order, in this tab only (DAN-111). */}
+            {isSample(order.id) ? (
+              <Pill className="ml-2 align-middle" data-testid="docket-sample">
+                {t("sampleOrder")}
               </Pill>
             ) : null}
           </h3>
@@ -478,11 +496,11 @@ export function Docket({
         </div>
         <div className="-mb-1 -ml-2 flex flex-wrap items-center empty:hidden">
           {/* One way to the order's own page (DAN-113): Edit, or for a cancelled order, View ticket. */}
-          {locked ? null : editLink && order.status !== "cancelled" ? (
+          {locked ? null : editLink && !visitor && order.status !== "cancelled" ? (
             <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-control items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline" data-testid="docket-edit">
               {t("editLink")}
             </Link>
-          ) : ticketLink ? (
+          ) : ticketLink || (visitor && editLink) ? (
             <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-control items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline" data-testid="docket-view">
               {t("viewTicket")}
             </Link>

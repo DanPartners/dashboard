@@ -3,11 +3,10 @@ import { dayKey, fulfilmentLabel, weekStartKey } from "./format";
 import { DanError } from "./errors";
 import { english } from "./i18n";
 import { GraphQLDanClient, pingServer } from "./graphql-client";
-import { MockDanServer } from "./mock-server";
+import { MockDanServer } from "./testing/mock-server";
 import { DEFAULT_ORDERING } from "./ordering";
-import { nextOnlineDraft } from "./online-drafts";
-import { STAMP_GOAL } from "./seed";
-import { normalizePersisted } from "./storage";
+import { nextOnlineDraft } from "./testing/online-drafts";
+import { STAMP_GOAL } from "./testing/seed";
 import { normalizeServerUrl } from "./url";
 
 const now = new Date("2026-06-10T15:00:00.000Z");
@@ -142,7 +141,7 @@ describe("mock shop", () => {
     expect(today.topItems.length).toBeGreaterThan(0);
   });
 
-  it("round-trips demo state and can mark a dish sold out", async () => {
+  it("round-trips its state and can mark a dish sold out", async () => {
     const shop = server();
     const menu = await shop.getMenu();
     const rice = menu.items.find((item) => item.number === 80);
@@ -154,9 +153,6 @@ describe("mock shop", () => {
     const restored = new MockDanServer({ state: shop.getState(), now: () => now });
     const again = await restored.getMenu();
     expect(again.items.find((item) => item.number === 80)?.soldOut).toBe(true);
-    expect(normalizePersisted({ version: 1, demoState: shop.getState() }).demoState?.orders.length).toBe(
-      shop.getState().orders.length,
-    );
   });
 
   it("skips online drafts that include a sold-out item", () => {

@@ -21,6 +21,7 @@ import { useSteps } from "@/lib/steps";
 import { useTapGuard } from "@/lib/tap-guard";
 import { useBoardColour } from "@/lib/use-board-colour";
 import type { Addon, MenuItem, Order } from "@/lib/types";
+import { isVisitor } from "@/lib/visitor";
 import { DishChooser, type DishChoice } from "./dish-chooser";
 import { LineDetails } from "./line-details";
 import { Docket } from "./orders-board";
@@ -190,7 +191,9 @@ export function OrderScreen({ id }: { id: string }) {
 
   // A cancelled order has nothing left to change: its record is all the owner can open.
   const cancelled = order.status === "cancelled";
-  const actions = ACTIONS.filter((action) => !cancelled || !action.live);
+  // A demo's visitor looks at an order and may mark it Paid; changing, moving and cancelling it, and its record, are the owner's (DAN-111).
+  const visitor = isVisitor(shop.persisted.session);
+  const actions = visitor ? [] : ACTIONS.filter((action) => !cancelled || !action.live);
   const title = `${t("orderTitle")} ${orderLabel(order.number, t("numberWaiting"))}`;
 
   // One of the owner's sections, as the whole page, with the way back to the order.
@@ -259,7 +262,7 @@ export function OrderScreen({ id }: { id: string }) {
             </section>
           ) : null}
           {/* The owner's correction for a payment in person marked by mistake. */}
-          {isPaidInPerson(order) && !cancelled ? (
+          {isPaidInPerson(order) && !cancelled && !visitor ? (
             <p data-testid="order-paid-in-person">
               <LinkButton
                 className="disabled:opacity-50"
@@ -292,26 +295,28 @@ export function OrderScreen({ id }: { id: string }) {
             </p>
           ) : null}
           {/* Each thing the owner can do opens as a page of its own. */}
-          <nav aria-label={t("orderDo")} data-testid="order-actions">
-            <ul className="divide-y divide-rule border-y border-rule">
-              {actions.map((action) => (
-                <li key={action.section}>
-                  <button
-                    type="button"
-                    className="flex min-h-control w-full cursor-pointer items-center justify-between gap-4 rounded-row px-2 py-3 text-left transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2"
-                    onClick={() => open(action.section)}
-                    data-testid={`order-open-${action.section}`}
-                  >
-                    <span className="min-w-0">
-                      <span className="block type-sub leading-tight">{t(action.label)}</span>
-                      <span className="block type-hint text-ink-soft">{t(action.hint)}</span>
-                    </span>
-                    <ChevronRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </nav>
+          {actions.length > 0 ? (
+            <nav aria-label={t("orderDo")} data-testid="order-actions">
+              <ul className="divide-y divide-rule border-y border-rule">
+                {actions.map((action) => (
+                  <li key={action.section}>
+                    <button
+                      type="button"
+                      className="flex min-h-control w-full cursor-pointer items-center justify-between gap-4 rounded-row px-2 py-3 text-left transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2"
+                      onClick={() => open(action.section)}
+                      data-testid={`order-open-${action.section}`}
+                    >
+                      <span className="min-w-0">
+                        <span className="block type-sub leading-tight">{t(action.label)}</span>
+                        <span className="block type-hint text-ink-soft">{t(action.hint)}</span>
+                      </span>
+                      <ChevronRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ) : null}
         </div>
       </div>
     </div>

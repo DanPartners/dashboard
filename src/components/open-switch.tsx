@@ -5,6 +5,7 @@ import { isDanError } from "@/lib/errors";
 import { formatClock } from "@/lib/format";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
+import { isVisitor } from "@/lib/visitor";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
 import { Button, Switch } from "./ui";
 
@@ -23,7 +24,8 @@ function useOpening() {
 
 /**
  * The switch: under the shop's name in the side menu, at the top of More on
- * a phone, and in Settings, Ordering.
+ * a phone, and in Settings, Ordering. Not for a demo shop's visitor
+ * (DAN-111): opening and closing is the owner's.
  */
 export function OpenSwitch({ place }: { place: "menu" | "more" | "settings" }) {
   const { t } = useI18n();
@@ -31,7 +33,7 @@ export function OpenSwitch({ place }: { place: "menu" | "more" | "settings" }) {
   const opening = useOpening();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  if (!opening) return null;
+  if (!opening || isVisitor(shop.persisted.session)) return null;
   const flip = () => {
     setBusy(true);
     setProblem(null);
@@ -108,12 +110,13 @@ export function ClosedBand() {
 /**
  * While a real shop is open, the browser asks before the dashboard is left:
  * with no dashboard open, the cloud closes the shop after five minutes. The
- * browser words the question itself; a page cannot. Not in the demo.
+ * browser words the question itself; a page cannot. Not for a demo shop's
+ * visitor: a demo never closes by itself (DAN-105).
  */
 export function useLeaveWarning() {
   const shop = useShop();
   const opening = useOpening();
-  const real = shop.persisted.session?.mode !== "demo" && Boolean(shop.persisted.session);
+  const real = Boolean(shop.persisted.session) && !isVisitor(shop.persisted.session);
   const open = opening?.open === true;
   useEffect(() => {
     if (!real || !open) return;

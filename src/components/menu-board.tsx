@@ -16,6 +16,7 @@ import { DishPhoto } from "./dish-photo";
 import { fromOptionRows, OptionsEditor, toOptionRows, type GroupRow } from "./options-editor";
 import { Button, Dialog, IconButton, PageTitle, Pill, Segment, Segmented, Toggle } from "./ui";
 import { ProFeatureCard } from "./pro-feature";
+import { ReadOnly, useVisitor, VisitorNote } from "./visitor-view";
 
 export function MenuBoard() {
   const { t, locale } = useI18n();
@@ -30,6 +31,8 @@ export function MenuBoard() {
   const [adding, setAdding] = useState(false);
   const [arranging, setArranging] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // A demo's visitor looks at the menu: changing it is the owner's (DAN-111).
+  const visitor = useVisitor();
   // The chosen category, or the first one if it has gone.
   const active = categories.some((category) => category.id === categoryId) ? categoryId : categories[0]?.id;
   const drafts = countDrafts(items);
@@ -41,21 +44,24 @@ export function MenuBoard() {
   return (
     <div>
       <PageTitle title={t("menuTitle")} gloss={t("navMenuZh")} />
+      <VisitorNote className="mb-4" />
       {drafts > 0 ? (
         <p className="mb-4 max-w-form notice type-hint text-accent-ink" role="status" data-testid="menu-drafts-notice">
           {withCount(t(drafts === 1 ? "menuDraftsNoticeOne" : "menuDraftsNotice"), drafts)}
         </p>
       ) : null}
-      <div className="mb-4 flex flex-wrap gap-2" data-testid="menu-tools">
-        {categories.length > 0 ? (
-          <Button type="button" variant="accent" onClick={() => setAdding(true)}>
-            {t("menuAddDish")}
+      {visitor ? null : (
+        <div className="mb-4 flex flex-wrap gap-2" data-testid="menu-tools">
+          {categories.length > 0 ? (
+            <Button type="button" variant="accent" onClick={() => setAdding(true)}>
+              {t("menuAddDish")}
+            </Button>
+          ) : null}
+          <Button type="button" variant="line" onClick={() => setArranging(true)}>
+            {categories.length > 0 ? t("menuEditCategories") : t("menuAddCategory")}
           </Button>
-        ) : null}
-        <Button type="button" variant="line" onClick={() => setArranging(true)}>
-          {categories.length > 0 ? t("menuEditCategories") : t("menuAddCategory")}
-        </Button>
-      </div>
+        </div>
+      )}
       {notice ? (
         <p className="mb-4 type-hint text-accent-ink" role="status" data-testid="menu-notice">
           {notice}
@@ -89,8 +95,9 @@ export function MenuBoard() {
                 <div className="flex flex-wrap items-start gap-x-3 gap-y-1 py-3 sm:flex-nowrap">
                   <button
                     type="button"
-                    className="min-w-0 basis-full cursor-pointer text-left sm:flex-1 sm:basis-0"
+                    className="min-w-0 basis-full cursor-pointer text-left disabled:cursor-default sm:flex-1 sm:basis-0"
                     onClick={() => setEditing(item)}
+                    disabled={visitor}
                     data-testid="menu-row-open"
                   >
                     <span className="flex items-baseline gap-3">
@@ -126,27 +133,30 @@ export function MenuBoard() {
                   </button>
                   <div className="flex shrink-0 items-start gap-2 max-sm:pl-[3.25rem] sm:gap-3">
                   <DishPhoto photo={item.photo} size="thumb" className="mt-1 size-control shrink-0 border border-rule" />
-                  <Button
-                    type="button"
-                    variant="line"
-                    className="mt-1 min-w-24 text-sm"
-                    data-testid="publish-toggle"
-                    aria-label={`${item.draft ? t("menuPublish") : t("menuUnpublish")} ${item.number} ${item.nameEn}`}
-                    onClick={() => {
-                      setNotice(null);
-                      void shop.updateItem(item.id, publishPatch(item)).catch((error: unknown) => {
-                        setNotice(isDanError(error) ? error.message : t("errGeneric"));
-                      });
-                    }}
-                  >
-                    {item.draft ? t("menuPublish") : t("menuUnpublish")}
-                  </Button>
+                  {visitor ? null : (
+                    <Button
+                      type="button"
+                      variant="line"
+                      className="mt-1 min-w-24 text-sm"
+                      data-testid="publish-toggle"
+                      aria-label={`${item.draft ? t("menuPublish") : t("menuUnpublish")} ${item.number} ${item.nameEn}`}
+                      onClick={() => {
+                        setNotice(null);
+                        void shop.updateItem(item.id, publishPatch(item)).catch((error: unknown) => {
+                          setNotice(isDanError(error) ? error.message : t("errGeneric"));
+                        });
+                      }}
+                    >
+                      {item.draft ? t("menuPublish") : t("menuUnpublish")}
+                    </Button>
+                  )}
                   <button
                     type="button"
                     role="switch"
+                    disabled={visitor}
                     aria-checked={!item.soldOut}
                     aria-label={`${item.number} ${item.nameEn}`}
-                    className={`mt-1 min-h-control min-w-16 cursor-pointer border px-2 font-display text-sm ${item.soldOut ? "border-accent-ink text-accent-ink" : "border-rule"}`}
+                    className={`mt-1 min-h-control min-w-16 cursor-pointer border px-2 font-display text-sm disabled:cursor-default ${item.soldOut ? "border-accent-ink text-accent-ink" : "border-rule"}`}
                     onClick={() => {
                       setNotice(null);
                       void shop.updateItem(item.id, { soldOut: !item.soldOut }).catch((error: unknown) => {
@@ -189,7 +199,9 @@ export function MenuBoard() {
         />
       ) : null}
       {arranging ? <CategoriesDialog onClose={() => setArranging(false)} /> : null}
-      <AddonsSection />
+      <ReadOnly>
+        <AddonsSection />
+      </ReadOnly>
       {/* Dan Pro (DAN-109): promo codes and offers, beside the charges and discounts. Coming soon. */}
       <ProFeatureCard feature="PROMO_CODES" className="mt-6 max-w-list" />
     </div>
@@ -587,9 +599,8 @@ function PhotoPicker({ itemId }: { itemId: string }) {
   const session = shop.persisted.session;
   const input = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<{ busy: boolean; message: string | null; failed: boolean }>({ busy: false, message: null, failed: false });
-  const demo = session?.mode === "demo";
   const cloudReady = session?.mode === "remote" && shop.cloud === "connected";
-  const why = demo ? t("menuPhotoDemo") : cloudReady ? null : t("menuPhotoNeedsCloud");
+  const why = cloudReady ? null : t("menuPhotoNeedsCloud");
 
   const run = (work: () => Promise<void>, done: string) => {
     setState({ busy: true, message: null, failed: false });

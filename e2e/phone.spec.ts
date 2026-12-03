@@ -1,19 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
+import { cloudShopOn, cloudShopSkip, demoOn, demoSkip, openAsVisitor, ownerShop } from "./cloud-shop";
 
 /**
  * The dashboard on a phone, used as an ordering device (RK, 1 Dec 2026:
- * DAN-78, DAN-80), in the demo. No header; the corner holds the connection,
- * focus mode and full screen; the Orders page starts with one thin row and
- * Create order floats; a new order is two pages, and asks the customer nothing.
+ * DAN-78, DAN-80). No header; the corner holds the connection, focus mode
+ * and full screen; the Orders page starts with one thin row and Create order
+ * floats; a new order is two pages, and asks the customer nothing. The first
+ * two on a demo shop, as its visitor (DAN-111); New order on a shop of the
+ * spec's own, as its owner (e2e/cloud-shop.ts).
  */
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-
-async function openDemo(page: Page) {
-  await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
-  await page.goto("/shop/orders?demo=1");
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-}
 
 /** Nothing on the page is wider than the phone. */
 async function expectFits(page: Page) {
@@ -21,7 +17,8 @@ async function expectFits(page: Page) {
 }
 
 test("a phone has no header: the corner holds the connection, focus mode and full screen", async ({ page }) => {
-  await openDemo(page);
+  test.skip(!demoOn, demoSkip);
+  await openAsVisitor(page);
   // The header went, to give the row to the page (DAN-78).
   await expect(page.locator("header.chrome-sm")).toHaveCount(0);
   const corner = page.getByTestId("corner-tools");
@@ -54,12 +51,13 @@ test("a phone has no header: the corner holds the connection, focus mode and ful
 
   // Whose counter it is, now that no header says so: under More.
   await page.getByRole("navigation", { name: "Dan" }).last().getByRole("button", { name: /^More/ }).click();
-  await expect(page.getByTestId("more-shop")).toContainText("Golden Dragon");
+  await expect(page.getByTestId("more-shop")).toContainText("Takoyaki Party");
   await expect(page.getByTestId("more-shop")).toContainText("Signed in as");
 });
 
-test("on a phone the Orders page starts with one thin row, and Create order floats", async ({ page }) => {
-  await openDemo(page);
+test("on a phone the Orders page starts with one thin row; a demo's visitor has no Create order", async ({ page }) => {
+  test.skip(!demoOn, demoSkip);
+  await openAsVisitor(page);
   // Board or List as two icons, then the board's columns, each a name and its count on one line (DAN-80).
   const row = page.getByTestId("orders-row");
   // One line: every button's middle at the same height (a switch's segments sit 2px in, on its track, DAN-113).
@@ -93,24 +91,28 @@ test("on a phone the Orders page starts with one thin row, and Create order floa
   await expect(page.getByTestId("orders-layout-icon-list")).toHaveAttribute("aria-pressed", "true");
   await page.getByTestId("orders-layout-icon-board").click();
 
-  // Create order floats at the bottom right, above the bottom bar, and opens new order.
-  const fab = (await page.getByTestId("create-order-fab").boundingBox())!;
+  // New order is the owner's (DAN-111): no floating Create order, and no New order in the bar.
+  await expect(page.getByTestId("create-order-fab")).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Dan" }).last().getByRole("link", { name: /^New order/ })).toHaveCount(0);
+});
+
+test("on a phone Create order floats, and a new order is two pages: Eat in or Takeaway, the table optional, the customer asked nothing", async ({ page }) => {
+  test.skip(!cloudShopOn, cloudShopSkip);
+  test.setTimeout(120_000);
+  await ownerShop(page, "phone");
+  // Create order floats at the bottom right, above the bottom bar.
+  const fab = (await page.getByTestId("create-order-fab").filter({ visible: true }).boundingBox())!;
   const bar = (await page.getByRole("navigation", { name: "Dan" }).last().boundingBox())!;
   expect(fab.x + fab.width).toBeGreaterThan(370);
   expect(fab.y + fab.height).toBeLessThanOrEqual(bar.y);
-  await page.getByTestId("create-order-fab").click();
-  await expect(page).toHaveURL(/\/shop\/orders\/new/);
-});
-
-test("on a phone a new order is two pages: Eat in or Takeaway, the table optional, the customer asked nothing", async ({ page }) => {
-  await openDemo(page);
   // A table-service shop (DAN-89): a manual order follows the shop's way of service (DAN-91).
   await page.goto("/shop/settings/ordering");
   await page.getByTestId("service-table").filter({ visible: true }).click();
   await page.getByRole("button", { name: "Save", exact: true }).filter({ visible: true }).click();
   await expect(page.getByTestId("ordering-message").filter({ visible: true })).toContainText("Saved.");
   await page.goto("/shop/orders");
-  await page.getByTestId("create-order-fab").click();
+  await page.getByTestId("create-order-fab").filter({ visible: true }).click();
+  await expect(page).toHaveURL(/\/shop\/orders\/new/);
   // A phone keeps one section a page (DAN-77); the till screen is the tablet's and the desktop's (DAN-82).
   const screen = page.getByTestId("create-order").filter({ visible: true });
   await expect(screen).not.toHaveAttribute("data-layout", "till");

@@ -63,7 +63,12 @@ export type Shop = {
 export type Staff = {
   id: string;
   name: string;
-  role: "owner";
+  /**
+   * The owner (Dan's support sessions sign in as the owner), or `demo`: a
+   * visitor to a demo shop (DAN-111), who looks around, moves orders along
+   * and marks them paid. The cloud refuses everything else (`demo_read_only`).
+   */
+  role: "owner" | "demo";
 };
 
 /** The Dan cloud's answer to the shop's ping: it is there, and this is the shop. */
@@ -459,24 +464,29 @@ export interface DanClient {
   getSales(range: SalesRange): Promise<SalesSummary>;
 }
 
-export type SessionMode = "demo" | "remote";
+/**
+ * Every sign-in is at the Dan cloud. The demo in this browser (`demo`) is
+ * gone (DAN-111): a demo shop is a shop in the cloud, and a sign-in a device
+ * saved for the old one reads as signed out.
+ */
+export type SessionMode = "remote";
 
 /**
- * A sign-in: the owner's, to their shop in the Dan cloud, or the demo's. A
- * real one has `home` "cloud", and `serverUrl` and `cloudUrl` are both the
- * cloud's one address with the one token (the names stay, so a sign-in a
- * device saved still reads).
+ * A sign-in at the Dan cloud: the owner's, Dan support's, or a demo shop's
+ * visitor's (`staff.role` "demo", DAN-111). It has `home` "cloud", and
+ * `serverUrl` and `cloudUrl` are both the cloud's one address with the one
+ * token (the names stay, so a sign-in a device saved still reads).
  */
 export type Session = {
   mode: SessionMode;
-  /** The Dan cloud's one address (https://cloud.dan.partners). Null in the demo. */
+  /** The Dan cloud's one address (https://cloud.dan.partners). */
   serverUrl: string | null;
   token: string | null;
   /** The same address as `serverUrl`. */
   cloudUrl?: string | null;
   /** The same token as `token`. */
   cloudToken?: string | null;
-  /** Every shop lives in the Dan cloud (DAN-94). Missing in the demo. */
+  /** Every shop lives in the Dan cloud (DAN-94). */
   home?: "cloud";
   /** The shop's address name in the cloud (goldendragon), when known. */
   addressName?: string | null;

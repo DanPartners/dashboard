@@ -76,8 +76,8 @@ export function sameAddress(a: string | null | undefined, b: string | null | und
  * What to save so the whole dashboard follows the shop's main address: the
  * session's `shopAddress` (where table QR codes start) and, when the Tables
  * page last used an address that was one of the shop's own (not one the owner
- * typed), that too. Null when there is nothing to change (no session, the
- * demo, or already the main address).
+ * typed), that too. Null when there is nothing to change (no session, or
+ * already the main address).
  */
 export function followMainAddress(
   persisted: Pick<Persisted, "session" | "orderingAddress">,
@@ -85,7 +85,7 @@ export function followMainAddress(
 ): Partial<Persisted> | null {
   const session = persisted.session;
   const main = addresses.mainAddress.trim();
-  if (!session || session.mode === "demo" || !main) return null;
+  if (!session || !main) return null;
   if (sameAddress(session.shopAddress, main)) return null;
   const patch: Partial<Persisted> = { session: { ...session, shopAddress: main } };
   const stored = persisted.orderingAddress;

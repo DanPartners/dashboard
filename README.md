@@ -2,9 +2,13 @@
 
 Dan (單, Cantonese *daan1*, an order slip) helps small UK businesses take orders and payments online; its job ends when the order reaches the shop. It is not a restaurant till: no kitchen screens, no business types, no printers of its own (an order prints through the device's browser, DAN-107), and every shop starts the same (DAN-93). Every shop lives in the Dan cloud: there is no server in the shop (RK, 1 Dec 2026, DAN-94). This repository is the dashboard, served at [online.dan.partners](https://online.dan.partners) under the name `online.dan.partners | 網上單拍檔` (DAN-97).
 
-The client signs in to a shop in the **Dan cloud**, or opens a full mock of **Golden Dragon, Watford** that lives entirely in the browser.
+The owner signs in to their shop in the **Dan cloud**. Anyone can **try a demo shop**: one of the cloud's own demo shops, with no password (DAN-111).
 
-![Sign in, join the waiting list, or try the Golden Dragon demo](docs/screenshots/sign-in.png)
+![Sign in, join the waiting list, or try a demo shop](docs/screenshots/sign-in.png)
+
+![Try a demo shop: the Dan cloud's demo shops, each with its ordering page](docs/screenshots/demos.png)
+
+![A demo shop's board as its visitor sees it, with the three sample orders](docs/screenshots/visitor.png)
 
 ![Orders on the counter](docs/screenshots/orders.png)
 
@@ -26,18 +30,32 @@ npm run dev
 Open [http://localhost:3000](http://localhost:3000).
 
 - **Sign in** (the first page) is for the owner of a shop in the Dan cloud: their email and password, on any device. The owner is the only person who signs in: there are no staff accounts and no PINs (RK, 1 Dec 2026, DAN-94). Below it, anyone can **join the waiting list** with an email. See [Accounts in the Dan cloud](#accounts-in-the-dan-cloud). The old Connect page (`/connect`) forwards here.
-- **Try the demo / 試用示範** signs into Golden Dragon with no backend. Orders, the menu, stamp cards and today’s takings persist in `localStorage`. **Reset demo** in the side menu loads the shop again.
+- **Try the demo / 試用示範** lists the Dan cloud's demo shops, each with a link to its ordering page. Choosing one signs in as its **visitor**, with no password. See [Demo shops](#demo-shops).
 
 ```bash
-npm test          # mock server, GraphQL client, colours and contrast
-npm run test:e2e  # sign-in → demo → new order → the order's page
+npm test          # GraphQL client, pricing, demo samples, colours and contrast
+npm run test:e2e  # needs a local Dan cloud: see The e2e suites
 npm run lint
 npm run build
 ```
 
 ## Deploy
 
-The app is a Next.js project with no required environment variables (`NEXT_PUBLIC_DAN_CLOUD_URL` is only for a cloud other than `https://cloud.dan.partners`). On Vercel, import this repository (framework preset Next.js) and attach the domain `online.dan.partners`. The demo works as soon as the deployment is live. `https://online.dan.partners/shop/orders?demo=1` opens the demo straight on the orders board (the website links there); someone already signed in to a shop stays signed in.
+The app is a Next.js project with no required environment variables (`NEXT_PUBLIC_DAN_CLOUD_URL` is only for a cloud other than `https://cloud.dan.partners`). On Vercel, import this repository (framework preset Next.js) and attach the domain `online.dan.partners`. The demo shops work as soon as the deployment is live: they are in the cloud. `https://online.dan.partners/shop/orders?demo=1` opens Takoyaki Party straight on its orders board as its visitor (the website links there), and `?demo=<address name>` opens another demo shop; someone already signed in to a shop stays signed in.
+
+## Demo shops
+
+**Try the demo** opens the Dan cloud's demo shops (RK, 3 Dec 2026, DAN-111): Takoyaki Party 章魚燒派對, Golden Dragon 金龍 and Pearl Party 珍珠派對, each a real shop in the cloud with its own ordering page. The list is the cloud's public `demoShops` (name, Chinese name, logo, address name); a demo with no logo shows its first letter. Choosing one signs in as its **visitor**, with no password (`demoSignIn`; [`src/lib/cloud.ts`](src/lib/cloud.ts)). `?demo=1` on a dashboard address opens Takoyaki Party (address name `demo`) and `?demo=<address name>` another; an address that is not a demo shop says so on the sign-in page.
+
+A visitor works the board as the shop's staff would ([`src/lib/visitor.ts`](src/lib/visitor.ts)):
+
+- **Orders placed on the demo's ordering page arrive live**, for everyone trying it at the time. The visitor accepts them, moves them along and marks a Not paid yet order **Paid**. A customer's name, phone and address never reach a visitor: people may type their own on the ordering page.
+- **Three sample orders**, one each in New, Preparing and Ready, made from the demo's own menu and marked **Sample** ([`src/lib/samples.ts`](src/lib/samples.ts)), so there is something to move before a real order comes. They live in that browser tab only: nobody else sees them, and the cloud never does. The one being prepared is to pay at the shop.
+- **Looking, not changing.** Menu, Sales and four Settings sections (Shop, Ordering, Order columns, QR codes) open as the owner's do, with every control switched off and a note saying so; the activity log, Domain, Integrations and Subscription say they are the owner's. New order, the till, stamp cards, the open switch, Cancel and an order's change screens are not there: a link to New order goes to the board, and a tablet locked to New order opens locked to the board. The cloud refuses anything else a visitor sends (`demo_read_only`), whatever the screen shows.
+- **Leave the demo**, in the side menu, signs out to the sign-in page.
+- A demo shop never closes: while nobody has its dashboard open, the cloud moves its orders on by itself, and while someone does, they move by hand (DAN-105). Nothing asks before a demo is left.
+
+The in-browser Golden Dragon (its mock server, seed and **Reset demo**) is gone (DAN-111).
 
 ## Accounts in the Dan cloud
 
@@ -48,7 +66,7 @@ A business joins in the [Dan cloud](https://github.com/DanPartners/cloud), with 
 - **Sign in.** Email and password find the owner's shop (`signIn`). Only the owner signs in (RK, 1 Dec 2026, DAN-94): there are no staff accounts and no PINs. Dan support opens a shop as its owner (see [Support sessions](#support-sessions)).
 - **Forgotten password.** Dan sends a one-time link (`dan-cloud shop reset-link <email>`): `/reset#<token>`. Choosing a new password ends the old sign-ins.
 - **One light, top right** (DAN-94): "Dan cloud". The dashboard asks the cloud's `ping` (with the shop's token) every 10 seconds, every 3 while it misses: green while it answers, amber for a missed check or two, red after three. There is nothing to tap; on a phone it is the light alone, with its words for a screen reader. Photos and the logo are sent only while it is green ([`src/lib/cloud-light.ts`](src/lib/cloud-light.ts)).
-- **Building the menu** (owner): on Menu, **Add item**, **Edit categories** (add, rename, put in order, remove an empty one), and **Remove item** inside an item. One name is enough for an item or a category; it is used for both languages. The demo does the same in the browser.
+- **Building the menu** (owner): on Menu, **Add item**, **Edit categories** (add, rename, put in order, remove an empty one), and **Remove item** inside an item. One name is enough for an item or a category; it is used for both languages.
 - **Settings, Shop** (owner): **Shop details** (name, Chinese name, address, town, phone), and **Your ordering site**: the shop's colour and logo for its ordering site (DAN-92).
 - **Settings, Activity** (owner; DAN-44, a page of its own since DAN-94): everything done in the shop, newest first, by who (everyone, the owner, or online customers) and by day: orders taken, moved, changed and cancelled, couriers, bank transfers, sold out, stamps, sign-ins, online orders and every setting changed. A Dan support session acts as the owner, under the name "Dan support". Lines from before DAN-93 and DAN-94 (staff and their PINs, printers, views, sounds, stations, words, templates) still show, in their words. The old addresses `/shop/settings/staff` and `/shop/settings/staff/activity` forward here. Who took each order is on its page; the order list names them only when it was not whoever is signed in (Dan support, someone on an order from before DAN-94, Online).
 - Passwords are cleared from a form once it has signed in, because a page already visited can stay in memory.
@@ -79,10 +97,10 @@ Dan can open a shop as its owner from the admin app, to help (DAN-62). The admin
 
 ## The Dan cloud's API
 
-Every shop runs in the [Dan cloud](https://github.com/DanPartners/cloud) (RK, 1 Dec 2026, DAN-94: there is no shop server). The dashboard talks to it over **GraphQL** at `<cloud>/graphql`. The wire contract is the shop's schema, from the dan-server crate the cloud runs for every shop (`dan-server schema`, in the cloud's repository); this repo's side is [`src/lib/graphql-client.ts`](src/lib/graphql-client.ts), which implements `DanClient` from [`src/lib/types.ts`](src/lib/types.ts). Screens only see `DanClient`, so the browser demo and a real shop look the same to them.
+Every shop runs in the [Dan cloud](https://github.com/DanPartners/cloud) (RK, 1 Dec 2026, DAN-94: there is no shop server). The dashboard talks to it over **GraphQL** at `<cloud>/graphql`. The wire contract is the shop's schema, from the dan-server crate the cloud runs for every shop (`dan-server schema`, in the cloud's repository); this repo's side is [`src/lib/graphql-client.ts`](src/lib/graphql-client.ts), which implements `DanClient` from [`src/lib/types.ts`](src/lib/types.ts). Screens only see `DanClient`.
 
 - **Sign in** with the owner's email and password. The token goes in `Authorization: Bearer <token>`.
-- **Live, over a WebSocket.** After sign-in the dashboard opens the shop's live channel (`<cloud>/graphql/ws`, the standard `graphql-transport-ws` protocol) and sends its token in the first message. New and moved orders arrive at once, in full; a menu or stamp card change arrives as a notice and the dashboard fetches just that part. Nothing polls. If the connection drops, the dashboard shows that the Dan cloud is not answering, reconnects by itself, and fetches everything again so nothing is missed. The client is [`src/lib/live.ts`](src/lib/live.ts), shared with the customer site. A new online order shows a banner, as in the demo.
+- **Live, over a WebSocket.** After sign-in the dashboard opens the shop's live channel (`<cloud>/graphql/ws`, the standard `graphql-transport-ws` protocol) and sends its token in the first message. New and moved orders arrive at once, in full; a menu or stamp card change arrives as a notice and the dashboard fetches just that part. Nothing polls. If the connection drops, the dashboard shows that the Dan cloud is not answering, reconnects by itself, and fetches everything again so nothing is missed. The client is [`src/lib/live.ts`](src/lib/live.ts), shared with the customer site. A new online order shows a banner.
 - **Card payments** (owner, Settings, Integrations and Subscription) are fields of the shop's owner schema that the cloud answers (`payments`, `connectStripe`, `acceptTerms`; DAN-43), through [`src/lib/payments.ts`](src/lib/payments.ts).
 - **Online orders** from the customer site show how they are paid: "Paid by card", or "To pay at the shop" with the amount, on the docket and on the order's page.
 - **Errors** carry the cloud's code (`forbidden`, `locked`, `sold_out` …), and [`src/lib/i18n.ts`](src/lib/i18n.ts) turns it into copy.
@@ -93,18 +111,18 @@ Prices are integer pence. Times are ISO-8601. The sales day and week are calenda
 
 ### The e2e suites
 
-The Playwright suites in `e2e/` are 45 tests in 21 files, in two groups by what they need. A test that lacks what it needs skips itself and says why. On 2 Dec 2026 (DAN-95) both groups passed in full: 30 tests on the demo with nothing else running (the other 13 skip), and all 43 against a local Dan cloud. `e2e/plans.spec.ts` (DAN-109) adds one test to each group.
+The Playwright suites in `e2e/` are 48 tests in 22 files, all against a local Dan cloud: since DAN-111 there is no demo in the browser to test on. A test that lacks what it needs skips itself and says why, so `npx playwright test` with nothing set runs none.
 
 | Group | Needs | Tests |
 |---|---|---|
-| The demo | Nothing: the demo shop runs in the browser | 31 |
-| A local Dan cloud | MongoDB, a Dan cloud with its Stripe pointed at the stand-in, the stand-in Stripe, and the ordering site as a production build (below) | 14 |
+| Demo shops | MongoDB and a Dan cloud, which seeds its demo shops as it starts | 8 |
+| A shop of its own | Also the stand-in Stripe and the ordering site as a production build (below) | 40 |
 
-The demo group is `npx playwright test` with nothing set: `smoke`, `board`, `orders`, `phone`, `touch`, `focus`, `sounds`, `printing`, `tools`, `shots`, and the demo tests in `plans`, `options`, `opening`, `ordering` and `settings`.
+The demo shop group signs in as a demo shop's visitor, as **Try the demo** does (`openAsVisitor` in [`e2e/cloud-shop.ts`](e2e/cloud-shop.ts)): `smoke`, `focus`, two tests in `phone` and two in `visitor`. It needs only `DAN_E2E_CLOUD`. The demo shops are shared by every spec, so a spec moves the samples in its own tab, and finds an order of its own by its number.
 
-The cloud group signs in to the cloud as a shop's owner: there is no shop server (DAN-94). `e2e/accounts.spec.ts` and the cloud test in `e2e/opening.spec.ts` join a new shop through the screens (`e2e/cloud-join.ts`). Every other cloud spec makes a shop of its own with [`e2e/cloud-shop.ts`](e2e/cloud-shop.ts), as Dan would: an invite from the cloud's command, joining, then the owner's own calls. The shop gets items 1, 2, 3, 42, 80 and 81 from Golden Dragon's menu (`server/demo/golden-dragon.csv` in the cloud's repository), takes collection orders paid in person or by card, and has Stripe connected through the stand-in, with Dan's deal accepted unless the spec asks otherwise (`deal.spec.ts` does). The cloud specs are `accounts`, `cloud-orders`, `deal`, `photos`, `refund` and `sounds-real`, and one test each in `opening`, `options`, `ordering`, `plans` and `settings`.
+The other group signs in to the cloud as a shop's owner: there is no shop server (DAN-94). `e2e/accounts.spec.ts` and the second test in `e2e/opening.spec.ts` join a new shop through the screens (`e2e/cloud-join.ts`). Every other owner test makes a shop of its own with [`e2e/cloud-shop.ts`](e2e/cloud-shop.ts), as Dan would: an invite from the cloud's command, joining, then the owner's own calls. The shop gets items 1, 2, 3, 42, 80 and 81 from Golden Dragon's menu (`server/demo/golden-dragon.csv` in the cloud's repository), takes collection orders paid in person or by card, and has Stripe connected through the stand-in, with Dan's deal accepted unless the spec asks otherwise (`deal.spec.ts` does). Its orders are made by the same calls the ordering site and New order send (`customerOrder`, `paidCardOrder`, `counterOrder`). The ordering page test in `visitor` is in this group too: it orders on a demo shop's ordering page.
 
-To run the cloud group:
+To run them all:
 
 1. MongoDB on `127.0.0.1:27017`.
 2. The stand-in Stripe, [`e2e/stand-ins/fake-stripe.mjs`](e2e/stand-ins/fake-stripe.mjs): `node e2e/stand-ins/fake-stripe.mjs 9130`. It makes a Stripe account for each shop, takes payments and refunds, and holds one account's payouts or fails refunds when a test asks. It is never the real Stripe, and it takes no card: a test sends the cloud Stripe's own "payment succeeded" notice, signed with the cloud's webhook secret.
@@ -135,11 +153,11 @@ To run the cloud group:
 
 Things to know when running them:
 
-- **Restart the cloud between full runs.** A run joins 11 shops, and the cloud lets one address join 20 times an hour (5 waiting-list entries an hour, 20 sign-ins in 5 minutes). It keeps these counts in memory, so a restart clears them; its data can stay, because every run makes new shops. The ordering site's own suite joins 3 more.
+- **Restart the cloud between full runs.** The cloud counts what one address does, in memory: joining (20 an hour), the waiting list (5 an hour), signing in (20 in 5 minutes), demo sign-ins (60 an hour) and orders (5 in 10 minutes, and 3 in 10 minutes from one phone number). A restart clears the counts; its data can stay, because every run makes new shops. The calls a spec makes itself each carry an `x-forwarded-for` address of their own (`caller()` in `e2e/cloud-shop.ts`), as different customers' would, and a local cloud takes the caller's address from that header (`DAN_CLIENT_IP_HEADER`; the live cloud uses DigitalOcean's `do-connecting-ip`, which a caller cannot set). So only the browser's own calls count together. The ordering site's own suite joins 3 more shops.
 - Each spec makes its own shops, so the specs run in any order and a failed run leaves nothing in the way of the next. They also publish stand-in terms (`e2e-1`), which become the terms in force for every shop in that database: never point them at a cloud with shops in service.
 - `e2e/global-setup.ts` publishes the stand-in terms once, before any spec, so a spec that joins a shop through the screens meets them while joining, never halfway through.
-- Shared steps live in `e2e/create-order.ts` (open New order, place an order by saying whether it is paid, go back to the orders), `e2e/cloud-join.ts` (join a new shop through the screens and pass the guided setup), `e2e/cloud-shop.ts` (a shop of its own, made by calls) and `e2e/settings.ts`.
-- `e2e/shots.spec.ts`, and the demo test in `e2e/options.spec.ts`, write the pictures in `docs/screenshots/` each time they run. Keep the new pictures only when a screen has changed.
+- Shared steps live in `e2e/create-order.ts` (open New order, place an order by saying whether it is paid, go back to the orders), `e2e/cloud-join.ts` (join a new shop through the screens and pass the guided setup), `e2e/cloud-shop.ts` (a shop of its own made by calls, its owner or a demo's visitor signed in, customers' and counter orders) and `e2e/settings.ts`.
+- `e2e/shots.spec.ts` and the first test in `e2e/options.spec.ts` write the pictures in `docs/screenshots/` each time they run: the owner's screens on a shop of their own named Golden Dragon, with that demo's whole menu (`goldenDragonMenu` in `e2e/cloud-shop.ts`), and the demo picker and a visitor's board on the cloud's demo shops. Keep the new pictures only when a screen has changed.
 - `e2e/printing.spec.ts` stands in for the print dialog, which a test cannot drive: each page's `window.print` writes down the ticket that was on the paper.
 
 What some of them cover:
@@ -147,9 +165,10 @@ What some of them cover:
 - `e2e/cloud-orders.spec.ts`: on a real shop, the owner edits an item; an online order arrives live and is numbered at once; a table's order is served; the day's sales show the takings.
 - `e2e/refund.spec.ts`: a customer's card order is paid; the owner cancels it from its page; the cloud refunds it once, in full, on the shop's own Stripe account, with Dan's fee returned; the tablet shows it with no reload. Then a refund that fails is shown on the order and on the Orders page.
 - `e2e/deal.spec.ts`: card payments wait for the owner to accept Dan's terms and deal; then customers can pay by card.
-- `e2e/touch.spec.ts` runs the demo on an iPad-sized touch screen: a double tap moves an order one step, the lock is held with a finger, nothing is selected by a long press, and controls are big enough.
-- `e2e/orders.spec.ts` uses the order list in the demo (search, day, status, a row's docket), creates orders from the menu, Paid and Not paid yet, marks one Paid from its card, finds it with To pay, and follows the old Till address. It also changes an order as the owner (details, items, what was paid, the record, a move back, a cancelled order), and cancels orders (the refund said first, a card given back what was taken, a completed order).
-- `e2e/focus.spec.ts` locks the demo to the orders board and unlocks it with a 3 second hold, and opens a tablet locked to the kitchen before DAN-93 as locked to the orders board.
+- `e2e/touch.spec.ts` runs an owner's board on an iPad-sized touch screen: a double tap moves an order one step, the lock is held with a finger, nothing is selected by a long press, and controls are big enough.
+- `e2e/orders.spec.ts` uses the order list on a shop of its own (search, day, status, a row's docket), creates orders from the menu, Paid and Not paid yet, marks one Paid from its card, finds it with To pay, and follows the old Till address. It also changes an order as the owner (details, items, what was paid, the record, a move back, a cancelled order), and cancels orders (the refund said first, a card given back what was taken, a completed order).
+- `e2e/focus.spec.ts` locks a demo shop's visitor to the orders board (a visitor has no New order to lock to) and unlocks it with a 3 second hold, opens a tablet locked to New order as locked to the board, and opens a tablet locked to the kitchen before DAN-93 as locked to the orders board.
+- `e2e/visitor.spec.ts`: an order placed on Takoyaki Party's ordering page reaches its visitor's board live, without the customer's name; the visitor accepts it and marks it Paid; a sample marked Paid stays so in that tab only; the cloud refuses a visitor's menu change (`demo_read_only`); the menu and settings are switched off, and the till, the open switch and the activity log are not there.
 
 ## In the browser
 
@@ -171,7 +190,7 @@ What some of them cover:
 
 ### Dan Basic and Dan Pro
 
-Every shop is on a plan (RK, 2 Dec 2026, DAN-109): **Dan Basic**, which every shop is on today, or **Dan Pro**, a subscription that unlocks every Pro feature at once. The Dan cloud keeps the plan and Dan sets it by hand (the admin app, or `dan-cloud shop plan`) until Pro has a price. The dashboard reads it from the owner's API (`plan`; [`src/lib/plans.ts`](src/lib/plans.ts)); the demo, and a cloud from before plans, are on Basic.
+Every shop is on a plan (RK, 2 Dec 2026, DAN-109): **Dan Basic**, which every shop is on today, or **Dan Pro**, a subscription that unlocks every Pro feature at once. The Dan cloud keeps the plan and Dan sets it by hand (the admin app, or `dan-cloud shop plan`) until Pro has a price. The dashboard reads it from the owner's API (`plan`; [`src/lib/plans.ts`](src/lib/plans.ts)); a cloud from before plans counts as Basic.
 
 None of Pro's features is built yet. Each shows where it will live ([`src/components/pro-feature.tsx`](src/components/pro-feature.tsx)): with a lock on Basic, and "Coming soon" on either plan, until its own ticket builds it and the cloud says it is built.
 
@@ -193,7 +212,7 @@ The owner opens and closes the shop (RK, 1 Dec 2026, DAN-88). Closed, customers 
 
 - **The switch** sits under the shop's name in the side menu, at the top of More on a phone, and at the top of Settings, Ordering ([`src/components/open-switch.tsx`](src/components/open-switch.tsx)). Only the owner can flip it. A cloud from before open and closed shows no switch.
 - **While closed**, a band on every screen says so, with Open the shop beside it. When the cloud closed the shop by itself, the band says when and why.
-- **The cloud closes a shop nobody watches:** with no dashboard open for 5 minutes (no live channel to the shop), it closes the shop, so an order never waits with nobody to see it. While the shop is open, the browser asks before the dashboard is left; the browser words that question itself, and a page cannot add to it. The demo never closes by itself, and asks nothing before it is left.
+- **The cloud closes a shop nobody watches:** with no dashboard open for 5 minutes (no live channel to the shop), it closes the shop, so an order never waits with nobody to see it. While the shop is open, the browser asks before the dashboard is left; the browser words that question itself, and a page cannot add to it. A demo shop never closes, and nothing asks before it is left (see [Demo shops](#demo-shops)).
 - Opening and closing are in the owner's activity log, the cloud's own closing as "Dan".
 
 ### Options and add-ons
@@ -216,7 +235,7 @@ Three things can change what an item or a bill comes to: an item's **options**, 
 - **Taking an order.** An item with options, or with extras of its own or of its category, opens a chooser (choices, extras, how many) before it goes on the slip. Any other item goes straight on with the extras ticked by default (an extra on every category does not stop the till), and **Change** on its line opens the same chooser. This is deliberate: a tap still adds a plain item at once, and nothing that needs a decision (a size) is added without one. The same item taken two ways is two lines. The bill's charges and discounts are ticked on the slip; a required one is shown ticked and locked. New order offers the ones for the shop's own orders, never the online-only ones.
 - **Afterwards, only the owner.** On the order's page the owner can take a required charge off the bill or put one on, and add an item with any extra that item has. A line already on the order keeps how it was taken; to change it, remove it and add the item again (at the menu's price now). Every such change is in the record.
 - **Where they show.** Under the item on the board's dockets, New order's slip and the order's own page. The bill's add-ons are on the slip and the order's page, above the total.
-- **One rule for money.** The shop's rules in the Dan cloud price every order (`server/src/pricing.rs` in the cloud's repository). [`src/lib/pricing.ts`](src/lib/pricing.ts) is the same rule, step for step, so the slip can show the bill before it is sent and the demo behaves like a real shop; [`src/lib/pricing.test.ts`](src/lib/pricing.test.ts) runs the server's own cases with the server's own figures. An order's figures always come from the server.
+- **One rule for money.** The shop's rules in the Dan cloud price every order (`server/src/pricing.rs` in the cloud's repository). [`src/lib/pricing.ts`](src/lib/pricing.ts) is the same rule, step for step, so the slip can show the bill before it is sent; [`src/lib/pricing.test.ts`](src/lib/pricing.test.ts) runs the server's own cases with the server's own figures. An order's figures always come from the server.
 - **Older servers.** A shop with no options and no add-ons sends orders exactly as before, so a server from before DAN-32 still works; it is asked for orders and items without the new fields, and has no add-ons. One from before levels (DAN-86) knows the bill and "every item": its add-ons on items read as extras on every category, those can still be saved, and saving an extra for one item or one category says the server needs updating.
 - Dan does not work out VAT. How a charge or a discount is taxed is for the shop and its accountant.
 
@@ -225,7 +244,7 @@ Three things can change what an item or a bill comes to: an item's **options**, 
 Every change the owner makes to an order is recorded on the server: who, when, each detail before and after (the bill's add-ons among them), each item's quantity before and after (with how it was taken, where an item is on the order two ways), and the bill before and after. A move of the ticket by the owner is recorded too. The record is shown, newest first, on the order's page, to the owner only.
 
 - Nothing in the dashboard removes or edits a record, and the server has no call for it. This is deliberate: a till that could quietly rewrite its sales would be a tool for hiding them.
-- The same rules run in the browser ([`src/lib/order-edit.ts`](src/lib/order-edit.ts)) to show the bill before saving, and for the demo, which keeps its own record in this browser. The server decides.
+- The same rules run in the browser ([`src/lib/order-edit.ts`](src/lib/order-edit.ts)) to show the bill before saving. The server decides.
 - A server from before this is asked for orders without the new fields; the Edit page then says what the server answers.
 
 ### Settings
@@ -271,13 +290,11 @@ A phone keeps one section a page: the items as a list, then the bill. Which of t
 - **Made for touch.** After a status button is tapped, the board ignores action taps for 0.7 seconds ([`src/lib/tap-guard.ts`](src/lib/tap-guard.ts)): the next step's button lands in the same spot, and a finished ticket slides the next one under the finger, so a double tap must count once. Locked screens have no pull-to-refresh or bounce (a reload leaves full screen) and no text selection or copy menu on a long press; New order's fields still type. Buttons visibly press. Every control on the board and New order is at least 44 by 44 pixels. Pinch zoom stays on, for anyone who needs it larger.
 - Logic in [`src/lib/focus.ts`](src/lib/focus.ts).
 
-The demo is Golden Dragon, Watford, a collection takeaway (DAN-93): no table service until its owner switches it on, no delivery orders, and the same words as every shop. It also drops in an online order every so often while the tab is visible, only of a kind it takes as it is set (a table's order once table service is on). Reset demo puts Golden Dragon back to the seeded service.
-
 UI copy is English, with Chinese beside the labels a shop already says. The language control switches the chrome to Traditional Chinese (`zh-Hant`). Strings live in [`src/lib/i18n.ts`](src/lib/i18n.ts), with the shop's words written in: Menu, Item, Items (餐牌, 項目; DAN-93). There is no Words editor. Item names are data, not chrome, and both languages are always stored on the menu.
 
 ## Look
 
-The dashboard is always in Dan's look, for every shop: the website hero demo's warm paper, near-black ink and vermilion, in DM Sans (RK, 1 Dec 2026, DAN-92; the look and typeface since 3 Dec 2026, DAN-112). There is no theme and no typeface to pick. The shop's own colour and logo are for its ordering site only, set in **Settings, Shop, Your ordering site**: a colour (saved with **Save colour**, or back to Dan's with **Use Dan's colour**), shown on a sample of the site with its text kept readable, and a logo to upload, replace or remove, kept by the Dan cloud like an item photo (`POST <cloud>/logo`). The demo keeps a colour in this browser and no logo.
+The dashboard is always in Dan's look, for every shop: the website hero demo's warm paper, near-black ink and vermilion, in DM Sans (RK, 1 Dec 2026, DAN-92; the look and typeface since 3 Dec 2026, DAN-112). There is no theme and no typeface to pick. The shop's own colour and logo are for its ordering site only, set in **Settings, Shop, Your ordering site**: a colour (saved with **Save colour**, or back to Dan's with **Use Dan's colour**), shown on a sample of the site with its text kept readable, and a logo to upload, replace or remove, kept by the Dan cloud like an item photo (`POST <cloud>/logo`). A demo shop's visitor sees its colour and logo, switched off.
 
 - **Derived and checked.** [`src/lib/theme.ts`](src/lib/theme.ts), shared with the ordering site, derives every colour role from paper, ink and accent and moves any that would be hard to read: body text aims for 7:1, nothing goes below 4.5:1. The ordering site paints Dan's paper and ink with the shop's colour as the accent through it; the sample in Settings uses the same rules.
 - **Not themed.** The mark stays vermilion and the word "Dan" stays in its serif.
@@ -312,7 +329,7 @@ DM Sans for headings and text (400, 500 and 600), Noto Sans TC for Chinese: DM S
 
 - **Not themed:** the word "Dan" is the brand wordmark and stays in Bodoni Moda (`font-wordmark`).
 - Latin fonts are loaded through `next/font`: DM Sans and the wordmark, nothing else. The printed ticket (DAN-107) is in DM Sans too: there is no mono face.
-- Traditional Chinese is a subset of [Noto Sans TC](https://fonts.google.com/noto/specimen/Noto+Sans+TC) and [Noto Serif TC](https://fonts.google.com/noto/specimen/Noto+Serif+TC), shipped in `public/fonts/` under the SIL Open Font License (`OFL-noto-sans-tc.txt`, `OFL.txt`). The subsets hold the characters the app's own copy and demo menu use. Anything else a shop types falls back to the device's Chinese font. After adding Chinese copy, rebuild them:
+- Traditional Chinese is a subset of [Noto Sans TC](https://fonts.google.com/noto/specimen/Noto+Sans+TC) and [Noto Serif TC](https://fonts.google.com/noto/specimen/Noto+Serif+TC), shipped in `public/fonts/` under the SIL Open Font License (`OFL-noto-sans-tc.txt`, `OFL.txt`). The subsets hold the characters in the app's own source (`src/`). The files in `public/fonts/` were built while `src/` still held the old in-browser Golden Dragon menu, so they also carry that menu's characters until the next rebuild. Anything else a shop types falls back to the device's Chinese font. After adding Chinese copy, rebuild them:
 
 ```bash
 pip install fonttools brotli

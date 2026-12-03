@@ -1,23 +1,20 @@
 "use client";
 
-import { BASIC_PLAN, type ShopPlan } from "./plans";
+import type { ShopPlan } from "./plans";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { demoMutate, enterDemo, resetDemo } from "./demo-runtime";
 import { DanError, isDanError } from "./errors";
 import { formatPence, fulfilmentLabel, orderLabel } from "./format";
 import { english } from "./i18n";
-import { summarizeSales } from "./sales";
 import { historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
 import type { OrderEdit, OrderEditInput } from "./order-edit";
 import { GraphQLDanClient, orderFields, uploadLogo, uploadMenuPhoto, type CourierAction } from "./graphql-client";
 import { shrinkPhoto } from "./photos";
 import { expectMine, noteBoard, seeOrder } from "./arrivals";
-import { backStep, columnOf, DEFAULT_BOARD, nextAfter, normalizeBoard, statusAfter, type Board, type BoardPreset } from "./board";
-import { normalizeSetup, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "./ordering";
+import { backStep, columnOf, DEFAULT_BOARD, nextAfter, statusAfter, type Board, type BoardPreset } from "./board";
+import type { BankDetails, Opening, OrderingSettings, OrderingSetup } from "./ordering";
 import { live } from "./live";
 import { useCloudLight, type Link } from "./cloud-light";
-import { nextOnlineDraft } from "./online-drafts";
 import {
   getServerSnapshot,
   getSnapshot,
@@ -43,10 +40,11 @@ import type {
   ShopPatch,
   ShopSnapshot,
 } from "./types";
-import { normalizeAddons } from "./addons";
-import { allergensGroup, normalizeGroups, type ConstraintGroup, type GroupDraft } from "./constraints";
+import type { ConstraintGroup, GroupDraft } from "./constraints";
 import { afterFetch, newLiveOrders, tellOrder } from "./live-orders";
-import type { CloudSession } from "./cloud";
+import { demoSignIn, type CloudSession } from "./cloud";
+import { demoInLink, isVisitor } from "./visitor";
+import { ensureSamples, getSamples, getServerSamples, isSample, moveSample, paySample, subscribeSamples, updateSample, writeSamples } from "./samples";
 
 export type Notice = {
   id: string;
@@ -60,7 +58,7 @@ type ShopContextValue = {
   persisted: Persisted;
   snapshot: ShopSnapshot | null;
   remoteError: string | null;
-  /** The Dan cloud light (DAN-94): whether the cloud answered its last checks. Checking in the demo. */
+  /** The Dan cloud light (DAN-94): whether the cloud answered its last checks. */
   cloud: Link;
   notice: Notice | null;
   dismissNotice: () => void;
@@ -70,7 +68,7 @@ type ShopContextValue = {
   adoptSupportSession: (cloud: CloudSession, endsAt: string) => Promise<void>;
   /** Owner only: adds, removes and arranges items and categories. */
   editMenu: <T>(work: (client: DanClient) => Promise<T>) => Promise<T>;
-  /** The shop's activity log (DAN-44), newest first, a page at a time. The demo keeps its own in this browser. */
+  /** The shop's activity log (DAN-44), newest first, a page at a time. Not a demo's visitor's. */
   loadActivity: (query: ActivityQuery) => Promise<ActivityPage>;
   /** Owner only: the shop's name, address and phone. */
   saveShop: (patch: ShopPatch) => Promise<void>;
@@ -78,15 +76,16 @@ type ShopContextValue = {
   saveAddons: (addons: Addon[]) => Promise<Addon[]>;
   /** Owner only: the shop's groups of constraints (DAN-69), the whole list of its own, and whether and when allergens are asked. */
   saveConstraintGroups: (groups: GroupDraft[]) => Promise<ConstraintGroup[]>;
-  enterDemo: () => void;
+  /** Signs in to a demo shop's dashboard as a visitor, by its address name (DAN-111). */
+  openDemo: (address: string) => Promise<void>;
+  /** Signs out; for a demo's visitor, leaves the demo. */
   logout: () => void;
-  resetDemo: () => void;
   updateItem: (id: string, patch: MenuItemPatch) => Promise<void>;
   /** Owner only, through the Dan cloud. */
   addItemPhoto: (id: string, file: Blob) => Promise<void>;
   /** The shop's colour and logo for its ordering site (DAN-92). Null: a cloud from before them. */
   loadBrand: () => Promise<Brand | null>;
-  /** The shop's plan, Dan Basic or Dan Pro (DAN-109). The demo is on Basic. */
+  /** The shop's plan, Dan Basic or Dan Pro (DAN-109). */
   loadPlan: () => Promise<ShopPlan>;
   /** Owner only. Null: back to Dan's vermilion. */
   setBrandColour: (colour: string | null) => Promise<Brand>;
@@ -145,33 +144,16 @@ function useReady() {
   );
 }
 
-function snapshotFromPersisted(persisted: Persisted): ShopSnapshot | null {
-  if (persisted.session?.mode !== "demo" || !persisted.demoState) return null;
-  const state = persisted.demoState;
-  return {
-    shop: state.shop,
-    categories: state.categories,
-    items: state.items,
-    orders: state.orders,
-    customers: state.customers,
-    // Open when the demo never saved it (DAN-88).
-    ordering: { ...normalizeSetup(state.ordering), opening: state.opening ?? { open: true, reason: "owner", since: null }, showWait: state.showWait === true },
-    board: normalizeBoard(state.board),
-    addons: normalizeAddons(state.addons),
-    constraints: [
-      // Allergens are asked unless the owner switched them off (DAN-93).
-      allergensGroup(state.constraints?.allergensOn ?? true, state.constraints?.allergensAsk),
-      ...normalizeGroups(state.constraints?.groups).filter((group) => !group.locked),
-    ],
-  };
-}
-
-async function pullRemote(baseUrl: string, token: string): Promise<Omit<ShopSnapshot, "shop">> {
+/**
+ * Everything the dashboard shows of the shop, in one go. A demo's visitor
+ * gets no stamp cards: the cloud keeps customers from visitors (DAN-105).
+ */
+async function pullRemote(baseUrl: string, token: string, visitor: boolean): Promise<Omit<ShopSnapshot, "shop">> {
   const client = new GraphQLDanClient(baseUrl, token);
   const [menu, orders, customers, ordering, board, addons, constraints] = await Promise.all([
     client.getMenu(),
     client.getOrders(),
-    client.getCustomers(),
+    visitor ? Promise.resolve({ customers: [] }) : client.getCustomers(),
     client.getOrderingSettings(),
     client.getBoard(),
     client.getAddons(),
@@ -189,7 +171,7 @@ async function pullRemote(baseUrl: string, token: string): Promise<Omit<ShopSnap
   };
 }
 
-/** Where a sign-in's requests go: the Dan cloud's one address, with its token. Null in the demo. */
+/** Where a sign-in's requests go: the Dan cloud's one address, with its token. */
 function endpointFor(session: Session | null | undefined): { url: string; token: string } | null {
   if (session?.mode !== "remote" || !session.serverUrl || !session.token) return null;
   return { url: session.serverUrl, token: session.token };
@@ -206,8 +188,6 @@ const liveOrders = newLiveOrders();
 
 /** The board in use, for telling which column a live order entered. */
 let boardNow: Board = DEFAULT_BOARD;
-/** Whether this page has noted the demo's board yet (its first look is not news). */
-let demoNoted = false;
 
 /** The orders currently on the board, read outside React. */
 let remoteOrders: Order[] = [];
@@ -234,6 +214,11 @@ function cloudHome(cloud: CloudSession): Session {
   };
 }
 
+/** Which demo a visitor's samples are for: the shop's address name. */
+function sampleKey(session: Session): string {
+  return session.addressName || session.shop.id;
+}
+
 export function ShopProvider({ children }: { children: React.ReactNode }) {
   const persisted = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const ready = useReady();
@@ -254,29 +239,12 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const openSession = useCallback(async (next: Session) => {
     if (!next.serverUrl || !next.token) throw new Error("Sign in first.");
     writePersisted({ session: next });
-    const authed = new GraphQLDanClient(next.serverUrl, next.token);
-    const [menu, orders, customers, ordering, board, addons, constraints] = await Promise.all([
-      authed.getMenu(),
-      authed.getOrders(),
-      authed.getCustomers(),
-      authed.getOrderingSettings(),
-      authed.getBoard(),
-      authed.getAddons(),
-      authed.getConstraintGroups(),
-    ]);
-    boardNow = board;
-    noteBoard(orders.orders, board);
-    setRemote({
-      shop: next.shop,
-      categories: menu.categories,
-      items: menu.items,
-      orders: orders.orders,
-      customers: customers.customers,
-      ordering,
-      board,
-      addons,
-      constraints,
-    });
+    const loaded = await pullRemote(next.serverUrl, next.token, isVisitor(next));
+    boardNow = loaded.board;
+    noteBoard(loaded.orders, loaded.board);
+    // A demo's visitor finds three sample orders on the board, in this tab only (DAN-111).
+    if (isVisitor(next)) ensureSamples(sampleKey(next), loaded.items, loaded.board);
+    setRemote({ ...loaded, shop: next.shop });
     setRemoteError(null);
   }, []);
 
@@ -289,7 +257,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     if (!current || !end) return;
     try {
       const startedAt = liveOrders.tick;
-      const next = await pullRemote(end.url, end.token);
+      const visitor = isVisitor(current);
+      const next = await pullRemote(end.url, end.token, visitor);
+      if (visitor) ensureSamples(sampleKey(current), next.items, next.board);
       // A change the live channel brought while this was on its way is newer than what it fetched.
       next.orders = afterFetch(liveOrders, next.orders, startedAt);
       remoteOrders = next.orders;
@@ -371,6 +341,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             .then((addons) => setRemote((current) => (current ? { ...current, addons } : current)))
             .catch(() => undefined);
         } else if (event.kind === "customers") {
+          // Stamp cards are the owner's: a demo's visitor has none (DAN-105).
+          if (isVisitor(getSnapshot().session)) return;
           void client
             .getCustomers()
             .then(({ customers }) => setRemote((current) => (current ? { ...current, customers } : current)))
@@ -401,41 +373,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   }, [ready, liveMode, liveServer, liveToken, refreshRemote, signInRefused]);
 
   useEffect(() => {
-    if (!ready || session?.mode !== "demo") return;
-    let cancelled = false;
-    let timer = 0;
-    const schedule = (delay: number) => {
-      timer = window.setTimeout(() => {
-        if (cancelled) return;
-        if (document.visibilityState === "visible") {
-          void demoMutate((server) => {
-            const draft = nextOnlineDraft(server.getState());
-            if (!draft) throw new Error("quiet");
-            return server.createOrder(draft);
-          })
-            .then((order) => {
-              if (cancelled) return;
-              const where = fulfilmentLabel(order, english);
-              setNotice({
-                id: order.id,
-                title: `#${order.number}`,
-                detail: `${where} · ${formatPence(order.totalPence)}`,
-                href: `/shop/orders/${order.id}`,
-              });
-            })
-            .catch(() => undefined);
-        }
-        schedule(34000);
-      }, delay);
-    };
-    schedule(22000);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [ready, session?.mode]);
-
-  useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(null), 6000);
     return () => window.clearTimeout(timer);
@@ -453,28 +390,16 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.lang = persisted.locale === "zh-Hant" ? "zh-Hant" : "en";
   }, [ready, persisted.locale]);
 
-  const snapshot = session?.mode === "demo" ? snapshotFromPersisted(persisted) : session?.mode === "remote" ? remote : null;
-
   /*
-   * The demo has no live channel: its orders change in this browser (and in
-   * other tabs, through storage). The first board this page sees is noted;
-   * every change after that is told, like a live order event.
+   * A demo's visitor sees the shop's real orders and, in this tab only, three
+   * sample orders made from its menu (DAN-111). The cloud never sees them.
    */
-  const demoOrders = session?.mode === "demo" ? snapshot?.orders : undefined;
-  const demoBoard = session?.mode === "demo" ? snapshot?.board : undefined;
-  useEffect(() => {
-    if (!demoOrders || !demoBoard) {
-      demoNoted = false;
-      return;
-    }
-    boardNow = demoBoard;
-    if (!demoNoted) {
-      noteBoard(demoOrders, demoBoard);
-      demoNoted = true;
-      return;
-    }
-    for (const order of demoOrders) seeOrder(order, demoBoard);
-  }, [demoOrders, demoBoard]);
+  const samples = useSyncExternalStore(subscribeSamples, getSamples, getServerSamples);
+  const visitorSamples = session && isVisitor(session) && samples?.address === sampleKey(session) ? samples.orders : null;
+  const snapshot = useMemo<ShopSnapshot | null>(() => {
+    if (session?.mode !== "remote" || !remote) return null;
+    return visitorSamples?.length ? { ...remote, orders: [...remote.orders, ...visitorSamples] } : remote;
+  }, [remote, session?.mode, visitorSamples]);
 
   const value = useMemo<ShopContextValue>(() => {
     return {
@@ -495,9 +420,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         await openCloudSession(signedIn);
       },
       async editMenu(work) {
-        if (getSnapshot().session?.mode === "demo") {
-          return demoMutate((server) => work(server));
-        }
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const result = await work(new GraphQLDanClient(end.url, end.token));
@@ -505,13 +427,13 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return result;
       },
       async loadActivity(query) {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.getActivity(query));
+        // The activity log is the owner's: the cloud refuses a visitor's (DAN-105).
+        if (isVisitor(getSnapshot().session)) return { entries: [], more: false };
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         return new GraphQLDanClient(end.url, end.token).getActivity(query);
       },
       async saveAddons(addons) {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.updateAddons(addons));
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const saved = await new GraphQLDanClient(end.url, end.token).updateAddons(addons);
@@ -519,7 +441,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return saved;
       },
       async saveConstraintGroups(groups) {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.saveConstraintGroups(groups));
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const client = new GraphQLDanClient(end.url, end.token);
@@ -531,47 +452,36 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       },
       async saveShop(patch) {
         const current = getSnapshot().session;
-        if (current?.mode === "demo") {
-          const saved = await demoMutate((server) => server.updateShop(patch));
-          writePersisted({ session: { ...current, shop: saved } });
-          return;
-        }
         const end = endpointFor(current);
         if (!current || !end) throw new Error("Sign in first.");
         const saved = await new GraphQLDanClient(end.url, end.token).updateShop(patch);
         writePersisted({ session: { ...current, shop: saved } });
         setRemote((snapshot) => (snapshot ? { ...snapshot, shop: saved } : snapshot));
       },
-      enterDemo() {
-        enterDemo();
+      async openDemo(address) {
+        const signedIn = await demoSignIn(address);
+        // A new visit starts with its own samples.
+        writeSamples(null);
         setRemote(null);
         setRemoteError(null);
+        setNotice(null);
+        await openCloudSession(signedIn);
       },
       logout() {
         const end = endpointFor(getSnapshot().session);
         if (end) void new GraphQLDanClient(end.url, end.token).logout().catch(() => undefined);
-        // Signing out also unlocks the tablet.
+        // Signing out also unlocks the tablet, and leaving a demo takes its samples away.
         writePersisted({ session: null, focus: null });
+        writeSamples(null);
         setRemote(null);
       },
-      resetDemo() {
-        resetDemo();
-        setNotice(null);
-      },
       async updateItem(id, patch) {
-        if (getSnapshot().session?.mode === "demo") {
-          await demoMutate((server) => server.updateMenuItem(id, patch));
-          return;
-        }
         const end = endpointFor(getSnapshot().session);
         if (!end) return;
         await new GraphQLDanClient(end.url, end.token).updateMenuItem(id, patch);
         await refreshRemote();
       },
       async saveOrdering(settings, bank) {
-        if (getSnapshot().session?.mode === "demo") {
-          return demoMutate((server) => server.updateOrderingSettings(settings, bank));
-        }
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const saved = await new GraphQLDanClient(end.url, end.token).updateOrderingSettings(settings, bank);
@@ -580,7 +490,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return saved;
       },
       async setOpen(open) {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.setOpen(open));
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const opening = await new GraphQLDanClient(end.url, end.token).setOpen(open);
@@ -588,7 +497,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return opening;
       },
       async setShowWait(show) {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.setShowWait(show));
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const showWait = await new GraphQLDanClient(end.url, end.token).setShowWait(show);
@@ -596,11 +504,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return showWait;
       },
       async addItemPhoto(id, file) {
-        const current = getSnapshot().session;
-        if (current?.mode === "demo") {
-          throw new DanError("photos_demo", english("menuPhotoDemo"));
-        }
-        const end = endpointFor(current);
+        const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const photo = await uploadMenuPhoto(end.url, end.token, id, await shrinkPhoto(file));
         // Shown at once; every other device has it with the menu notice.
@@ -609,27 +513,22 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         );
       },
       async loadBrand() {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.getBrand());
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         return new GraphQLDanClient(end.url, end.token).getBrand();
       },
       async loadPlan() {
-        if (getSnapshot().session?.mode === "demo") return BASIC_PLAN;
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         return new GraphQLDanClient(end.url, end.token).getPlan();
       },
       async setBrandColour(colour) {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.setBrandColour(colour));
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         return new GraphQLDanClient(end.url, end.token).setBrandColour(colour);
       },
       async uploadLogo(file) {
-        const current = getSnapshot().session;
-        if (current?.mode === "demo") throw new DanError("photos_demo", english("brandLogoDemo"));
-        const end = endpointFor(current);
+        const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const logo = await uploadLogo(end.url, end.token, await shrinkPhoto(file));
         const now = await new GraphQLDanClient(end.url, end.token).getBrand();
@@ -647,9 +546,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         await refreshRemote();
       },
       async placeOrder(input) {
-        if (getSnapshot().session?.mode === "demo") {
-          return demoMutate((server) => server.createOrder(input));
-        }
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const order = await new GraphQLDanClient(end.url, end.token).createOrder(input);
@@ -657,18 +553,17 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return order;
       },
       async loadOrder(id) {
-        const current = getSnapshot().session;
-        if (current?.mode === "demo") {
-          const found = getSnapshot().demoState?.orders.find((entry) => entry.id === id);
+        if (isSample(id)) {
+          const found = getSamples()?.orders.find((entry) => entry.id === id);
           if (!found) throw new DanError("not_found", "That order is not here.");
           return found;
         }
+        const current = getSnapshot().session;
         const end = endpointFor(current);
         if (!end) throw new Error("Sign in first.");
         return new GraphQLDanClient(end.url, end.token).getOrder(id);
       },
       async editOrder(id, input) {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.editOrder(id, input));
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const edited = await new GraphQLDanClient(end.url, end.token).editOrder(id, input);
@@ -678,7 +573,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       async moveOrderTo(order, column) {
         // This tablet's own move is not news to it.
         expectMine(order.id, column);
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.moveOrderTo(order.id, column));
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const moved = await new GraphQLDanClient(end.url, end.token).moveOrderTo(order.id, column);
@@ -686,7 +580,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return moved;
       },
       async cancelOrder(id) {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.cancelOrder(id));
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const cancelled = await new GraphQLDanClient(end.url, end.token).cancelOrder(id);
@@ -694,7 +587,13 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return cancelled;
       },
       async markOrderPaid(id) {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.markOrderPaid(id));
+        if (isSample(id)) {
+          const found = getSamples()?.orders.find((entry) => entry.id === id);
+          if (!found) throw new DanError("not_found", "That order is not here.");
+          const paid = paySample(found);
+          updateSample(paid);
+          return paid;
+        }
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const paid = await new GraphQLDanClient(end.url, end.token).markOrderPaid(id);
@@ -702,7 +601,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return paid;
       },
       async markOrderUnpaid(id) {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.markOrderUnpaid(id));
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const due = await new GraphQLDanClient(end.url, end.token).markOrderUnpaid(id);
@@ -711,26 +609,22 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       },
       async loadOrderEdits(orderId) {
         const current = getSnapshot().session;
-        if (current?.mode === "demo") return (getSnapshot().demoState?.orderEdits ?? []).filter((edit) => edit.orderId === orderId);
+        // The record of changes is the owner's: the cloud refuses a visitor's (DAN-105).
+        if (isVisitor(current) || isSample(orderId)) return [];
         const end = endpointFor(current);
         if (!end) throw new Error("Sign in first.");
         return new GraphQLDanClient(end.url, end.token).getOrderEdits(orderId);
       },
       async loadOrderHistory(filter, before) {
         const current = getSnapshot().session;
-        if (current?.mode === "demo") {
-          return historyPage(getSnapshot().demoState?.orders ?? [], filter, before);
-        }
+        // The order list is the owner's (it carries names): a demo's visitor gets the board's orders as a list.
+        if (isVisitor(current)) return historyPage(snapshot?.orders ?? [], filter, before);
         const end = endpointFor(current);
         if (!end) throw new Error("Sign in first.");
         // A shop server from before the list: made from the orders the board has.
         return new GraphQLDanClient(end.url, end.token).getOrderHistory(filter, before, undefined, snapshot?.orders ?? []);
       },
       async setOrderStatus(id, status) {
-        if (getSnapshot().session?.mode === "demo") {
-          await demoMutate((server) => server.updateOrder(id, { status }));
-          return;
-        }
         const end = endpointFor(getSnapshot().session);
         if (!end) return;
         await new GraphQLDanClient(end.url, end.token).updateOrder(id, { status });
@@ -744,8 +638,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const status = statusAfter(order, next);
         // This tablet's own move is not news to it.
         expectMine(order.id, next.id);
-        if (getSnapshot().session?.mode === "demo") {
-          await demoMutate((server) => server.moveOrder(order.id, next.id));
+        if (isSample(order.id)) {
+          updateSample(moveSample(order, board, next.id, new Date()));
           return;
         }
         const end = endpointFor(getSnapshot().session);
@@ -758,8 +652,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const back = backStep(board, order);
         if (!back) return;
         expectMine(order.id, back.id);
-        if (getSnapshot().session?.mode === "demo") {
-          await demoMutate((server) => server.moveOrder(order.id, back.id));
+        if (isSample(order.id)) {
+          updateSample(moveSample(order, board, back.id, new Date()));
           return;
         }
         const end = endpointFor(getSnapshot().session);
@@ -768,7 +662,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         await refreshRemote();
       },
       async setBoardPreset(preset) {
-        if (getSnapshot().session?.mode === "demo") return demoMutate((server) => server.setBoardPreset(preset));
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const saved = await new GraphQLDanClient(end.url, end.token).setBoardPreset(preset);
@@ -776,19 +669,12 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return saved;
       },
       async courierAction(action, id) {
-        if (getSnapshot().session?.mode === "demo") {
-          await demoMutate((server) => server.courierAction(action, id));
-          return;
-        }
         const end = endpointFor(getSnapshot().session);
         if (!end) return;
         await new GraphQLDanClient(end.url, end.token).courierAction(action, id);
         await refreshRemote();
       },
       async createCustomer(input) {
-        if (getSnapshot().session?.mode === "demo") {
-          return demoMutate((server) => server.createCustomer(input));
-        }
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const customer = await new GraphQLDanClient(end.url, end.token).createCustomer(input);
@@ -796,9 +682,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return customer;
       },
       async addStamp(phone) {
-        if (getSnapshot().session?.mode === "demo") {
-          return demoMutate((server) => server.addStamp(phone));
-        }
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const customer = await new GraphQLDanClient(end.url, end.token).addStamp(phone);
@@ -806,9 +689,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return customer;
       },
       async redeemReward(phone) {
-        if (getSnapshot().session?.mode === "demo") {
-          return demoMutate((server) => server.redeemReward(phone));
-        }
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const customer = await new GraphQLDanClient(end.url, end.token).redeemReward(phone);
@@ -816,11 +696,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return customer;
       },
       async loadSales(range) {
-        if (getSnapshot().session?.mode === "demo") {
-          const state = getSnapshot().demoState;
-          if (!state) throw new DanError("no_demo", "Demo is not running.");
-          return summarizeSales(state.orders, range, new Date());
-        }
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         return new GraphQLDanClient(end.url, end.token).getSales(range);
@@ -840,27 +715,40 @@ export function useShop() {
   return value;
 }
 
-/** A link that should open the demo straight away (the website's "Try the demo"). */
-function wantsDemo(): boolean {
-  if (typeof window === "undefined") return false;
-  const value = new URLSearchParams(window.location.search).get("demo");
-  return value === "1" || value === "true";
+/**
+ * The demo a link asks to open (the website's Try the demo, a demo's own
+ * link): `?demo=pearl-party`, or Takoyaki Party for `?demo=1` (DAN-111).
+ */
+function demoWanted(): string | null {
+  if (typeof window === "undefined") return null;
+  return demoInLink(window.location.search);
 }
 
+/** The demo this page is signing in to, so a second render does not sign in again. */
+let openingDemo: string | null = null;
+
 export function useSessionRedirect(destination: "home" | "shop") {
-  const { ready, persisted, enterDemo } = useShop();
+  const { ready, persisted, openDemo } = useShop();
   const router = useRouter();
   const session = ready ? persisted.session : null;
   useEffect(() => {
     if (!ready) return;
-    // /shop/orders?demo=1 with nobody signed in opens the demo there. Someone
-    // already signed in to a real shop stays signed in.
-    if (destination === "home" && !session && wantsDemo()) {
-      enterDemo();
+    // /shop/orders?demo=pearl-party with nobody signed in opens that demo
+    // there, as its visitor; a visitor to another demo moves to it. Someone
+    // signed in to a real shop stays signed in.
+    const wanted = destination === "home" ? demoWanted() : null;
+    if (wanted && (!session || (isVisitor(session) && session.addressName !== wanted))) {
+      if (openingDemo === wanted) return;
+      openingDemo = wanted;
+      openDemo(wanted)
+        .catch(() => router.replace("/?demo-failed=1"))
+        .finally(() => {
+          openingDemo = null;
+        });
       return;
     }
-    if (destination === "home" && !session) router.replace("/");
+    if (destination === "home" && !session && !openingDemo) router.replace("/");
     if (destination === "shop" && session) router.replace("/shop/orders");
-  }, [destination, ready, router, session, enterDemo]);
+  }, [destination, ready, router, session, openDemo]);
   return { ready, session };
 }

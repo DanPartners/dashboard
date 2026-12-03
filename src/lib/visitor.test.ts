@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { demoInLink, isVisitor } from "./visitor";
+import type { Session } from "./types";
+
+describe("a demo shop's visitor (DAN-111)", () => {
+  it("is a sign-in with the demo role", () => {
+    const base = { mode: "remote", serverUrl: "https://cloud.test", token: "t", shop: { id: "s", name: "S", nameZh: "", address: "", city: "", phone: "" } } as const;
+    expect(isVisitor({ ...base, staff: { id: "demo", name: "Demo visitor", role: "demo" } } as Session)).toBe(true);
+    expect(isVisitor({ ...base, staff: { id: "owner", name: "Mei", role: "owner" } } as Session)).toBe(false);
+    expect(isVisitor(null)).toBe(false);
+  });
+
+  it("reads the demo a link names, Takoyaki Party for ?demo=1, and nothing that is not an address", () => {
+    expect(demoInLink("?demo=pearl-party")).toBe("pearl-party");
+    expect(demoInLink("?demo=Golden-Dragon")).toBe("golden-dragon");
+    expect(demoInLink("?demo=1")).toBe("demo");
+    expect(demoInLink("?demo=true")).toBe("demo");
+    expect(demoInLink("")).toBeNull();
+    expect(demoInLink("?demo=")).toBeNull();
+    expect(demoInLink("?demo=../admin")).toBeNull();
+    expect(demoInLink("?demo=-x")).toBeNull();
+  });
+});

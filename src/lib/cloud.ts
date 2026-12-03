@@ -86,6 +86,46 @@ function session(value: SessionAnswer | null | undefined, options: Options = {})
   };
 }
 
+/**
+ * A demo shop anyone can try (DAN-111), as the cloud's `demos` lists it: only
+ * what its ordering page shows anyway.
+ */
+export type DemoShop = {
+  /** `demo` in order.dan.partners/demo: what `demoSignIn` takes. */
+  addressName: string;
+  name: string;
+  /** May be empty. */
+  nameZh: string;
+  /** Its colour (#rrggbb, or null for Dan's vermilion) and logo (`images/<hash>`, or null). */
+  brand: { colour: string | null; logo: string | null };
+  /** Its ordering site, where anyone can order from it. */
+  orderingAddress: string;
+};
+
+/** The demo shops to pick from on Try the demo. No sign-in. */
+export async function listDemos(options?: Options): Promise<DemoShop[]> {
+  const data = await ask<{ demos?: DemoShop[] }>("query { demos { addressName name nameZh brand { colour logo } orderingAddress } }", {}, options);
+  if (!Array.isArray(data.demos)) throw new DanError("bad_response", "The Dan cloud gave an answer this page could not read.");
+  return data.demos;
+}
+
+/** A demo shop's logo, small, from the cloud: kept under the shop as a dish photo is. Null when it has none. */
+export function demoLogoUrl(demo: Pick<DemoShop, "addressName" | "brand">, options: Options = {}): string | null {
+  const logo = demo.brand.logo;
+  if (!logo || !/^images\/[A-Za-z0-9_-]+$/.test(logo)) return null;
+  return `${(options.base ?? CLOUD_URL).replace(/\/+$/, "")}/shops/${encodeURIComponent(demo.addressName)}/${logo}/thumb.jpg`;
+}
+
+/**
+ * Signs in to a demo shop's dashboard as a visitor (DAN-105, DAN-111), for
+ * 12 hours, with no password. `not_a_demo` when there is no demo shop at
+ * that address.
+ */
+export async function demoSignIn(address: string, options?: Options): Promise<CloudSession> {
+  const data = await ask<{ demoSignIn: SessionAnswer }>(`mutation($address: String!) { demoSignIn(address: $address) { ${SESSION} } }`, { address }, options);
+  return session(data.demoSignIn, options);
+}
+
 /** Leaves an email on the waiting list. The answer is the same whoever asks. */
 export async function joinWaitlist(email: string, options?: Options): Promise<void> {
   await ask<{ joinWaitlist: boolean }>("mutation($email: String!) { joinWaitlist(email: $email) }", { email }, options);

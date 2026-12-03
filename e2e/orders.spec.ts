@@ -1,23 +1,35 @@
 import { expect, test, type Page } from "@playwright/test";
+import { cloudShopOn, cloudShopSkip, counterOrder, customerOrder, makeCloudShop, moveTo, openAsOwner, paidCardOrder, type CloudShop } from "./cloud-shop";
 import { backToOrders, placeOrder } from "./create-order";
 
 /**
  * The Orders page: the board or a list, and New order (picked from the
  * menu: there is no keypad, DAN-91). Then the owner's changes to an order,
- * and cancelling one. All in the demo.
+ * and cancelling one. Each on a shop of its own in a local Dan cloud
+ * (e2e/cloud-shop.ts), with the orders it needs placed first.
  */
+test.skip(!cloudShopOn, cloudShopSkip);
+test.setTimeout(150_000);
 
-async function openDemo(page: Page) {
+async function openShop(page: Page, shop: CloudShop) {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
-  await page.goto("/shop/orders?demo=1");
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await openAsOwner(page, shop);
 }
 
 test("orders as a list: searched, narrowed, opened and moved on; the choice is kept on the device", async ({ page }) => {
-  await openDemo(page);
-  const screen = page.locator("[data-orders-layout]");
+  const shop = await makeCloudShop(page.request, "list");
+  // Customers' orders in New, two of them from Mrs Wong; two taken at the counter, one of them since collected.
+  await customerOrder(page.request, shop.address, { name: "Mrs Wong", phone: "07700 900101" });
+  await customerOrder(page.request, shop.address, { name: "Mrs Wong", phone: "07700 900102", lines: [{ number: 2, qty: 1 }] });
+  await customerOrder(page.request, shop.address, { name: "Aisha Khan", phone: "07700 900219" });
+  await customerOrder(page.request, shop.address, { name: "Tom Bradley", phone: "07700 900333" });
+  const duck = await counterOrder(page.request, shop, { name: "Mr Lee", lines: [{ number: 1, qty: 1 }] });
+  const collected = await counterOrder(page.request, shop, { name: "Ann Hill" });
+  await moveTo(page.request, shop, collected.id, "completed");
+  const preparing = `#${duck.number}`;
+  await openShop(page, shop);
+  // (Pages visited before can stay in the document, hidden: the one in view.)
+  const screen = page.locator("[data-orders-layout]").filter({ visible: true });
   await expect(screen).toHaveAttribute("data-orders-layout", "board");
   await page.getByTestId("orders-layout-list").click();
   await expect(screen).toHaveAttribute("data-orders-layout", "list");
@@ -25,7 +37,7 @@ test("orders as a list: searched, narrowed, opened and moved on; the choice is k
   await expect(rows.first()).toBeVisible();
   const all = await rows.count();
   expect(all).toBeGreaterThan(5);
-  // The demo's orders fit one page: the list says it has reached the end.
+  // The shop's orders fit one page: the list says it has reached the end.
   await expect(page.getByTestId("list-end")).toHaveText("That is every order.");
 
   // Newest first.
@@ -38,9 +50,9 @@ test("orders as a list: searched, narrowed, opened and moved on; the choice is k
   await expect(rows.first().getByTestId("list-customer")).toContainText("Mrs Wong");
   for (const customer of await rows.getByTestId("list-customer").allTextContents()) expect(customer).toContain("Mrs Wong");
   expect(await rows.count()).toBeLessThan(all);
-  await search.fill("#1854");
+  await search.fill(preparing);
   await expect(rows).toHaveCount(1);
-  await expect(rows.getByTestId("list-number")).toHaveText("#1854");
+  await expect(rows.getByTestId("list-number")).toHaveText(preparing);
   await search.fill("900 219");
   await expect(rows.first().getByTestId("list-customer")).toContainText("Aisha Khan");
   for (const customer of await rows.getByTestId("list-customer").allTextContents()) expect(customer).toContain("07700 900219");
@@ -60,6 +72,7 @@ test("orders as a list: searched, narrowed, opened and moved on; the choice is k
   await which.selectOption("all");
 
   // Today only (each row then says a time and no date; just after midnight there may be none), then every day again.
+  // (Every order here is today's: the cloud dates an order as it is placed.)
   await page.getByRole("button", { name: "Today", exact: true }).click();
   await expect(page.getByTestId("list-day")).not.toHaveValue("");
   await expect(async () => {
@@ -70,15 +83,13 @@ test("orders as a list: searched, narrowed, opened and moved on; the choice is k
   }).toPass();
   await page.getByRole("button", { name: "All days" }).click();
   await expect(rows).toHaveCount(all);
-  // Some of the demo's orders are from earlier days: those rows say the date too.
-  expect((await rows.getByTestId("list-time").allTextContents()).some((time) => time.includes(","))).toBe(true);
 
   // A row opens its docket; the order moves on from there, and the row follows.
-  const row = page.locator('[data-testid="list-row"]', { has: page.getByText("#1854", { exact: true }) });
+  const row = page.locator('[data-testid="list-row"]', { has: page.getByText(preparing, { exact: true }) });
   await expect(row.getByTestId("list-where")).toHaveText("Preparing");
   await row.getByRole("button").first().click();
   const docket = row.getByTestId("list-docket");
-  await expect(docket).toContainText("Set meal A for one");
+  await expect(docket).toContainText("Crispy aromatic duck");
   await docket.getByRole("button", { name: "Ready", exact: true }).click();
   await expect(row.getByTestId("list-where")).toHaveText("Ready");
   await expect(row).toHaveAttribute("data-status", "ready");
@@ -88,11 +99,11 @@ test("orders as a list: searched, narrowed, opened and moved on; the choice is k
   await expect(screen).toHaveAttribute("data-orders-layout", "list");
   await expect(rows.first()).toBeVisible();
   await page.getByTestId("orders-layout-board").click();
-  await expect(page.locator("section[data-column='ready'] article", { hasText: "#1854" })).toBeVisible();
+  await expect(page.locator("section[data-column='ready'] article", { hasText: preparing })).toBeVisible();
 });
 
 test("new order: picked from the menu, placed Paid or Not paid yet, and To pay finds what is still to pay", async ({ page }) => {
-  await openDemo(page);
+  await openShop(page, await makeCloudShop(page.request, "neworder"));
   // The Till is no longer in the menu: Create order is on the Orders page.
   await expect(page.getByRole("link", { name: /^Till/ })).toHaveCount(0);
   await page.getByTestId("create-order").click();
@@ -103,7 +114,7 @@ test("new order: picked from the menu, placed Paid or Not paid yet, and To pay f
   await expect(page.getByRole("navigation", { name: "Dan" }).filter({ visible: true })).toHaveCount(0);
   // There is no keypad (DAN-91): items are picked from the menu.
   await expect(page.getByTestId("create-mode-till")).toHaveCount(0);
-  // The demo takes collection orders: a manual order is Collection, and nothing else (DAN-91).
+  // The shop takes collection orders: a manual order is Collection, and nothing else (DAN-91).
   const kind = page.getByTestId("order-kind");
   await expect(kind.getByRole("button")).toHaveText(["Collection"]);
   await expect(kind.getByTestId("kind-collection")).toHaveAttribute("aria-pressed", "true");
@@ -111,8 +122,8 @@ test("new order: picked from the menu, placed Paid or Not paid yet, and To pay f
   // From the menu: a category, a search by number, a search by name.
   const picker = page.getByTestId("till-menu").getByTestId("menu-picker");
   const dishes = picker.getByTestId("menu-picker-dish");
-  const everything = await dishes.count();
-  expect(everything).toBeGreaterThan(20);
+  // The shop's six items (e2e/cloud-shop.ts).
+  await expect(dishes).toHaveCount(6);
   await picker.getByTestId("menu-picker-categories").getByRole("button", { name: /^Rice/ }).click();
   await expect(picker.locator('[data-number="81"]')).toBeVisible();
   await expect(picker.locator('[data-number="1"]')).toHaveCount(0);
@@ -213,8 +224,16 @@ test("new order: picked from the menu, placed Paid or Not paid yet, and To pay f
 });
 
 test("the owner changes an order: details and dishes, what was paid, the record, and a move back", async ({ page }) => {
-  await openDemo(page);
-  // An online order, paid by card, waiting in New.
+  const shop = await makeCloudShop(page.request, "change");
+  // An order being prepared, to cancel at the end.
+  const other = await counterOrder(page.request, shop, { name: "Mr Lee", lines: [{ number: 1, qty: 1 }] });
+  // An online order, paid by card, waiting in New: chilli beef, egg fried rice and spring rolls, £16.20.
+  await paidCardOrder(page.request, shop, "Tom Bradley", [
+    { number: 42, qty: 1 },
+    { number: 81, qty: 1 },
+    { number: 2, qty: 1 },
+  ]);
+  await openShop(page, shop);
   const fresh = page.locator("section[data-column='new'] article").first();
   await expect(fresh.getByTestId("docket-payment")).toHaveText("Paid by card");
   await expect(fresh.getByTestId("docket-changed")).toHaveCount(0);
@@ -343,7 +362,7 @@ test("the owner changes an order: details and dishes, what was paid, the record,
 
   // A cancelled order is final: its page shows it, and offers no change.
   await screen.getByRole("link", { name: "Back to orders" }).click();
-  await page.locator("section[data-column='preparing'] article").filter({ visible: true }).filter({ hasText: "#1854" }).getByTestId("docket-edit").click();
+  await page.locator("section[data-column='preparing'] article").filter({ visible: true }).filter({ hasText: `#${other.number}` }).getByTestId("docket-edit").click();
   await open("cancel");
   await screen.getByTestId("cancel-start").click();
   await screen.getByTestId("cancel-confirm").click();
@@ -368,7 +387,15 @@ test("the owner changes an order: details and dishes, what was paid, the record,
 });
 
 test("the owner cancels any order from its page: the refund is said first, a card gets back what was taken, and it is on record", async ({ page }) => {
-  await openDemo(page);
+  const shop = await makeCloudShop(page.request, "cancel");
+  // A collected order, paid at the counter; then an online order paid by card, waiting in New.
+  const done = await counterOrder(page.request, shop, { name: "Ann Hill" });
+  await moveTo(page.request, shop, done.id, "completed");
+  await paidCardOrder(page.request, shop, "Tom Bradley", [
+    { number: 42, qty: 1 },
+    { number: 81, qty: 1 },
+  ]);
+  await openShop(page, shop);
   const screen = page.getByTestId("order-screen").filter({ visible: true });
   const board = (column: string) => page.locator(`section[data-column='${column}'] article`).filter({ visible: true });
   // Each thing the owner can do with an order is a page of its own, with the way back to the order (DAN-77).
@@ -411,11 +438,11 @@ test("the owner cancels any order from its page: the refund is said first, a car
   await cancel.getByTestId("cancel-start").click();
   await cancel.getByTestId("cancel-confirm").click();
 
-  // Final: no more changes, the refund said (the demo refunds at once), and the cancel on record.
+  // Final: no more changes, the refund said (once the stand-in Stripe has made it), and the cancel on record.
   // The page goes back to the order by itself; its record is all that is left to open.
   await expect(screen).toHaveAttribute("data-section", "order");
   await expect(screen.getByTestId("order-cancelled-note")).toHaveText("A cancelled order cannot be changed.");
-  await expect(screen.getByTestId("refund-note")).toHaveAttribute("data-refund", "refunded");
+  await expect(screen.getByTestId("refund-note")).toHaveAttribute("data-refund", "refunded", { timeout: 60_000 });
   await expect(screen.getByTestId("refund-note")).toHaveText(`${taken} refunded to the card.`);
   for (const section of ["items", "details", "move", "cancel"]) await expect(screen.getByTestId(`order-open-${section}`)).toHaveCount(0);
   await open("record");
@@ -441,9 +468,9 @@ test("the owner cancels any order from its page: the refund is said first, a car
   await page.getByTestId("orders-layout-board").click();
 
   // A collected order can be cancelled too. Nothing was paid online, so nothing is refunded.
-  const done = board("completed").first();
-  const doneNumber = (await done.getByTestId("docket-number").textContent())!.trim();
-  await done.getByTestId("docket-edit").click();
+  const served = board("completed").first();
+  const doneNumber = (await served.getByTestId("docket-number").textContent())!.trim();
+  await served.getByTestId("docket-edit").click();
   await expect(screen.getByRole("heading", { name: `Order ${doneNumber}` })).toBeVisible();
   await open("cancel");
   await expect(cancel.getByTestId("cancel-plan")).toHaveAttribute("data-refund", "none");

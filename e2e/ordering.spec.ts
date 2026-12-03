@@ -1,12 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { checkoutTo, cloudShopOn, cloudShopSkip, makeCloudShop, orderingSite, signInOwner } from "./cloud-shop";
+import { checkoutTo, cloudShopOn, cloudShopSkip, makeCloudShop, orderingSite, ownerShop, signInOwner } from "./cloud-shop";
 import { openSettings } from "./settings";
 
 /**
- * Order and payment methods. The first test runs on the demo. The second
- * runs on a shop of its own in a local Dan cloud, with its ordering site
- * (e2e/cloud-shop.ts).
+ * Order and payment methods, each test on a shop of its own in a local Dan
+ * cloud (e2e/cloud-shop.ts); the second with its ordering site too.
  */
+test.skip(!cloudShopOn, cloudShopSkip);
 
 // Pages visited before stay in the page, hidden, so only what is visible counts.
 const sw = (page: Page, key: string) => page.getByTestId(`switch-${key}`).filter({ visible: true });
@@ -25,17 +25,15 @@ async function save(page: Page) {
   return page.getByTestId("ordering-message");
 }
 
-test("in the demo, the owner switches methods on and off, with the server's rules, kept in this browser", async ({ page }) => {
-  await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
-  await page.goto("/shop/orders?demo=1");
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+test("the owner switches methods on and off, with the cloud's rules, kept by the cloud", async ({ page }) => {
+  test.setTimeout(120_000);
+  await ownerShop(page, "methods");
   // The Orders page always offers Create order: the till switch is gone (DAN-91).
   await expect(page.getByTestId("create-order")).toBeVisible();
   await openSettings(page, "ordering");
   await expect(page.getByRole("heading", { name: "Ordering", exact: true })).toBeVisible();
 
-  // A shop offers one way of service (DAN-89): a new shop takes collection orders. No Uber: it is parked.
+  // A shop offers one way of service (DAN-89): this one takes collection orders. No Uber: it is parked.
   const service = page.getByTestId("service-choice").filter({ visible: true });
   await expect(service).toHaveAttribute("data-service", "collection");
   await expect(sw(page, "delivery")).toHaveAttribute("aria-checked", "false");
@@ -82,7 +80,7 @@ test("in the demo, the owner switches methods on and off, with the server's rule
   await page.getByLabel("Sort code").fill("12-34-56");
   await expect(await save(page)).toContainText("Saved.");
 
-  // Kept after a reload.
+  // Kept by the cloud after a reload.
   await page.reload();
   await expect(sw(page, "delivery")).toHaveAttribute("aria-checked", "true");
   await expect(pay(page, "delivery", "bankTransfer")).toBeChecked();
@@ -104,7 +102,6 @@ test("in the demo, the owner switches methods on and off, with the server's rule
 });
 
 test("a customer's delivery paid by bank transfer waits until the owner marks it paid; a table link falls back to collection", async ({ page, browser, request }) => {
-  test.skip(!cloudShopOn, cloudShopSkip);
   test.setTimeout(150_000);
   const shop = await makeCloudShop(request, "ordering");
   const who = `Grace ${String(Date.now()).slice(-6)}`;

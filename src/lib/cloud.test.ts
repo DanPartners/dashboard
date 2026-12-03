@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressNameFrom, cloudLogin, joinWaitlist, linkToken } from "./cloud";
+import { addressNameFrom, cloudLogin, demoLogoUrl, demoSignIn, joinWaitlist, linkToken, listDemos } from "./cloud";
 
 const base = "https://cloud.test";
 
@@ -69,5 +69,44 @@ describe("address names and link tokens", () => {
     expect(linkToken("#a1")).toBeNull();
     expect(linkToken(`#${"A1".repeat(32)}`)).toBeNull();
     expect(linkToken("")).toBeNull();
+  });
+});
+
+describe("the demo shops to try (DAN-111)", () => {
+  const takoyaki = {
+    addressName: "demo",
+    name: "Takoyaki Party",
+    nameZh: "章魚燒派對",
+    brand: { colour: "#d9480f", logo: "images/0a1b2c" },
+    orderingAddress: "https://order.shops.test/demo",
+  };
+
+  it("lists them with no sign-in, asking only what the picker shows", async () => {
+    const seen: { url?: string; init?: RequestInit } = {};
+    const demos = await listDemos({ base, fetchImpl: answering(200, { data: { demos: [takoyaki] } }, seen) });
+    expect(demos).toEqual([takoyaki]);
+    const sent = JSON.parse(String(seen.init?.body));
+    expect(sent.query).toContain("demos { addressName name nameZh brand { colour logo } orderingAddress }");
+    expect(new Headers(seen.init?.headers).get("authorization")).toBeNull();
+    await expect(listDemos({ base, fetchImpl: answering(200, { data: { demos: null } }) })).rejects.toMatchObject({ code: "bad_response" });
+  });
+
+  it("finds a logo on the cloud, under the shop, and nothing that is not a logo's name", () => {
+    expect(demoLogoUrl(takoyaki, { base })).toBe("https://cloud.test/shops/demo/images/0a1b2c/thumb.jpg");
+    expect(demoLogoUrl({ ...takoyaki, brand: { colour: null, logo: null } }, { base })).toBeNull();
+    expect(demoLogoUrl({ ...takoyaki, brand: { colour: null, logo: "../../admin" } }, { base })).toBeNull();
+    expect(demoLogoUrl({ ...takoyaki, brand: { colour: null, logo: "https://elsewhere.test/x.png" } }, { base })).toBeNull();
+  });
+
+  it("signs in to one as its visitor, with no password", async () => {
+    const seen: { url?: string; init?: RequestInit } = {};
+    const visitor = { ...signedIn, staff: { id: "demo", name: "Demo visitor", role: "demo" }, shop: { ...signedIn.shop, name: "Takoyaki Party", addressName: "demo" } };
+    const session = await demoSignIn("demo", { base, fetchImpl: answering(200, { data: { demoSignIn: visitor } }, seen) });
+    const sent = JSON.parse(String(seen.init?.body));
+    expect(sent.query).toContain("demoSignIn(address: $address)");
+    expect(sent.variables).toEqual({ address: "demo" });
+    expect(session).toMatchObject({ staff: { role: "demo" }, addressName: "demo", cloudUrl: "https://cloud.test" });
+    const refused = answering(200, { errors: [{ message: "There is no demo shop there.", extensions: { code: "not_a_demo" } }] });
+    await expect(demoSignIn("lotus", { base, fetchImpl: refused })).rejects.toMatchObject({ code: "not_a_demo" });
   });
 });

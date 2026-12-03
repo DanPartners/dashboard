@@ -1,11 +1,13 @@
 import { expect, test } from "@playwright/test";
+import { cloudShopOn, cloudShopSkip, ownerShop } from "./cloud-shop";
 import { openSettings } from "./settings";
 
+/** QR codes, on a shop of the test's own in a local Dan cloud (e2e/cloud-shop.ts). */
+test.skip(!cloudShopOn, cloudShopSkip);
+
 test("every shop gets a skip-the-queue QR card, and a shop with table service a card per table", async ({ page }) => {
-  await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
-  await page.goto("/shop/orders?demo=1");
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  test.setTimeout(120_000);
+  const shop = await ownerShop(page, "qr");
 
   // Settings is at the bottom of the menu, for everyone; the cards are under QR codes.
   const links = page.getByRole("navigation", { name: "Dan" }).first().getByRole("link");
@@ -13,17 +15,17 @@ test("every shop gets a skip-the-queue QR card, and a shop with table service a 
   await openSettings(page, "tables");
   await expect(page.getByRole("heading", { name: "QR codes", exact: true })).toBeVisible();
 
-  // The demo takes collection orders (DAN-89): one card, for the counter or the window, and no tables to fill in.
+  // The shop takes collection orders (DAN-89): one card, for the counter or the window, and no tables to fill in.
   const shopCard = page.getByTestId("qr-shop-card");
   await expect(shopCard).toContainText("Skip the queue");
   await expect(page.getByTestId("qr-count")).toHaveText("1 card");
   await expect(page.getByLabel("Tables")).toHaveCount(0);
   await expect(page.getByTestId("qr-card")).toHaveCount(0);
 
-  // The demo's address is filled in; a shop's own domain can replace it, and is kept.
+  // The shop's own ordering page is filled in; a shop's own domain can replace it, and is kept.
   // An address is tidied to https, and its path is kept: a shop on Dan's address is a path (order.dan.partners/<shop>).
   const address = page.getByLabel("Ordering address");
-  await expect(address).toHaveValue("https://order.dan.partners");
+  await expect(address).toHaveValue(new RegExp(`/${shop.address}$`));
   await address.fill("order.dan.partners/goldendragon/");
   await address.blur();
   await expect(address).toHaveValue("https://order.dan.partners/goldendragon");

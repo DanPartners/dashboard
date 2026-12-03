@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { MockDanServer } from "./mock-server";
+import { MockDanServer } from "./testing/mock-server";
 import { applyEdit, cancelPlan, courierBooked, paidDifference, refundState } from "./order-edit";
-import { createSeedState } from "./seed";
+import { createSeedState } from "./testing/seed";
 import type { MenuItem, Order } from "./types";
 
 const state = createSeedState(new Date("2026-11-26T19:00:00Z"));

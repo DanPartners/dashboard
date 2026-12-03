@@ -1,11 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
+import { cloudShopOn, cloudShopSkip, counterOrder, makeCloudShop, moveTo, openAsOwner } from "./cloud-shop";
 import { addDish } from "./create-order";
 
 /**
- * The counter on a touch tablet (an iPad-sized screen with touch), on the
- * demo: double taps move an order one step only, the lock is held with a
- * finger, and every control is big enough to hit.
+ * The counter on a touch tablet (an iPad-sized screen with touch), on a shop
+ * of the spec's own in a local Dan cloud (e2e/cloud-shop.ts), as its owner:
+ * double taps move an order one step only, the lock is held with a finger,
+ * and every control is big enough to hit.
  */
+test.skip(!cloudShopOn, cloudShopSkip);
 test.use({ viewport: { width: 1180, height: 820 }, hasTouch: true });
 
 /** Two taps 120ms apart, where the first one landed: a double tap. */
@@ -50,11 +53,13 @@ async function controlsBigEnough(page: Page) {
 const column = (page: Page, id: string) => page.locator(`section[data-column='${id}'] article`);
 
 test("on a tablet, a double tap moves an order one step, the lock is held with a finger, and controls are big enough", async ({ page }) => {
-  test.setTimeout(90_000);
-  await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
-  await page.goto("/shop/orders?demo=1");
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  test.setTimeout(120_000);
+  const shop = await makeCloudShop(page.request, "touch");
+  // One order being prepared and one ready, from before.
+  await counterOrder(page.request, shop);
+  const before = await counterOrder(page.request, shop);
+  await moveTo(page.request, shop, before.id, "ready");
+  await openAsOwner(page, shop);
   await lockTo(page, "board");
 
   // Every control on the locked board, the new-order sound's mute among them, is at least 44 by 44 pixels.
@@ -77,7 +82,7 @@ test("on a tablet, a double tap moves an order one step, the lock is held with a
   await holdLockWithFinger(page, 3300);
   await lockTo(page, "board");
 
-  // The two new orders are the first in Preparing, alike: when the first moves on, the second slides under the finger.
+  // The two new orders are in Preparing with the one from before, alike: when the first moves on, the next slides under the finger.
   const preparing = column(page, "preparing");
   const ready = column(page, "ready");
   await expect(preparing.nth(2)).toBeVisible();

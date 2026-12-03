@@ -1,11 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
+import { boardOrders, cloudShopOn, cloudShopSkip, customerOrder, makeCloudShop, openAsOwner, type CloudShop } from "./cloud-shop";
 import { addDish, openTill, placeOrder } from "./create-order";
 
 /*
- * The new-order sound in the demo (kept in this browser), DAN-93: one 叮 on
- * the Orders page when an order reaches New for the first time. The pages
- * record what they play in window.__danSounds; the tests read that.
+ * The new-order sound, DAN-93: one 叮 on the Orders page when an order
+ * reaches New for the first time. On a shop of each test's own in a local
+ * Dan cloud (e2e/cloud-shop.ts), where customers' orders arrive live. The
+ * pages record what they play in window.__danSounds; the tests read that.
  */
+test.skip(!cloudShopOn, cloudShopSkip);
 /**
  * The browser keeps sound off until a real tap on the page, as a tablet's does. Chromium counts
  * Playwright's own checks on a page as a tap, so whether a page starts with sound allowed would
@@ -37,37 +40,28 @@ test.beforeEach(async ({ context }) => {
 });
 
 const played = (page: Page) => page.evaluate(() => ((window as unknown as { __danSounds?: { key: string }[] }).__danSounds ?? []).slice());
-/** The test's own orders that played (the demo's timer may add its own). */
-const ours = async (...pages: Page[]) => (await Promise.all(pages.map(played))).flat().map((entry) => entry.key.split("|")[0]).filter((id) => id.startsWith("e2e-")).sort();
+/** The orders that played on these pages, by id: the shop is the test's own, so every one is the test's. */
+const ours = async (...pages: Page[]) => (await Promise.all(pages.map(played))).flat().map((entry) => entry.key.split("|")[0]).sort();
 
-/** Another tab on the same device puts an online order on the board, as the demo's own timer would. */
-async function arrive(page: Page, number: number) {
-  await page.evaluate((n) => {
-    const state = JSON.parse(localStorage.getItem("dan.v1")!);
-    const now = new Date().toISOString();
-    state.demoState.orders.unshift({
-      id: `e2e-${n}`, number: n, createdAt: now, source: "online", fulfilment: "collection", status: "new",
-      customerName: "Test", phone: "", address: "", notes: "", table: null, totalPence: 390, payment: { method: "card", status: "paid" },
-      lines: [{ itemId: "item-81", number: 81, nameEn: "Egg fried rice", nameZh: "蛋炒飯", qty: 1, unitPricePence: 390, kind: "item", components: [] }],
-      column: "new", columnAt: now,
-    });
-    localStorage.setItem("dan.v1", JSON.stringify(state));
-  }, number);
+/** A customer's online order from the shop's ordering site: it reaches every open board live. Its id. */
+async function arrive(page: Page, shop: CloudShop, name: string): Promise<string> {
+  const number = await customerOrder(page.request, shop.address, { name });
+  return (await boardOrders(page.request, shop)).find((order) => order.number === number)!.id;
 }
 
-async function openOrders(page: Page) {
-  await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
-  await page.goto("/shop/orders?demo=1");
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+/** A new shop, its owner on the Orders page. */
+async function openOrders(page: Page, label: string): Promise<CloudShop> {
+  const shop = await makeCloudShop(page.request, label);
+  await openAsOwner(page, shop);
+  return shop;
 }
 
-const ticket = (page: Page, number: number) => page.locator("article[data-order-id]", { hasText: `#${number}` });
+const ticket = (page: Page, id: string) => page.locator(`article[data-order-id="${id}"]`).filter({ visible: true });
 
 test("a new order plays one 叮 on the Orders page by default, once per device; moves, manual orders, presets and reloads stay quiet", async ({ context }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
   const orders = await context.newPage();
-  await openOrders(orders);
+  const shop = await openOrders(orders, "sound");
   // On by default. The browser wants a tap first, and the page says so in one line.
   await expect(orders.getByTestId("sounds-blocked")).toHaveText("Tap anywhere to turn on the new-order sound.");
   const mute = orders.getByTestId("sounds-mute").filter({ visible: true });
@@ -86,23 +80,24 @@ test("a new order plays one 叮 on the Orders page by default, once per device; 
   await writer.goto("/shop/menu");
 
   // Two orders arrive together: two 叮, on one of the two Orders tabs only, and nothing off the Orders page.
-  await arrive(writer, 9001);
-  await arrive(writer, 9002);
-  await expect(async () => expect(await ours(orders, second)).toEqual(["e2e-9001", "e2e-9002"])).toPass({ timeout: 10_000 });
+  const first = await arrive(writer, shop, "Ann");
+  const other = await arrive(writer, shop, "Bob");
+  const both = [first, other].sort();
+  await expect(async () => expect(await ours(orders, second)).toEqual(both)).toPass({ timeout: 10_000 });
   expect(await ours(writer)).toEqual([]);
 
   // Accepted into Preparing on the other tab, then moved back into New by the owner on the order's own
   // page: the same order, so no sound.
-  await ticket(second, 9001).getByRole("button", { name: "Accept", exact: true }).click();
-  await expect(second.locator("section[data-column='preparing']").locator("article", { hasText: "#9001" })).toBeVisible();
-  await ticket(second, 9001).getByTestId("docket-edit").click();
+  await ticket(second, first).getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(second.locator("section[data-column='preparing']").locator(`article[data-order-id="${first}"]`)).toBeVisible();
+  await ticket(second, first).getByTestId("docket-edit").click();
   const screen = second.getByTestId("order-screen").filter({ visible: true });
   await screen.getByTestId("order-open-move").click();
   const move = screen.getByTestId("order-move");
   await move.getByTestId("move-column").selectOption("new");
   await move.getByRole("button", { name: "Move", exact: true }).click();
   await expect(move.getByTestId("move-status")).toHaveText("Moved. It is in the record of changes.");
-  await expect(orders.locator("section[data-column='new']").locator("article", { hasText: "#9001" })).toBeVisible();
+  await expect(orders.locator("section[data-column='new']").locator(`article[data-order-id="${first}"]`)).toBeVisible();
 
   // A manual order starts in Preparing: no sound either.
   await openTill(second);
@@ -116,7 +111,7 @@ test("a new order plays one 叮 on the Orders page by default, once per device; 
   await expect(writer.getByTestId("board-message")).toHaveText("Saved. Every screen now shows these columns.");
   await expect(orders.locator("section[data-column='imported']")).toBeVisible();
   await orders.waitForTimeout(1500);
-  expect(await ours(orders, second)).toEqual(["e2e-9001", "e2e-9002"]);
+  expect(await ours(orders, second)).toEqual(both);
   const keys = [...(await played(orders)), ...(await played(second))].map((entry) => entry.key);
   expect(keys.some((key) => key.startsWith(`${manual}|`))).toBe(false);
 
@@ -129,8 +124,9 @@ test("a new order plays one 叮 on the Orders page by default, once per device; 
 });
 
 test("muting on this device plays nothing and survives a reload; turning it on again plays the next order", async ({ context }) => {
+  test.setTimeout(120_000);
   const orders = await context.newPage();
-  await openOrders(orders);
+  const shop = await openOrders(orders, "mute");
   await orders.getByTestId("sounds-mute").filter({ visible: true }).click();
   const unmute = orders.getByTestId("sounds-unmute").filter({ visible: true });
   await expect(unmute).toHaveAccessibleName("Turn the new-order sound on");
@@ -142,24 +138,25 @@ test("muting on this device plays nothing and survives a reload; turning it on a
 
   const writer = await context.newPage();
   await writer.goto("/shop/menu");
-  await arrive(writer, 9101);
-  await expect(ticket(orders, 9101)).toBeVisible();
+  const quiet = await arrive(writer, shop, "Cat");
+  await expect(ticket(orders, quiet)).toBeVisible();
   await orders.waitForTimeout(1500);
   expect(await ours(orders)).toEqual([]);
 
   // On again: the tap that turns it on lets the browser play, and the next order sounds.
   await unmute.click();
   await expect(orders.getByTestId("sounds-mute").filter({ visible: true })).toHaveAttribute("data-unlocked", "true");
-  await arrive(writer, 9102);
-  await expect(async () => expect(await ours(orders)).toEqual(["e2e-9102"])).toPass({ timeout: 10_000 });
+  const heard = await arrive(writer, shop, "Dan");
+  await expect(async () => expect(await ours(orders)).toEqual([heard])).toPass({ timeout: 10_000 });
 });
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test("the mute is in the Orders page's one row, big enough to tap", async ({ page }) => {
-    await openOrders(page);
-    const mute = page.getByTestId("orders-row").getByTestId("sounds-mute");
+    test.setTimeout(120_000);
+    await openOrders(page, "mutephone");
+    const mute = page.getByTestId("orders-row").getByTestId("sounds-mute").filter({ visible: true });
     await expect(mute).toBeVisible();
     const box = (await mute.boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(44);

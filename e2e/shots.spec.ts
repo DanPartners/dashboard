@@ -1,10 +1,55 @@
 import { FEATURES } from "../src/lib/features";
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import {
+  cloudShopOn,
+  cloudShopSkip,
+  counterOrder,
+  customerOrder,
+  goldenDragonMenu,
+  makeCloudShop,
+  moveTo,
+  nameShop,
+  openAsOwner,
+  openAsVisitor,
+  paidCardOrder,
+  type CloudShop,
+} from "./cloud-shop";
 import { addDish, backToOrders, openTill, placeOrder } from "./create-order";
+
+/*
+ * The README's pictures (docs/screenshots). The owner's screens are taken on
+ * a shop of this spec's own in a local Dan cloud (e2e/cloud-shop.ts), named
+ * Golden Dragon and given that demo's whole menu and a few orders; the demo
+ * picker and a visitor's board on the cloud's demo shops (DAN-111).
+ */
+test.skip(!cloudShopOn, cloudShopSkip);
 
 const out = "docs/screenshots";
 
-test("capture the sign-in page and the counter", async ({ page }) => {
+/** A shop that looks like a working one: Golden Dragon's menu, and orders in every column. */
+async function showcase(request: APIRequestContext): Promise<CloudShop> {
+  const shop = await makeCloudShop(request, "shots");
+  await nameShop(request, shop, "Golden Dragon", "金龍");
+  await goldenDragonMenu(request, shop);
+  // Collected, ready and being prepared, taken at the counter.
+  const collected = await counterOrder(request, shop, { name: "Ann Hill", lines: [{ number: 80, qty: 2 }] });
+  await moveTo(request, shop, collected.id, "completed");
+  const ready = await counterOrder(request, shop, { name: "Mr Lee", lines: [{ number: 1, qty: 1 }, { number: 81, qty: 1 }] });
+  await moveTo(request, shop, ready.id, "ready");
+  await counterOrder(request, shop, { name: "Sam", lines: [{ number: 42, qty: 1 }, { number: 80, qty: 1 }], pay: "later" });
+  // New, from the ordering site: one paid by card, two to pay at the shop.
+  await paidCardOrder(request, shop, "Tom Bradley", [
+    { number: 42, qty: 1 },
+    { number: 81, qty: 1 },
+    { number: 2, qty: 1 },
+  ]);
+  await customerOrder(request, shop.address, { name: "Mrs Wong", lines: [{ number: 3, qty: 2 }] });
+  await customerOrder(request, shop.address, { name: "Aisha Khan", lines: [{ number: 1, qty: 1 }, { number: 80, qty: 1 }] });
+  return shop;
+}
+
+test("capture the sign-in page, the demo picker and the counter", async ({ page }) => {
+  test.setTimeout(240_000);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
@@ -12,19 +57,29 @@ test("capture the sign-in page and the counter", async ({ page }) => {
   await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
   await page.screenshot({ path: `${out}/sign-in.png` });
 
+  // Try the demo: the cloud's demo shops, then one of them as its visitor (DAN-111).
   await page.getByTestId("demo-button").filter({ visible: true }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await expect(page.locator('[data-testid="demo-shop"]').first()).toBeVisible();
+  await page.screenshot({ path: `${out}/demos.png` });
+  await openAsVisitor(page, "golden-dragon");
+  await page.screenshot({ path: `${out}/visitor.png` });
+
+  // The owner's own shop.
+  const shop = await showcase(page.request);
+  await openAsOwner(page, shop);
+  await expect(page.locator("section[data-column='new'] article").filter({ visible: true })).toHaveCount(3);
   await page.screenshot({ path: `${out}/orders.png` });
 
   // The same orders as a list, then one order on its own page with a change waiting to be saved.
-  await page.getByTestId("orders-layout-list").click();
+  await page.getByTestId("orders-layout-list").filter({ visible: true }).click();
   await expect(page.getByTestId("list-row").first()).toBeVisible();
   await page.screenshot({ path: `${out}/orders-list.png` });
-  await page.getByTestId("orders-layout-board").click();
-  await page.locator("section[data-column='new'] article").first().getByTestId("docket-edit").click();
+  await page.getByTestId("orders-layout-board").filter({ visible: true }).click();
+  await page.locator("section[data-column='new'] article", { hasText: "Tom Bradley" }).filter({ visible: true }).getByTestId("docket-edit").click();
   // What is on the order is a section of its own on the order's page (DAN-77).
-  await page.getByTestId("order-open-items").click();
-  const editor = page.getByTestId("order-editor");
+  const screen = page.getByTestId("order-screen").filter({ visible: true });
+  await screen.getByTestId("order-open-items").click();
+  const editor = screen.getByTestId("order-editor");
   await editor.locator('[data-testid="edit-line"][data-number="42"]').getByRole("button", { name: "Remove" }).click();
   await editor.getByTestId("edit-add-search").fill("81");
   await editor.getByTestId("edit-add-dish").first().click();
@@ -32,15 +87,15 @@ test("capture the sign-in page and the counter", async ({ page }) => {
   await page.screenshot({ path: `${out}/order.png` });
   await editor.getByRole("button", { name: "Undo" }).click();
 
-  // Create order: picked from the menu, then keyed on the till.
+  // Create order: picked from the menu.
   await page.getByRole("link", { name: /^Orders/ }).first().click();
   await page.getByTestId("create-order").filter({ visible: true }).click();
   // New order is one till screen: the menu's tiles on the left, the order on the right (DAN-82).
-  const picker = page.getByTestId("menu-picker");
+  const picker = page.getByTestId("menu-picker").filter({ visible: true });
   await picker.locator('[data-number="1"]').click();
   await picker.locator('[data-number="3"]').click();
   await picker.locator('[data-number="3"]').click();
-  const order = page.getByTestId("till-order");
+  const order = page.getByTestId("till-order").filter({ visible: true });
   await expect(order.locator('[data-testid="slip-line"][data-number="3"]').getByTestId("slip-qty")).toHaveText("2");
   await page.screenshot({ path: `${out}/create-order.png` });
   await page.reload();
@@ -57,38 +112,32 @@ test("capture the sign-in page and the counter", async ({ page }) => {
   // Saying whether it is paid sends it (DAN-75, DAN-91).
   await placeOrder(page);
   // View ticket opens the order's own page (DAN-93): there is no ticket to shoot.
-  await page.getByRole("link", { name: "View ticket" }).click();
-  await expect(page.getByTestId("order-screen")).toBeVisible();
+  await page.getByRole("link", { name: "View ticket" }).filter({ visible: true }).click();
+  await expect(page.getByTestId("order-screen").filter({ visible: true })).toBeVisible();
 
-  await page.getByRole("link", { name: /^Menu/ }).click();
-  await expect(page.getByRole("heading", { name: "Menu" })).toBeVisible();
-  await page.getByRole("button", { name: /Chicken/ }).click();
-  await expect(page.getByText("Kung po chicken").filter({ visible: true })).toBeVisible();
+  await page.getByRole("link", { name: /^Menu/ }).first().click();
+  await expect(page.getByRole("heading", { name: "Menu" }).filter({ visible: true })).toBeVisible();
+  await page.getByRole("button", { name: /Chicken/ }).first().click();
+  await expect(page.getByText("Chicken with mushrooms").filter({ visible: true }).first()).toBeVisible();
   await page.screenshot({ path: `${out}/menu.png` });
 
   if (FEATURES.stamps) {
     await page.getByRole("link", { name: /^Stamps/ }).click();
     await expect(page.getByRole("heading", { name: "Stamp cards" })).toBeVisible();
-    await page.getByRole("button", { name: /Mrs Wong/ }).click();
-    await expect(page.getByRole("button", { name: "Add a stamp" })).toBeVisible();
     await page.screenshot({ path: `${out}/stamps.png` });
   }
 
-  await page.getByRole("link", { name: /^Sales/ }).click();
-  await expect(page.getByText("Takings")).toBeVisible();
+  await page.getByRole("link", { name: /^Sales/ }).first().click();
+  await expect(page.getByText("Takings").filter({ visible: true }).first()).toBeVisible();
   await page.screenshot({ path: `${out}/sales.png` });
-
-  await page.getByRole("link", { name: /^Orders/ }).click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
   // The dashboard is always in Dan's look: there are no themes to capture (DAN-92).
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/shop/orders");
+  await expect(page.getByRole("heading", { name: "Orders" }).filter({ visible: true })).toBeVisible();
+  await page.screenshot({ path: `${out}/orders-phone.png` });
   await page.evaluate(() => localStorage.clear());
-  await page.reload();
+  await page.goto("/");
   await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
   await page.screenshot({ path: `${out}/sign-in-phone.png` });
-  await page.getByTestId("demo-button").click();
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
-  await page.screenshot({ path: `${out}/orders-phone.png` });
 });

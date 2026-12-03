@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getDanTerms, type DanTerms } from "./dan-terms";
 import { useShop } from "./shop-context";
+import { isVisitor } from "./visitor";
 
 /** Sign-ins that have accepted in this tab: known at once, with no round trip. */
 const cleared = new Set<string>();
@@ -14,14 +15,14 @@ export type TermsGate =
 /**
  * Whether the owner must accept Dan's terms before carrying on (RK, 30 Nov
  * 2026, DAN-73). Asked only for the owner's own sign-in to the Dan cloud:
- * never a Dan support session (the acceptance is the owner's own), never the
- * demo. A check that fails, or a cloud that cannot say, counts as clear, so
- * nobody is locked out by a passing hiccup.
+ * never a Dan support session (the acceptance is the owner's own), never a
+ * demo shop's visitor (DAN-111). A check that fails, or a cloud that cannot
+ * say, counts as clear, so nobody is locked out by a passing hiccup.
  */
 export function useTermsGate(): TermsGate {
   const shop = useShop();
   const session = shop.persisted.session;
-  const asked = session && session.mode !== "demo" && !session.support;
+  const asked = session && !isVisitor(session) && !session.support;
   const cloudUrl = asked ? (session.cloudUrl ?? null) : null;
   const cloudToken = cloudUrl && asked ? (session.cloudToken ?? null) : null;
   const [found, setFound] = useState<{ token: string; status: DanTerms | null } | null>(null);

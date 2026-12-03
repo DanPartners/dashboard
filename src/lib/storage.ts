@@ -1,4 +1,3 @@
-import type { DemoState } from "./seed";
 import { normalizeFocus, type Focus } from "./focus";
 import type { Session } from "./types";
 
@@ -6,10 +5,9 @@ export type Locale = "en" | "zh-Hant";
 
 export type Persisted = {
   version: 1;
-  /** The owner's sign-in to their shop in the Dan cloud, or the demo. */
+  /** The owner's sign-in to their shop in the Dan cloud, or a demo shop's visitor's (DAN-111). */
   session: Session | null;
   locale: Locale;
-  demoState: DemoState | null;
   /** Focus mode: this tablet locked to one position. */
   focus: Focus | null;
   /** The ordering site address the Tools page last used for table QR codes. */
@@ -39,7 +37,6 @@ export const EMPTY_PERSISTED: Persisted = {
   version: 1,
   session: null,
   locale: "en",
-  demoState: null,
   focus: null,
   orderingAddress: null,
   soundMuted: false,
@@ -102,36 +99,32 @@ function isLocale(value: unknown): value is Locale {
 }
 
 /**
- * A sign-in this dashboard can still use (RK, 1 Dec 2026, DAN-94): the demo,
- * or the owner's sign-in to their shop in the Dan cloud. A device may still
- * hold one from before: a sign-in to a shop server by its address (no `home`),
- * or a staff member's PIN (`counter`). There is no shop server and no PIN any
- * more, so those read as signed out.
+ * A sign-in this dashboard can still use (RK, 1 Dec 2026, DAN-94): the
+ * owner's sign-in to their shop in the Dan cloud, or a demo shop's visitor's
+ * there (DAN-111). A device may still hold one from before: a sign-in to a
+ * shop server by its address (no `home`), a staff member's PIN (`counter`),
+ * or the demo that ran in this browser (`mode` "demo"). None of them exists
+ * any more, so those read as signed out.
  */
 function usableSession(session: Session | null | undefined): Session | null {
-  if (!session?.shop || !session.staff || session.staff.role !== "owner") return null;
-  if (session.mode === "demo") return session;
+  if (!session?.shop || !session.staff || (session.staff.role !== "owner" && session.staff.role !== "demo")) return null;
   if (session.mode !== "remote" || session.home !== "cloud" || !session.serverUrl || !session.token) return null;
   return session;
 }
 
 /**
  * What the device saved, as this version reads it. Anything it no longer
- * keeps (a shop server's recent addresses, how the device last signed in) is
- * left out, and leaves storage with the next save.
+ * keeps (a shop server's recent addresses, how the device last signed in,
+ * the old in-browser demo's shop) is left out, and leaves storage with the
+ * next save.
  */
 export function normalizePersisted(value: unknown): Persisted {
   if (!value || typeof value !== "object") return EMPTY_PERSISTED;
   const record = value as Partial<Persisted>;
-  const demo =
-    record.demoState && record.demoState.version === 1 && Array.isArray(record.demoState.items)
-      ? record.demoState
-      : null;
   return {
     version: 1,
     session: usableSession(record.session),
     locale: isLocale(record.locale) ? record.locale : "en",
-    demoState: demo,
     focus: normalizeFocus(record.focus),
     orderingAddress: typeof record.orderingAddress === "string" && record.orderingAddress.length <= 200 ? record.orderingAddress : null,
     soundMuted: record.soundMuted === true,
@@ -171,7 +164,7 @@ let followingTabs = false;
 
 export function subscribe(listener: () => void): () => void {
   listeners.add(listener);
-  // Another tab on this device saved: follow it (the demo, preferences, sign-in).
+  // Another tab on this device saved: follow it (preferences, sign-in).
   if (!followingTabs && typeof window !== "undefined") {
     followingTabs = true;
     window.addEventListener("storage", (event) => {

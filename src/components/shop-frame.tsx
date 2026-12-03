@@ -7,12 +7,13 @@ import { FEATURES } from "@/lib/features";
 import { featureState, type ProFeature } from "@/lib/plans";
 import { formatStamp } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
-import { CREATE_ORDER_ROUTE } from "@/lib/focus";
+import { CREATE_ORDER_ROUTE, type Focus } from "@/lib/focus";
 import { useSessionRedirect, useShop } from "@/lib/shop-context";
 import { SETTINGS_ROUTE } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
 import { useSetupGate } from "@/lib/use-setup";
 import { useTermsGate } from "@/lib/use-terms-gate";
+import { isVisitor } from "@/lib/visitor";
 import { SupportBanner } from "./support-banner";
 import { TermsGateScreen } from "./terms-gate";
 import { CornerTools } from "./corner-tools";
@@ -41,6 +42,13 @@ const LINKS: NavLink[] = [
   { href: SETTINGS_ROUTE, label: "navSettings", gloss: "navSettingsZh" },
 ];
 
+/**
+ * What a demo shop's visitor never opens (DAN-111): taking an order at the
+ * till, and the stamp cards (customers are the owner's). The cloud refuses
+ * them anyway; a link to one goes to the board.
+ */
+const NOT_FOR_VISITORS = [CREATE_ORDER_ROUTE, "/shop/till", "/shop/loyalty"];
+
 export function ShopFrame({ children }: { children: React.ReactNode }) {
   const { t, locale, setLocale } = useI18n();
   const shop = useShop();
@@ -49,7 +57,6 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const { ready, session } = useSessionRedirect("home");
   const pathname = usePathname();
   const [more, setMore] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
   const [focusOpen, setFocusOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const router = useRouter();
@@ -63,13 +70,19 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (toSetup) router.replace(SETUP_ROUTE);
   }, [toSetup, router]);
+  // A demo's visitor works the board: the till and the stamp cards are the owner's (DAN-111).
+  const visitor = isVisitor(session);
+  const offLimits = visitor && NOT_FOR_VISITORS.some((route) => pathname === route || pathname.startsWith(`${route}/`));
+  useEffect(() => {
+    if (offLimits) router.replace("/shop/orders");
+  }, [offLimits, router]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
 
-  if (!ready || !session || (session.mode === "remote" && !shop.snapshot && !shop.remoteError)) {
+  if (!ready || !session || (!shop.snapshot && !shop.remoteError)) {
     return (
       <>
         <Splash />
@@ -94,7 +107,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
       </>
     );
   }
-  if (terms.state === "checking" || gate === "checking" || toSetup) {
+  if (terms.state === "checking" || gate === "checking" || toSetup || offLimits) {
     return (
       <>
         <Splash />
@@ -128,7 +141,9 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const focus = shop.persisted.focus;
+  // A visitor's tablet locks to the board only: New order is the owner's (DAN-111).
+  const saved = shop.persisted.focus;
+  const focus: Focus | null = saved && visitor && saved.position === "till" ? { position: "board" } : saved;
   if (focus) {
     return (
       <FocusFrame session={session} focus={focus}>
@@ -141,7 +156,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const whole = pathname === CREATE_ORDER_ROUTE;
   // What a link shows: its name, and the name in the other language.
   type Shown = { href: string; name: string; gloss: string; locked?: boolean };
-  const links: Shown[] = LINKS.map((link) => ({
+  const links: Shown[] = LINKS.filter((link) => !visitor || !NOT_FOR_VISITORS.includes(link.href)).map((link) => ({
     href: link.href,
     name: t(link.label),
     gloss: t(link.gloss),
@@ -149,14 +164,15 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   }));
   const lock = (link: Shown) => (link.locked ? <LockIcon className="ml-1.5 align-[-1px]" /> : null);
   // On a phone, creating an order is one tap from anywhere: it sits in the bar where the till was.
-  const newOrder: Shown[] = [{ href: CREATE_ORDER_ROUTE, name: t("navNewOrder"), gloss: t("navNewOrderZh") }];
+  // Not for a demo's visitor (DAN-111).
+  const newOrder: Shown[] = visitor ? [] : [{ href: CREATE_ORDER_ROUTE, name: t("navNewOrder"), gloss: t("navNewOrderZh") }];
   // The bar holds what a counter uses all day; Dan Pro's items, coming soon, are under More (DAN-109).
   const mobile = [...links.filter((link) => link.href === "/shop/orders"), ...newOrder, ...links.filter((link) => link.href === "/shop/menu" || (FEATURES.stamps && link.href === "/shop/loyalty"))];
   const inMore = (href: string) => ["/shop/bookings", "/shop/sales", SETTINGS_ROUTE].includes(href) || (!FEATURES.stamps && href === "/shop/loyalty");
 
   return (
     // --corner: the room the corner tools take, so a page's title does not run under them (DAN-78).
-    // On a phone it is their widest form: the Dan cloud's light, or the demo's word.
+    // On a phone it is their widest form: the Dan cloud's light with its word.
     <div className={`min-h-dvh [--corner:9.5rem] md:[--corner:13rem] ${whole ? "" : "md:grid md:grid-cols-[13.75rem_minmax(0,1fr)]"}`} data-whole={whole ? "true" : undefined}>
       <aside className={`chrome no-print hidden border-r border-rule bg-paper text-ink ${whole ? "" : "md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-y-auto"}`}>
         {/* The seal: white on vermilion, as on the icon, in every theme. */}
@@ -176,8 +192,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           <p className="type-hint text-ink-soft">{session.shop.city}</p>
           <p className="mt-2 type-hint text-ink-soft" data-testid="signed-in-as">
             {t("signedInAs")}{" "}
-            {/* The owner as the owner; a support session as Dan support. */}
-            <span className="font-display text-ink">{session.support ? session.staff.name : t("roleOwner")}</span>
+            {/* The owner as the owner; a support session as Dan support; a demo's visitor as a visitor. */}
+            <span className="font-display text-ink">{session.support ? session.staff.name : visitor ? t("roleVisitor") : t("roleOwner")}</span>
           </p>
           {/* The clock, where the header had it: a screen that is full has no other. */}
           <p className="mt-2 type-tag text-ink-soft">{formatStamp(now)}</p>
@@ -205,13 +221,9 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         </nav>
         <div className="mt-auto space-y-2 px-4 pt-8 pb-5">
           <LanguageToggle locale={locale} setLocale={setLocale} labelEn={t("langEn")} labelZh={t("langZh")} />
-          {session.mode === "demo" ? (
-            <Button variant="ghost" className="w-full" onClick={() => setConfirmReset(true)}>
-              {t("resetDemo")}
-            </Button>
-          ) : null}
+          {/* A demo's visitor leaves the demo: the same as signing out (DAN-111). */}
           <Button variant="line" className="w-full" onClick={() => shop.logout()} data-testid="sign-out">
-            {t("signOut")}
+            {visitor ? t("leaveDemo") : t("signOut")}
           </Button>
         </div>
       </aside>
@@ -322,7 +334,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
             <span className="block type-sub leading-tight">{session.shop.name}</span>
             {session.shop.nameZh ? <span className="block font-zh text-accent-ink">{session.shop.nameZh}</span> : null}
             <span className="mt-1 block type-hint text-ink-soft">
-              {t("signedInAs")} {session.support ? session.staff.name : t("roleOwner")}
+              {t("signedInAs")} {session.support ? session.staff.name : visitor ? t("roleVisitor") : t("roleOwner")}
             </span>
           </p>
           <div className="border-b border-rule pb-3">
@@ -340,46 +352,16 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           <div className="mt-4">
             <LanguageToggle locale={locale} setLocale={setLocale} labelEn={t("langEn")} labelZh={t("langZh")} />
           </div>
-          {session.mode === "demo" ? (
-            <Button
-              variant="ghost"
-              className="mt-3 w-full"
-              onClick={() => {
-                setMore(false);
-                setConfirmReset(true);
-              }}
-            >
-              {t("resetDemo")}
-            </Button>
-          ) : null}
           <Button
             variant="line"
-            className="mt-2 w-full"
+            className="mt-3 w-full"
             onClick={() => {
               setMore(false);
               shop.logout();
             }}
+            data-testid="more-sign-out"
           >
-            {t("signOut")}
-          </Button>
-        </div>
-      </Dialog>
-
-      <Dialog open={confirmReset} title={t("resetTitle")} onClose={() => setConfirmReset(false)}>
-        <p className="text-ink-soft">{t("resetBody")}</p>
-        <div className="mt-5 flex gap-2">
-          <Button variant="ghost" className="flex-1" onClick={() => setConfirmReset(false)}>
-            {t("cancel")}
-          </Button>
-          <Button
-            variant="accent"
-            className="flex-1"
-            onClick={() => {
-              shop.resetDemo();
-              setConfirmReset(false);
-            }}
-          >
-            {t("resetAction")}
+            {visitor ? t("leaveDemo") : t("signOut")}
           </Button>
         </div>
       </Dialog>

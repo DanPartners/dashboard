@@ -33,12 +33,13 @@ export function stepInHash<T extends string>(steps: readonly T[], hash: string):
 }
 
 /**
- * The step on screen, and a way to go to another. Going to a step adds it to
- * the browser's history; the back button returns to the one before. A flow
+ * The step on screen, a way to go to another, and a way back to the first
+ * that leaves no step in the history. Going to a step adds it to the
+ * browser's history; the back button returns to the one before. A flow
  * always opens at its first step, whatever the address says: what was typed
  * does not outlive the page.
  */
-export function useSteps<T extends string>(steps: readonly T[]): [T, (next: T) => void] {
+export function useSteps<T extends string>(steps: readonly T[]): [T, (next: T) => void, () => void] {
   const first = steps[0];
   const [step, setStep] = useState<T>(first);
   const known = useRef(steps);
@@ -61,6 +62,11 @@ export function useSteps<T extends string>(steps: readonly T[]): [T, (next: T) =
     window.scrollTo({ top: 0 });
   }, []);
 
+  const restart = useCallback(() => {
+    if (window.location.hash) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    setStep(known.current[0]);
+  }, []);
+
   // A step that has left the flow (the order no longer needs it): the first one.
-  return [steps.includes(step) ? step : first, go];
+  return [steps.includes(step) ? step : first, go, restart];
 }

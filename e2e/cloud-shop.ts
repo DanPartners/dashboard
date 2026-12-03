@@ -39,6 +39,26 @@ export const fakeStripe = process.env.DAN_E2E_FAKE_STRIPE ?? "";
 export const webhookSecret = process.env.DAN_E2E_STRIPE_WEBHOOK_SECRET ?? "";
 export const cloudShopOn = Boolean(process.env.DAN_E2E_ACCOUNTS && cloud && cloudBin && customerSite && fakeStripe && webhookSecret);
 export const cloudShopSkip = "Needs a local Dan cloud with the stand-in Stripe, and the ordering site: see e2e/cloud-shop.ts.";
+/**
+ * The demo shops (DAN-111) need only the cloud: it seeds them as it starts,
+ * Takoyaki Party (`demo`), Golden Dragon and Pearl Party, about 40 seconds
+ * after it is up.
+ */
+export const demoOn = Boolean(cloud);
+export const demoSkip = "Needs a local Dan cloud, which seeds the demo shops as it starts: see e2e/cloud-shop.ts.";
+
+/**
+ * A made-up caller address for one call the cloud counts by address: joining,
+ * signing in, a customer's order. The local cloud takes the caller's address
+ * from x-forwarded-for (DAN_CLIENT_IP_HEADER's default), so a full run never
+ * meets the limits meant for one person at one address. The live cloud reads
+ * do-connecting-ip, which App Platform sets and a caller cannot (cloud
+ * DEPLOY.md).
+ */
+export function caller(): string {
+  const part = () => crypto.randomInt(1, 255);
+  return `10.${part()}.${part()}.${part()}`;
+}
 
 /** The terms the test cloud publishes once, so owners can accept them and card payments can go on (DAN-70, DAN-73). */
 export const TERMS_VERSION = "e2e-1";
@@ -97,7 +117,7 @@ export function ensureTerms(): string {
 /** One call to the cloud's one GraphQL address: the cloud's own API, or a shop's with its owner's token. */
 export async function cloudGraphql<T>(request: APIRequestContext, query: string, variables: Record<string, unknown> = {}, token?: string): Promise<T> {
   const answer = await request.post(`${cloud}/graphql`, {
-    headers: token ? { authorization: `Bearer ${token}` } : {},
+    headers: { "x-forwarded-for": caller(), ...(token ? { authorization: `Bearer ${token}` } : {}) },
     data: { query, variables },
   });
   const body = (await answer.json()) as { data?: T; errors?: { message: string }[] };
@@ -176,6 +196,231 @@ export async function makeCloudShop(request: APIRequestContext, label: string, {
   return { ...shop, token, account };
 }
 
+/** What the cloud answers a sign-in with, as the dashboard asks for it (src/lib/cloud.ts). */
+const SESSION = "token shopAddress staff { id name role } shop { id name nameZh address city phone addressName }";
+type SignedIn = {
+  token: string;
+  shopAddress?: string | null;
+  staff: { id: string; name: string; role: string };
+  shop: { id: string; name: string; nameZh?: string | null; address?: string | null; city?: string | null; phone?: string | null; addressName?: string | null };
+};
+
+/**
+ * Opens the Orders page signed in, as the dashboard keeps a sign-in on the
+ * device (src/lib/shop-context.tsx, cloudHome), without the sign-in form:
+ * the sign-in itself was made from here, as a caller of its own. The specs
+ * for the forms themselves sign in through them.
+ */
+async function openSignedIn(page: Page, signedIn: SignedIn) {
+  const { addressName, ...shop } = signedIn.shop;
+  const session = {
+    mode: "remote",
+    home: "cloud",
+    addressName: addressName ?? "",
+    shopAddress: signedIn.shopAddress || null,
+    serverUrl: cloud,
+    token: signedIn.token,
+    cloudUrl: cloud,
+    cloudToken: signedIn.token,
+    shop,
+    staff: signedIn.staff,
+  };
+  await page.goto("/");
+  await page.evaluate((kept) => {
+    localStorage.clear();
+    sessionStorage.clear();
+    const saved = { version: 1, session: kept, locale: "en", focus: null, orderingAddress: null, soundMuted: false, ordersLayout: "board", printOnAccept: false };
+    localStorage.setItem("dan.v1", JSON.stringify(saved));
+  }, session);
+  await page.goto("/shop/orders");
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible({ timeout: 20_000 });
+}
+
+/** The shop's owner, signed in on the dashboard, on the Orders page. */
+export async function openAsOwner(page: Page, shop: CloudShop) {
+  const answer = await cloudGraphql<{ signIn: SignedIn }>(page.request, `mutation($e: String!, $p: String!) { signIn(email: $e, password: $p) { ${SESSION} } }`, {
+    e: shop.email,
+    p: shop.password,
+  });
+  await openSignedIn(page, answer.signIn);
+}
+
+/** A new shop of the spec's own (makeCloudShop), its owner signed in on the Orders page. */
+export async function ownerShop(page: Page, label: string, options?: { acceptDeal?: boolean }): Promise<CloudShop> {
+  const shop = await makeCloudShop(page.request, label, options);
+  await openAsOwner(page, shop);
+  return shop;
+}
+
+/**
+ * A demo shop's visitor (DAN-111), signed in on its Orders page, with this
+ * tab's three sample orders on the board. Takoyaki Party unless another demo
+ * is named. Several specs share a demo, so a spec moves the samples, not the
+ * demo's own orders. The visitor's token, to ask the cloud as them.
+ */
+export async function openAsVisitor(page: Page, address = "demo"): Promise<string> {
+  const answer = await cloudGraphql<{ demoSignIn: SignedIn }>(page.request, `mutation($a: String!) { demoSignIn(address: $a) { ${SESSION} } }`, { a: address });
+  await openSignedIn(page, answer.demoSignIn);
+  await expect(page.getByTestId("visitor-note")).toBeVisible();
+  return answer.demoSignIn.token;
+}
+
+/** A sample order on a visitor's board: sample-1 in New, sample-2 in Preparing (to pay at the shop), sample-3 in Ready. */
+export const sample = (page: Page, n: 1 | 2 | 3) => page.locator(`article[data-order-id="sample-${n}"]`).filter({ visible: true });
+
+type Line = { number: number; qty: number };
+
+/**
+ * A customer's order on the shop's ordering site, to pay at the shop, as the
+ * ordering site sends it: it reaches the board live, in New. Its number.
+ */
+export async function customerOrder(
+  request: APIRequestContext,
+  address: string,
+  order: { name: string; phone?: string; lines?: Line[]; notes?: string; fulfilment?: "collection" | "delivery"; street?: string; postcode?: string },
+): Promise<number> {
+  const placed = await request.post(`${cloud}/graphql?shop=${address}`, {
+    headers: { origin: customerSite || "http://localhost:3001", "x-forwarded-for": caller() },
+    data: {
+      query: "mutation($i: PlaceOrderInput!) { placeOrder(input: $i) { order { number } } }",
+      variables: {
+        i: {
+          customerName: order.name,
+          // A number of its own unless one is given: the cloud takes 3 orders in 10 minutes from one phone.
+          phone: order.phone ?? `07700 9${String(crypto.randomInt(0, 100_000)).padStart(5, "0")}`,
+          lines: order.lines ?? [{ number: 81, qty: 1 }],
+          payWith: "at_shop",
+          allergensConfirmed: true,
+          ...(order.notes ? { notes: order.notes } : {}),
+          ...(order.fulfilment ? { fulfilment: order.fulfilment } : {}),
+          ...(order.street ? { address: order.street, postcode: order.postcode ?? "" } : {}),
+        },
+      },
+    },
+  });
+  const answer = (await placed.json()) as { data?: { placeOrder: { order: { number: number } } }; errors?: { message: string }[] };
+  expect(answer.errors, JSON.stringify(answer.errors)).toBeUndefined();
+  return answer.data!.placeOrder.order.number;
+}
+
+/** An order the owner took at the counter (New order), straight into Preparing. Its id and number. */
+export async function counterOrder(
+  request: APIRequestContext,
+  shop: CloudShop,
+  order: { name?: string; phone?: string; lines?: Line[]; pay?: "paid" | "later" } = {},
+): Promise<{ id: string; number: number }> {
+  const made = await cloudGraphql<{ createOrder: { id: string; number: number } }>(
+    request,
+    "mutation($i: CreateOrderInput!) { createOrder(input: $i) { id number } }",
+    {
+      i: {
+        source: "counter",
+        fulfilment: "collection",
+        customerName: order.name ?? "",
+        phone: order.phone ?? "",
+        lines: order.lines ?? [{ number: 81, qty: 1 }],
+        pay: order.pay ?? "paid",
+      },
+    },
+    shop.token,
+  );
+  return made.createOrder;
+}
+
+/** The shop's orders on its board, as the owner sees them: id, number, customer and column. */
+export async function boardOrders(request: APIRequestContext, shop: CloudShop) {
+  const found = await cloudGraphql<{ orders: { id: string; number: number; customerName: string; column: string }[] }>(request, "{ orders { id number customerName column } }", {}, shop.token);
+  return found.orders;
+}
+
+/** Delivery by the shop's own driver beside collection: a £2.50 fee, no minimum, paid in person or by card. */
+export async function deliveryToo(request: APIRequestContext, shop: CloudShop) {
+  await cloudGraphql(
+    request,
+    "mutation($s: OrderingSettingsInput!) { updateOrderingSettings(settings: $s) { __typename } }",
+    {
+      s: {
+        till: true, table: false, collection: true, delivery: true, uberDirect: false, payInPerson: true, stripe: true, bankTransfer: false,
+        deliveryFeePence: 250, deliveryMinimumPence: 0,
+        payments: { table: EVERY_WAY(true, true), collection: EVERY_WAY(true, true), delivery: EVERY_WAY(true, true) },
+      },
+    },
+    shop.token,
+  );
+}
+
+/** Renames the shop, as its owner does in Settings, Shop. */
+export async function nameShop(request: APIRequestContext, shop: CloudShop, name: string, nameZh: string) {
+  await cloudGraphql(request, "mutation($p: ShopPatch!) { updateShop(patch: $p) { name } }", { p: { name, nameZh } }, shop.token);
+}
+
+/** One line of a CSV file, its quoted fields kept whole. */
+function csvFields(line: string): string[] {
+  const fields: string[] = [];
+  let field = "";
+  let quoted = false;
+  for (let at = 0; at < line.length; at++) {
+    const char = line[at];
+    if (quoted && char === '"' && line[at + 1] === '"') {
+      field += '"';
+      at++;
+    } else if (char === '"') quoted = !quoted;
+    else if (char === "," && !quoted) {
+      fields.push(field);
+      field = "";
+    } else field += char;
+  }
+  fields.push(field);
+  return fields;
+}
+
+/**
+ * Golden Dragon's whole menu, from the cloud's own demo seed
+ * (server/demo/golden-dragon.csv in the cloud's repository, beside the cloud
+ * command): every item the shop has not got yet, in its category. A set
+ * meal comes as a plain item, without what it includes. For the README's
+ * pictures. Nothing, when the file is not there.
+ */
+export async function goldenDragonMenu(request: APIRequestContext, shop: CloudShop) {
+  const file = path.join(path.resolve(cloudBin), "../../../server/demo/golden-dragon.csv");
+  if (!fs.existsSync(file)) return;
+  const owner = <T>(query: string, variables: Record<string, unknown> = {}) => cloudGraphql<T>(request, query, variables, shop.token);
+  const { catalog } = await owner<{ catalog: { categories: { id: string; nameEn: string }[]; items: { number: number }[] } }>(
+    "{ catalog { categories { id nameEn } items { number } } }",
+  );
+  const categories = new Map(catalog.categories.map((category) => [category.nameEn, category.id]));
+  const had = new Set(catalog.items.map((item) => item.number));
+  const [header, ...rows] = fs.readFileSync(file, "utf8").split(/\r?\n/).filter((line) => line.trim());
+  const columns = csvFields(header);
+  for (const row of rows) {
+    const value = Object.fromEntries(csvFields(row).map((field, at) => [columns[at], field.trim()]));
+    const number = Number(value.number);
+    if (had.has(number)) continue;
+    if (!categories.has(value.category_en)) {
+      const made = await owner<{ createCategory: { id: string } }>("mutation($c: CategoryInput!) { createCategory(input: $c) { id } }", {
+        c: { nameEn: value.category_en, nameZh: value.category_zh },
+      });
+      categories.set(value.category_en, made.createCategory.id);
+    }
+    await owner("mutation($i: NewItem!) { createItem(input: $i) { id } }", {
+      i: {
+        number,
+        nameEn: value.name_en,
+        nameZh: value.name_zh,
+        descriptionEn: value.description_en ?? "",
+        pricePence: Math.round(Number(value.price) * 100),
+        allergens: (value.allergens ?? "").split(";").filter(Boolean),
+        categoryId: categories.get(value.category_en),
+      },
+    });
+  }
+}
+
+/** Moves an order into any column, as the owner does on the order's page. */
+export async function moveTo(request: APIRequestContext, shop: CloudShop, id: string, column: string) {
+  await cloudGraphql(request, "mutation($id: ID!, $c: ID!) { moveOrderTo(id: $id, column: $c) { id } }", { id, c: column }, shop.token);
+}
+
 /** Signs in on the dashboard as the shop's owner, from the sign-in page, and lands on the Orders page. */
 export async function signInOwner(page: Page, shop: CloudShop) {
   await page.goto("/");
@@ -216,12 +461,18 @@ export async function cardPaid(request: APIRequestContext, intentId: string, tot
 }
 
 /** A customer's card order, placed on the shop's customer API and then paid: it reaches the board. */
-export async function paidCardOrder(request: APIRequestContext, shop: CloudShop, name: string, lines: { number: number; qty: number }[] = [{ number: 81, qty: 2 }]) {
+export async function paidCardOrder(
+  request: APIRequestContext,
+  shop: CloudShop,
+  name: string,
+  lines: { number: number; qty: number }[] = [{ number: 81, qty: 2 }],
+  { notes }: { notes?: string } = {},
+) {
   const placed = await request.post(`${cloud}/graphql?shop=${shop.address}`, {
-    headers: { origin: customerSite },
+    headers: { origin: customerSite, "x-forwarded-for": caller() },
     data: {
       query: "mutation($i: PlaceOrderInput!) { placeOrder(input: $i) { order { totalPence clientSecret } } }",
-      variables: { i: { customerName: name, phone: "07700 900555", lines, payWith: "card", allergensConfirmed: true } },
+      variables: { i: { customerName: name, phone: "07700 900555", lines, payWith: "card", allergensConfirmed: true, ...(notes ? { notes } : {}) } },
     },
   });
   const answer = (await placed.json()) as { data?: { placeOrder: { order: { totalPence: number; clientSecret: string } } }; errors?: { message: string }[] };

@@ -1,12 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
+import { boardOrders, cloudShopOn, cloudShopSkip, customerOrder, deliveryToo, makeCloudShop, openAsOwner, paidCardOrder, type CloudShop } from "./cloud-shop";
 import { addDish, backToOrders, openTill, placeOrder } from "./create-order";
 
 /*
- * Printing an order through the browser, in the demo (DAN-107). The browser's
- * print dialog cannot be driven from a test, so each page's window.print
- * writes down what was on the paper instead: the ticket alone, as it was
- * when the dialog would have opened.
+ * Printing an order through the browser (DAN-107), on a shop of each test's
+ * own in a local Dan cloud (e2e/cloud-shop.ts), where customers' orders
+ * arrive live. The browser's print dialog cannot be driven from a test, so
+ * each page's window.print writes down what was on the paper instead: the
+ * ticket alone, as it was when the dialog would have opened.
  */
+test.skip(!cloudShopOn, cloudShopSkip);
 
 type Printed = {
   order: string | null;
@@ -52,55 +55,44 @@ test.beforeEach(async ({ context }) => {
 /** What this page has printed since it was loaded. */
 const printed = (page: Page) => page.evaluate(() => ((window as unknown as { __printed: Printed[] }).__printed ?? []).slice());
 
-/** Another tab on the same device puts an online order on the board, as the demo's own timer would. */
-async function arrive(page: Page, number: number, more: Record<string, unknown> = {}) {
-  await page.evaluate(
-    ([n, extra]) => {
-      const state = JSON.parse(localStorage.getItem("dan.v1")!);
-      const now = new Date().toISOString();
-      state.demoState.orders.unshift({
-        id: `e2e-${n}`, number: n, createdAt: now, source: "online", fulfilment: "collection", status: "new",
-        customerName: "Test", phone: "07700 900123", address: "", notes: "", table: null, totalPence: 390, payment: { method: "card", status: "paid" },
-        lines: [{ itemId: "item-81", number: 81, nameEn: "Egg fried rice", nameZh: "蛋炒飯", qty: 1, unitPricePence: 390, kind: "item", components: [] }],
-        column: "new", columnAt: now,
-        ...extra,
-      });
-      localStorage.setItem("dan.v1", JSON.stringify(state));
-    },
-    [number, more] as const,
-  );
+/** A new shop, its owner on the Orders page; delivery too when asked. */
+async function openOrders(page: Page, label: string, { delivery = false }: { delivery?: boolean } = {}): Promise<CloudShop> {
+  const shop = await makeCloudShop(page.request, label);
+  if (delivery) await deliveryToo(page.request, shop);
+  await openAsOwner(page, shop);
+  return shop;
 }
 
-async function openOrders(page: Page) {
-  await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
-  await page.goto("/shop/orders?demo=1");
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+/** The id of the shop's order with this number. */
+async function idOf(page: Page, shop: CloudShop, number: number): Promise<string> {
+  return (await boardOrders(page.request, shop)).find((order) => order.number === number)!.id;
 }
 
-const docket = (page: Page, number: number) => page.locator(`article[data-order-id="e2e-${number}"]`);
-const inColumn = (page: Page, column: string, number: number) => page.locator(`section[data-column="${column}"] article[data-order-id="e2e-${number}"]`);
+/** A customer's online order to pay at the shop: it reaches every open board live, in New. Its id. */
+async function arrive(page: Page, shop: CloudShop, name: string): Promise<string> {
+  return idOf(page, shop, await customerOrder(page.request, shop.address, { name }));
+}
+
+const docket = (page: Page, id: string) => page.locator(`article[data-order-id="${id}"]`).filter({ visible: true });
+const inColumn = (page: Page, column: string, id: string) => page.locator(`section[data-column="${column}"] article[data-order-id="${id}"]`).filter({ visible: true });
 
 test("Print on an order prints its ticket alone, with prices, and a phone number and address only for a delivery", async ({ context }) => {
+  test.setTimeout(120_000);
   const orders = await context.newPage();
-  await openOrders(orders);
-  const writer = await context.newPage();
-  await writer.goto("/shop/menu");
-  await arrive(writer, 9101, { notes: "No spring onion" });
-  await arrive(writer, 9102, {
-    fulfilment: "delivery",
-    address: "1 High Street, Leeds",
-    deliveryFeePence: 250,
-    totalPence: 640,
-    payment: { method: "at_shop", status: "due" },
-  });
+  const shop = await openOrders(orders, "print", { delivery: true });
+  // A collection paid by card, with a note; a delivery to pay on the door.
+  await paidCardOrder(orders.request, shop, "Test", [{ number: 81, qty: 1 }], { notes: "No spring onion" });
+  const collection = (await boardOrders(orders.request, shop)).find((order) => order.customerName === "Test")!;
+  const delivery = await customerOrder(orders.request, shop.address, { name: "Test", phone: "07700 900123", fulfilment: "delivery", street: "1 High Street, Leeds", postcode: "LS1 1AA" });
+  const deliveryId = await idOf(orders, shop, delivery);
+  await expect(docket(orders, deliveryId)).toBeVisible();
 
-  await docket(orders, 9101).getByTestId("docket-print").click();
+  await docket(orders, collection.id).getByTestId("docket-print").click();
   expect(await printed(orders)).toEqual([
     {
-      order: "e2e-9101",
+      order: collection.id,
       alone: true,
-      number: "#9101",
+      number: `#${collection.number}`,
       fulfilment: "Collection",
       name: "Test",
       address: null,
@@ -118,12 +110,13 @@ test("Print on an order prints its ticket alone, with prices, and a phone number
   await expect(orders.locator("#print-ticket")).toHaveCount(0);
   expect(await orders.evaluate(() => document.documentElement.classList.contains("printing-ticket"))).toBe(false);
 
-  await docket(orders, 9102).getByTestId("docket-print").click();
+  await docket(orders, deliveryId).getByTestId("docket-print").click();
   expect((await printed(orders))[1]).toMatchObject({
-    order: "e2e-9102",
+    order: deliveryId,
     alone: true,
-    fulfilment: "Delivery",
-    address: "1 High Street, Leeds",
+    // Delivered by the shop's own driver.
+    fulfilment: "Delivery · Shop delivery",
+    address: expect.stringContaining("1 High Street, Leeds"),
     phone: "07700 900123",
     total: "£6.40",
     paid: "Not paid yet · Cash on delivery",
@@ -131,9 +124,9 @@ test("Print on an order prints its ticket alone, with prices, and a phone number
 });
 
 test("a device set to print what it accepts prints an order accepted on the board or moved on from its page, and a manual order as it is placed", async ({ context }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
   const orders = await context.newPage();
-  await openOrders(orders);
+  const shop = await openOrders(orders, "printaccept");
   const writer = await context.newPage();
   await writer.goto("/shop/menu");
 
@@ -141,9 +134,9 @@ test("a device set to print what it accepts prints an order accepted on the boar
   const toggle = orders.getByTestId("print-on-accept").filter({ visible: true });
   await expect(toggle).toHaveAttribute("data-on", "false");
   await expect(toggle).toHaveAccessibleName("Print the orders you accept on this device");
-  await arrive(writer, 9201);
-  await docket(orders, 9201).getByRole("button", { name: "Accept", exact: true }).click();
-  await expect(inColumn(orders, "preparing", 9201)).toBeVisible();
+  const quiet = await arrive(writer, shop, "Ann");
+  await docket(orders, quiet).getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(inColumn(orders, "preparing", quiet)).toBeVisible();
   expect(await printed(orders)).toEqual([]);
 
   // Switched on, and still on after a reload: it is kept on the device.
@@ -155,18 +148,18 @@ test("a device set to print what it accepts prints an order accepted on the boar
   await expect(toggle).toHaveAttribute("data-on", "true");
 
   // Accept on the board: once the order has moved, its ticket prints.
-  await arrive(writer, 9202);
-  await docket(orders, 9202).getByRole("button", { name: "Accept", exact: true }).click();
-  await expect(inColumn(orders, "preparing", 9202)).toBeVisible();
-  await expect(async () => expect((await printed(orders)).map((ticket) => [ticket.order, ticket.alone])).toEqual([["e2e-9202", true]])).toPass();
+  const accepted = await arrive(writer, shop, "Bob");
+  await docket(orders, accepted).getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(inColumn(orders, "preparing", accepted)).toBeVisible();
+  await expect(async () => expect((await printed(orders)).map((ticket) => [ticket.order, ticket.alone])).toEqual([[accepted, true]])).toPass();
   // Moving it on again is not accepting it.
-  await docket(orders, 9202).getByRole("button", { name: "Ready", exact: true }).click();
-  await expect(inColumn(orders, "ready", 9202)).toBeVisible();
+  await docket(orders, accepted).getByRole("button", { name: "Ready", exact: true }).click();
+  await expect(inColumn(orders, "ready", accepted)).toBeVisible();
   expect(await printed(orders)).toHaveLength(1);
 
   // Moving a New order on from its own page accepts it too. Print is on that page as well.
-  await arrive(writer, 9203);
-  await docket(orders, 9203).getByTestId("docket-edit").click();
+  const fromPage = await arrive(writer, shop, "Cat");
+  await docket(orders, fromPage).getByTestId("docket-edit").click();
   const screen = orders.getByTestId("order-screen").filter({ visible: true });
   await expect(screen.getByTestId("docket-print")).toBeVisible();
   await screen.getByTestId("order-open-move").click();
@@ -174,7 +167,7 @@ test("a device set to print what it accepts prints an order accepted on the boar
   await move.getByTestId("move-column").selectOption("preparing");
   await move.getByRole("button", { name: "Move", exact: true }).click();
   await expect(move.getByTestId("move-status")).toHaveText("Moved. It is in the record of changes.");
-  expect((await printed(orders)).map((ticket) => ticket.order)).toEqual(["e2e-9202", "e2e-9203"]);
+  expect((await printed(orders)).map((ticket) => ticket.order)).toEqual([accepted, fromPage]);
 
   // A manual order prints as it is placed.
   await openTill(orders);
@@ -182,7 +175,7 @@ test("a device set to print what it accepts prints an order accepted on the boar
   await placeOrder(orders);
   const tickets = await printed(orders);
   expect(tickets).toHaveLength(3);
-  expect(tickets[2].order).not.toMatch(/^e2e-/);
+  expect([accepted, fromPage]).not.toContain(tickets[2].order);
   expect(tickets[2].lines).toEqual([expect.stringContaining("Egg fried rice")]);
   expect(tickets[2].paid).toBe("Paid");
 
@@ -193,9 +186,9 @@ test("a device set to print what it accepts prints an order accepted on the boar
   await openTill(orders);
   await addDish(orders, 81);
   await placeOrder(orders);
-  await arrive(writer, 9204);
+  const last = await arrive(writer, shop, "Dan");
   await backToOrders(orders);
-  await docket(orders, 9204).getByRole("button", { name: "Accept", exact: true }).click();
-  await expect(inColumn(orders, "preparing", 9204)).toBeVisible();
+  await docket(orders, last).getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(inColumn(orders, "preparing", last)).toBeVisible();
   expect(await printed(orders)).toHaveLength(3);
 });

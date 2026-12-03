@@ -1,30 +1,30 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { cloudShopOn, cloudShopSkip, makeCloudShop, signInOwner } from "./cloud-shop";
+import { cloudShopOn, cloudShopSkip, makeCloudShop, nameShop, openAsOwner, signInOwner } from "./cloud-shop";
 import { placeOrder } from "./create-order";
 
 /**
- * Item options and add-ons. In the demo: the owner gives an item its options
- * and the shop its add-ons on the Menu page; a new order takes them
- * (the chooser, the slip, the bill's add-ons); the order's page and the board
- * show what was chosen; and the owner changes the bill's add-ons afterwards, on
- * the order's page, where it is recorded.
- *
- * Then, on a shop of its own in a local Dan cloud (e2e/cloud-shop.ts): the
- * owner sets them up there, takes an order, and the bill the dashboard
- * showed is the bill the cloud made.
+ * Item options and add-ons, each test on a shop of its own in a local Dan
+ * cloud (e2e/cloud-shop.ts): the owner gives an item its options and the
+ * shop its add-ons on the Menu page; a new order takes them (the chooser, the
+ * slip, the bill's add-ons); the order's page and the board show what was
+ * chosen; and the owner changes the bill's add-ons afterwards, on the order's
+ * page, where it is recorded. The last one checks the bill the dashboard
+ * showed is the bill the cloud made, after signing in with the form.
  */
+test.skip(!cloudShopOn, cloudShopSkip);
 
-async function openDemo(page: Page) {
+async function openShop(page: Page, label: string) {
+  test.setTimeout(150_000);
   await page.setViewportSize({ width: 1280, height: 1000 });
-  await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
-  await page.goto("/shop/orders?demo=1");
-  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  const shop = await makeCloudShop(page.request, label);
+  // The README's pictures show Golden Dragon.
+  if (label === "options") await nameShop(page.request, shop, "Golden Dragon", "金龍");
+  await openAsOwner(page, shop);
 }
 
 const nav = (page: Page, name: RegExp) => page.getByRole("link", { name }).first().click();
 
-/** The README's pictures of these screens, taken in the demo only. */
+/** The README's pictures of these screens, taken in the first test only. */
 let shots = false;
 const shot = async (page: Page, name: string) => {
   if (shots) await page.screenshot({ path: `docs/screenshots/${name}.png` });
@@ -166,7 +166,7 @@ async function takeOrder(page: Page): Promise<string> {
 }
 
 test("options and add-ons: set up by the owner, chosen at the counter, shown on the order, changed afterwards and recorded", async ({ page }) => {
-  await openDemo(page);
+  await openShop(page, "options");
   shots = true;
   await giveRiceSizes(page);
   await setAddons(page);
@@ -227,7 +227,7 @@ test("options and add-ons: set up by the owner, chosen at the counter, shown on 
 });
 
 test("new order asks how a dish with options is taken, and the slip lets it be changed", async ({ page }) => {
-  await openDemo(page);
+  await openShop(page, "chooser");
   await giveRiceSizes(page);
   await setAddons(page);
   await nav(page, /^Orders/);
@@ -269,7 +269,7 @@ test("new order asks how a dish with options is taken, and the slip lets it be c
 });
 
 test("an extra is set on an item or on a category, and is offered there and nowhere else", async ({ page }) => {
-  await openDemo(page);
+  await openShop(page, "extras");
   await nav(page, /^Menu/);
   await expect(page.getByRole("heading", { name: "Menu", exact: true })).toBeVisible();
 
@@ -325,8 +325,7 @@ test("an extra is set on an item or on a category, and is offered there and nowh
   await expect(order.getByTestId("line-details")).toHaveText("+ Fried egg");
 });
 
-test("on a real shop in the cloud: the bill New order showed is the bill the cloud made", async ({ page, request }) => {
-  test.skip(!cloudShopOn, cloudShopSkip);
+test("signed in with the form: the bill New order showed is the bill the cloud made", async ({ page, request }) => {
   // Every save goes to the cloud.
   test.setTimeout(120_000);
   const shop = await makeCloudShop(request, "options");

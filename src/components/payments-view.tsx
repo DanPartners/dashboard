@@ -12,21 +12,24 @@ import { useShop } from "@/lib/shop-context";
 import { TermsBox } from "./terms-gate";
 import { Button } from "./ui";
 import { PlanSection } from "./pro-feature";
+import { isVisitor } from "@/lib/visitor";
 
 /** Where Stripe sends the owner back after connecting. The cloud checks only its origin. */
 export const STRIPE_RETURN = `${settingsRoute("integrations")}/stripe`;
 
 /**
  * The shop's card payments as the Dan cloud sees them. `why` says why there
- * is no status: the demo, which has no cloud. `error`: it could not be
- * reached.
+ * is no status: no sign-in to the cloud, or a demo shop's visitor's.
+ * `error`: it could not be reached.
  */
 export function usePaymentsStatus() {
   const { t } = useI18n();
   const shop = useShop();
   const session = shop.persisted.session;
-  const cloudUrl = session?.cloudUrl ?? null;
-  const cloudToken = session?.cloudToken ?? null;
+  // Card payments are the owner's account: the cloud does not show them to a demo's visitor (DAN-111).
+  const visitor = isVisitor(session);
+  const cloudUrl = visitor ? null : (session?.cloudUrl ?? null);
+  const cloudToken = visitor ? null : (session?.cloudToken ?? null);
   const [status, setStatus] = useState<PaymentsStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   // `t` is a new function on every render: asking again each time it changed would never stop.

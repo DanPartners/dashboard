@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { amountLabel, billCharges, categoryExtras, checkAddons, checkOptions, checkTargets, itemExtras, percentText, plusPence, pruneAddons, signedPence } from "./addons";
 import { draftKey, mergeDraft, priceSlip } from "./create-order";
-import { MockDanServer } from "./mock-server";
+import { MockDanServer } from "./testing/mock-server";
 import { applyEdit, lineChanges } from "./order-edit";
 import { lineDetail, lineSignature, lineTotal, price, share, type Channel } from "./pricing";
-import { createSeedState } from "./seed";
+import { createSeedState } from "./testing/seed";
 import { billLines, lineDetails } from "./ticket";
 import type { Addon, CreateOrderLine, MenuItem, OptionGroup } from "./types";
 
