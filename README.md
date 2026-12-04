@@ -204,7 +204,7 @@ One Pro feature is built: the shop's own address, its subdomain and its own doma
 | Loyalty and stamp cards | **Loyalty** in the side menu (under More on a phone). The stamp book is built but switched off (`FEATURES.stamps`) |
 | Sales analytics, Reports and exports | The Sales page, at the foot |
 | Promo codes and offers | The Menu page, under the charges and discounts |
-| Your own page content | Settings, Shop, Your ordering site |
+| Your own ordering site (Dan designs it and makes every change; no template or content system, DAN-125) | Settings, Shop, Your ordering site |
 | Scheduled orders | Settings, Ordering |
 | A lower card fee | Settings, Subscription, under "Your plan" |
 | Your own address (built) | Settings, Domain: the subdomain and the shop's own domains |
