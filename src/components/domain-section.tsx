@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { getAddresses, followMainAddress, isValidMain, mainAfterSubdomain, mainChoices, saveAddresses, type ShopAddresses } from "@/lib/domain";
+import { getAddresses, followMainAddress, isValidMain, mainAfterSubdomain, mainChoices, ownAddressUnlocked, saveAddresses, type ShopAddresses } from "@/lib/domain";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { getSnapshot, writePersisted } from "@/lib/storage";
+import { LockIcon } from "./pro-feature";
 import { Button, Switch } from "./ui";
 
 /** Makes the signed-in session (and the Tables page's address) follow the cloud's main address. */
@@ -14,9 +15,11 @@ function adoptMain(addresses: ShopAddresses) {
 }
 
 /**
- * Settings, Domain (with the Dan cloud): the shop's always-on
- * address, the free subdomain, the shop's own domains (Dan adds those), and
+ * Settings, Domain (with the Dan cloud): the shop's always-on address, its
+ * own <shop>.dan.partners, the shop's own domains (Dan adds those), and
  * which address is the main one. QR codes and links use the main address.
+ * Own addresses are part of Dan Pro (RK, 3 Dec 2026, DAN-121): on Basic only
+ * the always-on address shows, with the rest locked and nothing to save.
  */
 export function DomainSettings() {
   const { t } = useI18n();
@@ -90,6 +93,7 @@ export function DomainSettings() {
   }
 
   const choices = mainChoices(addresses, subdomain);
+  const unlocked = ownAddressUnlocked(addresses);
 
   function toggleSubdomain() {
     if (!addresses) return;
@@ -132,28 +136,59 @@ export function DomainSettings() {
     }
   }
 
+  const always = (
+    <section aria-labelledby="domain-always" className="space-y-2">
+      <h2 id="domain-always" className="type-section">
+        {t("domainAlwaysTitle")}
+      </h2>
+      <div className="flex flex-wrap items-center gap-3">
+        <code className="min-w-0 break-all text-lg" data-testid="domain-path">
+          {addresses.pathAddress}
+        </code>
+        <Button type="button" variant="line" onClick={() => void copyPath()} disabled={busy} data-testid="domain-copy">
+          {t("domainCopy")}
+        </Button>
+        {copied ? (
+          <span className="type-hint text-ink-soft" role="status" data-testid="domain-copied">
+            {copied === "yes" ? t("domainCopied") : t("domainCopyFailed")}
+          </span>
+        ) : null}
+      </div>
+    </section>
+  );
+
+  if (!unlocked) {
+    // Dan Basic: the always-on address, and the shop's own address locked. QR codes and links use the always-on one.
+    const kept = addresses.subdomain || addresses.domains.length > 0;
+    return (
+      <div className="max-w-read space-y-section" data-testid="domain-settings" data-unlocked="false">
+        <p className="max-w-form text-ink-soft">{t("domainLede")}</p>
+        {always}
+        <section aria-labelledby="domain-pro-title" className="space-y-2 rounded-panel border border-dashed border-rule bg-paper-raised p-4" data-testid="domain-pro" data-state="locked">
+          <h2 id="domain-pro-title" className="flex items-center gap-2 type-sub">
+            <LockIcon className="text-ink-soft" />
+            {t("proOwnAddress")}
+            <span className="sr-only">{t("proLocked")}</span>
+          </h2>
+          <p className="type-hint text-ink-soft">{t("proOwnAddressBody").replace("{address}", addresses.subdomainAddress)}</p>
+          <p className="type-hint" data-testid="domain-pro-note">
+            {t("domainProNote")}
+          </p>
+          {kept ? (
+            <p className="type-hint text-ink-soft" data-testid="domain-pro-kept">
+              {t("domainProKept")}
+            </p>
+          ) : null}
+        </section>
+      </div>
+    );
+  }
+
   return (
-    <form onSubmit={save} className="max-w-read space-y-section" data-testid="domain-settings" aria-busy={busy}>
+    <form onSubmit={save} className="max-w-read space-y-section" data-testid="domain-settings" data-unlocked="true" aria-busy={busy}>
       <p className="max-w-form text-ink-soft">{t("domainLede")}</p>
 
-      <section aria-labelledby="domain-always" className="space-y-2">
-        <h2 id="domain-always" className="type-section">
-          {t("domainAlwaysTitle")}
-        </h2>
-        <div className="flex flex-wrap items-center gap-3">
-          <code className="min-w-0 break-all text-lg" data-testid="domain-path">
-            {addresses.pathAddress}
-          </code>
-          <Button type="button" variant="line" onClick={() => void copyPath()} disabled={busy} data-testid="domain-copy">
-            {t("domainCopy")}
-          </Button>
-          {copied ? (
-            <span className="type-hint text-ink-soft" role="status" data-testid="domain-copied">
-              {copied === "yes" ? t("domainCopied") : t("domainCopyFailed")}
-            </span>
-          ) : null}
-        </div>
-      </section>
+      {always}
 
       <section className="flex items-center gap-4">
         <div className="min-w-0 flex-1">

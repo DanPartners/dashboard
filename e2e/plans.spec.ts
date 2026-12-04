@@ -3,10 +3,11 @@ import { cloudCommand, cloudShopOn, cloudShopSkip, makeCloudShop, ownerShop, sig
 import { openSettings } from "./settings";
 
 /**
- * Dan's plans (RK, 2 Dec 2026, DAN-109). Every Pro feature shows where it
- * will live: locked on Dan Basic, "Coming soon" either way, since none is
- * built yet. Dan moves a shop to Dan Pro, and the locks go. On shops of
- * their own in a local Dan cloud (e2e/cloud-shop.ts).
+ * Dan's plans (RK, 2 Dec 2026, DAN-109). Every Pro feature not built yet
+ * shows where it will live: locked on Dan Basic, "Coming soon" either way.
+ * The shop's own address is built (DAN-121): locked in Settings, Domain on
+ * Basic, switched on there on Pro. Dan moves a shop to Dan Pro, and the
+ * locks go. On shops of their own in a local Dan cloud (e2e/cloud-shop.ts).
  */
 test.skip(!cloudShopOn, cloudShopSkip);
 
@@ -40,7 +41,7 @@ async function everyFeature(page: Page, state: "locked" | "soon") {
   await expect(card(page, "FEE_DISCOUNT").getByTestId("pro-coming-soon")).toHaveText("Coming soon");
 }
 
-test("on Dan Basic, every Pro feature is locked where it will live, and says Coming soon", async ({ page }) => {
+test("on Dan Basic, every Pro feature is locked where it will live, and its own address is locked in Settings, Domain", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 900 });
   // A new shop is on Dan Basic.
@@ -50,9 +51,19 @@ test("on Dan Basic, every Pro feature is locked where it will live, and says Com
   // A tap says why it is locked.
   await card(page, "FEE_DISCOUNT").getByRole("button").click();
   await expect(card(page, "FEE_DISCOUNT").getByTestId("pro-note")).toHaveText("Part of Dan Pro. Coming soon.");
+  // The shop's own address is part of Dan Pro (DAN-121): only the address that always works, and nothing to save.
+  await openSettings(page, "domain");
+  const domain = page.getByTestId("domain-settings").filter({ visible: true });
+  await expect(domain).toHaveAttribute("data-unlocked", "false");
+  await expect(domain.getByTestId("domain-path")).toContainText("/");
+  await expect(domain.getByTestId("domain-pro")).toHaveAttribute("data-state", "locked");
+  await expect(domain.getByTestId("domain-pro-note")).toHaveText("Part of Dan Pro. Ask Dan to move your shop to Pro.");
+  await expect(domain.getByTestId("domain-pro-kept")).toHaveCount(0);
+  await expect(domain.getByTestId("domain-subdomain")).toHaveCount(0);
+  await expect(domain.getByTestId("domain-save")).toHaveCount(0);
 });
 
-test("Dan moves a shop to Dan Pro: its features unlock, still Coming soon, and back to Basic locks them again", async ({ page, request }) => {
+test("Dan moves a shop to Dan Pro: its features unlock, its own address can be switched on, and back to Basic locks them again", async ({ page, request }) => {
   test.setTimeout(240_000);
   const shop = await makeCloudShop(request, "plans", { acceptDeal: false });
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -70,9 +81,24 @@ test("Dan moves a shop to Dan Pro: its features unlock, still Coming soon, and b
   await card(page, "FEE_DISCOUNT").getByRole("button").click();
   await expect(card(page, "FEE_DISCOUNT").getByTestId("pro-note")).toHaveText("Included in your plan. Coming soon.");
 
+  // On Pro, the owner switches on the shop's own address and makes it the main one (DAN-121).
+  await openSettings(page, "domain");
+  const domain = page.getByTestId("domain-settings").filter({ visible: true });
+  await expect(domain).toHaveAttribute("data-unlocked", "true");
+  await domain.getByTestId("domain-subdomain").click();
+  await domain.getByTestId("domain-main-subdomain").check();
+  await domain.getByTestId("domain-save").click();
+  await expect(domain.getByTestId("domain-saved")).toContainText(`${shop.address}.`);
+
+  await openSettings(page, "subscription");
   cloudCommand(["shop", "plan", shop.address, "basic"]);
   await expect(async () => {
     await page.reload();
     await expect(page.getByTestId("plan-name").filter({ visible: true })).toHaveText("Dan Basic", { timeout: 3000 });
   }).toPass({ timeout: 90_000, intervals: [5_000] });
+  // Back on Basic, it is locked again; what the owner set is kept for Pro.
+  await openSettings(page, "domain");
+  await expect(domain).toHaveAttribute("data-unlocked", "false");
+  await expect(domain.getByTestId("domain-pro-kept")).toHaveText("Your own address settings are kept. They come back when your shop is on Dan Pro.");
+  await expect(domain.getByTestId("domain-save")).toHaveCount(0);
 });

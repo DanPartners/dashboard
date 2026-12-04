@@ -8,9 +8,9 @@ The owner signs in to their shop in the **Dan cloud**. Anyone can **try a demo s
 
 ![Try a demo shop: the Dan cloud's demo shops, each with its ordering page](docs/screenshots/demos.png)
 
-![A demo shop's board as its visitor sees it, with its sample orders](docs/screenshots/visitor.png)
+![A demo shop's board as its visitor sees it, with its sample orders, at 1536px wide](docs/screenshots/visitor.png)
 
-![Orders on the counter](docs/screenshots/orders.png)
+![Orders on the counter at 1536px wide: To pay and Paid side by side in New](docs/screenshots/orders.png)
 
 ![Orders as a list](docs/screenshots/orders-list.png)
 
@@ -59,7 +59,7 @@ The in-browser Golden Dragon (its mock server, seed and **Reset demo**) is gone 
 
 ## Accounts in the Dan cloud
 
-A business joins in the [Dan cloud](https://github.com/DanPartners/cloud), with no machine to set up. The dashboard talks to the cloud's one address for everything (`NEXT_PUBLIC_DAN_CLOUD_URL` at build time; `https://cloud.dan.partners` when unset; DAN-43): GraphQL at `/graphql`, live updates at `/graphql/ws`, item photos sent to `/photos/{id}` and shown from `/shops/<address name>/images/...` (DAN-45). A sign-in's token is for one shop, and the cloud sends every request carrying it to that shop's own API. The sign-in also gives the shop's main address (`shopAddress`: `https://order.dan.partners/<shop>`, `https://<shop>.dan.partners` or one of its own domains), for its table QR codes ([`src/lib/cloud.ts`](src/lib/cloud.ts)). **Settings, Domain** (owner, cloud only; [`src/lib/domain.ts`](src/lib/domain.ts)) shows the always-on path address, switches the free subdomain on or off, lists the shop's own domains (Dan adds those) and picks the main address; saving, and opening the page, update the session's `shopAddress` to the cloud's `mainAddress`. Uber Direct is parked (DAN-89): the dashboard books no couriers and has no Uber settings.
+A business joins in the [Dan cloud](https://github.com/DanPartners/cloud), with no machine to set up. The dashboard talks to the cloud's one address for everything (`NEXT_PUBLIC_DAN_CLOUD_URL` at build time; `https://cloud.dan.partners` when unset; DAN-43): GraphQL at `/graphql`, live updates at `/graphql/ws`, item photos sent to `/photos/{id}` and shown from `/shops/<address name>/images/...` (DAN-45). A sign-in's token is for one shop, and the cloud sends every request carrying it to that shop's own API. The sign-in also gives the shop's main address (`shopAddress`: `https://order.dan.partners/<shop>`, `https://<shop>.dan.partners` or one of its own domains), for its table QR codes ([`src/lib/cloud.ts`](src/lib/cloud.ts)). **Settings, Domain** (owner, cloud only; [`src/lib/domain.ts`](src/lib/domain.ts)) shows the always-on path address, switches the free subdomain on or off, lists the shop's own domains (Dan adds those) and picks the main address; saving, and opening the page, update the session's `shopAddress` to the cloud's `mainAddress`. The shop's own address (its subdomain and its own domains) is part of Dan Pro (RK, 3 Dec 2026, DAN-121): on Dan Basic the cloud says so (`unlocked: false`), and the page shows only the always-on address and a locked "Your own address" section with nothing to save; settings already stored are kept and come back on Pro. Demo shops keep their own address whatever their plan. Uber Direct is parked (DAN-89): the dashboard books no couriers and has no Uber settings.
 
 - **Waiting list.** The first page takes an email (`joinWaitlist`). The answer is the same whoever asks.
 - **Invite.** Dan picks people from the list and sends each a one-time link by hand (`dan-cloud waitlist invite <email>`): `/join#<token>`. The page takes the token out of the address bar, then asks for a name, a password (at least 10 characters), the shop's name, and its address name (checked as it is typed). The shop is made and the owner is signed in, on the guided setup. Every shop starts the same (DAN-93): no business type, the same words (Menu, Item, Items), and an empty menu.
@@ -157,7 +157,7 @@ Things to know when running them:
 - Each spec makes its own shops, so the specs run in any order and a failed run leaves nothing in the way of the next. They also publish stand-in terms (`e2e-1`), which become the terms in force for every shop in that database: never point them at a cloud with shops in service.
 - `e2e/global-setup.ts` publishes the stand-in terms once, before any spec, so a spec that joins a shop through the screens meets them while joining, never halfway through.
 - Shared steps live in `e2e/create-order.ts` (open New order, place an order by saying whether it is paid, go back to the orders), `e2e/cloud-join.ts` (join a new shop through the screens and pass the guided setup), `e2e/cloud-shop.ts` (a shop of its own made by calls, its owner or a demo's visitor signed in, customers' and counter orders) and `e2e/settings.ts`.
-- `e2e/shots.spec.ts` and the first test in `e2e/options.spec.ts` write the pictures in `docs/screenshots/` each time they run: the owner's screens on a shop of their own named Golden Dragon, with that demo's whole menu (`goldenDragonMenu` in `e2e/cloud-shop.ts`), and the demo picker and a visitor's board on the cloud's demo shops. Keep the new pictures only when a screen has changed.
+- `e2e/shots.spec.ts` and the first test in `e2e/options.spec.ts` write the pictures in `docs/screenshots/` each time they run: the owner's screens on a shop of their own named Golden Dragon, with that demo's whole menu (`goldenDragonMenu` in `e2e/cloud-shop.ts`), and the demo picker and a visitor's board on the cloud's demo shops. The spec turns on reduced motion and waits until nothing is moving before each picture, so no screen is caught mid-fade; the two boards (`visitor.png`, `orders.png`) are taken at 1536px wide, where To pay and Paid sit side by side and every order is in view (DAN-121). Keep the new pictures only when a screen has changed.
 - `e2e/printing.spec.ts` stands in for the print dialog, which a test cannot drive: each page's `window.print` writes down the ticket that was on the paper.
 
 What some of them cover:
@@ -193,7 +193,7 @@ What some of them cover:
 
 Every shop is on a plan (RK, 2 Dec 2026, DAN-109): **Dan Basic**, which every shop is on today, or **Dan Pro**, a subscription that unlocks every Pro feature at once. The Dan cloud keeps the plan and Dan sets it by hand (the admin app, or `dan-cloud shop plan`) until Pro has a price. The dashboard reads it from the owner's API (`plan`; [`src/lib/plans.ts`](src/lib/plans.ts)); a cloud from before plans counts as Basic.
 
-None of Pro's features is built yet. Each shows where it will live ([`src/components/pro-feature.tsx`](src/components/pro-feature.tsx)): with a lock on Basic, and "Coming soon" on either plan, until its own ticket builds it and the cloud says it is built.
+One Pro feature is built: the shop's own address, its subdomain and its own domains (RK, 3 Dec 2026, DAN-121). On Basic, Settings, Domain shows it locked with "Part of Dan Pro. Ask Dan to move your shop to Pro." and nothing to save; on Pro it works as before. Every other Pro feature shows where it will live ([`src/components/pro-feature.tsx`](src/components/pro-feature.tsx)): with a lock on Basic, and "Coming soon" on either plan, until its own ticket builds it and the cloud says it is built.
 
 | Pro feature | Where it shows |
 |---|---|
@@ -204,6 +204,7 @@ None of Pro's features is built yet. Each shows where it will live ([`src/compon
 | Your own page content | Settings, Shop, Your ordering site |
 | Scheduled orders | Settings, Ordering |
 | A lower card fee | Settings, Subscription, under "Your plan" |
+| Your own address (built) | Settings, Domain: the subdomain and the shop's own domains |
 
 A tap on one says "Part of Dan Pro. Coming soon." on Basic, and "Included in your plan. Coming soon." on Pro. Settings, Subscription names the plan. No price is shown: Pro's is undecided.
 

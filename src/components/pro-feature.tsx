@@ -10,7 +10,8 @@ import { PageTitle, Pill } from "./ui";
 /**
  * Dan Pro's features where they will live (RK, 2 Dec 2026, DAN-109): on Dan
  * Basic each is locked and "Coming soon"; on Dan Pro, "Coming soon" without
- * the lock, until it is built. None is built yet. The plan is the cloud's.
+ * the lock, until it is built. The plan is the cloud's. The shop's own
+ * address is built (DAN-121): Settings, Domain shows it locked on Basic.
  */
 
 const WORDS: Record<ProFeature, { title: CopyKey; body: CopyKey }> = {
@@ -22,6 +23,7 @@ const WORDS: Record<ProFeature, { title: CopyKey; body: CopyKey }> = {
   PROMO_CODES: { title: "proPromoCodes", body: "proPromoCodesBody" },
   SCHEDULED_ORDERS: { title: "proScheduledOrders", body: "proScheduledOrdersBody" },
   FEE_DISCOUNT: { title: "proFeeDiscount", body: "proFeeDiscountBody" },
+  OWN_ADDRESS: { title: "proOwnAddress", body: "proOwnAddressBody" },
 };
 
 /** The last plan read, per sign-in, so a page does not flash its locks each time it opens. */

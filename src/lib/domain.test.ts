@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bareDomain, followMainAddress, isValidMain, mainAfterSubdomain, mainChoices, sameAddress } from "./domain";
+import { bareDomain, followMainAddress, isValidMain, mainAfterSubdomain, mainChoices, ownAddressUnlocked, sameAddress } from "./domain";
 import type { Session } from "./types";
 
 const addresses = {
@@ -70,5 +70,13 @@ describe("the session follows the main address", () => {
   it("has nothing to do when it is already the main address, or signed out", () => {
     expect(followMainAddress({ session: session({ shopAddress: "https://order.dan.partners/goldendragon/" }), orderingAddress: null }, main)).toBeNull();
     expect(followMainAddress({ session: null, orderingAddress: null }, main)).toBeNull();
+  });
+});
+
+describe("own addresses on Dan Pro (DAN-121)", () => {
+  it("are locked only when the cloud says so; a cloud from before plans allowed them", () => {
+    expect(ownAddressUnlocked({ unlocked: false })).toBe(false);
+    expect(ownAddressUnlocked({ unlocked: true })).toBe(true);
+    expect(ownAddressUnlocked({})).toBe(true);
   });
 });

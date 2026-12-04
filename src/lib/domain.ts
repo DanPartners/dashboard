@@ -8,10 +8,17 @@ import type { Persisted } from "./storage";
 export type ShopAddresses = {
   /** https://order.dan.partners/<shop>. Always works. */
   pathAddress: string;
-  /** https://<shop>.dan.partners. Works only while `subdomain` is true. */
+  /** https://<shop>.dan.partners. Works only while `subdomain` and `unlocked` are true. */
   subdomainAddress: string;
+  /** The owner switched it on. Kept on Dan Basic, so it comes back with Pro. */
   subdomain: boolean;
-  /** The shop's own live domains, as https:// addresses. */
+  /**
+   * The shop's own addresses work (RK, 3 Dec 2026, DAN-121): its plan is Dan
+   * Pro, or it is a demo. When false, only `pathAddress` works and nothing
+   * else can be switched on. Missing from a cloud from before: as true.
+   */
+  unlocked?: boolean;
+  /** The shop's own domains, which Dan sets up, as https:// addresses. They work while `unlocked`. */
   domains: string[];
   /** "order", "subdomain", or one of the domains, bare (order.goldendragon.co.uk). */
   main: string;
@@ -19,7 +26,12 @@ export type ShopAddresses = {
   mainAddress: string;
 };
 
-const ADDRESSES = "pathAddress subdomainAddress subdomain domains main mainAddress";
+const ADDRESSES = "pathAddress subdomainAddress subdomain unlocked domains main mainAddress";
+
+/** Whether the shop's own addresses work: Dan Pro, or a demo (DAN-121). A cloud from before plans said nothing, and allowed them. */
+export function ownAddressUnlocked(addresses: Pick<ShopAddresses, "unlocked">): boolean {
+  return addresses.unlocked !== false;
+}
 
 export async function getAddresses(cloudUrl: string, token: string): Promise<ShopAddresses> {
   return (await graphql<{ addresses: ShopAddresses }>(cloudUrl, `query { addresses { ${ADDRESSES} } }`, {}, { token })).addresses;

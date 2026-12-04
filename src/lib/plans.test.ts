@@ -25,3 +25,12 @@ describe("plans (DAN-109)", () => {
     expect(readPlan(undefined)).toEqual(BASIC_PLAN);
   });
 });
+
+describe("the shop's own address (DAN-121)", () => {
+  it("is open on Dan Pro once built, and locked on Basic", () => {
+    const pro = readPlan({ plan: "PRO", features: [{ feature: "OWN_ADDRESS", unlocked: true, built: true }] });
+    expect(featureState(pro, "OWN_ADDRESS")).toBe("open");
+    const basic = readPlan({ plan: "BASIC", features: [{ feature: "OWN_ADDRESS", unlocked: false, built: true }] });
+    expect(featureState(basic, "OWN_ADDRESS")).toBe("locked");
+  });
+});
