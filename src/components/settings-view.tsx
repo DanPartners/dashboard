@@ -8,6 +8,7 @@ import { SETUP_ROUTE } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
 import { useSetupPending } from "@/lib/use-setup";
 import { usePaymentsStatus } from "./payments-view";
+import { usePlan } from "./pro-feature";
 import { BrandSection } from "./brand-section";
 import { ShopDetailsSection } from "./shop-settings-section";
 import { ConstraintsSection } from "./constraints-section";
@@ -32,6 +33,7 @@ export function SettingsIndex() {
       <PageTitle title={t("settingsTitle")} gloss={locale === "zh-Hant" ? "Settings" : "設定"} />
       <p className="-mt-2 mb-6 text-ink-soft">{t("settingsLede")}</p>
       <VisitorNote className="mb-6" />
+      {visitor ? null : <ProNote />}
       {setupPending ? (
         <Link
           href={SETUP_ROUTE}
@@ -67,6 +69,28 @@ export function SettingsIndex() {
         ))}
       </ul>
     </div>
+  );
+}
+
+/**
+ * One line on Dan Pro at the top of Settings (RK, 4 Dec 2026, DAN-123),
+ * leading to Subscription: on Basic what Pro adds, on Pro where the own
+ * address is. Not for a demo's visitor, who has no plan to change.
+ */
+function ProNote() {
+  const { t } = useI18n();
+  const plan = usePlan();
+  const pro = plan.plan === "PRO";
+  return (
+    <Link
+      href={settingsRoute("subscription")}
+      className="mb-6 flex min-h-control items-center gap-3 rounded-row border border-rule px-3 py-2 type-hint transition-colors duration-150 hover:bg-tint-1"
+      data-testid="settings-pro-note"
+      data-plan={plan.plan}
+    >
+      <span className="min-w-0 flex-1">{t(pro ? "settingsProNotePro" : "settingsProNoteBasic")}</span>
+      <ChevronRight className="size-4 shrink-0 text-ink-soft" aria-hidden />
+    </Link>
   );
 }
 

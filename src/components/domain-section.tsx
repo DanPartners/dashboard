@@ -5,6 +5,7 @@ import { getAddresses, followMainAddress, isValidMain, mainAfterSubdomain, mainC
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { getSnapshot, writePersisted } from "@/lib/storage";
+import { OwnDomains } from "./own-domains";
 import { LockIcon } from "./pro-feature";
 import { Button, Switch } from "./ui";
 
@@ -16,8 +17,8 @@ function adoptMain(addresses: ShopAddresses) {
 
 /**
  * Settings, Domain (with the Dan cloud): the shop's always-on address, its
- * own <shop>.dan.partners, the shop's own domains (Dan adds those), and
- * which address is the main one. QR codes and links use the main address.
+ * own <shop>.dan.partners, which address is the main one, and the shop's own
+ * domains, which the owner adds and Dan connects (DAN-123). QR codes and links use the main address.
  * Own addresses are part of Dan Pro (RK, 3 Dec 2026, DAN-121): on Basic only
  * the always-on address shows, with the rest locked and nothing to save.
  */
@@ -116,6 +117,17 @@ export function DomainSettings() {
     copyTimer.current = setTimeout(() => setCopied(null), 3000);
   }
 
+  /**
+   * After the owner adds, checks or removes an own domain: the cloud's
+   * addresses, keeping what the owner changed but has not saved. A main
+   * address that is no longer there (a removed domain) is the cloud's again.
+   */
+  function ownDomainsChanged(next: ShopAddresses) {
+    setAddresses(next);
+    setMain((current) => (isValidMain(current, mainChoices(next, subdomain)) ? current : isValidMain(next.main, mainChoices(next, subdomain)) ? next.main : "order"));
+    adoptMain(next);
+  }
+
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (!cloudUrl || !cloudToken || !addresses) return;
@@ -185,7 +197,8 @@ export function DomainSettings() {
   }
 
   return (
-    <form onSubmit={save} className="max-w-read space-y-section" data-testid="domain-settings" data-unlocked="true" aria-busy={busy}>
+    <div className="max-w-read space-y-section" data-testid="domain-settings" data-unlocked="true">
+    <form onSubmit={save} className="space-y-section" aria-busy={busy}>
       <p className="max-w-form text-ink-soft">{t("domainLede")}</p>
 
       {always}
@@ -205,22 +218,6 @@ export function DomainSettings() {
           onClick={toggleSubdomain}
         />
       </section>
-
-      {addresses.domains.length > 0 ? (
-        <section aria-labelledby="domain-own" className="space-y-2">
-          <h2 id="domain-own" className="type-section">
-            {t("domainOwnTitle")}
-          </h2>
-          <p className="text-ink-soft">{t("domainOwnLede")}</p>
-          <ul className="divide-y divide-rule border-y border-rule" data-testid="domain-own-list">
-            {addresses.domains.map((domain) => (
-              <li key={domain} className="py-3 break-all">
-                {domain}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
 
       <fieldset disabled={busy} className="m-0 min-w-0 space-y-2 border-0 p-0" data-testid="domain-main">
         <legend className="type-section">{t("domainMainTitle")}</legend>
@@ -264,5 +261,7 @@ export function DomainSettings() {
         </p>
       ) : null}
     </form>
+    <OwnDomains addresses={addresses} cloudUrl={cloudUrl!} cloudToken={cloudToken!} onChange={ownDomainsChanged} />
+    </div>
   );
 }

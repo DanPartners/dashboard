@@ -75,6 +75,8 @@ const ACTIONS: Record<string, CopyKey> = {
   shop_opened: "actShopOpened",
   shop_closed: "actShopClosed",
   shop_closed_unwatched: "actShopClosedUnwatched",
+  own_domain_added: "actOwnDomainAdded",
+  own_domain_removed: "actOwnDomainRemoved",
 };
 
 /**

@@ -1,5 +1,22 @@
-import { describe, expect, it } from "vitest";
-import { bareDomain, followMainAddress, isValidMain, mainAfterSubdomain, mainChoices, ownAddressUnlocked, sameAddress } from "./domain";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  addOwnDomain,
+  bareDomain,
+  canAddDomain,
+  checkOwnDomain,
+  domainInput,
+  followMainAddress,
+  foundWords,
+  isValidMain,
+  mainAfterSubdomain,
+  mainChoices,
+  ownAddressUnlocked,
+  ownDomainsInUse,
+  removeOwnDomain,
+  sameAddress,
+  type DomainRequest,
+} from "./domain";
+import { copyFor, messageForError, type CopyKey } from "./i18n";
 import type { Session } from "./types";
 
 const addresses = {
@@ -78,5 +95,82 @@ describe("own addresses on Dan Pro (DAN-121)", () => {
     expect(ownAddressUnlocked({ unlocked: false })).toBe(false);
     expect(ownAddressUnlocked({ unlocked: true })).toBe(true);
     expect(ownAddressUnlocked({})).toBe(true);
+  });
+});
+
+describe("the owner's own domains (DAN-123)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const waiting: DomainRequest = {
+    domain: "order.goldendragon.co.uk",
+    status: "waiting",
+    recordType: "CNAME",
+    recordName: "order",
+    recordValue: "b9873fdfead3f38d.vercel-dns-017.com",
+    provider: "Cloudflare",
+    nameserver: "dina.ns.cloudflare.com",
+    found: "no_record",
+    foundValue: null,
+    checkedAt: "2026-12-04T10:00:00Z",
+    requestedAt: "2026-12-04T09:58:00Z",
+    reason: null,
+  };
+
+  it("tidies what the owner types into a bare domain, and leaves the rest to the cloud", () => {
+    expect(domainInput("  https://Order.GoldenDragon.co.uk/menu?x=1 ")).toBe("order.goldendragon.co.uk");
+    expect(domainInput("goldendragon.co.uk.")).toBe("goldendragon.co.uk");
+    expect(domainInput("http://")).toBe("");
+    expect(domainInput("   ")).toBe("");
+  });
+
+  it("counts connected and waiting domains against the shop's three", () => {
+    const addresses = { domains: ["https://a.example"], requests: [waiting], maxDomains: 3 };
+    expect(ownDomainsInUse(addresses)).toBe(2);
+    expect(canAddDomain(addresses)).toBe(true);
+    expect(canAddDomain({ ...addresses, requests: [waiting, { ...waiting, domain: "b.example" }] })).toBe(false);
+  });
+
+  it("says what the last DNS check found, in English and Chinese", () => {
+    const en = (key: CopyKey) => copyFor("en", key);
+    const zh = (key: CopyKey) => copyFor("zh-Hant", key);
+    expect(foundWords(waiting, en)).toContain("not there yet");
+    expect(foundWords({ ...waiting, found: "elsewhere", foundValue: "shops.wix.com" }, en)).toBe("The domain points at shops.wix.com, not Dan. Change the record to the value above.");
+    expect(foundWords({ ...waiting, found: "not_registered" }, en)).toContain("not seem to be registered");
+    expect(foundWords({ ...waiting, found: "unreachable" }, en)).toContain("try again");
+    expect(foundWords({ ...waiting, found: null }, en)).toBe("");
+    expect(foundWords({ ...waiting, checkedAt: null }, en)).toBe("Not checked yet.");
+    expect(foundWords({ ...waiting, found: "elsewhere", foundValue: "1.2.3.4" }, zh)).toContain("1.2.3.4");
+  });
+
+  it("names the cloud's refusals in the owner's words", () => {
+    const en = (key: CopyKey) => copyFor("en", key);
+    expect(messageForError("bad_domain", en)).toContain("order.yourshop.co.uk");
+    expect(messageForError("domain_taken", en)).toContain("Another shop");
+    expect(messageForError("too_many_domains", en)).toContain("3 domains");
+    expect(messageForError("not_in_plan", en)).toContain("Dan Pro");
+  });
+
+  it("adds, checks and removes a domain at the cloud with the owner's token, and answers the addresses", async () => {
+    const asked: { query: string; variables: Record<string, unknown> }[] = [];
+    const addresses = { pathAddress: "p", subdomainAddress: "s", subdomain: false, unlocked: true, domains: [], requests: [waiting], maxDomains: 3, main: "order", mainAddress: "p" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        expect(url).toBe("https://cloud.example/graphql");
+        expect((init.headers as Record<string, string>).authorization).toBe("Bearer owner-token");
+        const body = JSON.parse(String(init.body)) as { query: string; variables: Record<string, unknown> };
+        asked.push(body);
+        const name = body.query.match(/(addOwnDomain|checkOwnDomain|removeOwnDomain)/)![1];
+        return new Response(JSON.stringify({ data: { [name]: addresses } }), { status: 200 });
+      }),
+    );
+    await expect(addOwnDomain("https://cloud.example", "owner-token", "order.goldendragon.co.uk")).resolves.toEqual(addresses);
+    await checkOwnDomain("https://cloud.example", "owner-token", "order.goldendragon.co.uk");
+    await removeOwnDomain("https://cloud.example", "owner-token", "order.goldendragon.co.uk");
+    expect(asked.map((a) => a.variables)).toEqual([{ d: "order.goldendragon.co.uk" }, { d: "order.goldendragon.co.uk" }, { d: "order.goldendragon.co.uk" }]);
+    for (const a of asked) {
+      expect(a.query).toContain("requests { domain status recordType recordName recordValue provider nameserver found foundValue checkedAt requestedAt reason }");
+      expect(a.query).toContain("maxDomains");
+    }
   });
 });
