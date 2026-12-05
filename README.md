@@ -271,7 +271,7 @@ Decided 27 Nov 2026 (RK), built in DAN-33. Every setting of the shop in one plac
 
 ### The corner, and no header
 
-There is no header (DAN-78): a phone taking orders needs the row. The top right corner of every screen holds three things: the Dan cloud's light (nothing to tap; on a phone the light alone, with its words for a screen reader), the lock that opens Focus mode, and **Full screen**. Full screen is the browser's own and needs a tap. An iPhone has none for web pages, so the button says how to get the same: Share, then Add to Home Screen. Opened from the home screen, the button is not shown. The shop's name and the clock are in the side menu, and on a phone the shop's name is under **More**. Page titles keep clear of the corner through the `--corner` variable the shell sets ([`src/components/corner-tools.tsx`](src/components/corner-tools.tsx)).
+There is no header (DAN-78): a phone taking orders needs the row. The top right corner of every screen holds two things: the Dan cloud's light (nothing to tap; on a phone the light alone, with its words for a screen reader), and the lock that opens Focus mode. The shop's name and the clock are in the side menu, and on a phone the shop's name is under **More**. Page titles keep clear of the corner through the `--corner` variable the shell sets ([`src/components/corner-tools.tsx`](src/components/corner-tools.tsx)).
 
 Controls are 44 pixels high everywhere, with 16 pixel text, so a phone shows more of the page. The bar at the bottom of a phone is 48.
 
@@ -285,13 +285,13 @@ A phone keeps one section a page: the items as a list, then the bill. Which of t
 
 ### Focus mode
 
-**Focus mode** locks a tablet to one job: **New order** or the **Orders board**. Locked to New order, the tablet shows New order; locked to the Orders board, it shows the board, not the list. Anyone signed in can turn it on (the lock in the top right corner). The tablet goes full screen with no menu, a line at the top says what it is locked to ("Focus mode on: Orders board · Hold the lock 3 seconds to exit"), and any other address sends it back. Each ticket on the board starts with the table, where it has one.
+**Focus mode** locks a tablet to one job: **New order** or the **Orders board**. Locked to New order, the tablet shows New order; locked to the Orders board, it shows the board, not the list. Anyone signed in can turn it on (the lock in the top right corner). There is no menu, a line at the top says what it is locked to ("Focus mode on: Orders board · Hold the lock 3 seconds to exit"), and any other address sends it back. Each ticket on the board starts with the table, where it has one.
 
 - **To leave:** hold the lock in the top right corner for 3 seconds. A tap only says to hold it. It stops accidents; it is not a security lock.
-- The lock is saved on the tablet, so a reload stays locked. Browsers need a tap to go full screen again: a Full screen button shows until then. iPhones have no full screen for web pages; the simplified screen still applies.
+- The lock is saved on the tablet, so a reload stays locked.
 - A tablet locked before DAN-93 to the kitchen, the pass or any view opens locked to the Orders board.
 - Signing out unlocks the tablet.
-- **Made for touch.** After a status button is tapped, the board ignores action taps for 0.7 seconds ([`src/lib/tap-guard.ts`](src/lib/tap-guard.ts)): the next step's button lands in the same spot, and a finished ticket slides the next one under the finger, so a double tap must count once. Locked screens have no pull-to-refresh or bounce (a reload leaves full screen) and no text selection or copy menu on a long press; New order's fields still type. Buttons visibly press. Every control on the board and New order is at least 44 by 44 pixels. Pinch zoom stays on, for anyone who needs it larger.
+- **Made for touch.** After a status button is tapped, the board ignores action taps for 0.7 seconds ([`src/lib/tap-guard.ts`](src/lib/tap-guard.ts)): the next step's button lands in the same spot, and a finished ticket slides the next one under the finger, so a double tap must count once. Locked screens have no pull-to-refresh or bounce and no text selection or copy menu on a long press; New order's fields still type. Buttons visibly press. Every control on the board and New order is at least 44 by 44 pixels. Pinch zoom stays on, for anyone who needs it larger.
 - Logic in [`src/lib/focus.ts`](src/lib/focus.ts).
 
 UI copy is English, with Chinese beside the labels a shop already says. The language control switches the chrome to Traditional Chinese (`zh-Hant`). Strings live in [`src/lib/i18n.ts`](src/lib/i18n.ts), with the shop's words written in: Menu, Item, Items (餐牌, 項目; DAN-93). There is no Words editor. Item names are data, not chrome, and both languages are always stored on the menu.

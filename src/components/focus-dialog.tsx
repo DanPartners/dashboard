@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { enterFullscreen, focusRoute, type Focus } from "@/lib/focus";
+import { focusRoute, type Focus } from "@/lib/focus";
 import { useI18n } from "@/lib/i18n";
 import { writePersisted } from "@/lib/storage";
 import { Dialog } from "./ui";
@@ -17,8 +17,6 @@ export function FocusDialog({ open, onClose }: { open: boolean; onClose: () => v
   const visitor = useVisitor();
 
   const lock = (focus: Focus) => {
-    // Full screen needs this tap; asked before anything else happens.
-    enterFullscreen();
     writePersisted({ focus });
     onClose();
     router.replace(focusRoute(focus));
