@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyFlow, FLOW_CARDS, getShopFlow, isOrderFlow, ORDER_FLOWS } from "./flows";
+import { applyShopType, eatsIn, getShopType, homeRoute, isShopType, kindOf, SHOP_TYPES, tableFeatures, TYPE_CARDS } from "./flows";
+import { orderKinds } from "./create-order";
 
 type Call = { url: string; query: string; variables: Record<string, unknown>; auth: string | null };
 
@@ -15,36 +16,65 @@ function cloud(...replies: { data?: unknown; errors?: { message: string; extensi
   return { calls, restore: () => (globalThis.fetch = original) };
 }
 
-describe("the ways of serving a new owner picks from", () => {
-  it("are collection or table service, collection first (DAN-89), and nothing else (DAN-93)", () => {
-    expect(FLOW_CARDS.map((card) => card.flow)).toEqual(["takeaway", "table_service"]);
-    expect([...ORDER_FLOWS].sort()).toEqual(["table_service", "takeaway"]);
-    expect(isOrderFlow("takeaway")).toBe(true);
-    expect(isOrderFlow("table_service")).toBe(true);
-    // The business types and the other flows are gone.
-    for (const old of ["restaurant", "online_shop", "pay_at_table", "takeaway_with_delivery"]) expect(isOrderFlow(old)).toBe(false);
+const tables = { table: true };
+const noTables = { table: false };
+
+describe("the kinds of shop (DAN-143)", () => {
+  it("are a takeaway, a cafe and a restaurant, in that order, and nothing else", () => {
+    expect(TYPE_CARDS.map((card) => card.type)).toEqual(["takeaway", "cafe", "restaurant"]);
+    expect([...SHOP_TYPES]).toEqual(["takeaway", "cafe", "restaurant"]);
+    for (const type of SHOP_TYPES) expect(isShopType(type)).toBe(true);
+    // The ways of serving from before are not kinds of shop.
+    for (const old of ["table_service", "online_shop", "pay_at_table", "food_truck", null, 3]) expect(isShopType(old)).toBe(false);
   });
 
-  it("reads the flow picked, and nothing for a shop from before or a name it does not know", async () => {
-    const stand = cloud({ data: { shopFlow: "takeaway" } }, { data: { shopFlow: null } }, { data: { shopFlow: "pay_at_table" } });
+  it("count a shop that has not picked, or a cloud from before, by what it offers", () => {
+    expect(kindOf("cafe", tables)).toBe("cafe");
+    expect(kindOf("takeaway", tables)).toBe("takeaway");
+    expect(kindOf(null, tables)).toBe("restaurant");
+    expect(kindOf(undefined, noTables)).toBe("takeaway");
+  });
+
+  it("open every kind on the orders board until there is a table map (DAN-81)", () => {
+    for (const type of SHOP_TYPES) expect(homeRoute(type)).toBe("/shop/orders");
+  });
+
+  it("give New order eat in or takeaway for a cafe and a restaurant, collection for a takeaway", () => {
+    expect(orderKinds(eatsIn("takeaway", noTables))).toEqual(["collection"]);
+    // A cafe eats in at the counter, with no table codes.
+    expect(orderKinds(eatsIn("cafe", noTables))).toEqual(["eat_in", "collection"]);
+    expect(orderKinds(eatsIn("restaurant", tables))).toEqual(["eat_in", "collection"]);
+    expect(orderKinds(eatsIn("restaurant", noTables))).toEqual(["eat_in", "collection"]);
+    // A takeaway that switched table service on takes table orders too.
+    expect(orderKinds(eatsIn("takeaway", tables))).toEqual(["eat_in", "collection"]);
+  });
+
+  it("show the table features only with table service on", () => {
+    expect(tableFeatures(tables)).toBe(true);
+    expect(tableFeatures(noTables)).toBe(false);
+  });
+
+  it("read the kind picked, and nothing for a shop that has not picked or a name it does not know", async () => {
+    const stand = cloud({ data: { shopType: "cafe" } }, { data: { shopType: null } }, { data: { shopType: "food_truck" } });
     try {
-      expect(await getShopFlow("https://cloud.test", "tok")).toBe("takeaway");
-      expect(await getShopFlow("https://cloud.test", "tok")).toBeNull();
-      expect(await getShopFlow("https://cloud.test", "tok")).toBeNull();
+      expect(await getShopType("https://cloud.test", "tok")).toBe("cafe");
+      expect(await getShopType("https://cloud.test", "tok")).toBeNull();
+      expect(await getShopType("https://cloud.test", "tok")).toBeNull();
       expect(stand.calls[0].auth).toBe("Bearer tok");
+      expect(stand.calls[0].query).toContain("shopType");
     } finally {
       stand.restore();
     }
   });
 
-  it("applies a flow by the cloud's name and gives back the settings it set", async () => {
+  it("apply a kind by the cloud's name and give back the settings it started", async () => {
     const pay = { inPerson: false, card: true, bankTransfer: false };
-    const stand = cloud({ data: { applyFlow: { settings: { stripe: true, payments: { table: pay, collection: pay, delivery: pay } } } } });
+    const stand = cloud({ data: { applyShopType: { settings: { stripe: true, table: true, collection: true, payments: { table: pay, collection: pay, delivery: pay } } } } });
     try {
-      const set = await applyFlow("https://cloud.test", "tok", "table_service");
+      const set = await applyShopType("https://cloud.test", "tok", "restaurant");
       expect(set.stripe).toBe(true);
-      expect(stand.calls[0].variables).toEqual({ f: "table_service" });
-      expect(stand.calls[0].query).toContain("applyFlow(flow: $f)");
+      expect(stand.calls[0].variables).toEqual({ t: "restaurant" });
+      expect(stand.calls[0].query).toContain("applyShopType(type: $t)");
       expect(stand.calls[0].query).toContain("payments { table { inPerson card bankTransfer }");
     } finally {
       stand.restore();

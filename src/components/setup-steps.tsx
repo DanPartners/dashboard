@@ -14,10 +14,11 @@ import { ChoiceRow, StepFrame, type SetupFlow } from "./setup-frame";
 import { WayPaymentsFields } from "./way-payments";
 
 /**
- * Step 3: delivery beside the way of serving, and how each way is paid, as
- * the way picked in step 1 set them, for the owner to change. Step 1 asks
- * collection or table service, so this step does not ask it again. It saves
- * the same ordering settings as Settings, Ordering (same checks, same method).
+ * Step 3: how customers get their order (collection, table service and
+ * delivery, each on alone or together, DAN-143) and how each way is paid, as
+ * the kind of shop picked in step 1 started them, for the owner to change.
+ * It saves the same ordering settings as Settings, Ordering (same checks,
+ * same method).
  */
 export function OrderingStep({ flow }: { flow: SetupFlow }) {
   const { t } = useI18n();
@@ -47,7 +48,7 @@ export function OrderingStep({ flow }: { flow: SetupFlow }) {
   return (
     <StepFrame step="ordering" title={t("setupOrderingTitle")} lede={t("setupOrderingLede")} flow={flow} onContinue={() => void save()} form>
       <fieldset className="space-y-2">
-        <legend className="mb-2 type-sub">{t("wayDelivery")}</legend>
+        <legend className="mb-2 type-sub">{t("serviceTitle")}</legend>
         {rows(ORDER_ROWS)}
         {settings.delivery ? (
           <div className="pt-2">

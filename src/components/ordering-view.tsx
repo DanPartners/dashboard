@@ -4,7 +4,8 @@ import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
-import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings } from "@/lib/ordering";
+import { kindOf, TYPE_CARDS } from "@/lib/flows";
+import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings, type ShopType } from "@/lib/ordering";
 import { useShop } from "@/lib/shop-context";
 import Link from "next/link";
 import { settingsRoute } from "@/lib/settings";
@@ -17,49 +18,80 @@ import { ProFeatureCard } from "./pro-feature";
 export type Flag = Exclude<keyof OrderingSettings, "deliveryFeePence" | "deliveryMinimumPence" | "payments">;
 
 /**
- * The switch beside the way of service: delivery by the shop's own driver.
- * Uber Direct is parked (DAN-89): Dan books no couriers. The till switch is
- * gone: New order is always there (DAN-91).
+ * How customers get their order: collection, table service and delivery by
+ * the shop's own driver, each a switch of its own, on alone or together
+ * (RK, 6 Dec 2026, DAN-143, in place of one of collection or table service,
+ * DAN-89). Uber Direct is parked (DAN-89): Dan books no couriers. The till
+ * switch is gone: New order is always there (DAN-91).
  */
 export const ORDER_ROWS: { key: Flag; label: CopyKey; hint: CopyKey }[] = [
+  { key: "collection", label: "serviceCollection", hint: "serviceCollectionHint" },
+  { key: "table", label: "serviceTable", hint: "serviceTableHint" },
   { key: "delivery", label: "methodDelivery", hint: "methodDeliveryHint" },
 ];
 
 /**
- * How customers get their order: collection or table service, one of them
- * (RK, 1 Dec 2026, DAN-89). Delivery is its own switch beside it.
+ * The kind of shop (DAN-143): a takeaway, a cafe or a restaurant. Saved at
+ * once, like open and closed. It sets where Dan opens and what New order
+ * offers, and nothing else: the switches below stay as they are (RK, 6 Dec
+ * 2026). A cloud from before the kind has none, so none is shown.
  */
-function ServiceChoice({ settings, onChange, idPrefix }: { settings: OrderingSettings; onChange: (service: "collection" | "table") => void; idPrefix: string }) {
+function KindOfShop() {
   const { t } = useI18n();
-  const options = [
-    { id: "collection" as const, label: t("serviceCollection"), hint: t("serviceCollectionHint"), on: settings.collection && !settings.table },
-    { id: "table" as const, label: t("serviceTable"), hint: t("serviceTableHint"), on: settings.table },
-  ];
+  const shop = useShop();
+  const ordering = shop.snapshot?.ordering;
+  const [busy, setBusy] = useState(false);
+  // The kind just picked, shown at once while it saves; back to the saved one if the save fails.
+  const [picked, setPicked] = useState<ShopType | null>(null);
+  const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
+  if (!ordering || ordering.shopType === undefined) return null;
+  const current = picked ?? kindOf(ordering.shopType, ordering.settings);
+  const pick = (type: ShopType) => {
+    if (type === ordering.shopType) return;
+    setPicked(type);
+    setBusy(true);
+    setMessage(null);
+    void shop
+      .setShopType(type)
+      .then(() => setMessage({ text: t("shopTypeSaved"), failed: false }))
+      .catch((error: unknown) => setMessage({ text: messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined), failed: true }))
+      .finally(() => {
+        setPicked(null);
+        setBusy(false);
+      });
+  };
   return (
-    <fieldset className="grid gap-3 sm:grid-cols-2" data-testid="service-choice" data-service={settings.table ? "table" : "collection"}>
-      <legend className="sr-only">{t("serviceTitle")}</legend>
-      {options.map((option) => (
-        <label
-          key={option.id}
-          className={`flex cursor-pointer flex-col rounded-panel border bg-paper-raised p-4 transition-[border-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${option.on ? "border-ink ring-1 ring-ink" : "border-rule hover:border-ink-soft"}`}
-          data-testid={`service-${option.id}`}
-        >
-          <span className="flex items-center gap-3 type-sub leading-tight">
-            <input type="radio" name={`${idPrefix}-service`} value={option.id} checked={option.on} onChange={() => onChange(option.id)} className="size-5 shrink-0" />
-            {option.label}
-          </span>
-          <span className="mt-2 block type-hint text-ink-soft">{option.hint}</span>
-        </label>
-      ))}
-    </fieldset>
+    <section aria-labelledby="ordering-type" className="mb-section" data-testid="shop-type" data-type={current}>
+      <h2 id="ordering-type" className="type-section">
+        {t("shopTypeTitle")}
+      </h2>
+      <p className="mt-1 mb-3 type-hint text-ink-soft">{t("shopTypeHint")}</p>
+      <div role="radiogroup" aria-labelledby="ordering-type" className="grid gap-3 md:grid-cols-3">
+        {TYPE_CARDS.map((option) => {
+          const on = current === option.type;
+          return (
+            <label
+              key={option.type}
+              className={`flex cursor-pointer flex-col rounded-panel border bg-paper-raised p-4 transition-[border-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${on ? "border-ink ring-1 ring-ink" : "border-rule hover:border-ink-soft"} ${busy ? "opacity-60" : ""}`}
+              data-testid={`shop-type-${option.type}`}
+            >
+              <span className="flex items-center gap-3 type-sub leading-tight">
+                <input type="radio" name="shop-type" value={option.type} checked={on} disabled={busy} onChange={() => pick(option.type)} className="size-5 shrink-0" />
+                {t(option.label)}
+              </span>
+              <span className="mt-2 block type-hint text-ink-soft">{t(option.hint)}</span>
+            </label>
+          );
+        })}
+      </div>
+      {message ? (
+        <p className={`mt-2 notice ${message.failed ? "text-accent-ink" : "border-ok"}`} role={message.failed ? "alert" : "status"} data-testid="shop-type-message">
+          {message.text}
+        </p>
+      ) : null}
+    </section>
   );
 }
-
-/** The settings with one way of service on and the other off. */
-function withService(settings: OrderingSettings, service: "collection" | "table"): OrderingSettings {
-  return normalised({ ...settings, payments: byWay(settings), table: service === "table", collection: service === "collection" });
-}
-
 
 /** The delivery fee and the minimum order, as pounds typed in two fields. */
 export function DeliveryFields({ fee, minimum, onFee, onMinimum }: { fee: string; minimum: string; onFee: (value: string) => void; onMinimum: (value: string) => void }) {
@@ -192,6 +224,9 @@ export function OrderingView() {
     <div className="max-w-list">
       <p className="mb-6 text-ink-soft">{t("orderingLede")}</p>
 
+      {/* The kind of shop (DAN-143): saved at once, and it changes the kind only. */}
+      <KindOfShop />
+
       {/* Open or closed: the same switch as under the shop's name (DAN-88). */}
       <div className="mb-section border-y border-rule py-3">
         <OpenSwitch place="settings" />
@@ -204,10 +239,10 @@ export function OrderingView() {
         <h2 id="ordering-methods" className="type-section">
           {t("serviceTitle")}
         </h2>
-        <div className="mt-2">
-          <ServiceChoice idPrefix="ordering" settings={settings} onChange={(service) => setSettings((current) => withService(current, service))} />
-        </div>
-        <ul className="mt-stack divide-y divide-rule border-y border-rule">{rows(ORDER_ROWS)}</ul>
+        <p className="mt-1 type-hint text-ink-soft">{t("serviceLede")}</p>
+        <ul className="mt-2 divide-y divide-rule border-y border-rule" data-testid="service-switches">
+          {rows(ORDER_ROWS)}
+        </ul>
         {delivering ? (
           <div className="mt-4">
             <DeliveryFields fee={fee} minimum={minimum} onFee={setFee} onMinimum={setMinimum} />

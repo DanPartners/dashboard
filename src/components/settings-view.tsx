@@ -2,6 +2,7 @@
 
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
+import { tableFeatures } from "@/lib/flows";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { SETTINGS_ROUTE, SETTINGS_SECTIONS, settingsRoute, stripeState, type IntegrationState, type SettingsSection } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
@@ -27,6 +28,8 @@ export function SettingsIndex() {
   // Until the guided setup is finished, a way back to it.
   const setupPending = useSetupPending();
   const visitor = useVisitor();
+  // A shop without table service has no table cards to print (DAN-143).
+  const tables = tableFeatures(useShop().snapshot?.ordering.settings ?? { table: false });
   const sections = visitor ? SETTINGS_SECTIONS.filter((section) => VISITOR_SECTIONS.includes(section.id)) : SETTINGS_SECTIONS;
   return (
     <div className="max-w-list" data-testid="settings-index">
@@ -61,7 +64,7 @@ export function SettingsIndex() {
                   <span className="type-sub leading-tight">{t(section.label)}</span>
                   <span className="font-zh text-sm text-ink-soft">{t(section.gloss)}</span>
                 </span>
-                <span className="block type-hint text-ink-soft">{t(section.hint)}</span>
+                <span className="block type-hint text-ink-soft">{t(section.id === "tables" && !tables ? "settingsTablesHintNoTables" : section.hint)}</span>
               </span>
               <ChevronRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
             </Link>

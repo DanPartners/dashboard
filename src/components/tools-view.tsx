@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { sameAddress } from "@/lib/domain";
 import { isDanError } from "@/lib/errors";
+import { tableFeatures } from "@/lib/flows";
 import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { writePersisted } from "@/lib/storage";
@@ -31,7 +32,8 @@ function TableQrCodes() {
   const { t } = useI18n();
   const shop = useShop();
   const session = shop.persisted.session;
-  const tableService = shop.snapshot?.ordering.settings.table ?? false;
+  // Table cards only with table service on: a takeaway or a cafe has none (DAN-143).
+  const tableService = tableFeatures(shop.snapshot?.ordering.settings ?? { table: false });
   const suggested = shopAddressOf(session);
   const [address, setAddress] = useState(() => shop.persisted.orderingAddress ?? suggested);
   const [tables, setTables] = useState("1-12");

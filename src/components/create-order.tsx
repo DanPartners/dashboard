@@ -9,6 +9,7 @@ import { isDanError } from "@/lib/errors";
 import { formatPence, orderLabel, paymentLabel, primaryName, secondaryName } from "@/lib/format";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { dishesFor, draftKey, mergeDraft, orderKinds, priceSlip, type Draft, type OrderStep } from "@/lib/create-order";
+import { eatsIn, kindOf, tableFeatures } from "@/lib/flows";
 import { DEFAULT_ORDERING } from "@/lib/ordering";
 import { mayPayLater, type StaffPay } from "@/lib/paying";
 import { lineTotal, offered } from "@/lib/pricing";
@@ -79,9 +80,11 @@ export function CreateOrder() {
   const [busy, setBusy] = useState(false);
   const locked = shop.persisted.focus?.position === "till";
   const ordering = shop.snapshot?.ordering.settings ?? DEFAULT_ORDERING;
-  // The shop's way of service sets the kinds of order (DAN-91): Eat in or Takeaway for table service, Collection otherwise.
-  const tables = ordering.table;
-  const kinds = orderKinds(tables);
+  // The kind of shop sets the kinds of order (DAN-143): Eat in or Takeaway for a cafe, a restaurant or table service, Collection otherwise.
+  const eating = eatsIn(kindOf(shop.snapshot?.ordering.shopType, ordering), ordering);
+  // A table to type in only with table service on: a cafe eats in at the counter, with no table codes.
+  const tables = tableFeatures(ordering);
+  const kinds = orderKinds(eating);
   const fulfilment = pickedKind && kinds.includes(pickedKind) ? pickedKind : kinds[0];
   const steps: OrderStep[] = ["items", "pay"];
   const [step, go] = useSteps<OrderStep>(steps);
@@ -224,11 +227,11 @@ export function CreateOrder() {
       <Segmented label={t("newOrderKind")}>
         {kinds.map((kind) => (
           <Segment key={kind} pressed={fulfilment === kind} onClick={() => setFulfilment(kind)} data-testid={`kind-${kind}`}>
-            {t(kindLabel(kind, tables))}
+            {t(kindLabel(kind, eating))}
           </Segment>
         ))}
       </Segmented>
-      {fulfilment === "eat_in" ? (
+      {fulfilment === "eat_in" && tables ? (
         <label className="flex min-w-0 flex-1 items-center gap-2">
           <span className="shrink-0 type-label text-ink-soft">{t("newOrderTable")}</span>
           <input
@@ -689,8 +692,8 @@ function CategoryChip({ pressed, onClick, name, gloss }: { pressed: boolean; onC
   );
 }
 
-/** What the shop calls a kind of order: a shop that serves tables says Takeaway, any other Collection. */
-function kindLabel(kind: "collection" | "eat_in", tables: boolean): CopyKey {
+/** What the shop calls a kind of order: a shop where customers eat in says Takeaway, any other Collection. */
+function kindLabel(kind: "collection" | "eat_in", eating: boolean): CopyKey {
   if (kind === "eat_in") return "fulfilEatIn";
-  return tables ? "fulfilTakeaway" : "fulfilCollection";
+  return eating ? "fulfilTakeaway" : "fulfilCollection";
 }

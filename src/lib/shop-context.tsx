@@ -12,7 +12,7 @@ import { GraphQLDanClient, orderFields, uploadLogo, uploadMenuPhoto, type Courie
 import { shrinkPhoto } from "./photos";
 import { expectMine, noteBoard, seeOrder } from "./arrivals";
 import { backStep, columnOf, DEFAULT_BOARD, nextAfter, statusAfter, waitsToPay, type Board } from "./board";
-import type { BankDetails, Opening, OrderingSettings, OrderingSetup } from "./ordering";
+import type { BankDetails, Opening, OrderingSettings, OrderingSetup, ShopType } from "./ordering";
 import { live } from "./live";
 import { useCloudLight, type Link } from "./cloud-light";
 import {
@@ -95,6 +95,8 @@ type ShopContextValue = {
   removeLogo: () => Promise<Brand>;
   /** Owner only: how the shop takes orders and payment (and its bank details). */
   saveOrdering: (settings: OrderingSettings, bank?: BankDetails | null) => Promise<OrderingSetup>;
+  /** Owner only. The kind of shop, and nothing else (DAN-143). */
+  setShopType: (type: ShopType) => Promise<ShopType>;
   /** Owner only: opens or closes the shop (DAN-88). */
   setOpen: (open: boolean) => Promise<Opening>;
   /** Owner only: whether customers see the estimated wait on their order's page (DAN-58). Saved at once. */
@@ -483,9 +485,16 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const saved = await new GraphQLDanClient(end.url, end.token).updateOrderingSettings(settings, bank);
-        // Saving the settings says nothing about open or closed, or the wait: keep what is known.
-        setRemote((current) => (current ? { ...current, ordering: { ...saved, opening: current.ordering.opening, showWait: current.ordering.showWait } } : current));
+        // Saving the settings says nothing about open or closed, the wait or the kind of shop: keep what is known.
+        setRemote((current) => (current ? { ...current, ordering: { ...saved, opening: current.ordering.opening, showWait: current.ordering.showWait, shopType: current.ordering.shopType } } : current));
         return saved;
+      },
+      async setShopType(type) {
+        const end = endpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        const shopType = await new GraphQLDanClient(end.url, end.token).setShopType(type);
+        setRemote((current) => (current ? { ...current, ordering: { ...current.ordering, shopType } } : current));
+        return shopType;
       },
       async setOpen(open) {
         const end = endpointFor(getSnapshot().session);

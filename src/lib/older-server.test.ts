@@ -95,9 +95,9 @@ describe("a cloud from before open and closed (DAN-88)", () => {
     const setup = await client.getOrderingSettings();
     expect(setup.opening ?? null).toBeNull();
     expect(setup.settings.collection).toBe(true);
-    // With the estimated wait's switch first (DAN-58), then with open and closed, then without either.
-    expect(asked).toHaveLength(3);
-    expect(asked[2]).not.toContain("opening");
+    // With the kind of shop first (DAN-143), then the estimated wait's switch (DAN-58), then with open and closed, then without either.
+    expect(asked).toHaveLength(4);
+    expect(asked[3]).not.toContain("opening");
   });
 });
 
@@ -122,9 +122,55 @@ describe("a cloud from before the estimated wait (DAN-58)", () => {
     const setup = await client.getOrderingSettings();
     expect(setup.showWait).toBeUndefined();
     expect(setup.opening?.open).toBe(true);
+    expect(asked).toHaveLength(3);
+    expect(asked[1]).toContain("showWait");
+    expect(asked[2]).not.toContain("showWait");
+  });
+});
+
+describe("a cloud from before the kind of shop (DAN-143)", () => {
+  it("reads the ordering settings without it, so the kind is counted by what the shop offers and Settings shows no picker", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const { query } = JSON.parse(String(init.body)) as { query: string };
+        asked.push(query);
+        if (query.includes("shopType")) return reply({ data: null, errors: [{ message: 'Unknown field "shopType" on type "Query".' }] });
+        return reply({
+          data: {
+            orderingSettings: { settings: { till: true, table: true, collection: false, delivery: false, uberDirect: false, payInPerson: true, stripe: true, bankTransfer: false, deliveryFeePence: null, deliveryMinimumPence: null, payments: null }, bank: null, showWait: false, uberReady: false },
+            opening: { open: true, reason: "owner", since: null },
+          },
+        });
+      }),
+    );
+    const client = new GraphQLDanClient("http://shop.test", "token");
+    const setup = await client.getOrderingSettings();
+    expect(setup.shopType).toBeUndefined();
+    expect(setup.showWait).toBe(false);
     expect(asked).toHaveLength(2);
-    expect(asked[0]).toContain("showWait");
-    expect(asked[1]).not.toContain("showWait");
+    expect(asked[0]).toContain("shopType");
+    expect(asked[1]).not.toContain("shopType");
+  });
+
+  it("reads the kind the cloud gives, and none for a name it does not know", async () => {
+    for (const [given, read] of [["cafe", "cafe"], [null, null], ["food_truck", null]] as const) {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () =>
+          reply({
+            data: {
+              orderingSettings: { settings: { till: true, table: false, collection: true, delivery: false, uberDirect: false, payInPerson: false, stripe: true, bankTransfer: false, deliveryFeePence: 0, deliveryMinimumPence: 0, payments: null }, bank: null, showWait: false, uberReady: false },
+              opening: { open: true, reason: "owner", since: null },
+              shopType: given,
+            },
+          }),
+        ),
+      );
+      const setup = await new GraphQLDanClient("http://shop.test", "token").getOrderingSettings();
+      expect(setup.shopType).toBe(read);
+    }
   });
 });
 

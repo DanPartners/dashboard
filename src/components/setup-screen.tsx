@@ -4,7 +4,7 @@ import { Check, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { applyFlow, FLOW_CARDS, getShopFlow, type OrderFlow } from "@/lib/flows";
+import { applyShopType, getShopType, homeRoute, kindOf, TYPE_CARDS, type ShopType } from "@/lib/flows";
 import { bankIsEmpty } from "@/lib/ordering";
 import { nextSteps } from "@/lib/setup-next";
 import { shopAddressOf } from "@/lib/tables";
@@ -167,7 +167,9 @@ export function SetupScreen() {
     run(async () => {
       await saveSetup(access.cloudUrl, access.cloudToken, { done: true, step: "items", skipped });
       markSetupFinished(access.cloudToken, shop.persisted.session?.token);
-      router.push("/shop/orders");
+      // Where Dan opens for the kind of shop picked (DAN-143).
+      const ordering = shop.snapshot?.ordering;
+      router.push(homeRoute(kindOf(ordering?.shopType, ordering?.settings ?? { table: false })));
     });
 
   return (
@@ -213,24 +215,25 @@ export function SetupScreen() {
 }
 
 /**
- * Step 1: how the shop serves (DAN-63, DAN-89, DAN-93): collection or table
- * service, each saying how it is paid. Picking one and continuing starts the
- * shop's ordering from it in the cloud (`applyFlow`): which ways are on and
- * how each is paid, which the ordering step shows for the owner to change.
- * It changes nothing else, and can be picked again at any time.
+ * Step 1: the kind of shop (DAN-143): a takeaway, a cafe or a restaurant,
+ * each saying what it starts with. Picking one and continuing starts the
+ * shop's ordering from it in the cloud (`applyShopType`): which ways are on
+ * and how each is paid, which the ordering step shows for the owner to
+ * switch on or off, alone or together. It changes nothing else, and can be
+ * picked again at any time.
  */
 function TypeStep({ flow }: { flow: SetupFlow }) {
   const { t } = useI18n();
   const shop = useShop();
-  // The way the shop picked: undefined until the cloud has said, null when none was picked yet.
-  const [current, setCurrent] = useState<OrderFlow | null | undefined>(undefined);
-  const [choice, setChoice] = useState<OrderFlow | null>(null);
+  // The kind the shop picked: undefined until the cloud has said, null when none was picked yet.
+  const [current, setCurrent] = useState<ShopType | null | undefined>(undefined);
+  const [choice, setChoice] = useState<ShopType | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
   const { cloudUrl, cloudToken } = flow;
 
   useEffect(() => {
     let cancelled = false;
-    getShopFlow(cloudUrl, cloudToken)
+    getShopType(cloudUrl, cloudToken)
       .then((found) => {
         if (!cancelled) setCurrent(found);
       })
@@ -248,33 +251,33 @@ function TypeStep({ flow }: { flow: SetupFlow }) {
     flow.run(async () => {
       let stripe: boolean | undefined;
       if (selected && selected !== current) {
-        stripe = (await applyFlow(cloudUrl, cloudToken, selected)).stripe;
+        stripe = (await applyShopType(cloudUrl, cloudToken, selected)).stripe;
         setCurrent(selected);
-        // The ordering settings changed: read them again, so the next steps show them.
+        // The ordering settings and the kind changed: read them again, so the next steps show them.
         await shop.retryRemote().catch(() => undefined);
       }
-      // Whether card is part of the way picked decides if the card payments step is on the path.
+      // Whether card is part of what the kind starts with decides if the card payments step is on the path.
       await flow.leave("continue", stripe);
     });
 
   return (
-    <StepFrame step="type" title={t("setupFlowTitle")} lede={t("setupFlowLede")} flow={flow} onContinue={() => void next()} canContinue={selected !== null}>
-      <div role="radiogroup" aria-label={t("setupFlowTitle")} className="grid gap-3 sm:grid-cols-2">
-        {FLOW_CARDS.map((option) => {
-          const on = selected === option.flow;
+    <StepFrame step="type" title={t("setupTypeTitle")} lede={t("setupTypeLede")} flow={flow} onContinue={() => void next()} canContinue={selected !== null}>
+      <div role="radiogroup" aria-label={t("setupTypeTitle")} className="grid gap-3 md:grid-cols-3">
+        {TYPE_CARDS.map((option) => {
+          const on = selected === option.type;
           return (
             <label
-              key={option.flow}
+              key={option.type}
               className={`flex cursor-pointer flex-col rounded-panel border bg-paper-raised p-4 transition-[border-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${on ? "border-ink ring-1 ring-ink" : "border-rule hover:border-ink-soft"}`}
-              data-testid={`setup-flow-${option.flow}`}
+              data-testid={`setup-type-${option.type}`}
             >
               <span className="flex items-center gap-3 type-sub leading-tight">
-                <input type="radio" name="setup-flow" value={option.flow} checked={on} onChange={() => setChoice(option.flow)} className="size-5 shrink-0" />
+                <input type="radio" name="setup-type" value={option.type} checked={on} onChange={() => setChoice(option.type)} className="size-5 shrink-0" />
                 {t(option.label)}
               </span>
-              <span className="mt-2 block text-ink-soft">{t(option.hint)}</span>
-              {/* How it is paid, set apart: the part owners choose by. */}
-              <span className="mt-2 block border-t border-rule pt-2 type-hint">{t(option.pays)}</span>
+              <span className="my-2 block text-ink-soft">{t(option.hint)}</span>
+              {/* What it starts with, set apart: the part owners choose by. */}
+              <span className="mt-auto block border-t border-rule pt-2 type-hint">{t(option.starts)}</span>
             </label>
           );
         })}

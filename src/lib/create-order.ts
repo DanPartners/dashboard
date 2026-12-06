@@ -7,12 +7,12 @@ export type OrderStep = "items" | "pay";
 
 /**
  * The kinds of order a manual order can be, first the one it starts on. They
- * follow the shop's way of service (RK, 1 Dec 2026, DAN-91): Eat in or
- * Takeaway for table service (DAN-78), Collection otherwise. No delivery and
- * no phone order from the dashboard.
+ * follow the kind of shop (RK, 6 Dec 2026, DAN-143; `eatsIn` in flows): Eat
+ * in or Takeaway where customers eat in (DAN-78), Collection otherwise. No
+ * delivery and no phone order from the dashboard.
  */
-export function orderKinds(tables: boolean): ("collection" | "eat_in")[] {
-  return tables ? ["eat_in", "collection"] : ["collection"];
+export function orderKinds(eatIn: boolean): ("collection" | "eat_in")[] {
+  return eatIn ? ["eat_in", "collection"] : ["collection"];
 }
 
 /**

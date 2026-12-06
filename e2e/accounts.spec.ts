@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { openSettings } from "./settings";
 import { expect, test, type Page } from "@playwright/test";
 import { addDish, backToOrders, openTill, placeOrder } from "./create-order";
-import { chooseServiceAndSkipSetup, finishJoining } from "./cloud-join";
+import { chooseKindAndSkipSetup, finishJoining } from "./cloud-join";
 
 /**
  * Accounts in the Dan cloud, end to end: the waiting list, an invite link made
@@ -121,8 +121,8 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await expect(page.getByLabel("Shop name")).toHaveValue(shopName);
   await finishJoining(page);
 
-  // A new shop opens on the guided setup, in the cloud. Its first step asks how the shop serves.
-  await chooseServiceAndSkipSetup(page, "table_service");
+  // A new shop opens on the guided setup, in the cloud. Its first step asks the kind of shop.
+  await chooseKindAndSkipSetup(page, "restaurant");
   // Every shop starts the same (DAN-93): no business type, and an empty menu.
   await page.getByRole("link", { name: /^Menu/ }).first().click();
   await expect(page.getByRole("heading", { name: "Menu" })).toBeVisible({ timeout: 20_000 });

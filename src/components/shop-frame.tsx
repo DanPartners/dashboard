@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, ViewTransition } from "react";
 import { FEATURES } from "@/lib/features";
+import { homeRoute, kindOf } from "@/lib/flows";
 import { featureState, type ProFeature } from "@/lib/plans";
 import { formatStamp } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
@@ -170,13 +171,17 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const mobile = [...links.filter((link) => link.href === "/shop/orders"), ...newOrder, ...links.filter((link) => link.href === "/shop/menu" || (FEATURES.stamps && link.href === "/shop/loyalty"))];
   const inMore = (href: string) => ["/shop/bookings", "/shop/sales", SETTINGS_ROUTE].includes(href) || (!FEATURES.stamps && href === "/shop/loyalty");
 
+  // Where Dan opens for this kind of shop (DAN-143): the orders board for now, for every kind.
+  const ordering = shop.snapshot?.ordering;
+  const home = homeRoute(kindOf(ordering?.shopType, ordering?.settings ?? { table: false }));
+
   return (
     // --corner: the room the corner tools take, so a page's title does not run under them (DAN-78).
     // On a phone it is their widest form: the Dan cloud's light with its word.
     <div className={`min-h-dvh [--corner:9.5rem] md:[--corner:13rem] ${whole ? "" : "md:grid md:grid-cols-[13.75rem_minmax(0,1fr)]"}`} data-whole={whole ? "true" : undefined}>
       <aside className={`chrome no-print hidden border-r border-rule bg-paper text-ink ${whole ? "" : "md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-y-auto"}`}>
         {/* The seal: white on vermilion, as on the icon, in every theme. */}
-        <Link href="/shop/orders" className="flex items-center gap-3 bg-seal px-4 py-4 text-on-seal">
+        <Link href={home} className="flex items-center gap-3 bg-seal px-4 py-4 text-on-seal">
           <DanGlyph height={44} />
           <span>
             {/* The dashboard's name over the wordmark (DAN-97). */}

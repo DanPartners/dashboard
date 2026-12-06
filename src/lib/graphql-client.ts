@@ -27,7 +27,7 @@ import type {
   ShopPatch,
 } from "./types";
 import { DAN_PRODUCT } from "./types";
-import { DEFAULT_SETUP, normalised, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "./ordering";
+import { DEFAULT_SETUP, isShopType, normalised, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup, type ShopType } from "./ordering";
 import { DEFAULT_BOARD, type Board } from "./board";
 import { HISTORY_PAGE, historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
 import { orderEditFields, type OrderEdit, type OrderEditInput } from "./order-edit";
@@ -467,7 +467,14 @@ export class GraphQLDanClient implements DanClient {
 
   /** How the shop takes orders and payment. A shop server from before them: v0.1's defaults. */
   async getOrderingSettings(): Promise<OrderingSetup> {
-    // With whether customers see the estimated wait (DAN-58), and whether the shop is open (DAN-88).
+    // With the kind of shop (DAN-143), whether customers see the estimated wait (DAN-58), and whether the shop is open (DAN-88).
+    try {
+      const data = await this.run<{ orderingSettings: OrderingSetup; opening: Opening; shopType: string | null }>(`query Ordering { orderingSettings { ${ORDERING} showWait } opening { ${OPENING} } shopType }`);
+      return { ...withWays(data.orderingSettings), opening: data.opening, shopType: isShopType(data.shopType) ? data.shopType : null };
+    } catch (error) {
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+    }
+    // A cloud from before the kind of shop: it is counted by what the shop offers.
     try {
       const data = await this.run<{ orderingSettings: OrderingSetup; opening: Opening }>(`query Ordering { orderingSettings { ${ORDERING} showWait } opening { ${OPENING} } }`);
       return { ...withWays(data.orderingSettings), opening: data.opening };
@@ -510,6 +517,13 @@ export class GraphQLDanClient implements DanClient {
   }
 
   /** Owner only. `bank` replaces the bank details (all empty clears them); left out, they stay. */
+  /** Owner only. The kind of shop, and nothing else (RK, 6 Dec 2026, DAN-143): what the shop offers stays as it is. */
+  async setShopType(type: ShopType): Promise<ShopType> {
+    const data = await this.run<{ setShopType: string }>(`mutation SetShopType($t: ShopType!) { setShopType(type: $t) }`, { t: type });
+    if (!isShopType(data.setShopType)) throw new DanError("bad_response", "The cloud answered with a kind of shop this dashboard does not know.");
+    return data.setShopType;
+  }
+
   async updateOrderingSettings(settings: OrderingSettings, bank?: BankDetails | null): Promise<OrderingSetup> {
     const save = (fields: string, sent: OrderingSettings) =>
       this.run<{ updateOrderingSettings: OrderingSetup }>(

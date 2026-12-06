@@ -105,9 +105,9 @@ test("on a phone Create order floats, and a new order is two pages: Eat in or Ta
   const bar = (await page.getByRole("navigation", { name: "Dan" }).last().boundingBox())!;
   expect(fab.x + fab.width).toBeGreaterThan(370);
   expect(fab.y + fab.height).toBeLessThanOrEqual(bar.y);
-  // A table-service shop (DAN-89): a manual order follows the shop's way of service (DAN-91).
+  // Table service switched on beside collection (DAN-143): a manual order takes eating in at a table (DAN-91).
   await page.goto("/shop/settings/ordering");
-  await page.getByTestId("service-table").filter({ visible: true }).click();
+  await page.getByTestId("switch-table").filter({ visible: true }).click();
   await page.getByRole("button", { name: "Save", exact: true }).filter({ visible: true }).click();
   await expect(page.getByTestId("ordering-message").filter({ visible: true })).toContainText("Saved.");
   await page.goto("/shop/orders");

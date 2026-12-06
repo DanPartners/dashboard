@@ -20,10 +20,17 @@ describe("order and payment methods", () => {
 
   it("never leave nothing to order or pay with", () => {
     expect(codeOf(() => checkOrdering(on({ till: false, table: false, collection: false }), null, false))).toBe("no_order_method");
-    // One way of service: table service or collection, never both and never neither (DAN-89).
-    expect(codeOf(() => checkOrdering(on({ table: false, collection: false }), null, false))).toBe("one_service");
-    expect(codeOf(() => checkOrdering(on({ table: true, collection: true }), null, false))).toBe("one_service");
-    expect(codeOf(() => checkOrdering(on({ table: true, collection: false }), null, false))).toBe("ok");
+    // The till alone is not enough: one way customers order stays on (DAN-143).
+    expect(codeOf(() => checkOrdering(on({ table: false, collection: false }), null, false))).toBe("no_order_method");
+    // Collection, table service and delivery are switches of their own, alone or together (DAN-143, in place of DAN-89).
+    for (const table of [false, true]) {
+      for (const collection of [false, true]) {
+        for (const delivery of [false, true]) {
+          const settings = on({ table, collection, delivery, deliveryFeePence: 0, deliveryMinimumPence: 0 });
+          expect(codeOf(() => checkOrdering(settings, null, false)), JSON.stringify({ table, collection, delivery })).toBe(table || collection || delivery ? "ok" : "no_order_method");
+        }
+      }
+    }
     expect(codeOf(() => checkOrdering(on({ payInPerson: false, stripe: false }), null, false))).toBe("no_payment_method");
   });
 
@@ -82,8 +89,8 @@ describe("each way of ordering has its own payments (DAN-63)", () => {
     const none = on({ payments: { table: after, collection: nothing, delivery: card } });
     expect(codeOf(() => checkOrdering(none, null, false))).toBe("no_payment_method");
     expect(codeOf(() => checkOrdering({ ...none, table: true, collection: false }, null, false))).toBe("ok");
-    // The till alone is not a way of service any more (DAN-89).
-    expect(codeOf(() => checkOrdering(on({ table: false, collection: false, payments: { table: nothing, collection: nothing, delivery: nothing } }), null, false))).toBe("one_service");
+    // The till alone is not a way to order (DAN-89, DAN-143).
+    expect(codeOf(() => checkOrdering(on({ table: false, collection: false, payments: { table: nothing, collection: nothing, delivery: nothing } }), null, false))).toBe("no_order_method");
   });
 
   it("knows which ways are on, and what of a way's payments can be used now", () => {

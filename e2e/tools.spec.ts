@@ -33,7 +33,7 @@ test("every shop gets a skip-the-queue QR card, and a shop with table service a 
 
   // A shop with table service gets a card per table as well.
   await openSettings(page, "ordering");
-  await page.getByTestId("service-table").filter({ visible: true }).click();
+  await page.getByTestId("switch-table").filter({ visible: true }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByTestId("ordering-message")).toBeVisible();
   await openSettings(page, "tables");

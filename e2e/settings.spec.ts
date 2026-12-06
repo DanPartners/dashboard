@@ -97,9 +97,11 @@ test("the owner finds every setting under Settings, a page per section", async (
   await expect(page.getByRole("heading", { name: "QR codes", exact: true })).toBeVisible();
   await expect(page.getByTestId("printers")).toHaveCount(0);
 
-  // Ordering: one way of service, and no Uber (parked, DAN-89).
+  // Ordering: the kind of shop, a shop from before counted by what it offers (DAN-143), three switches of their own, and no Uber (parked, DAN-89).
   await openSettings(page, "ordering");
-  await expect(page.getByTestId("service-choice").filter({ visible: true })).toHaveAttribute("data-service", "collection");
+  await expect(page.getByTestId("shop-type").filter({ visible: true })).toHaveAttribute("data-type", "takeaway");
+  await expect(page.getByTestId("switch-collection").filter({ visible: true })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("switch-table").filter({ visible: true })).toHaveAttribute("aria-checked", "false");
   await expect(page.getByTestId("connect-uberDirect")).toHaveCount(0);
 
   // Integrations: Stripe, connected through the stand-in (e2e/cloud-shop.ts).
