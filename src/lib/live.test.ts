@@ -97,6 +97,19 @@ describe("live channel", () => {
     vi.useRealTimers();
   });
 
+  it("does not reconnect a one-off stream after a drop", () => {
+    vi.useFakeTimers();
+    const { events } = start({ once: true });
+    const first = FakeSocket.all.at(-1)!;
+    first.onopen?.();
+    first.server({ type: "connection_ack" });
+    first.onclose?.({ code: 1006 });
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(events.refused).toEqual(["unreachable"]);
+    vi.useRealTimers();
+  });
+
   it("turns an http address into a ws one", () => {
     expect(liveUrl("http://192.168.1.20:2283")).toBe("ws://192.168.1.20:2283/graphql/ws");
     expect(liveUrl("https://shop.example/dan/")).toBe("wss://shop.example/dan/graphql/ws");

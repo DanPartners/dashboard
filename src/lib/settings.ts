@@ -8,7 +8,7 @@ import type { CopyKey } from "./i18n";
  * with Dan. Every section is the owner's: the owner is the only person who
  * signs in (DAN-94).
  */
-export type SettingsSection = "shop" | "domain" | "ordering" | "tables" | "activity" | "integrations" | "subscription";
+export type SettingsSection = "shop" | "domain" | "ordering" | "tables" | "activity" | "integrations" | "ai" | "subscription";
 
 export const SETTINGS_ROUTE = "/shop/settings";
 export const settingsRoute = (section: SettingsSection) => `${SETTINGS_ROUTE}/${section}`;
@@ -22,6 +22,8 @@ export const SETTINGS_SECTIONS: { id: SettingsSection; label: CopyKey; gloss: Co
   // The activity log (DAN-44), its own page since there are no staff (RK, 1 Dec 2026, DAN-94).
   { id: "activity", label: "activityTitle", gloss: "activityTitleZh", hint: "settingsActivityHint" },
   { id: "integrations", label: "settingsIntegrations", gloss: "settingsIntegrationsZh", hint: "settingsIntegrationsHint" },
+  // Dan Pro: the owner's own AI key, or Claude and ChatGPT through Dan's MCP.
+  { id: "ai", label: "settingsAi", gloss: "settingsAiZh", hint: "settingsAiHint" },
   { id: "subscription", label: "settingsSubscription", gloss: "settingsSubscriptionZh", hint: "settingsSubscriptionHint" },
 ];
 

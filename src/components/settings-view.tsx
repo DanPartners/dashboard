@@ -8,6 +8,7 @@ import { SETTINGS_ROUTE, SETTINGS_SECTIONS, settingsRoute, stripeState, type Int
 import { SETUP_ROUTE } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
 import { useSetupPending } from "@/lib/use-setup";
+import { useAiMode } from "./ai-assistant";
 import { usePaymentsStatus } from "./payments-view";
 import { usePlan } from "./pro-feature";
 import { BrandSection } from "./brand-section";
@@ -28,9 +29,12 @@ export function SettingsIndex() {
   // Until the guided setup is finished, a way back to it.
   const setupPending = useSetupPending();
   const visitor = useVisitor();
+  // Hidden until the cloud is known to have the assistant, so a cloud without it is unchanged.
+  const ai = useAiMode();
   // A shop without table service has no table cards to print (DAN-143).
   const tables = tableFeatures(useShop().snapshot?.ordering.settings ?? { table: false });
-  const sections = visitor ? SETTINGS_SECTIONS.filter((section) => VISITOR_SECTIONS.includes(section.id)) : SETTINGS_SECTIONS;
+  const available = SETTINGS_SECTIONS.filter((section) => section.id !== "ai" || ai === "live" || ai === "mock");
+  const sections = visitor ? available.filter((section) => VISITOR_SECTIONS.includes(section.id)) : available;
   return (
     <div className="max-w-list" data-testid="settings-index">
       <PageTitle title={t("settingsTitle")} gloss={locale === "zh-Hant" ? "Settings" : "設定"} />

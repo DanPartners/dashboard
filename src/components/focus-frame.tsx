@@ -8,6 +8,7 @@ import { useShop } from "@/lib/shop-context";
 import { writePersisted } from "@/lib/storage";
 import { useIsFullscreen } from "@/lib/use-fullscreen";
 import type { Session } from "@/lib/types";
+import { AiAssistant } from "./ai-assistant";
 import { ConnectionStatus } from "./connection-status";
 import { Button } from "./ui";
 
@@ -72,6 +73,7 @@ export function FocusFrame({ session, focus, children }: { session: Session; foc
       <main id="main" className="px-3 py-4 md:px-6 md:py-5">
         {children}
       </main>
+      <AiAssistant />
     </div>
   );
 }
