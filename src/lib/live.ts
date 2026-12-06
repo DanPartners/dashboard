@@ -24,6 +24,11 @@ export type LiveOptions<T> = {
   onOpen?: () => void;
   /** The server finished the subscription. No reconnect follows. */
   onDone?: () => void;
+  /**
+   * One subscription, then stop. A drop is reported and not tried again.
+   * The shop's live channel leaves this unset, so it keeps reconnecting.
+   */
+  once?: boolean;
   /** The server refused: a bad sign-in or a bad request. No reconnect follows. */
   onRefused?: (code: string) => void;
   onStatus?: (status: LiveStatus) => void;
@@ -109,6 +114,13 @@ export function live<T>(options: LiveOptions<T>): () => void {
         stopped = true;
         status("offline");
         options.onRefused?.("unauthorized");
+        return;
+      }
+      // A chat stream is one subscription: a drop is told, and it is not started again.
+      if (options.once) {
+        stopped = true;
+        status("offline");
+        options.onRefused?.("unreachable");
         return;
       }
       status("offline");

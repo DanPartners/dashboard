@@ -15,6 +15,7 @@ import { ConstraintPicker } from "./constraint-picker";
 import { DishPhoto } from "./dish-photo";
 import { fromOptionRows, OptionsEditor, toOptionRows, type GroupRow } from "./options-editor";
 import { Button, Dialog, IconButton, PageTitle, Pill, Segment, Segmented, Toggle } from "./ui";
+import { ImportedDraftReview } from "./imported-drafts";
 import { ProFeatureCard } from "./pro-feature";
 import { ReadOnly, useVisitor, VisitorNote } from "./visitor-view";
 
@@ -50,6 +51,7 @@ export function MenuBoard() {
           {withCount(t(drafts === 1 ? "menuDraftsNoticeOne" : "menuDraftsNotice"), drafts)}
         </p>
       ) : null}
+      {visitor ? null : <ImportedDraftReview />}
       {visitor ? null : (
         <div className="mb-4 flex flex-wrap gap-2" data-testid="menu-tools">
           {categories.length > 0 ? (

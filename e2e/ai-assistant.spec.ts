@@ -1,0 +1,163 @@
+import { expect, test, type Page } from "@playwright/test";
+import { answerShop, type FixturePlan } from "./ai-fixture";
+
+/**
+ * The assistant's screens, without a Dan cloud. The shop's other answers are
+ * stood in for here, and the assistant answers in the browser
+ * (`sessionStorage` `dan.ai.mock`, which a production build ignores).
+ * Pictures go to the run's artifacts.
+ */
+
+const saved = {
+  version: 1,
+  session: {
+    mode: "remote",
+    home: "cloud",
+    serverUrl: "http://localhost:3000",
+    token: "visual-token",
+    cloudUrl: "http://localhost:3000",
+    cloudToken: "visual-token",
+    addressName: "golden-dragon",
+    shopAddress: "http://localhost:3001/golden-dragon",
+    shop: {
+      id: "golden-dragon",
+      name: "Golden Dragon",
+      nameZh: "金龍",
+      address: "48 High Street, Watford WD17 2BS",
+      city: "Watford",
+      phone: "01923 220418",
+    },
+    staff: { id: "mei", name: "Mei", role: "owner" },
+  },
+  locale: "en",
+  focus: null,
+  orderingAddress: null,
+  soundMuted: true,
+  ordersLayout: "board",
+  printOnAccept: false,
+};
+
+let plan: FixturePlan = "PRO";
+
+test.beforeEach(async ({ page }) => {
+  await page.route("**/graphql", async (route) => {
+    const body = route.request().postDataJSON() as { query?: string; variables?: Record<string, unknown> };
+    const query = body.query ?? "";
+    const data = answerShop(query, body.variables, plan);
+    if (data) {
+      await route.fulfill({ json: { data } });
+      return;
+    }
+    console.log("UNMATCHED", query.slice(0, 220));
+    await route.fulfill({ status: 400, json: { errors: [{ message: "Cannot query field" }] } });
+  });
+  await page.routeWebSocket(/graphql\/ws/, (socket) => {
+    socket.onMessage((message) => {
+      const text = typeof message === "string" ? message : Buffer.from(message).toString("utf8");
+      try {
+        const parsed = JSON.parse(text) as { type?: string };
+        if (parsed.type === "connection_init") socket.send(JSON.stringify({ type: "connection_ack" }));
+      } catch {
+        // Not a protocol message.
+      }
+    });
+  });
+});
+
+async function openShop(page: Page, options: { plan: FixturePlan; preset: "saved" | "empty" }) {
+  plan = options.plan;
+  await page.addInitScript(
+    (value) => {
+      localStorage.setItem("dan.v1", JSON.stringify(value.saved));
+      sessionStorage.setItem("dan.ai.mock", "1");
+      sessionStorage.setItem("dan.ai.preset", value.preset);
+    },
+    { saved, preset: options.preset },
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/shop/orders");
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByTestId("ai-open")).toBeVisible();
+}
+
+async function shot(page: Page, name: string, fullPage = false) {
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+  await page.screenshot({ path: `/opt/cursor/artifacts/${name}.png`, fullPage });
+}
+
+test("chat with a key, and an imported draft to review", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openShop(page, { plan: "PRO", preset: "saved" });
+  await page.getByTestId("ai-open").click();
+  await expect(page.getByTestId("ai-suggest-sold-out")).toBeVisible();
+  await page.getByTestId("ai-suggest-sold-out").click();
+  await expect(page.getByTestId("ai-action")).toHaveText("Marked Salt and pepper chicken wings sold out");
+  await shot(page, "ai-chat-with-key-desktop");
+
+  await page.getByTestId("ai-close").click();
+  await page.getByTestId("ai-open").click();
+  await page.getByTestId("ai-attach-input").setInputFiles({ name: "menu.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 menu") });
+  await page.getByTestId("ai-send").click();
+  await expect(page.getByTestId("ai-action").last()).toHaveText("Draft ready, review in Menu");
+  await page.getByTestId("ai-action").last().click();
+  await expect(page.getByTestId("imported-draft")).toBeVisible();
+  await expect(page.getByTestId("imported-draft-row").filter({ hasText: "House special noodles" })).toHaveAttribute("data-missing-price", "true");
+  await expect(page.getByTestId("imported-draft-row").filter({ hasText: "House special noodles" })).toHaveAttribute("data-low", "true");
+  await expect(page.getByTestId("imported-draft-row").filter({ hasText: "Salt and pepper chicken wings" })).toHaveAttribute("data-missing-price", "false");
+  await page.getByTestId("imported-draft-publish").click();
+  await expect(page.getByTestId("imported-draft-note")).toContainText("Add a price");
+  await expect(page.getByTestId("imported-draft-row")).toHaveCount(1);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/shop/orders");
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await page.getByTestId("ai-open").click();
+  await page.getByTestId("ai-suggest-sold-out").click();
+  await expect(page.getByTestId("ai-action")).toHaveText("Marked Salt and pepper chicken wings sold out");
+  await shot(page, "ai-chat-with-key-mobile");
+});
+
+test("chat with no key, on a phone and a desktop", async ({ page }) => {
+  test.setTimeout(90_000);
+  await openShop(page, { plan: "PRO", preset: "empty" });
+  await page.getByTestId("ai-open").click();
+  await expect(page.getByTestId("ai-nokey")).toBeVisible();
+  await expect(page.getByTestId("ai-settings-link")).toHaveAttribute("href", "/shop/settings/ai");
+  await expect(page.getByTestId("ai-panel")).not.toContainText("£");
+  await shot(page, "ai-chat-no-key-desktop");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot(page, "ai-chat-no-key-mobile");
+});
+
+test("chat on Dan Basic offers Pro, with no price", async ({ page }) => {
+  test.setTimeout(90_000);
+  await openShop(page, { plan: "BASIC", preset: "saved" });
+  await page.getByTestId("ai-open").click();
+  await expect(page.getByTestId("ai-pro")).toBeVisible();
+  await expect(page.getByTestId("ai-pro-link")).toHaveAttribute("href", "/shop/settings/subscription");
+  await expect(page.getByTestId("ai-panel")).not.toContainText("£");
+  await shot(page, "ai-chat-basic-desktop");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot(page, "ai-chat-basic-mobile");
+});
+
+test("settings shows the saved key and the MCP address", async ({ page }) => {
+  test.setTimeout(90_000);
+  await openShop(page, { plan: "PRO", preset: "saved" });
+  await page.goto("/shop/settings/ai");
+  await expect(page.getByTestId("ai-key-last4")).toHaveText("Key ending 9f3a");
+  await expect(page.getByTestId("ai-mcp-url")).toHaveText("http://localhost:3000/mcp/shop");
+  await expect(page.getByTestId("ai-mcp-connection")).toContainText("Claude");
+  await expect(page.getByTestId("ai-settings")).toContainText("billed by your AI provider");
+  await expect(page.getByTestId("ai-settings")).not.toContainText("per month");
+  await page.getByTestId("ai-mcp-revoke").click();
+  await expect(page.getByTestId("ai-mcp-none")).toBeVisible();
+  await page.goto("/shop/settings/ai");
+  await expect(page.getByTestId("ai-key-last4")).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 1400 });
+  await shot(page, "ai-settings-desktop");
+  await page.setViewportSize({ width: 390, height: 1600 });
+  await shot(page, "ai-settings-mobile");
+});

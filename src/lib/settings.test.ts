@@ -3,9 +3,10 @@ import { MOVED_PAGES } from "./old-addresses";
 import { SETTINGS_SECTIONS, settingsRoute, stripeState } from "./settings";
 
 describe("Settings", () => {
-  it("lists seven sections, in the owner's order of need", () => {
+  it("lists the sections, in the owner's order of need", () => {
     // As the wiki's Settings table has them: Activity between QR codes and Integrations (DAN-94). No Order columns: one board for every shop (DAN-118).
-    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(["shop", "domain", "ordering", "tables", "activity", "integrations", "subscription"]);
+    // AI assistant sits with the outside services, before the plan (Dan Pro).
+    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(["shop", "domain", "ordering", "tables", "activity", "integrations", "ai", "subscription"]);
   });
 
   it("forwards every page that moved into Settings to a section that exists", () => {
