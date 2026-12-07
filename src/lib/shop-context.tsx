@@ -45,6 +45,7 @@ import { afterFetch, newLiveOrders, tellOrder } from "./live-orders";
 import { demoSignIn, type CloudSession } from "./cloud";
 import { demoInLink, isVisitor } from "./visitor";
 import { ensureSamples, getSamples, getServerSamples, isSample, moveSample, paySample, subscribeSamples, updateSample, writeSamples } from "./samples";
+import { tellPrinting } from "./printers";
 
 export type Notice = {
   id: string;
@@ -178,7 +179,7 @@ function endpointFor(session: Session | null | undefined): { url: string; token:
 }
 
 /** What the Dan cloud's live channel sends about the shop. */
-type ShopEvent = { kind: "order" | "catalog" | "customers" | "theme" | "settings" | "resync"; order: Order | null };
+type ShopEvent = { kind: "order" | "catalog" | "customers" | "theme" | "settings" | "printing" | "resync"; order: Order | null };
 
 /** Asked when the live channel opens, with the order fields the cloud knows. */
 const shopEvents = () => `subscription ShopEvents { shopEvents { kind order { ${orderFields()} } } }`;
@@ -364,6 +365,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             .getConstraintGroups()
             .then((constraints) => setRemote((current) => (current ? { ...current, constraints } : current)))
             .catch(() => undefined);
+        } else if (event.kind === "printing") {
+          // A printer came or went, or a ticket printed or did not (DAN-129): the strip and the Printers page load again.
+          tellPrinting();
         } else {
           void refreshRemote().catch(() => undefined);
         }

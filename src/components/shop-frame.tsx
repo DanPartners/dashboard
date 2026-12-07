@@ -15,6 +15,7 @@ import { SETUP_ROUTE } from "@/lib/setup";
 import { useSetupGate } from "@/lib/use-setup";
 import { useTermsGate } from "@/lib/use-terms-gate";
 import { isVisitor } from "@/lib/visitor";
+import { PrintingStrip } from "./printing-strip";
 import { SupportBanner } from "./support-banner";
 import { TermsGateScreen } from "./terms-gate";
 import { CornerTools } from "./corner-tools";
@@ -243,6 +244,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         */}
         <div className="no-print sticky top-0 z-20">
           <SupportBanner session={session} />
+          {/* Kitchen printers that need someone, and tickets they gave up on (DAN-129). */}
+          <PrintingStrip session={session} />
           <div className="relative h-0">
             <div className="absolute top-1.5 right-1.5 md:top-3 md:right-4">
               <CornerTools session={session} onFocus={() => setFocusOpen(true)} />
