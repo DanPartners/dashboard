@@ -1,0 +1,304 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  clearAiKey,
+  isAiProvider,
+  loadMcpConnections,
+  mcpShopUrl,
+  probeAi,
+  readAiSettings,
+  revokeMcpConnection,
+  saveAiKey,
+  testAiKey,
+  AI_PROVIDERS,
+  type AiProviderId,
+  type AiSettings,
+  type McpConnection,
+} from "@/lib/ai";
+import { DanError } from "@/lib/errors";
+import { formatStamp } from "@/lib/format";
+import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
+import { settingsRoute } from "@/lib/settings";
+import { useShop } from "@/lib/shop-context";
+import Link from "next/link";
+import { usePlan } from "./pro-feature";
+import { Button, Hint, Notice, SelectField, TextField } from "./ui";
+
+const PROVIDER_LABEL: Record<AiProviderId, CopyKey> = {
+  OPENAI: "aiProviderOpenAI",
+  ANTHROPIC: "aiProviderAnthropic",
+  GOOGLE: "aiProviderGoogle",
+};
+
+/**
+ * Settings, AI assistant (Dan Pro). Two ways: the owner's own key, or Dan's
+ * MCP address for Claude and ChatGPT. On Dan Basic, the same upsell as the
+ * chat, with no price. A cloud without the field says so, and does not error.
+ */
+export function AiSettings() {
+  const { t } = useI18n();
+  const shop = useShop();
+  const plan = usePlan();
+  const session = shop.persisted.session;
+  const cloudUrl = session?.serverUrl ?? "";
+  const token = session?.token ?? "";
+  const [mode, setMode] = useState<"pending" | "off" | "live" | "mock">("pending");
+  const [settings, setSettings] = useState<AiSettings | null>(null);
+  const [connections, setConnections] = useState<McpConnection[] | "unsupported" | null>(null);
+  const [provider, setProvider] = useState<AiProviderId | "">("");
+  const [apiKey, setApiKey] = useState("");
+  const [model, setModel] = useState("");
+  const [busy, setBusy] = useState<"" | "test" | "save" | "remove" | "revoke">("");
+  const [note, setNote] = useState<{ tone: "ok" | "problem"; text: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const pro = plan.plan === "PRO";
+
+  useEffect(() => {
+    if (!cloudUrl || !token) return;
+    let current = true;
+    probeAi(cloudUrl, token)
+      .then((next) => {
+        if (!current) return;
+        setMode(next);
+        if (next === "off") return;
+        return Promise.all([readAiSettings(cloudUrl, token), loadMcpConnections(cloudUrl, token)]).then(([found, apps]) => {
+          if (!current) return;
+          setSettings(found);
+          setProvider(found.provider ?? "");
+          setModel(found.model);
+          setConnections(apps);
+        });
+      })
+      .catch((error: unknown) => {
+        if (current) setLoadError(error instanceof DanError ? error.code : "invalid");
+      });
+    return () => {
+      current = false;
+    };
+  }, [cloudUrl, token]);
+
+  const url = cloudUrl ? mcpShopUrl(cloudUrl) : "";
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+      setNote({ tone: "problem", text: t("domainCopyFailed") });
+    }
+  };
+
+  const run = async (kind: "test" | "save" | "remove") => {
+    setNote(null);
+    if (kind !== "remove" && !isAiProvider(provider)) {
+      setNote({ tone: "problem", text: t("aiNeedProvider") });
+      return;
+    }
+    if (kind === "save" && !apiKey.trim()) {
+      setNote({ tone: "problem", text: t("aiNeedKey") });
+      return;
+    }
+    if (kind === "test" && !apiKey.trim() && !settings?.configured) {
+      setNote({ tone: "problem", text: t("aiNeedKey") });
+      return;
+    }
+    setBusy(kind);
+    try {
+      if (kind === "remove") {
+        const next = await clearAiKey(cloudUrl, token);
+        setSettings(next);
+        setApiKey("");
+        setModel("");
+        setProvider("");
+        setNote({ tone: "ok", text: t("aiRemoved") });
+        return;
+      }
+      const input = { provider: provider as AiProviderId, apiKey, model };
+      if (kind === "test") {
+        const ok = await testAiKey(cloudUrl, token, input);
+        setNote({ tone: ok ? "ok" : "problem", text: t(ok ? "aiTestOk" : "aiTestFail") });
+        return;
+      }
+      const next = await saveAiKey(cloudUrl, token, input);
+      setSettings(next);
+      setApiKey("");
+      setModel(next.model);
+      setNote({ tone: "ok", text: t("aiSaved") });
+    } catch (error) {
+      setNote({ tone: "problem", text: cloudMessage(error, t) });
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const revoke = async (id: string) => {
+    setNote(null);
+    setBusy("revoke");
+    try {
+      await revokeMcpConnection(cloudUrl, token, id);
+      setConnections((current) => (Array.isArray(current) ? current.filter((row) => row.id !== id) : current));
+      setNote({ tone: "ok", text: t("aiMcpRevoked") });
+    } catch (error) {
+      setNote({ tone: "problem", text: cloudMessage(error, t) });
+    } finally {
+      setBusy("");
+    }
+  };
+
+  if (loadError) {
+    return (
+      <p className="max-w-form notice text-accent-ink" role="alert">
+        {cloudMessage(new DanError(loadError, loadError), t)}
+      </p>
+    );
+  }
+  if (mode === "pending") {
+    return <p className="text-ink-soft">{t("aiChecking")}</p>;
+  }
+  if (mode === "off") {
+    return (
+      <p className="max-w-form notice" data-testid="ai-not-ready">
+        {t("aiNotReady")}
+      </p>
+    );
+  }
+  if (!pro) {
+    return (
+      <div className="max-w-form space-y-4" data-testid="ai-pro">
+        <p className="type-section">{t("aiProTitle")}</p>
+        <p className="text-ink-soft">{t("aiProBody")}</p>
+        <Link
+          href={settingsRoute("subscription")}
+          className="inline-flex min-h-control items-center justify-center rounded-control bg-accent px-3.5 font-medium text-on-accent"
+          data-testid="ai-pro-link"
+        >
+          {t("aiProAction")}
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-form space-y-10" data-testid="ai-settings">
+      <p className="text-ink-soft">{t("aiSettingsLede")}</p>
+      {note ? (
+        <Notice tone={note.tone === "ok" ? "ok" : "problem"} data-testid="ai-note">
+          {note.text}
+        </Notice>
+      ) : null}
+
+      <section className="space-y-4" data-testid="ai-key-form">
+        <h2 className="type-section">{t("aiKeyTitle")}</h2>
+        <p className="type-hint text-ink-soft">{t("aiKeyBilling")}</p>
+        {settings?.configured && settings.keyLast4 ? (
+          <p data-testid="ai-key-last4">{t("aiKeySaved").replace("{last4}", settings.keyLast4)}</p>
+        ) : null}
+        <SelectField
+          id="ai-provider"
+          label={t("aiProvider")}
+          value={provider}
+          onChange={(event) => setProvider(isAiProvider(event.target.value) ? event.target.value : "")}
+          data-testid="ai-provider"
+        >
+          <option value="">{t("aiNeedProvider")}</option>
+          {AI_PROVIDERS.map((id) => (
+            <option key={id} value={id}>
+              {t(PROVIDER_LABEL[id])}
+            </option>
+          ))}
+        </SelectField>
+        <TextField
+          id="ai-key"
+          name="ai-key"
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          label={t("aiKeyLabel")}
+          hint={t("aiKeyHint")}
+          value={apiKey}
+          onChange={(event) => setApiKey(event.target.value)}
+          data-testid="ai-key"
+        />
+        <TextField
+          id="ai-model"
+          name="ai-model"
+          label={t("aiModel")}
+          hint={t("aiModelHint")}
+          value={model}
+          onChange={(event) => setModel(event.target.value)}
+          data-testid="ai-model"
+        />
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="line" disabled={busy !== ""} onClick={() => void run("test")} data-testid="ai-test">
+            {busy === "test" ? t("aiTesting") : t("aiTest")}
+          </Button>
+          <Button type="button" disabled={busy !== ""} onClick={() => void run("save")} data-testid="ai-save">
+            {busy === "save" ? t("aiSaving") : t("aiSave")}
+          </Button>
+          {settings?.configured ? (
+            <Button type="button" variant="ghost" disabled={busy !== ""} onClick={() => void run("remove")} data-testid="ai-remove">
+              {busy === "remove" ? t("aiRemoving") : t("aiRemove")}
+            </Button>
+          ) : null}
+        </div>
+      </section>
+
+      <section className="space-y-4" data-testid="ai-mcp">
+        <h2 className="type-section">{t("aiMcpTitle")}</h2>
+        <p className="text-ink-soft">{t("aiMcpLede")}</p>
+        <div>
+          <p className="type-label text-ink-soft">{t("aiMcpUrl")}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-control border border-rule bg-paper-raised px-3 py-2" data-testid="ai-mcp-url">
+              {url}
+            </code>
+            <Button type="button" variant="ghost" onClick={() => void copy()} data-testid="ai-mcp-copy">
+              {copied ? t("domainCopied") : t("domainCopy")}
+            </Button>
+          </div>
+        </div>
+        <div>
+          <h3 className="type-sub">{t("aiMcpClaude")}</h3>
+          <Hint className="mt-1">{t("aiMcpClaudeSteps")}</Hint>
+        </div>
+        <div>
+          <h3 className="type-sub">{t("aiMcpChatGpt")}</h3>
+          <Hint className="mt-1">{t("aiMcpChatGptSteps")}</Hint>
+        </div>
+        <div>
+          <h3 className="type-sub">{t("aiMcpApps")}</h3>
+          {connections == null ? (
+            <p className="mt-2 text-ink-soft">{t("aiChecking")}</p>
+          ) : connections === "unsupported" ? (
+            <p className="mt-2 type-hint text-ink-soft" data-testid="ai-mcp-unsupported">
+              {t("aiMcpUnsupported")}
+            </p>
+          ) : connections.length === 0 ? (
+            <p className="mt-2 text-ink-soft" data-testid="ai-mcp-none">
+              {t("aiMcpNone")}
+            </p>
+          ) : (
+            <ul className="mt-2 divide-y divide-rule border-y border-rule">
+              {connections.map((row) => (
+                <li key={row.id} className="flex items-center justify-between gap-3 py-3" data-testid="ai-mcp-connection">
+                  <span className="min-w-0">
+                    <span className="block type-sub">{row.appName}</span>
+                    <span className="block type-hint text-ink-soft">
+                      {row.lastUsedAt ? t("aiMcpLastUsed").replace("{when}", formatStamp(new Date(row.lastUsedAt))) : t("aiMcpNever")}
+                    </span>
+                  </span>
+                  <Button type="button" variant="line" disabled={busy !== ""} onClick={() => void revoke(row.id)} data-testid="ai-mcp-revoke">
+                    {t("aiMcpRevoke")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

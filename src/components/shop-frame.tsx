@@ -15,6 +15,7 @@ import { SETUP_ROUTE } from "@/lib/setup";
 import { useSetupGate } from "@/lib/use-setup";
 import { useTermsGate } from "@/lib/use-terms-gate";
 import { isVisitor } from "@/lib/visitor";
+import { AiAssistant } from "./ai-assistant";
 import { PrintingStrip } from "./printing-strip";
 import { SupportBanner } from "./support-banner";
 import { TermsGateScreen } from "./terms-gate";
@@ -139,6 +140,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <main className="mx-auto w-full max-w-list px-4 py-8 sm:px-6 sm:py-12">{children}</main>
+        <AiAssistant />
       </div>
     );
   }
@@ -375,6 +377,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
       </Dialog>
 
       <FocusDialog open={focusOpen} onClose={() => setFocusOpen(false)} />
+      <AiAssistant />
     </div>
   );
 }

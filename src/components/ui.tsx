@@ -243,12 +243,12 @@ export function PageTitle({
     <header className={className}>
       {kicker ? <Kicker>{kicker}</Kicker> : null}
       {/* Clear of the corner tools, where the page has them (--corner, DAN-78). */}
-      <div className="mt-1 flex min-h-10 items-center gap-3 pr-[var(--corner,0px)] md:items-baseline">
+      <div className="mt-1 flex min-h-10 flex-wrap items-baseline gap-x-3 gap-y-1 pr-[var(--corner,0px)]">
         <h1 className="type-page">
           {title}
           {spoken ? <span className="sr-only"> {spoken}</span> : null}
         </h1>
-        {gloss ? <p className="font-zh text-base text-accent-ink md:text-lg">{gloss}</p> : null}
+        {gloss ? <p className="font-zh text-base whitespace-nowrap text-accent-ink md:text-lg">{gloss}</p> : null}
       </div>
     </header>
   );
