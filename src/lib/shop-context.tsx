@@ -115,6 +115,8 @@ type ShopContextValue = {
   loadOrderEdits: (orderId: string) => Promise<OrderEdit[]>;
   /** Owner only: calls an order off for good. A card payment is refunded in full by the Dan cloud. */
   cancelOrder: (id: string) => Promise<Order>;
+  /** Owner only (DAN-131): turns a new order down, a card payment refunded in full. */
+  rejectOrder: (id: string) => Promise<Order>;
   /** The customer paid in person, by cash or on the shop's own card machine (DAN-75). */
   /** Paid, with one tap: nothing asks how (DAN-91). */
   markOrderPaid: (id: string) => Promise<Order>;
@@ -603,6 +605,13 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const cancelled = await new GraphQLDanClient(end.url, end.token).cancelOrder(id);
         await refreshRemote();
         return cancelled;
+      },
+      async rejectOrder(id) {
+        const end = endpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        const rejected = await new GraphQLDanClient(end.url, end.token).rejectOrder(id);
+        await refreshRemote();
+        return rejected;
       },
       async markOrderPaid(id) {
         if (isSample(id)) {

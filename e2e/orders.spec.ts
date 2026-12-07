@@ -386,7 +386,7 @@ test("the owner changes an order: details and dishes, what was paid, the record,
   await expect(page.getByTestId("order-missing")).toHaveText("That order is not here.");
 });
 
-test("the owner cancels any order from its page: the refund is said first, a card gets back what was taken, and it is on record", async ({ page }) => {
+test("the owner cancels any order from its page: the refund is said first, a card gets back what was taken, a new one is turned down, and it is on record", async ({ page }) => {
   const shop = await makeCloudShop(page.request, "cancel");
   // A collected order, paid at the counter; then an online order paid by card, waiting in New.
   const done = await counterOrder(page.request, shop, { name: "Ann Hill" });
@@ -426,6 +426,8 @@ test("the owner cancels any order from its page: the refund is said first, a car
   const cancel = screen.getByTestId("order-cancel");
   await expect(cancel.getByTestId("cancel-plan")).toHaveAttribute("data-refund", "card");
   await expect(cancel.getByTestId("cancel-plan")).toContainText(`${taken} will be refunded to the customer's card, in full.`);
+  // Still new: cancelling it turns it down, and the customer hears so (DAN-131).
+  await expect(cancel.getByTestId("cancel-rejects")).toHaveText("It is still new, so this turns it down: the customer is told the shop could not take it.");
   await expect(cancel.getByTestId("cancel-confirm")).toHaveCount(0);
   await cancel.getByTestId("cancel-start").click();
   await expect(cancel.getByTestId("cancel-confirm")).toHaveText(`Yes, cancel ${number} and refund ${taken}`);
@@ -441,15 +443,15 @@ test("the owner cancels any order from its page: the refund is said first, a car
   // Final: no more changes, the refund said (once the stand-in Stripe has made it), and the cancel on record.
   // The page goes back to the order by itself; its record is all that is left to open.
   await expect(screen).toHaveAttribute("data-section", "order");
-  await expect(screen.getByTestId("order-cancelled-note")).toHaveText("A cancelled order cannot be changed.");
+  await expect(screen.getByTestId("order-cancelled-note")).toHaveText("Turned down while it was new. The customer was told the shop could not take it. A cancelled order cannot be changed.");
   await expect(screen.getByTestId("refund-note")).toHaveAttribute("data-refund", "refunded", { timeout: 60_000 });
   await expect(screen.getByTestId("refund-note")).toHaveText(`${taken} refunded to the card.`);
   for (const section of ["items", "details", "move", "cancel"]) await expect(screen.getByTestId(`order-open-${section}`)).toHaveCount(0);
   await open("record");
   const record = screen.getByTestId("order-record").getByTestId("record-entry");
   await expect(record).toHaveCount(2);
-  await expect(record.first()).toHaveAttribute("data-kind", "cancel");
-  await expect(record.first()).toContainText("Cancelled (it was in New)");
+  await expect(record.first()).toHaveAttribute("data-kind", "reject");
+  await expect(record.first()).toContainText("Rejected (it was in New)");
   await expect(record.first()).toContainText(`Card refund asked for: ${taken}`);
   await toOrder();
 
@@ -461,7 +463,7 @@ test("the owner cancels any order from its page: the refund is said first, a car
   const row = page.getByTestId("list-row");
   await expect(row).toHaveCount(1);
   await expect(row).toHaveAttribute("data-status", "cancelled");
-  await expect(row.getByTestId("list-where")).toHaveText("Cancelled");
+  await expect(row.getByTestId("list-where")).toHaveText("Rejected");
   await row.getByRole("button").first().click();
   await expect(row.getByTestId("refund-note")).toHaveText(`${taken} refunded to the card.`);
   await page.getByTestId("list-search").fill("");
@@ -476,10 +478,11 @@ test("the owner cancels any order from its page: the refund is said first, a car
   await expect(cancel.getByTestId("cancel-plan")).toHaveAttribute("data-refund", "none");
   await expect(cancel.getByTestId("cancel-plan")).toContainText("Nothing was paid online, so there is nothing to refund.");
   await expect(cancel.getByTestId("cancel-plan")).not.toContainText("CANCELLED");
+  await expect(cancel.getByTestId("cancel-rejects")).toHaveCount(0);
   await cancel.getByTestId("cancel-start").click();
   await expect(cancel.getByTestId("cancel-confirm")).toHaveText(`Yes, cancel ${doneNumber}`);
   await cancel.getByTestId("cancel-confirm").click();
-  await expect(screen.getByTestId("order-cancelled-note")).toBeVisible();
+  await expect(screen.getByTestId("order-cancelled-note")).toHaveText("A cancelled order cannot be changed.");
   await expect(screen.getByTestId("refund-note")).toHaveCount(0);
   await open("record");
   await expect(record.first()).toContainText("Cancelled (it was in Served)");

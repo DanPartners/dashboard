@@ -309,8 +309,13 @@ export type Order = {
   deliveryBy?: "shop" | "uber_direct" | null;
   /** The Uber courier, as the Dan cloud last heard. */
   courier?: Courier | null;
-  /** For a cancelled card order: "refunded", or "failed" (refund it in Stripe). */
+  /**
+   * For a cancelled card order: "refunded"; "pending" while Stripe holds the
+   * refund (DAN-131), often for a Stripe balance too low; or "failed" (refund it in Stripe).
+   */
   refund?: string | null;
+  /** Turned down while it was still new (DAN-131): the customer hears the shop could not take it. */
+  rejected?: boolean | null;
   /** The board column it sits in. Empty: the first column for its status. */
   column?: string | null;
   /** When it entered that column. */
@@ -456,6 +461,8 @@ export interface DanClient {
   getOrderEdits(orderId: string): Promise<OrderEdit[]>;
   /** Owner only: calls an order off for good, a completed one included. A card payment is refunded in full. */
   cancelOrder(id: string): Promise<Order>;
+  /** Owner only (DAN-131): turns down an order still new, cancelled and a card payment refunded in full. */
+  rejectOrder(id: string): Promise<Order>;
   updateOrder(id: string, patch: { status: OrderStatus }): Promise<Order>;
   getCustomers(query?: { phone?: string }): Promise<{ customers: Customer[] }>;
   createCustomer(input: { phone: string; name: string }): Promise<Customer>;

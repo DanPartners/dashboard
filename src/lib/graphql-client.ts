@@ -119,6 +119,8 @@ const ORDER_FIELDS_PRICED = `${ORDER_HEAD}
   lines { ${LINE_FIELDS} options { groupId choiceId groupEn groupZh nameEn nameZh pricePence } addons { ${APPLIED_ADDON} } } addons { ${APPLIED_ADDON} }`;
 const BOARD_COLUMN = "id nameEn nameZh role colour";
 const COURIER = "courier { deliveryId status trackingUrl feePence pickupEta dropoffEta courierName problem } refund";
+/** Turned down while it was still new (DAN-131). */
+const REJECTED = "rejected";
 /**
  * What the server knows: 6 with who took it (DAN-44), 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31),
  * 3 with board columns (DAN-25), 2 with couriers (DAN-23), 1 with delivery fees, 0 before them. How an order was paid in person
@@ -127,7 +129,7 @@ const COURIER = "courier { deliveryId status trackingUrl feePence pickupEta drop
 let orderLevel = 6;
 /** The order fields the dashboard uses, for queries and the live channel alike. */
 export function orderFields(): string {
-  if (orderLevel >= 6) return `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence takenBy { id name }`;
+  if (orderLevel >= 6) return `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence takenBy { id name } ${REJECTED}`;
   if (orderLevel === 5) return `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence`;
   if (orderLevel === 4) return `${ORDER_FIELDS_BASE} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence`;
   if (orderLevel === 3) return `${ORDER_FIELDS_BASE} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap`;
@@ -434,6 +436,12 @@ export class GraphQLDanClient implements DanClient {
   /** Owner only. Final. */
   cancelOrder(id: string): Promise<Order> {
     return this.courierAction("cancelOrder", id);
+  }
+
+  /** Owner only (DAN-131). Final: refused (`order_moved_on`) once the order has left New. */
+  async rejectOrder(id: string): Promise<Order> {
+    const data = await this.run<{ result: Order }>(`mutation Reject($id: ID!) { result: rejectOrder(id: $id) { ${orderFields()} } }`, { id });
+    return data.result;
   }
 
   /** Owner only. */

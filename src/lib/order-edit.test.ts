@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { MockDanServer } from "./testing/mock-server";
-import { applyEdit, cancelPlan, courierBooked, paidDifference, refundState } from "./order-edit";
+import { applyEdit, canReject, cancelPlan, courierBooked, paidDifference, refundState } from "./order-edit";
 import { createSeedState } from "./testing/seed";
-import type { MenuItem, Order } from "./types";
+import type { MenuItem, Order, Session } from "./types";
 
 const state = createSeedState(new Date("2026-11-26T19:00:00Z"));
 const menu: MenuItem[] = state.items;
@@ -183,6 +183,25 @@ describe("cancelling an order, and money already paid online", () => {
     expect(cancelPlan(placed([[81, 1]]))).toEqual({ kind: "none" });
   });
 
+  it("offers Reject on a new ticket to the owner, and to Dan support only with no card to refund (DAN-131)", () => {
+    const signIn = (role: "owner" | "demo", support = false): Session => ({
+      mode: "remote",
+      serverUrl: "https://cloud.dan.partners",
+      token: "t",
+      shop: state.shop,
+      staff: { id: "s", name: support ? "Dan support" : "Mei", role },
+      support: support ? { endsAt: "2026-12-07T20:00:00Z" } : null,
+    });
+    const card = placed([[81, 1]], { status: "new", payment: { method: "card", status: "paid" } });
+    const atShop = placed([[81, 1]], { status: "new", payment: { method: "at_shop", status: "due" } });
+    expect(canReject(card, signIn("owner"))).toBe(true);
+    expect(canReject({ ...card, status: "preparing" }, signIn("owner"))).toBe(false);
+    expect(canReject(card, signIn("demo"))).toBe(false);
+    expect(canReject(card, signIn("owner", true))).toBe(false);
+    expect(canReject(atShop, signIn("owner", true))).toBe(true);
+    expect(canReject(card, null)).toBe(false);
+  });
+
   it("says where a cancelled order's money stands", () => {
     const card = placed([[81, 2]], { payment: { method: "card", status: "paid" } });
     expect(refundState(card)).toBeNull();
@@ -190,6 +209,8 @@ describe("cancelling an order, and money already paid online", () => {
     expect(refundState(cancelled)).toEqual({ state: "pending", pence: card.totalPence });
     expect(refundState({ ...cancelled, refund: "refunded" })).toEqual({ state: "refunded", pence: card.totalPence });
     expect(refundState({ ...cancelled, refund: "failed" })).toEqual({ state: "failed", pence: card.totalPence });
+    // Stripe holds it (DAN-131): followed until it is made or fails.
+    expect(refundState({ ...cancelled, refund: "pending" })).toEqual({ state: "held", pence: card.totalPence });
     expect(refundState(placed([[81, 1]], { status: "cancelled", payment: { method: "bank_transfer", status: "paid" } }))).toEqual({ state: "bank", pence: price(81) });
     expect(refundState(placed([[81, 1]], { status: "cancelled" }))).toBeNull();
   });
@@ -201,10 +222,12 @@ describe("cancelling an order, and money already paid online", () => {
     const cancelled = await server.cancelOrder(paid.id);
     expect(cancelled.status).toBe("cancelled");
     expect(cancelled.refund).toBe("refunded");
+    // Still new: a cancel turns it down, as the cloud does (DAN-131).
+    expect(cancelled.rejected).toBe(true);
     const record = await server.getOrderEdits(paid.id);
-    expect(record.map((entry) => entry.kind)).toEqual(["cancel"]);
+    expect(record.map((entry) => entry.kind)).toEqual(["reject"]);
     expect(record[0].changes).toEqual([
-      { field: "status", before: "New", after: "Cancelled" },
+      { field: "status", before: "New", after: "Rejected" },
       { field: "refund", before: "", after: String(paid.totalPence) },
     ]);
     await expect(server.cancelOrder(paid.id)).rejects.toMatchObject({ code: "order_cancelled" });
@@ -214,6 +237,19 @@ describe("cancelling an order, and money already paid online", () => {
     const gone = await server.cancelOrder(done.id);
     expect(gone.status).toBe("cancelled");
     expect(gone.refund ?? null).toBeNull();
+    expect(gone.rejected ?? false).toBe(false);
     expect((await server.getOrderEdits(done.id))[0].changes).toEqual([{ field: "status", before: "Served", after: "Cancelled" }]);
+  });
+
+  it("rejects only an order still new (DAN-131)", async () => {
+    const server = new MockDanServer({ state: createSeedState(new Date("2026-11-26T19:00:00Z")) });
+    const { orders } = await server.getOrders();
+    const fresh = orders.find((entry) => entry.status === "new")!;
+    const rejected = await server.rejectOrder(fresh.id);
+    expect([rejected.status, rejected.rejected]).toEqual(["cancelled", true]);
+    expect((await server.getOrderEdits(fresh.id)).map((entry) => entry.kind)).toEqual(["reject"]);
+    await expect(server.rejectOrder(fresh.id)).rejects.toMatchObject({ code: "order_cancelled" });
+    const taken = orders.find((entry) => entry.status === "preparing" || entry.status === "ready")!;
+    await expect(server.rejectOrder(taken.id)).rejects.toMatchObject({ code: "order_moved_on" });
   });
 });

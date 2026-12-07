@@ -7,8 +7,9 @@ import type { Order } from "@/lib/types";
 
 /**
  * For a cancelled order that was paid online: the card refunded, the refund
- * on its way, the refund failed (the owner does it in Stripe), or a bank
- * transfer the owner sends back themselves.
+ * on its way, held at Stripe (DAN-131: often a Stripe balance too low; Dan
+ * follows it until Stripe makes it or it fails), the refund failed (the
+ * owner does it in Stripe), or a bank transfer the owner sends back themselves.
  */
 export function RefundNote({ order, className = "" }: { order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "refund">; className?: string }) {
   const { t } = useI18n();
@@ -27,9 +28,9 @@ export function RefundNote({ order, className = "" }: { order: Pick<Order, "stat
         <>
           <strong className="font-display">{amount}</strong> {t("refundDone")}
         </>
-      ) : refund.state === "pending" ? (
+      ) : refund.state === "pending" || refund.state === "held" ? (
         <>
-          <strong className="font-display">{amount}</strong> {t("refundPending")}
+          <strong className="font-display">{amount}</strong> {t(refund.state === "held" ? "refundHeld" : "refundPending")}
         </>
       ) : (
         <>

@@ -251,7 +251,7 @@ function Row({
   const shop = useShop();
   const shown = useBoardColour();
   const column = order.status === "cancelled" ? null : columnOf(board, order);
-  const where = order.status === "cancelled" ? t("statusCancelled") : column ? columnName(column, locale) : t("statusCompleted");
+  const where = order.status === "cancelled" ? t(order.rejected ? "statusRejected" : "statusCancelled") : column ? columnName(column, locale) : t("statusCompleted");
   const colour = column ? shown(column.colour) : "transparent";
   const customer = [order.customerName, order.phone].filter(Boolean).join(" · ");
   const type = fulfilmentLabel(order, t);

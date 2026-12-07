@@ -561,18 +561,30 @@ export class MockDanServer implements DanClient {
   }
 
   cancelOrder(id: string): Promise<Order> {
+    return this.callOff(id, false);
+  }
+
+  /** As the cloud does (DAN-131): only while the order is new; a cancel while new is a reject too. */
+  rejectOrder(id: string): Promise<Order> {
+    return this.callOff(id, true);
+  }
+
+  private callOff(id: string, asked: boolean): Promise<Order> {
     const order = this.state.orders.find((entry) => entry.id === id);
     if (!order) return Promise.reject(new DanError("not_found", "That order is not here."));
     if (order.status === "cancelled") return Promise.reject(new DanError("order_cancelled", "That order is already cancelled."));
+    if (asked && order.status !== "new") return Promise.reject(new DanError("order_moved_on", "That order is no longer new. Cancel it from its page instead."));
+    const reject = asked || order.status === "new";
     const here = columnOf(DEFAULT_BOARD, order);
     const plan = cancelPlan(order);
     this.record(
       order,
-      "cancel",
-      { changes: [{ field: "status", before: here?.nameEn ?? "", after: "Cancelled" }, ...(plan.kind === "card" ? [{ field: "refund", before: "", after: String(plan.pence) }] : [])], lines: [] },
+      reject ? "reject" : "cancel",
+      { changes: [{ field: "status", before: here?.nameEn ?? "", after: reject ? "Rejected" : "Cancelled" }, ...(plan.kind === "card" ? [{ field: "refund", before: "", after: String(plan.pence) }] : [])], lines: [] },
       order.totalPence,
     );
     order.status = "cancelled";
+    if (reject) order.rejected = true;
     if (plan.kind === "card") order.refund = "refunded";
     return Promise.resolve(clone(order));
   }

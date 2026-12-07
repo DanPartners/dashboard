@@ -26,6 +26,7 @@ import { WhereStrip } from "./where-strip";
 import { OrdersList } from "./orders-list";
 import { PaidDifference } from "./paid-difference";
 import { RefundFailures, RefundNote } from "./refund-note";
+import { canReject, cancelPlan, courierBooked } from "@/lib/order-edit";
 import { CREATE_ORDER_ROUTE } from "@/lib/focus";
 import { writePersisted } from "@/lib/storage";
 import { crossfade } from "@/lib/crossfade";
@@ -346,6 +347,9 @@ export function Docket({
   // A demo's visitor opens an order to look at it, not to change it (DAN-111).
   const visitor = isVisitor(shop.persisted.session);
   const [busy, setBusy] = useState(false);
+  // Reject on a new ticket (DAN-131): asks once, saying what happens to the money.
+  const [rejecting, setRejecting] = useState(false);
+  const rejectable = canReject(order, shop.persisted.session);
   const step = nextStep(board, order);
   const next = step ? { label: stepLabel(step, order, t, locale) } : null;
   // Moving an order back is the owner's: the cloud refuses a visitor's (DAN-105).
@@ -373,7 +377,7 @@ export function Docket({
             {/* The owner changed it after it was placed: everyone can see that it was. */}
             {order.status === "cancelled" ? (
               <Pill tone="strong" className="ml-2 align-middle" data-testid="docket-cancelled">
-                {t("statusCancelled")}
+                {t(order.rejected ? "statusRejected" : "statusCancelled")}
               </Pill>
             ) : order.editCount ? (
               <Pill className="ml-2 align-middle" data-testid="docket-changed">
@@ -455,88 +459,112 @@ export function Docket({
         <PaidDifference order={order} className="mt-2" />
         <RefundNote order={order} className="mt-2" />
         {/* What the shop does to the order, then the quiet ways to look at it: two rows, so nothing wraps by chance. */}
-        <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
-          {next ? (
-            <Button
-              variant="accent"
-              disabled={busy}
-              onClick={() => {
-                const done = guard.run(() => shop.advanceOrder(order));
-                if (!done) return;
-                setBusy(true);
-                onError(null);
-                // Accepted on a device set to print what it accepts: its ticket prints (DAN-107).
-                const printing = step?.kind === "accept" && shop.persisted.printOnAccept;
-                void done
-                  .then(() => {
-                    if (printing) printOrder(order);
-                  })
-                  .catch((error: unknown) => {
-                    onError(isDanError(error) ? error.message : t("errGeneric"));
-                  })
-                  .finally(() => setBusy(false));
-              }}
-            >
-              {next.label}
-            </Button>
-          ) : null}
-          {back ? (
-            <Button
-              variant="line"
-              disabled={busy}
-              aria-label={`${t("sendBackTo")} ${columnName(back, locale)}`}
-              onClick={() => {
-                const done = guard.run(() => shop.sendBack(order));
-                if (!done) return;
-                setBusy(true);
-                onError(null);
-                void done.catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric"))).finally(() => setBusy(false));
-              }}
-            >
-              <ArrowLeft className="size-4 shrink-0" aria-hidden />
-              {columnName(back, locale)}
-            </Button>
-          ) : null}
-          {/* Still to pay in person: Paid, with one tap, on the card itself (DAN-91). */}
-          {isToPay(order) ? (
-            <Button
-              variant="line"
-              disabled={busy}
-              data-testid="docket-paid"
-              onClick={() => {
-                setBusy(true);
-                onError(null);
-                void shop
-                  .markOrderPaid(order.id)
-                  .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric")))
-                  .finally(() => setBusy(false));
-              }}
-            >
-              {t("markPaid")}
-            </Button>
-          ) : null}
-          {FEATURES.stamps && order.phone ? (
-            rewardReady ? (
-              <Link href="/shop/loyalty" className="inline-flex min-h-control items-center px-2 font-display text-accent-ink">
-                {t("rewardWaiting")}
-              </Link>
-            ) : (
+        {rejecting && rejectable ? (
+          <RejectConfirm
+            order={order}
+            busy={busy}
+            onKeep={() => setRejecting(false)}
+            onReject={() => {
+              const done = guard.run(() => shop.rejectOrder(order.id));
+              if (!done) return;
+              setBusy(true);
+              onError(null);
+              void done
+                .then(() => setRejecting(false))
+                .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric")))
+                .finally(() => setBusy(false));
+            }}
+          />
+        ) : (
+          <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
+            {next ? (
+              <Button
+                variant="accent"
+                disabled={busy}
+                onClick={() => {
+                  const done = guard.run(() => shop.advanceOrder(order));
+                  if (!done) return;
+                  setBusy(true);
+                  onError(null);
+                  // Accepted on a device set to print what it accepts: its ticket prints (DAN-107).
+                  const printing = step?.kind === "accept" && shop.persisted.printOnAccept;
+                  void done
+                    .then(() => {
+                      if (printing) printOrder(order);
+                    })
+                    .catch((error: unknown) => {
+                      onError(isDanError(error) ? error.message : t("errGeneric"));
+                    })
+                    .finally(() => setBusy(false));
+                }}
+              >
+                {next.label}
+              </Button>
+            ) : null}
+            {back ? (
               <Button
                 variant="line"
                 disabled={busy}
+                aria-label={`${t("sendBackTo")} ${columnName(back, locale)}`}
+                onClick={() => {
+                  const done = guard.run(() => shop.sendBack(order));
+                  if (!done) return;
+                  setBusy(true);
+                  onError(null);
+                  void done.catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric"))).finally(() => setBusy(false));
+                }}
+              >
+                <ArrowLeft className="size-4 shrink-0" aria-hidden />
+                {columnName(back, locale)}
+              </Button>
+            ) : null}
+            {/* Still to pay in person: Paid, with one tap, on the card itself (DAN-91). */}
+            {isToPay(order) ? (
+              <Button
+                variant="line"
+                disabled={busy}
+                data-testid="docket-paid"
                 onClick={() => {
                   setBusy(true);
                   onError(null);
-                  void shop.addStamp(order.phone).catch((error: unknown) => {
-                    onError(isDanError(error) ? error.message : t("errGeneric"));
-                  }).finally(() => setBusy(false));
+                  void shop
+                    .markOrderPaid(order.id)
+                    .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric")))
+                    .finally(() => setBusy(false));
                 }}
               >
-                {t("stampThis")}
+                {t("markPaid")}
               </Button>
-            )
-          ) : null}
-        </div>
+            ) : null}
+            {/* Turned down, last: the step forward comes first (DAN-131). */}
+            {rejectable ? (
+              <Button variant="line" disabled={busy} onClick={() => setRejecting(true)} data-testid="docket-reject">
+                {t("rejectOrder")}
+              </Button>
+            ) : null}
+            {FEATURES.stamps && order.phone ? (
+              rewardReady ? (
+                <Link href="/shop/loyalty" className="inline-flex min-h-control items-center px-2 font-display text-accent-ink">
+                  {t("rewardWaiting")}
+                </Link>
+              ) : (
+                <Button
+                  variant="line"
+                  disabled={busy}
+                  onClick={() => {
+                    setBusy(true);
+                    onError(null);
+                    void shop.addStamp(order.phone).catch((error: unknown) => {
+                      onError(isDanError(error) ? error.message : t("errGeneric"));
+                    }).finally(() => setBusy(false));
+                  }}
+                >
+                  {t("stampThis")}
+                </Button>
+              )
+            ) : null}
+          </div>
+        )}
         <div className="-mb-1 -ml-2 flex flex-wrap items-center empty:hidden">
           {/* One way to the order's own page (DAN-113): Edit, or for a cancelled order, View ticket. */}
           {locked ? null : editLink && !visitor && order.status !== "cancelled" ? (
@@ -552,6 +580,44 @@ export function Docket({
           {order.status === "cancelled" ? null : <PrintButton order={order} />}
         </div>
       </article>
+    </div>
+  );
+}
+
+/**
+ * Reject's one question (RK, 7 Dec 2026, DAN-131): what happens to money paid
+ * online, that the customer is told, then Yes with the order and the refund
+ * named, or Keep.
+ */
+function RejectConfirm({ order, busy, onReject, onKeep }: { order: Order; busy: boolean; onReject: () => void; onKeep: () => void }) {
+  const { t } = useI18n();
+  const plan = cancelPlan(order);
+  return (
+    <div className="mt-3 notice border-rule px-2 py-2 text-sm leading-snug" role="group" aria-label={t("rejectOrder")} data-testid="reject-confirm" data-refund={plan.kind}>
+      <p>
+        {plan.kind === "card" ? (
+          <>
+            <strong className="font-display">{formatPence(plan.pence)}</strong> {t("cancelCard")}
+          </>
+        ) : plan.kind === "bank" ? (
+          <>
+            {t("cancelBank")} <strong className="font-display">{formatPence(plan.pence)}</strong>.
+          </>
+        ) : (
+          t("cancelNone")
+        )}
+      </p>
+      {courierBooked(order) ? <p>{t("cancelCallsOffCourier")}</p> : null}
+      <p className="text-ink-soft">{t("rejectTold")}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Button variant="accent" disabled={busy} onClick={onReject} data-testid="reject-yes">
+          {t("rejectYes")} {orderLabel(order.number, t("numberWaiting"))}
+          {plan.kind === "card" ? ` ${t("cancelAndRefund")} ${formatPence(plan.pence)}` : ""}
+        </Button>
+        <Button variant="line" disabled={busy} onClick={onKeep} data-testid="reject-keep">
+          {t("cancelKeep")}
+        </Button>
+      </div>
     </div>
   );
 }

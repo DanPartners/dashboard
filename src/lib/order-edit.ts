@@ -1,7 +1,7 @@
 import { isOn } from "./addons";
 import { DanError } from "./errors";
 import { asApplied, bill, chosen, lineDetail, lineFromMenu, lineSignature, lineTotal, MAX_LINES, MAX_QTY, withAddons } from "./pricing";
-import type { Addon, AppliedAddon, CreateOrderLine, MenuItem, Order, OrderLine } from "./types";
+import type { Addon, AppliedAddon, CreateOrderLine, MenuItem, Order, OrderLine, Session } from "./types";
 
 /**
  * The owner changing an order after it was placed, and the record of it.
@@ -48,8 +48,11 @@ export type OrderEdit = {
   at: string;
   byId: string;
   byName: string;
-  /** `cancel`: `changes` has the status it had, and `refund` with the pence asked back from the card. */
-  kind: "edit" | "move" | "cancel";
+  /**
+   * `cancel`: `changes` has the status it had, and `refund` with the pence asked back from the card.
+   * `reject` (DAN-131): the same, for an order turned down while it was still new.
+   */
+  kind: "edit" | "move" | "cancel" | "reject";
   changes: FieldChange[];
   lines: LineChange[];
   totalBeforePence: number;
@@ -302,16 +305,30 @@ export function cancelPlan(order: Pick<Order, "payment" | "paidPence" | "totalPe
 }
 
 /**
- * Where a cancelled order's money stands: the card refunded, the refund
- * still on its way, the refund failed (the owner does it in Stripe), a bank
- * transfer to send back, or nothing to refund.
+ * Reject on a new ticket (RK, 7 Dec 2026, DAN-131): the owner turns an order
+ * down while it is still new, and a card payment goes back in full. Not a
+ * demo's visitor; a Dan support session only when there is no card to
+ * refund, as a refund is the owner's own to make (DAN-62). The cloud refuses
+ * the rest anyway.
  */
-export type RefundState = { state: "refunded" | "pending" | "failed" | "bank"; pence: number } | null;
+export function canReject(order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence">, session: Session | null | undefined): boolean {
+  if (order.status !== "new" || session?.staff?.role !== "owner") return false;
+  return !session.support || cancelPlan(order).kind !== "card";
+}
+
+/**
+ * Where a cancelled order's money stands: the card refunded, the refund
+ * still on its way, held at Stripe (DAN-131: Stripe makes it later, or it
+ * fails), the refund failed (the owner does it in Stripe), a bank transfer
+ * to send back, or nothing to refund.
+ */
+export type RefundState = { state: "refunded" | "pending" | "held" | "failed" | "bank"; pence: number } | null;
 
 export function refundState(order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "refund">): RefundState {
   if (order.status !== "cancelled") return null;
   const plan = cancelPlan(order);
   if (plan.kind === "none") return null;
   if (plan.kind === "bank") return { state: "bank", pence: plan.pence };
-  return { state: order.refund === "refunded" ? "refunded" : order.refund ? "failed" : "pending", pence: plan.pence };
+  const state = !order.refund ? "pending" : order.refund === "refunded" ? "refunded" : order.refund === "pending" ? "held" : "failed";
+  return { state, pence: plan.pence };
 }

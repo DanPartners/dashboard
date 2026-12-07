@@ -465,7 +465,7 @@ export const orderingSite = (shop: CloudShop) => `${customerSite}/${shop.address
 
 type StripeState = {
   intents: { id: string; account: string | null; amount: string; fee: string | null; pending: string | null }[];
-  refunds: { paymentIntent: string | null; account: string | null; feeRefunded: boolean; amount: number; status: string }[];
+  refunds: { id: string; paymentIntent: string | null; account: string | null; feeRefunded: boolean; amount: number; status: string }[];
 };
 /** What the stand-in Stripe was asked. */
 export const stripeAsked = async () => (await (await fetch(`${fakeStripe}/__state`)).json()) as StripeState;
@@ -480,6 +480,24 @@ export async function cardPaid(request: APIRequestContext, intentId: string, tot
     type: "payment_intent.succeeded",
     account: intent.account,
     data: { object: { id: intentId, client_secret: "x", status: "succeeded", amount: totalPence, amount_received: totalPence, currency: "gbp", metadata: { pending_id: intent.pending } } },
+  });
+  const at = Math.floor(Date.now() / 1000);
+  const signature = crypto.createHmac("sha256", webhookSecret).update(`${at}.${body}`).digest("hex");
+  const noticed = await request.post(`${cloud}/webhooks/stripe`, { headers: { "stripe-signature": `t=${at},v1=${signature}`, "content-type": "application/json" }, data: body });
+  expect(noticed.status()).toBe(200);
+}
+
+/**
+ * Stripe makes (or fails) a refund it held as pending (DAN-131): the stand-in
+ * agrees, and the cloud gets Stripe's own notice, signed as Stripe signs it.
+ */
+export async function refundSettled(request: APIRequestContext, paymentIntent: string, status: "succeeded" | "failed") {
+  const refund = (await stripeAsked()).refunds.find((entry) => entry.paymentIntent === paymentIntent)!;
+  await fetch(`${fakeStripe}/__refunds/settle?id=${refund.id}&status=${status}`, { method: "POST" });
+  const body = JSON.stringify({
+    type: "refund.updated",
+    account: refund.account,
+    data: { object: { id: refund.id, status, amount: refund.amount, payment_intent: paymentIntent } },
   });
   const at = Math.floor(Date.now() / 1000);
   const signature = crypto.createHmac("sha256", webhookSecret).update(`${at}.${body}`).digest("hex");
