@@ -9,9 +9,10 @@ import { cloudCommand, cloudShopOn, cloudShopSkip, customerSite, makeCloudShop, 
  * address given here as DAN_E2E_FAKE_AI.
  *
  * The owner saves their own key with the model id they type (Dan names no
- * model), marks a dish sold out from the chat and sees it on the ordering
- * site, is refused a refund, finds the assistant in the activity log, and
- * reviews and publishes an imported menu draft.
+ * model), asks the chat to mark a dish sold out, sees nothing change until
+ * they tap Confirm, then sees it on the ordering site; cancels another change
+ * and sees nothing change; is refused a refund; finds the assistant in the
+ * activity log; and reviews and publishes an imported menu draft.
  */
 const fakeAi = process.env.DAN_E2E_FAKE_AI ?? "";
 test.skip(!cloudShopOn || !fakeAi, `${cloudShopSkip} And the AI stand-in: DAN_E2E_FAKE_AI, with the cloud's DAN_AI_TEST_BASE_URL pointed at it.`);
@@ -36,7 +37,15 @@ async function say(page: Page, message: string) {
   await page.getByTestId("ai-send").click();
 }
 
-test("the owner's own key runs the shop assistant: sold out, a refund refused, the log, and a menu draft", async ({ page }) => {
+async function dishOnSite(page: Page, address: string, number: number) {
+  const site = await page.context().newPage();
+  await site.goto(`${customerSite}/${address}`);
+  const dish = site.getByTestId(`dish-${number}`);
+  await expect(dish).toBeVisible({ timeout: 20_000 });
+  return { site, dish };
+}
+
+test("the owner's own key runs the shop assistant: sold out on Confirm, a cancel, a refund refused, the log, and a menu draft", async ({ page }) => {
   test.setTimeout(240_000);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -67,15 +76,33 @@ test("the owner's own key runs the shop assistant: sold out, a refund refused, t
   await expect(page.getByTestId("ai-settings")).not.toContainText(KEY);
   await shot(page, "ai-settings");
 
-  // The chat marks a dish sold out with the owner's key.
+  // The chat holds the change, with the owner's key: nothing is sold out yet.
   await page.goto("/shop/orders");
   await page.getByTestId("ai-open").click();
   await say(page, "Mark 81 sold out");
-  const sold = page.getByTestId("ai-action").last();
+  const sold = page.getByTestId("ai-change").last();
   await expect(sold).toHaveAttribute("data-tool", "set_sold_out");
-  await expect(sold).toHaveAttribute("data-ok", "true");
+  await expect(sold).toHaveAttribute("data-state", "waiting");
+  await expect(sold.getByTestId("ai-change-summary")).toHaveText("Mark 81 Egg fried rice sold out.");
+  await expect(page.getByTestId("ai-transcript")).toContainText("Tap Confirm");
   expect(await lastCall(page)).toMatchObject({ model: MODEL, keyLast4: "wxyz" });
   expect((await lastCall(page))?.tools).not.toContain("refund");
+  await shot(page, "ai-chat-confirm");
+  const waiting = await dishOnSite(page, shop.address, 81);
+  await expect(waiting.dish).not.toContainText("Sold out");
+  await waiting.site.close();
+
+  // Confirm makes it, once.
+  await sold.getByTestId("ai-confirm").click();
+  await expect(sold).toHaveAttribute("data-state", "done");
+  await expect(sold.getByTestId("ai-change-note")).toHaveText("Marked 81 Egg fried rice sold out.");
+
+  // Cancel leaves the menu as it was.
+  await say(page, "Mark 80 sold out");
+  const other = page.getByTestId("ai-change").last();
+  await expect(other.getByTestId("ai-change-summary")).toHaveText("Mark 80 Boiled rice sold out.");
+  await other.getByTestId("ai-cancel").click();
+  await expect(other).toHaveAttribute("data-state", "cancelled");
 
   // A refund is not the assistant's to make, whatever the model asks.
   await say(page, "Refund the last order");
@@ -87,11 +114,11 @@ test("the owner's own key runs the shop assistant: sold out, a refund refused, t
   await expect(page.getByTestId("ai-transcript")).not.toContainText(KEY);
   await shot(page, "ai-chat");
 
-  // The ordering site shows it sold out.
-  const site = await page.context().newPage();
-  await site.goto(`${customerSite}/${shop.address}`);
-  await expect(site.getByTestId("dish-81")).toContainText("Sold out", { timeout: 20_000 });
-  await site.close();
+  // The ordering site shows the confirmed one sold out, and not the cancelled one.
+  const confirmed = await dishOnSite(page, shop.address, 81);
+  await expect(confirmed.dish).toContainText("Sold out", { timeout: 20_000 });
+  await expect(confirmed.site.getByTestId("dish-80")).not.toContainText("Sold out");
+  await confirmed.site.close();
 
   // The activity log says the owner did it, through the chat.
   await page.getByTestId("ai-close").click();
@@ -99,6 +126,7 @@ test("the owner's own key runs the shop assistant: sold out, a refund refused, t
   const entry = page.locator('[data-testid="activity-entry"][data-action="sold_out_on"]').filter({ hasText: "Egg fried rice" }).first();
   await expect(entry).toBeVisible();
   await expect(entry.getByTestId("activity-who")).toContainText("chat, openai");
+  await expect(page.locator('[data-testid="activity-entry"][data-action="sold_out_on"]').filter({ hasText: "Boiled rice" })).toHaveCount(0);
 
   // A menu from a file becomes a draft; nothing reaches the menu until the owner publishes.
   await page.goto("/shop/orders");

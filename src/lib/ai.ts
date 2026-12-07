@@ -17,6 +17,10 @@ import { live } from "./live";
  * set the variable on the live dashboard. The preset `dan.ai.preset` `saved`
  * starts that stand-in with a key already stored (last 4 only).
  *
+ * A change to the menu asked for in the chat (add, edit, sold out) waits
+ * for the owner: its action carries `pendingId`, and nothing changes until
+ * `confirmAiChange` (RK, 7 Dec 2026). Reading runs at once.
+ *
  * The owner names the model: Dan has no default model (RK, 7 Dec 2026).
  * Chat with no key, or with no model, is `AI_KEY_REQUIRED` or
  * `AI_MODEL_REQUIRED`. The MCP address shown to the owner is
@@ -49,8 +53,11 @@ export type AiAttachment = {
   data: string;
 };
 
-/** What a tool call did, said by the cloud in its own words. */
-export type AiAction = { tool: string; ok: boolean; summary: string };
+/**
+ * What a tool call did, said by the cloud in its own words. With `pendingId`,
+ * nothing has changed yet: the summary says what Confirm would do.
+ */
+export type AiAction = { tool: string; ok: boolean; summary: string; pendingId: string | null };
 
 /** The tool that saves a menu import draft. Its action links to the review. */
 export const IMPORT_TOOL = "import_menu_draft";
@@ -112,12 +119,15 @@ const UPDATE_ROW = `mutation UpdateImportRow($importId: ID!, $itemId: ID!, $patc
 }`;
 const PUBLISH = `mutation PublishImport($id: ID!) { publishMenuImport(id: $id) { ${IMPORT_FIELDS} } }`;
 const DISCARD = "mutation DiscardImport($id: ID!) { discardMenuImport(id: $id) }";
+const ACTION_FIELDS = "tool ok summary pendingId";
+const CONFIRM_CHANGE = `mutation ConfirmAiChange($id: ID!) { confirmAiChange(id: $id) { ${ACTION_FIELDS} } }`;
+const CANCEL_CHANGE = "mutation CancelAiChange($id: ID!) { cancelAiChange(id: $id) }";
 const CHAT = `subscription AiChat($conversationId: String, $message: String!, $attachments: [AiAttachmentInput!]!) {
   aiChat(conversationId: $conversationId, message: $message, attachments: $attachments) {
     conversationId
     delta
     done
-    actions { tool ok summary }
+    actions { ${ACTION_FIELDS} }
   }
 }`;
 
@@ -222,7 +232,12 @@ export type AiPlan = {
   actions: AiAction[];
   /** Set when a menu was imported. Null when this reply is not an import. */
   rows: ImportRow[] | null;
+  /** What Confirm answers for the change this reply holds. Null when it holds none. */
+  confirmed: AiAction | null;
 };
+
+/** The stand-in's placeholder; each held change gets its own id when it is sent. */
+const PENDING = "pending";
 
 /** What the stand-in says. The live cloud sends its own words; these are only for review. */
 export function plannedReply(message: string, attachments: number, locale: "en" | "zh-Hant"): AiPlan {
@@ -234,6 +249,7 @@ export function plannedReply(message: string, attachments: number, locale: "en" 
         deltas: [zh ? "請附上餐牌的相片或 PDF，然後送出。" : "Attach a photo or a PDF of the menu, then send it."],
         actions: [],
         rows: null,
+        confirmed: null,
       };
     }
     return {
@@ -245,16 +261,31 @@ export function plannedReply(message: string, attachments: number, locale: "en" 
           summary: zh
             ? "已存為草稿，共 2 項（1 項未有價錢，1 項要核對）。未有發布。"
             : "Saved a menu draft with 2 items (1 still need a price, 1 to check). Nothing was published.",
+          pendingId: null,
         },
       ],
       rows: SAMPLE_IMPORT.map((row) => ({ ...row })),
+      confirmed: null,
     };
   }
   if (text.includes("sold out") || text.includes("售罄")) {
     return {
-      deltas: [zh ? "已處理。" : "Done. "],
-      actions: [{ tool: "set_sold_out", ok: true, summary: zh ? "已將椒鹽雞翼標為售罄" : "Marked Salt and pepper chicken wings sold out" }],
+      deltas: [zh ? "請按「確認」，才會標為售罄。" : "Tap Confirm to mark it sold out."],
+      actions: [
+        {
+          tool: "set_sold_out",
+          ok: true,
+          summary: zh ? "將 12 椒鹽雞翼標為售罄。" : "Mark 12 Salt and pepper chicken wings sold out.",
+          pendingId: PENDING,
+        },
+      ],
       rows: null,
+      confirmed: {
+        tool: "set_sold_out",
+        ok: true,
+        summary: zh ? "已將 12 椒鹽雞翼標為售罄。" : "Marked 12 Salt and pepper chicken wings sold out.",
+        pendingId: null,
+      },
     };
   }
   if (text.includes("how did we do") || text.includes("今日生意")) {
@@ -266,6 +297,7 @@ export function plannedReply(message: string, attachments: number, locale: "en" 
       ],
       actions: [],
       rows: null,
+      confirmed: null,
     };
   }
   return {
@@ -276,6 +308,7 @@ export function plannedReply(message: string, attachments: number, locale: "en" 
     ],
     actions: [],
     rows: null,
+    confirmed: null,
   };
 }
 
@@ -291,10 +324,14 @@ export function noteImportsChanged(): void {
   importListeners.forEach((listener) => listener());
 }
 
+/** A change the stand-in holds for Confirm, and what Confirm answers. */
+type HeldChange = { id: string; status: "waiting" | "done" | "cancelled"; confirmed: AiAction };
+
 type Memory = {
   settings: AiSettings;
   connections: McpConnection[];
   imports: MenuImport[];
+  changes: HeldChange[];
 };
 
 /** The stand-in keeps the last 4 only. The key it was given is not stored. */
@@ -306,9 +343,10 @@ export function createAiMemory(preset: "empty" | "saved" = "empty"): Memory {
         { id: "conn-claude", clientName: "Claude", createdAt: "2026-12-01T12:00:00.000Z", lastUsedAt: "2026-12-06T18:00:00.000Z" },
       ],
       imports: [],
+      changes: [],
     };
   }
-  return { settings: { provider: null, model: "", last4: "", configured: false }, connections: [], imports: [] };
+  return { settings: { provider: null, model: "", last4: "", configured: false }, connections: [], imports: [], changes: [] };
 }
 
 let memory: Memory | null = null;
@@ -565,6 +603,41 @@ export async function discardImport(base: string, token: string, id: string, fet
   await graphql(base, DISCARD, { id }, { token, fetchImpl });
 }
 
+function heldChange(id: string): HeldChange {
+  const held = browserMemory().changes.find((change) => change.id === id);
+  if (!held) throw new DanError("not_found", "That change is not here.");
+  return held;
+}
+
+/**
+ * Makes a change the chat is holding, once. A change that no longer fits the
+ * menu comes back with `ok` false and nothing changed. `AI_CHANGE_CLOSED`
+ * once made or cancelled, `AI_CHANGE_EXPIRED` after 15 minutes.
+ */
+export async function confirmAiChange(base: string, token: string, id: string, fetchImpl: typeof fetch = fetch): Promise<AiAction> {
+  if (aiMockOn()) {
+    const held = heldChange(id);
+    if (held.status !== "waiting") throw new DanError("AI_CHANGE_CLOSED", "That change was already made or cancelled.");
+    held.status = "done";
+    return { ...held.confirmed };
+  }
+  const data = await graphql<{ confirmAiChange: unknown }>(base, CONFIRM_CHANGE, { id }, { token, fetchImpl });
+  const [action] = readActions([data.confirmAiChange]);
+  if (!action) throw new DanError("bad_response", "The Dan cloud sent an answer it could not read.");
+  return action;
+}
+
+/** Drops a change the chat is holding. Nothing on the menu changes. */
+export async function cancelAiChange(base: string, token: string, id: string, fetchImpl: typeof fetch = fetch): Promise<void> {
+  if (aiMockOn()) {
+    const held = heldChange(id);
+    if (held.status === "done") throw new DanError("AI_CHANGE_CLOSED", "That change was already made.");
+    held.status = "cancelled";
+    return;
+  }
+  await graphql(base, CANCEL_CHANGE, { id }, { token, fetchImpl });
+}
+
 export type ChatHandlers = {
   onDelta: (delta: string) => void;
   onActions: (actions: AiAction[]) => void;
@@ -585,7 +658,8 @@ function readActions(raw: unknown): AiAction[] {
     if (!entry || typeof entry !== "object") return [];
     const action = entry as Partial<Record<keyof AiAction, unknown>>;
     if (typeof action.tool !== "string" || typeof action.summary !== "string") return [];
-    return [{ tool: action.tool, ok: action.ok === true, summary: action.summary }];
+    const pendingId = typeof action.pendingId === "string" && action.pendingId ? action.pendingId : null;
+    return [{ tool: action.tool, ok: action.ok === true, summary: action.summary, pendingId }];
   });
 }
 
@@ -654,7 +728,14 @@ function streamMock(input: ChatInput, handlers: ChatHandlers): () => void {
         items: plan.rows,
       });
     }
-    if (plan.actions.length) handlers.onActions(plan.actions);
+    const held = browserMemory().changes;
+    const actions = plan.actions.map((action) => {
+      if (action.pendingId !== PENDING || !plan.confirmed) return action;
+      const id = `change-${held.length + 1}`;
+      held.push({ id, status: "waiting", confirmed: plan.confirmed });
+      return { ...action, pendingId: id };
+    });
+    if (actions.length) handlers.onActions(actions);
     if (plan.rows) noteImportsChanged();
     handlers.onDone(input.conversationId || "mock-conversation");
   };

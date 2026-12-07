@@ -3,6 +3,8 @@ import {
   aiFieldMissing,
   attachmentAllowed,
   attachmentType,
+  cancelAiChange,
+  confirmAiChange,
   createAiMemory,
   IMPORT_TOOL,
   keyLast4,
@@ -19,7 +21,9 @@ import {
   resetAiForTests,
   saveAiKey,
   SAMPLE_IMPORT,
+  streamChat,
   testAiKey,
+  type AiAction,
 } from "./ai";
 import { DanError } from "./errors";
 
@@ -150,13 +154,79 @@ describe("the stand-in replies", () => {
   it("answers the three prompts, and an attached menu, with the cloud's tool names", () => {
     expect(plannedReply("How did we do today?", 0, "en").deltas.join("")).toContain("12 orders");
     const sold = plannedReply("Mark an item sold out", 0, "en");
-    expect(sold.actions).toEqual([{ tool: "set_sold_out", ok: true, summary: "Marked Salt and pepper chicken wings sold out" }]);
+    // A change waits for Confirm: the reply says what Confirm would do.
+    expect(sold.actions).toEqual([
+      { tool: "set_sold_out", ok: true, summary: "Mark 12 Salt and pepper chicken wings sold out.", pendingId: "pending" },
+    ]);
+    expect(sold.deltas.join("")).toContain("Tap Confirm");
+    expect(sold.confirmed).toMatchObject({ ok: true, summary: "Marked 12 Salt and pepper chicken wings sold out.", pendingId: null });
     expect(plannedReply("Import my menu", 0, "en").deltas.join("")).toContain("Attach a photo");
     const imported = plannedReply("Import my menu", 1, "en");
     expect(imported.actions[0]).toMatchObject({ tool: IMPORT_TOOL, ok: true });
     expect(imported.actions[0]?.summary).toContain("Nothing was published");
     expect(imported.rows).toHaveLength(2);
     expect(plannedReply("匯入餐牌", 1, "zh-Hant").actions[0]?.summary).toContain("草稿");
+  });
+});
+
+describe("a change the chat holds", () => {
+  it("confirms it with the cloud and reads what was done", async () => {
+    const cloud = cloudAnswering({
+      confirmAiChange: { tool: "set_sold_out", ok: true, summary: "Marked 81 Egg fried rice sold out.", pendingId: null },
+    });
+    const done = await confirmAiChange("https://cloud.test", "token", "chg-1", cloud.fetchImpl);
+    expect(done).toEqual({ tool: "set_sold_out", ok: true, summary: "Marked 81 Egg fried rice sold out.", pendingId: null });
+    expect(cloud.sent[0]?.query).toContain("confirmAiChange(id: $id) { tool ok summary pendingId }");
+    expect(cloud.sent[0]?.variables).toEqual({ id: "chg-1" });
+  });
+
+  it("keeps a change that no longer fits as not done", async () => {
+    const cloud = cloudAnswering({
+      confirmAiChange: { tool: "add_item", ok: false, summary: "That number is already taken.", pendingId: null },
+    });
+    const done = await confirmAiChange("https://cloud.test", "token", "chg-2", cloud.fetchImpl);
+    expect(done.ok).toBe(false);
+    expect(done.summary).toBe("That number is already taken.");
+  });
+
+  it("cancels it with the cloud", async () => {
+    const cloud = cloudAnswering({ cancelAiChange: true });
+    await cancelAiChange("https://cloud.test", "token", "chg-3", cloud.fetchImpl);
+    expect(cloud.sent[0]?.query).toContain("cancelAiChange(id: $id)");
+    expect(cloud.sent[0]?.variables).toEqual({ id: "chg-3" });
+  });
+
+  it("in the stand-in, gives each held change an id that confirms once", async () => {
+    vi.stubEnv("NEXT_PUBLIC_DAN_AI_MOCK", "1");
+    vi.useFakeTimers();
+    try {
+      const actions: AiAction[] = [];
+      let finished = false;
+      streamChat(
+        "https://cloud.test",
+        "token",
+        { conversationId: null, message: "Mark an item sold out", attachments: [], locale: "en" },
+        {
+          onDelta: () => undefined,
+          onActions: (next) => actions.push(...next),
+          onDone: () => {
+            finished = true;
+          },
+          onError: () => undefined,
+        },
+      );
+      await vi.runAllTimersAsync();
+      expect(finished).toBe(true);
+      expect(actions[0]?.pendingId).toBe("change-1");
+      const done = await confirmAiChange("https://cloud.test", "token", "change-1");
+      expect(done.summary).toBe("Marked 12 Salt and pepper chicken wings sold out.");
+      await expect(confirmAiChange("https://cloud.test", "token", "change-1")).rejects.toMatchObject({ code: "AI_CHANGE_CLOSED" });
+      await expect(cancelAiChange("https://cloud.test", "token", "change-1")).rejects.toMatchObject({ code: "AI_CHANGE_CLOSED" });
+      await expect(confirmAiChange("https://cloud.test", "token", "change-9")).rejects.toMatchObject({ code: "not_found" });
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
   });
 });
 

@@ -15,7 +15,9 @@
 //                             no price and a low confidence
 //   anything else             a short answer, no tool
 //
-// After a tool has run, it answers in one line from the tool's result.
+// After a tool has run, it answers in one line from the tool's result. A
+// change Dan holds for the owner's Confirm (waiting_for_owner) is answered
+// with "Tap Confirm", as Dan's instructions ask: never "Done".
 //
 //   GET /__last   the model id and the last 4 characters of the key of the
 //                 last call, and the tools it was offered. Never the key.
@@ -51,6 +53,8 @@ function answer(body) {
     if (result.error === "forbidden_action") return { content: "I can't do that from here. Refunds stay in the Dan dashboard." };
     if (result.error) return { content: `That did not work: ${result.message ?? result.error}` };
     if (result.status === "draft") return { content: "I saved the menu as a draft. Check it in Menu, add the missing price, then publish it." };
+    if (result.status === "waiting_for_owner") return { content: `Tap Confirm to make this change: ${result.summary}` };
+    if (result.status === "nothing_to_change") return { content: result.message ?? "Nothing to change." };
     return { content: "Done." };
   }
   const text = textOf(final.content);

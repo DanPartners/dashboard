@@ -96,8 +96,17 @@ test("chat with a key, and an imported draft to review", async ({ page }) => {
   await page.getByTestId("ai-open").click();
   await expect(page.getByTestId("ai-suggest-sold-out")).toBeVisible();
   await page.getByTestId("ai-suggest-sold-out").click();
-  await expect(page.getByTestId("ai-action")).toHaveText("Marked Salt and pepper chicken wings sold out");
+  // The change waits for the owner: nothing is done until Confirm.
+  const change = page.getByTestId("ai-change");
+  await expect(change).toHaveAttribute("data-state", "waiting");
+  await expect(change.getByTestId("ai-change-summary")).toHaveText("Mark 12 Salt and pepper chicken wings sold out.");
+  await expect(change).toContainText("Nothing changes until you tap Confirm");
+  await expect(page.getByTestId("ai-transcript")).toContainText("Tap Confirm");
   await shot(page, "ai-chat-with-key-desktop");
+  await change.getByTestId("ai-confirm").click();
+  await expect(change).toHaveAttribute("data-state", "done");
+  await expect(change.getByTestId("ai-change-note")).toHaveText("Marked 12 Salt and pepper chicken wings sold out.");
+  await expect(change.getByTestId("ai-confirm")).toHaveCount(0);
 
   await page.getByTestId("ai-close").click();
   await page.getByTestId("ai-open").click();
@@ -143,8 +152,14 @@ test("chat with a key, and an imported draft to review", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
   await page.getByTestId("ai-open").click();
   await page.getByTestId("ai-suggest-sold-out").click();
-  await expect(page.getByTestId("ai-action")).toHaveText("Marked Salt and pepper chicken wings sold out");
+  const held = page.getByTestId("ai-change");
+  await expect(held).toHaveAttribute("data-state", "waiting");
   await shot(page, "ai-chat-with-key-mobile");
+  // Cancel: nothing changes, and the card says so.
+  await held.getByTestId("ai-cancel").click();
+  await expect(held).toHaveAttribute("data-state", "cancelled");
+  await expect(held.getByTestId("ai-change-note")).toHaveText("Cancelled. Nothing changed.");
+  await expect(held.getByTestId("ai-confirm")).toHaveCount(0);
 });
 
 test("chat with no key, on a phone and a desktop", async ({ page }) => {

@@ -1,12 +1,14 @@
 "use client";
 
-import { MessageCircle, Paperclip, X } from "lucide-react";
+import { Check, MessageCircle, Paperclip, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   attachmentAllowed,
   attachmentType,
+  cancelAiChange,
+  confirmAiChange,
   IMPORT_TOOL,
   MAX_ATTACHMENT_BYTES,
   needsSetup,
@@ -26,13 +28,20 @@ import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
 import { isVisitor } from "@/lib/visitor";
 import { usePlan } from "./pro-feature";
-import { IconButton, Pill } from "./ui";
+import { Button, IconButton, Pill } from "./ui";
 
 type Turn = {
   id: string;
   role: "owner" | "assistant";
   text: string;
   actions: AiAction[];
+};
+
+/** Where a change the chat holds has got to. Not in the list yet: waiting. */
+type ChangeView = {
+  state: "waiting" | "working" | "done" | "failed" | "cancelled" | "expired" | "closed";
+  /** What the cloud answered, or why it could not be done. */
+  note: string;
 };
 
 /**
@@ -113,6 +122,7 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
   const [busy, setBusy] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [needKey, setNeedKey] = useState(false);
+  const [changes, setChanges] = useState<Record<string, ChangeView>>({});
   const turnCount = useRef(0);
   const pro = plan.plan === "PRO";
   const till = pathname === CREATE_ORDER_ROUTE;
@@ -232,6 +242,26 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
     );
   };
 
+  // A held change runs only when the owner taps Confirm (RK, 7 Dec 2026).
+  const decide = async (id: string, confirm: boolean) => {
+    if (changes[id]?.state === "working") return;
+    const settle = (view: ChangeView) => setChanges((current) => ({ ...current, [id]: view }));
+    settle({ state: "working", note: "" });
+    try {
+      if (confirm) {
+        const done = await confirmAiChange(cloudUrl, token, id);
+        settle({ state: done.ok ? "done" : "failed", note: done.summary });
+      } else {
+        await cancelAiChange(cloudUrl, token, id);
+        settle({ state: "cancelled", note: t("aiChangeCancelled") });
+      }
+    } catch (error) {
+      const code = error instanceof DanError ? error.code : "invalid";
+      const state = code === "AI_CHANGE_EXPIRED" ? "expired" : code === "AI_CHANGE_CLOSED" ? "closed" : "waiting";
+      settle({ state, note: messageForError(code, t) });
+    }
+  };
+
   const suggest = (kind: "today" | "sold" | "import") => {
     const text = t(kind === "today" ? "aiSuggestToday" : kind === "sold" ? "aiSuggestSoldOut" : "aiSuggestImport");
     if (kind === "import" && !file) {
@@ -314,6 +344,14 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
                     {turn.actions.length > 0 ? (
                       <ul className="mt-2 flex flex-wrap gap-2">
                         {turn.actions.map((action, index) => {
+                          const pendingId = action.pendingId;
+                          if (pendingId) {
+                            return (
+                              <li key={pendingId} className="w-full">
+                                <ChangeCard action={action} view={changes[pendingId]} onDecide={(confirm) => void decide(pendingId, confirm)} />
+                              </li>
+                            );
+                          }
                           // A saved menu draft links to its review on the Menu page.
                           const toMenu = action.tool === IMPORT_TOOL && action.ok;
                           const chip = (
@@ -446,6 +484,52 @@ function Gate({
       >
         {action}
       </Link>
+    </div>
+  );
+}
+
+/** A change the chat holds: what it would do, with Confirm and Cancel. */
+function ChangeCard({ action, view, onDecide }: { action: AiAction; view: ChangeView | undefined; onDecide: (confirm: boolean) => void }) {
+  const { t } = useI18n();
+  const state = view?.state ?? "waiting";
+  const note = view?.note ?? "";
+  const open = state === "waiting" || state === "working";
+  return (
+    <div className="rounded-panel border border-rule bg-paper-raised px-3 py-2.5" data-testid="ai-change" data-tool={action.tool} data-state={state}>
+      {state === "done" ? (
+        <p className="flex items-start gap-1.5 font-medium text-accent-ink" data-testid="ai-change-note" role="status">
+          <Check className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {note}
+        </p>
+      ) : (
+        <>
+          <p className={open || state === "failed" ? "font-medium" : "text-ink-soft line-through"} data-testid="ai-change-summary">
+            {action.summary}
+          </p>
+          {open ? (
+            <p className="mt-1 type-hint text-ink-soft">{state === "working" ? t("aiChangeWorking") : t("aiChangeWaiting")}</p>
+          ) : null}
+          {note && state !== "working" ? (
+            <p
+              className={`mt-1 type-hint ${state === "cancelled" ? "text-ink-soft" : "text-accent-ink"}`}
+              data-testid="ai-change-note"
+              role={state === "cancelled" ? "status" : "alert"}
+            >
+              {note}
+            </p>
+          ) : null}
+          {open ? (
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              <Button type="button" disabled={state === "working"} onClick={() => onDecide(true)} data-testid="ai-confirm">
+                {t("aiChangeConfirm")}
+              </Button>
+              <Button type="button" variant="line" disabled={state === "working"} onClick={() => onDecide(false)} data-testid="ai-cancel">
+                {t("aiChangeCancel")}
+              </Button>
+            </div>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }
