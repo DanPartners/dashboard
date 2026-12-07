@@ -71,6 +71,8 @@ export function answerShop(query: string, variables: Record<string, unknown> | u
   if (query.includes("constraintGroups")) return { constraintGroups: [] };
   if (query.includes("danTerms")) return { danTerms: { needsAcceptance: false, terms: null, accepted: null } };
   if (query.includes("setup")) return { setup: { done: true, step: "type", skipped: [] } };
+  // Every device's printing strip asks (DAN-129): no printers here.
+  if (query.includes("printing")) return { printing: { printers: [], failed: [] } };
   if (query.includes("plan")) {
     return { plan: { plan, bannerLimit: plan === "PRO" ? null : 1, videoBanners: plan === "PRO", features: [] } };
   }
