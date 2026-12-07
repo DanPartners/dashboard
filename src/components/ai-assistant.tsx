@@ -5,6 +5,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import {
+  attachmentAllowed,
+  attachmentType,
+  IMPORT_TOOL,
+  MAX_ATTACHMENT_BYTES,
+  needsSetup,
   probeAi,
   readAiSettings,
   streamChat,
@@ -22,9 +27,6 @@ import { useShop } from "@/lib/shop-context";
 import { isVisitor } from "@/lib/visitor";
 import { usePlan } from "./pro-feature";
 import { IconButton, Pill } from "./ui";
-
-/** A photo or a PDF, at most 4 MB, which is what a menu page is. */
-const MAX_BYTES = 4 * 1024 * 1024;
 
 type Turn = {
   id: string;
@@ -72,9 +74,9 @@ export function AiAssistant() {
   return <AiChat cloudUrl={session.serverUrl} token={session.token} />;
 }
 
+/** A JPEG, PNG or WebP photo, a PDF or a text file: what the Dan cloud reads (DAN-140). */
 function fileAllowed(file: File): boolean {
-  if (file.type.startsWith("image/") || file.type === "application/pdf") return true;
-  return /\.(png|jpe?g|webp|gif|heic|heif|pdf)$/i.test(file.name);
+  return attachmentAllowed(attachmentType(file.type, file.name), file.name);
 }
 
 function readAttachment(file: File): Promise<AiAttachment> {
@@ -83,8 +85,8 @@ function readAttachment(file: File): Promise<AiAttachment> {
     reader.onerror = () => reject(new DanError("bad_response", "unreadable"));
     reader.onload = () => {
       const value = typeof reader.result === "string" ? reader.result : "";
-      const dataBase64 = value.slice(value.indexOf(",") + 1);
-      resolve({ name: file.name, mediaType: file.type || "application/octet-stream", dataBase64 });
+      const data = value.slice(value.indexOf(",") + 1);
+      resolve({ filename: file.name, mediaType: attachmentType(file.type, file.name), data });
     };
     reader.readAsDataURL(file);
   });
@@ -160,7 +162,7 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
       setFileNote(t("aiChatFileWrong"));
       return;
     }
-    if (next.size > MAX_BYTES) {
+    if (next.size > MAX_ATTACHMENT_BYTES) {
       setFile(null);
       setFileNote(t("aiChatFileBig"));
       return;
@@ -217,13 +219,13 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
         onError(error) {
           setBusy(false);
           stopRef.current = null;
-          if (error.code === "AI_KEY_REQUIRED") {
+          if (needsSetup(error.code)) {
             setNeedKey(true);
             setTurns((current) => current.filter((turn) => turn.id !== assistantId && turn.id !== ownerId));
             return;
           }
           setTurns((current) =>
-            current.map((turn) => (turn.id === assistantId && !turn.text ? { ...turn, text: messageForError(error.code, t) } : turn)),
+            current.map((turn) => (turn.id === assistantId && !turn.text ? { ...turn, text: messageForError(error.code, t, error.message === error.code ? undefined : error.message) } : turn)),
           );
         },
       },
@@ -311,14 +313,22 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
                     {turn.text ? <p className="whitespace-pre-wrap">{turn.text}</p> : busy && turn.role === "assistant" ? <p className="text-ink-soft">{t("aiChatSending")}</p> : null}
                     {turn.actions.length > 0 ? (
                       <ul className="mt-2 flex flex-wrap gap-2">
-                        {turn.actions.map((action) => {
-                          const toMenu = /draft ready|餐牌/i.test(action.label);
+                        {turn.actions.map((action, index) => {
+                          // A saved menu draft links to its review on the Menu page.
+                          const toMenu = action.tool === IMPORT_TOOL && action.ok;
                           const chip = (
-                            <Pill tone="accent" data-testid="ai-action">
-                              {action.label}
+                            <Pill
+                              tone={action.ok ? "accent" : "quiet"}
+                              wrap
+                              className="text-left"
+                              data-testid="ai-action"
+                              data-tool={action.tool}
+                              data-ok={action.ok ? "true" : "false"}
+                            >
+                              {action.summary}
                             </Pill>
                           );
-                          return <li key={action.id}>{toMenu ? <Link href="/shop/menu">{chip}</Link> : chip}</li>;
+                          return <li key={`${action.tool}-${index}`}>{toMenu ? <Link href="/shop/menu">{chip}</Link> : chip}</li>;
                         })}
                       </ul>
                     ) : null}
@@ -362,7 +372,7 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
                   <input
                     ref={fileRef}
                     type="file"
-                    accept="image/*,application/pdf,.heic,.heif"
+                    accept="image/jpeg,image/png,image/webp,application/pdf,text/plain"
                     className="sr-only"
                     data-testid="ai-attach-input"
                     onChange={(event) => {

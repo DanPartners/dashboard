@@ -183,9 +183,16 @@ export function Switch({
  * is a tint and the secondary ink; strong is ink, for the one thing that is
  * news; accent is for something to act on.
  */
-export function Pill({ tone = "quiet", className = "", ...props }: React.HTMLAttributes<HTMLSpanElement> & { tone?: "quiet" | "strong" | "accent" }) {
+export function Pill({
+  tone = "quiet",
+  wrap = false,
+  className = "",
+  ...props
+}: React.HTMLAttributes<HTMLSpanElement> & { tone?: "quiet" | "strong" | "accent"; wrap?: boolean }) {
   const style = { quiet: "bg-tint-2 text-ink-soft", strong: "bg-ink text-paper", accent: "bg-accent-soft text-accent-ink" }[tone];
-  return <span {...props} className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-sm leading-5 font-medium whitespace-nowrap ${style} ${className}`} />;
+  // `wrap` lets a long line (a sentence, not a label) break inside its column.
+  const lines = wrap ? "max-w-full whitespace-normal rounded-control py-1" : "whitespace-nowrap rounded-full py-0.5";
+  return <span {...props} className={`inline-flex items-center px-2.5 text-sm leading-5 font-medium ${lines} ${style} ${className}`} />;
 }
 
 /**

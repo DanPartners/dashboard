@@ -29,8 +29,8 @@ export type LiveOptions<T> = {
    * The shop's live channel leaves this unset, so it keeps reconnecting.
    */
   once?: boolean;
-  /** The server refused: a bad sign-in or a bad request. No reconnect follows. */
-  onRefused?: (code: string) => void;
+  /** The server refused: a bad sign-in or a bad request, with its message when it sent one. No reconnect follows. */
+  onRefused?: (code: string, message?: string) => void;
   onStatus?: (status: LiveStatus) => void;
   WebSocketImpl?: typeof WebSocket;
 };
@@ -91,14 +91,15 @@ export function live<T>(options: LiveOptions<T>): () => void {
         case "next":
           if (message.payload.errors?.length) {
             finish();
-            options.onRefused?.(message.payload.errors[0].extensions?.code ?? "error");
+            const refusal = message.payload.errors[0];
+            options.onRefused?.(refusal.extensions?.code ?? "error", refusal.message);
           } else {
             options.onData(message.payload.data as T);
           }
           break;
         case "error":
           finish();
-          options.onRefused?.(message.payload[0]?.extensions?.code ?? "error");
+          options.onRefused?.(message.payload[0]?.extensions?.code ?? "error", message.payload[0]?.message);
           break;
         case "complete":
           finish();

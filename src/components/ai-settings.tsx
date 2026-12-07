@@ -26,15 +26,17 @@ import { usePlan } from "./pro-feature";
 import { Button, Hint, Notice, SelectField, TextField } from "./ui";
 
 const PROVIDER_LABEL: Record<AiProviderId, CopyKey> = {
-  OPENAI: "aiProviderOpenAI",
-  ANTHROPIC: "aiProviderAnthropic",
-  GOOGLE: "aiProviderGoogle",
+  openai: "aiProviderOpenAI",
+  anthropic: "aiProviderAnthropic",
+  google: "aiProviderGoogle",
 };
 
 /**
- * Settings, AI assistant (Dan Pro). Two ways: the owner's own key, or Dan's
- * MCP address for Claude and ChatGPT. On Dan Basic, the same upsell as the
- * chat, with no price. A cloud without the field says so, and does not error.
+ * Settings, AI assistant (Dan Pro). Two ways: the owner's own key and model,
+ * or Dan's MCP address for Claude and ChatGPT. The model is required: Dan has
+ * no default model. Choosing Google warns about its free tier (RK, 7 Dec
+ * 2026). On Dan Basic, the same upsell as the chat, with no price. A cloud
+ * without the field says so, and does not error.
  */
 export function AiSettings() {
   const { t } = useI18n();
@@ -101,8 +103,18 @@ export function AiSettings() {
       setNote({ tone: "problem", text: t("aiNeedKey") });
       return;
     }
-    if (kind === "test" && !apiKey.trim() && !settings?.configured) {
+    if (kind === "save" && !model.trim()) {
+      setNote({ tone: "problem", text: t("aiNeedModel") });
+      return;
+    }
+    // A typed key is tried as typed, with its model. With none typed, the saved one is tried.
+    const typed = apiKey.trim().length > 0;
+    if (kind === "test" && !typed && !settings?.configured) {
       setNote({ tone: "problem", text: t("aiNeedKey") });
+      return;
+    }
+    if (kind === "test" && typed && !model.trim()) {
+      setNote({ tone: "problem", text: t("aiNeedModel") });
       return;
     }
     setBusy(kind);
@@ -118,8 +130,9 @@ export function AiSettings() {
       }
       const input = { provider: provider as AiProviderId, apiKey, model };
       if (kind === "test") {
-        const ok = await testAiKey(cloudUrl, token, input);
-        setNote({ tone: ok ? "ok" : "problem", text: t(ok ? "aiTestOk" : "aiTestFail") });
+        const result = await testAiKey(cloudUrl, token, typed ? input : null);
+        const text = result.ok ? t("aiTestOk") : [t("aiTestFail"), result.message].filter(Boolean).join(" ");
+        setNote({ tone: result.ok ? "ok" : "problem", text });
         return;
       }
       const next = await saveAiKey(cloudUrl, token, input);
@@ -193,8 +206,8 @@ export function AiSettings() {
       <section className="space-y-4" data-testid="ai-key-form">
         <h2 className="type-section">{t("aiKeyTitle")}</h2>
         <p className="type-hint text-ink-soft">{t("aiKeyBilling")}</p>
-        {settings?.configured && settings.keyLast4 ? (
-          <p data-testid="ai-key-last4">{t("aiKeySaved").replace("{last4}", settings.keyLast4)}</p>
+        {settings?.last4 ? (
+          <p data-testid="ai-key-last4">{t("aiKeySaved").replace("{last4}", settings.last4)}</p>
         ) : null}
         <SelectField
           id="ai-provider"
@@ -210,6 +223,11 @@ export function AiSettings() {
             </option>
           ))}
         </SelectField>
+        {provider === "google" ? (
+          <Notice tone="strong" data-testid="ai-google-warning">
+            {t("aiGoogleWarning")}
+          </Notice>
+        ) : null}
         <TextField
           id="ai-key"
           name="ai-key"
@@ -227,6 +245,9 @@ export function AiSettings() {
           name="ai-model"
           label={t("aiModel")}
           hint={t("aiModelHint")}
+          required
+          autoComplete="off"
+          spellCheck={false}
           value={model}
           onChange={(event) => setModel(event.target.value)}
           data-testid="ai-model"
@@ -238,7 +259,7 @@ export function AiSettings() {
           <Button type="button" disabled={busy !== ""} onClick={() => void run("save")} data-testid="ai-save">
             {busy === "save" ? t("aiSaving") : t("aiSave")}
           </Button>
-          {settings?.configured ? (
+          {settings?.last4 ? (
             <Button type="button" variant="ghost" disabled={busy !== ""} onClick={() => void run("remove")} data-testid="ai-remove">
               {busy === "remove" ? t("aiRemoving") : t("aiRemove")}
             </Button>
@@ -285,7 +306,7 @@ export function AiSettings() {
               {connections.map((row) => (
                 <li key={row.id} className="flex items-center justify-between gap-3 py-3" data-testid="ai-mcp-connection">
                   <span className="min-w-0">
-                    <span className="block type-sub">{row.appName}</span>
+                    <span className="block type-sub">{row.clientName}</span>
                     <span className="block type-hint text-ink-soft">
                       {row.lastUsedAt ? t("aiMcpLastUsed").replace("{when}", formatStamp(new Date(row.lastUsedAt))) : t("aiMcpNever")}
                     </span>

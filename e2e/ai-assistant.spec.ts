@@ -5,7 +5,9 @@ import { answerShop, type FixturePlan } from "./ai-fixture";
  * The assistant's screens, without a Dan cloud. The shop's other answers are
  * stood in for here, and the assistant answers in the browser
  * (`sessionStorage` `dan.ai.mock`, which a production build ignores).
- * Pictures go to the run's artifacts.
+ * Pictures go to the run's output folder, or to docs/screenshots with
+ * DAN_SHOTS=1. The same screens against a real Dan cloud are in
+ * ai-assistant-live.spec.ts.
  */
 
 const saved = {
@@ -84,7 +86,8 @@ async function openShop(page: Page, options: { plan: FixturePlan; preset: "saved
 async function shot(page: Page, name: string, fullPage = false) {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
-  await page.screenshot({ path: `/opt/cursor/artifacts/${name}.png`, fullPage });
+  const path = process.env.DAN_SHOTS === "1" ? `docs/screenshots/${name}.png` : test.info().outputPath(`${name}.png`);
+  await page.screenshot({ path, fullPage });
 }
 
 test("chat with a key, and an imported draft to review", async ({ page }) => {
@@ -100,15 +103,40 @@ test("chat with a key, and an imported draft to review", async ({ page }) => {
   await page.getByTestId("ai-open").click();
   await page.getByTestId("ai-attach-input").setInputFiles({ name: "menu.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 menu") });
   await page.getByTestId("ai-send").click();
-  await expect(page.getByTestId("ai-action").last()).toHaveText("Draft ready, review in Menu");
-  await page.getByTestId("ai-action").last().click();
+  const imported = page.getByTestId("ai-action").last();
+  await expect(imported).toHaveAttribute("data-tool", "import_menu_draft");
+  await expect(imported).toContainText("Nothing was published");
+  await imported.click();
+  await expect(page).toHaveURL(/\/shop\/menu/);
   await expect(page.getByTestId("imported-draft")).toBeVisible();
-  await expect(page.getByTestId("imported-draft-row").filter({ hasText: "House special noodles" })).toHaveAttribute("data-missing-price", "true");
-  await expect(page.getByTestId("imported-draft-row").filter({ hasText: "House special noodles" })).toHaveAttribute("data-low", "true");
-  await expect(page.getByTestId("imported-draft-row").filter({ hasText: "Salt and pepper chicken wings" })).toHaveAttribute("data-missing-price", "false");
+  const noodles = page.getByTestId("imported-draft-row").filter({ has: page.locator('input[value="House special noodles"]') });
+  const wings = page.getByTestId("imported-draft-row").filter({ has: page.locator('input[value="Salt and pepper chicken wings"]') });
+  // The unsure line is marked, and a price that was not printed stays blank.
+  await expect(noodles).toHaveAttribute("data-missing-price", "true");
+  await expect(noodles).toHaveAttribute("data-low", "true");
+  await expect(noodles).toContainText("Check this");
+  await expect(wings).toHaveAttribute("data-missing-price", "false");
+  await expect(wings).toHaveAttribute("data-low", "false");
+  await shot(page, "ai-import-review-desktop");
   await page.getByTestId("imported-draft-publish").click();
   await expect(page.getByTestId("imported-draft-note")).toContainText("Add a price");
-  await expect(page.getByTestId("imported-draft-row")).toHaveCount(1);
+  await expect(page.getByTestId("imported-draft-row")).toHaveCount(2);
+  await noodles.getByTestId("imported-draft-price").fill("6.50");
+  await expect(noodles).toHaveAttribute("data-missing-price", "false");
+  await page.getByTestId("imported-draft-publish").click();
+  await expect(page.getByTestId("imported-draft-note")).toContainText("Published");
+  await expect(page.getByTestId("imported-draft")).toHaveCount(0);
+
+  // Another import, discarded this time: nothing reaches the menu.
+  await page.getByTestId("ai-open").click();
+  await page.getByTestId("ai-attach-input").setInputFiles({ name: "menu.txt", mimeType: "text/plain", buffer: Buffer.from("12 Wings 7.80") });
+  await page.getByTestId("ai-send").click();
+  await expect(page.getByTestId("ai-action").last()).toContainText("Nothing was published");
+  await page.getByTestId("ai-close").click();
+  await expect(page.getByTestId("imported-draft")).toBeVisible();
+  await page.getByTestId("imported-draft-discard").click();
+  await expect(page.getByTestId("imported-draft-note")).toContainText("discarded");
+  await expect(page.getByTestId("imported-draft")).toHaveCount(0);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/shop/orders");
@@ -141,6 +169,30 @@ test("chat on Dan Basic offers Pro, with no price", async ({ page }) => {
   await shot(page, "ai-chat-basic-desktop");
   await page.setViewportSize({ width: 390, height: 844 });
   await shot(page, "ai-chat-basic-mobile");
+});
+
+test("settings: the model is the owner's to type, and Google warns about its free tier", async ({ page }) => {
+  test.setTimeout(90_000);
+  await openShop(page, { plan: "PRO", preset: "empty" });
+  await page.goto("/shop/settings/ai");
+  await expect(page.getByTestId("ai-key-form")).toBeVisible();
+  // Dan names no model: the field starts empty, and saving without one is refused.
+  await expect(page.getByTestId("ai-model")).toHaveValue("");
+  await page.getByTestId("ai-provider").selectOption("openai");
+  await expect(page.getByTestId("ai-google-warning")).toHaveCount(0);
+  await page.getByTestId("ai-key").fill("test-key-for-the-stand-in-0000wxyz");
+  await page.getByTestId("ai-save").click();
+  await expect(page.getByTestId("ai-note")).toContainText("model");
+  await expect(page.getByTestId("ai-key-last4")).toHaveCount(0);
+  await page.getByTestId("ai-provider").selectOption("google");
+  await expect(page.getByTestId("ai-google-warning")).toContainText("Google may use what you send to improve its products");
+  await expect(page.getByTestId("ai-google-warning")).toContainText("billing turned on");
+  await page.setViewportSize({ width: 1280, height: 1200 });
+  await shot(page, "ai-settings-google-desktop");
+  await page.getByTestId("ai-model").fill("model-from-your-provider");
+  await page.getByTestId("ai-save").click();
+  await expect(page.getByTestId("ai-key-last4")).toHaveText("Key ending wxyz");
+  await expect(page.getByTestId("ai-model")).toHaveValue("model-from-your-provider");
 });
 
 test("settings shows the saved key and the MCP address", async ({ page }) => {

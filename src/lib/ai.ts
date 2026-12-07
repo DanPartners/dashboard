@@ -2,101 +2,122 @@ import { FEATURES } from "./features";
 import { DanError } from "./errors";
 import { graphql } from "./graphql-client";
 import { live } from "./live";
-import type { DanClient, MenuItemPatch } from "./types";
 
 /**
- * Dan Pro's assistant, on the dashboard (the chat button and Settings, AI
- * assistant). The Dan cloud is the same GraphQL the rest of the dashboard
- * uses, including the live channel (`graphql-transport-ws`) for a reply
- * that arrives in pieces.
+ * Dan Pro's assistant, on the dashboard (the chat button, Settings, AI
+ * assistant, and the menu import review). The Dan cloud is the same GraphQL
+ * the rest of the dashboard uses, including the live channel
+ * (`graphql-transport-ws`) for the reply. The contract is the cloud's
+ * `docs/ai-assistant.md` (DAN-140).
  *
  * A cloud that does not know these fields yet answers with a query it
  * cannot read. That is remembered for the sign-in and the assistant stays
- * hidden, so today's cloud is unchanged. `NEXT_PUBLIC_DAN_AI_MOCK=1`, or
- * `sessionStorage` `dan.ai.mock` set to `1` outside a production build,
- * answers in this browser instead. Do not set the variable on the live
- * dashboard. The preset `dan.ai.preset` `saved` starts that stand-in with
- * a key already stored (last 4 only).
+ * hidden. `NEXT_PUBLIC_DAN_AI_MOCK=1`, or `sessionStorage` `dan.ai.mock` set
+ * to `1` outside a production build, answers in this browser instead. Do not
+ * set the variable on the live dashboard. The preset `dan.ai.preset` `saved`
+ * starts that stand-in with a key already stored (last 4 only).
  *
- * Wire, when the cloud has it:
- *
- *     aiSettings { provider model keyLast4 configured }
- *     setAiKey(provider, apiKey, model)
- *     clearAiKey
- *     testAiKey(provider, apiKey, model) { ok }
- *     mcpConnections { id appName createdAt lastUsedAt }
- *     revokeMcpConnection(id)
- *     subscription aiChat(conversationId, message, attachments) {
- *       conversationId delta done actions { id label }
- *     }
- *     importDrafts { id nameEn nameZh pricePence confidence }
- *
- * Chat with no key is the error `AI_KEY_REQUIRED`. Provider is OPENAI,
- * ANTHROPIC or GOOGLE. The MCP address shown to the owner is
- * `https://<cloud host>/mcp/shop`. No branch in DanPartners/cloud carried
- * `docs/ai-assistant.md` when this was written; this is the contract the
- * screen is built to.
+ * The owner names the model: Dan has no default model (RK, 7 Dec 2026).
+ * Chat with no key, or with no model, is `AI_KEY_REQUIRED` or
+ * `AI_MODEL_REQUIRED`. The MCP address shown to the owner is
+ * `https://<cloud host>/mcp/shop`.
  */
 
-export const AI_PROVIDERS = ["OPENAI", "ANTHROPIC", "GOOGLE"] as const;
+export const AI_PROVIDERS = ["openai", "anthropic", "google"] as const;
 export type AiProviderId = (typeof AI_PROVIDERS)[number];
 
 export type AiSettings = {
   provider: AiProviderId | null;
   model: string;
   /** The last 4 characters of the saved key. Empty when none is saved. The key itself is never kept here. */
-  keyLast4: string;
+  last4: string;
+  /** A key and a model are both saved, so chat can run. */
   configured: boolean;
 };
 
 export type McpConnection = {
   id: string;
-  appName: string;
+  clientName: string;
   createdAt: string;
   lastUsedAt: string | null;
 };
 
+/** One file for the chat: base64 without the `data:` prefix. */
 export type AiAttachment = {
-  name: string;
+  filename: string;
   mediaType: string;
-  dataBase64: string;
+  data: string;
 };
 
-export type AiAction = { id: string; label: string };
+/** What a tool call did, said by the cloud in its own words. */
+export type AiAction = { tool: string; ok: boolean; summary: string };
+
+/** The tool that saves a menu import draft. Its action links to the review. */
+export const IMPORT_TOOL = "import_menu_draft";
 
 /** A line the assistant read off a menu, still a draft until the owner publishes it. */
 export type ImportRow = {
-  id: string | null;
+  id: string;
+  categoryEn: string;
+  categoryZh: string;
+  number: number | null;
   nameEn: string;
   nameZh: string;
-  /** Null when the photo had no price. */
+  description: string;
+  /** Null when the menu had no price. Dan never guesses one. */
   pricePence: number | null;
-  /** Null when the cloud did not say. Below {@link LOW_CONFIDENCE} the row is flagged. */
+  /** How sure the assistant was, 0 to 1. Null when it did not say. */
   confidence: number | null;
 };
 
-/** The assistant was not sure of a line at or below this. */
+export type MenuImport = {
+  id: string;
+  createdAt: string;
+  sourceName: string;
+  /** `draft`, `published` or `discarded`. */
+  status: string;
+  items: ImportRow[];
+};
+
+/** A fix the owner makes to one line before publishing. */
+export type ImportPatch = { nameEn?: string; nameZh?: string; pricePence?: number };
+
+export type KeyTest = { ok: boolean; message: string };
+
+/** The assistant was not sure of a line below this. */
 export const LOW_CONFIDENCE = 0.7;
+
+/** The files the cloud reads: a photo, a PDF or plain text, up to 3.5 MB each. */
+export const ATTACHMENT_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf", "text/plain"] as const;
+export const MAX_ATTACHMENT_BYTES = 3_500_000;
 
 export type AiMode = "off" | "live" | "mock";
 
-const SETTINGS_QUERY = "query AiSettings { aiSettings { provider model keyLast4 configured } }";
-const SET_KEY = `mutation SetAiKey($provider: AiProvider!, $apiKey: String!, $model: String) {
-  setAiKey(provider: $provider, apiKey: $apiKey, model: $model) { provider model keyLast4 configured }
+const SETTINGS_FIELDS = "configured provider model last4";
+const SETTINGS_QUERY = `query AiSettings { aiSettings { ${SETTINGS_FIELDS} } }`;
+const SET_KEY = `mutation SetAiKey($provider: AiProvider!, $apiKey: String!, $model: String!) {
+  setAiKey(provider: $provider, apiKey: $apiKey, model: $model) { ${SETTINGS_FIELDS} }
 }`;
-const CLEAR_KEY = "mutation ClearAiKey { clearAiKey { provider model keyLast4 configured } }";
-const TEST_KEY = `mutation TestAiKey($provider: AiProvider!, $apiKey: String!, $model: String) {
-  testAiKey(provider: $provider, apiKey: $apiKey, model: $model) { ok }
+const CLEAR_KEY = "mutation ClearAiKey { clearAiKey }";
+const TEST_KEY = `mutation TestAiKey($provider: AiProvider, $apiKey: String, $model: String) {
+  testAiKey(provider: $provider, apiKey: $apiKey, model: $model) { ok message }
 }`;
-const CONNECTIONS_QUERY = "query McpConnections { mcpConnections { id appName createdAt lastUsedAt } }";
+const CONNECTIONS_QUERY = "query McpConnections { mcpConnections { id clientName createdAt lastUsedAt } }";
 const REVOKE = "mutation RevokeMcp($id: ID!) { revokeMcpConnection(id: $id) }";
-const IMPORT_QUERY = "query ImportDrafts { importDrafts { id nameEn nameZh pricePence confidence } }";
-const CHAT = `subscription AiChat($conversationId: ID, $message: String!, $attachments: [AiAttachmentInput!]) {
+const IMPORT_FIELDS =
+  "id createdAt sourceName status items { id categoryEn categoryZh number nameEn nameZh description pricePence confidence }";
+const IMPORTS_QUERY = `query MenuImports { menuImports { ${IMPORT_FIELDS} } }`;
+const UPDATE_ROW = `mutation UpdateImportRow($importId: ID!, $itemId: ID!, $patch: MenuImportItemPatch!) {
+  updateMenuImportItem(importId: $importId, itemId: $itemId, patch: $patch) { ${IMPORT_FIELDS} }
+}`;
+const PUBLISH = `mutation PublishImport($id: ID!) { publishMenuImport(id: $id) { ${IMPORT_FIELDS} } }`;
+const DISCARD = "mutation DiscardImport($id: ID!) { discardMenuImport(id: $id) }";
+const CHAT = `subscription AiChat($conversationId: String, $message: String!, $attachments: [AiAttachmentInput!]!) {
   aiChat(conversationId: $conversationId, message: $message, attachments: $attachments) {
     conversationId
     delta
     done
-    actions { id label }
+    actions { tool ok summary }
   }
 }`;
 
@@ -113,7 +134,7 @@ export function mcpShopUrl(cloudUrl: string): string {
 }
 
 export function isAiProvider(value: unknown): value is AiProviderId {
-  return value === "OPENAI" || value === "ANTHROPIC" || value === "GOOGLE";
+  return value === "openai" || value === "anthropic" || value === "google";
 }
 
 /** The last 4 characters the screen may show. The rest of the key is not kept. */
@@ -122,11 +143,11 @@ export function keyLast4(apiKey: string): string {
 }
 
 export function readSettings(raw: unknown): AiSettings {
-  const value = (raw ?? {}) as Partial<AiSettings>;
+  const value = (raw ?? {}) as Partial<Record<keyof AiSettings, unknown>>;
   return {
     provider: isAiProvider(value.provider) ? value.provider : null,
     model: typeof value.model === "string" ? value.model : "",
-    keyLast4: typeof value.keyLast4 === "string" ? value.keyLast4.slice(-4) : "",
+    last4: typeof value.last4 === "string" ? value.last4.slice(-4) : "",
     configured: value.configured === true,
   };
 }
@@ -137,9 +158,16 @@ export function readSettings(raw: unknown): AiSettings {
  */
 export function aiFieldMissing(error: unknown): boolean {
   if (!(error instanceof DanError)) return false;
-  if (["unauthorized", "unreachable", "timeout", "forbidden", "not_in_plan", "AI_KEY_REQUIRED"].includes(error.code)) return false;
+  if (["unauthorized", "unreachable", "timeout", "forbidden", "not_in_plan", "AI_KEY_REQUIRED", "AI_MODEL_REQUIRED"].includes(error.code)) {
+    return false;
+  }
   if (error.code === "bad_response" || error.code === "GRAPHQL_VALIDATION_FAILED") return true;
   return /cannot query field|unknown field|is not defined/i.test(error.message);
+}
+
+/** The chat needs the owner's setup first: a key, or a model for it. */
+export function needsSetup(code: string): boolean {
+  return code === "AI_KEY_REQUIRED" || code === "AI_MODEL_REQUIRED";
 }
 
 export function lowConfidence(confidence: number | null): boolean {
@@ -147,13 +175,46 @@ export function lowConfidence(confidence: number | null): boolean {
 }
 
 export function missingPrice(pricePence: number | null): boolean {
-  return pricePence == null || pricePence <= 0;
+  return pricePence == null;
 }
 
-/** The lines the stand-in reads off a menu photo, so the review can be seen before the cloud imports. */
+export function attachmentAllowed(mediaType: string, filename: string): boolean {
+  if ((ATTACHMENT_TYPES as readonly string[]).includes(mediaType)) return true;
+  return !mediaType && /\.(png|jpe?g|webp|pdf|txt)$/i.test(filename);
+}
+
+/** The file's media type as the cloud names it, from the name when the browser gave none. */
+export function attachmentType(mediaType: string, filename: string): string {
+  if (mediaType) return mediaType === "image/jpg" ? "image/jpeg" : mediaType;
+  const ext = filename.toLowerCase().split(".").pop() ?? "";
+  const byExt: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", pdf: "application/pdf", txt: "text/plain" };
+  return byExt[ext] ?? "";
+}
+
+/** The lines the stand-in reads off a menu photo, so the review can be seen without a model. */
 export const SAMPLE_IMPORT: ImportRow[] = [
-  { id: null, nameEn: "Salt and pepper chicken wings", nameZh: "椒鹽雞翼", pricePence: 780, confidence: 0.91 },
-  { id: null, nameEn: "House special noodles", nameZh: "招牌麵", pricePence: null, confidence: 0.42 },
+  {
+    id: "row-wings",
+    categoryEn: "Starters",
+    categoryZh: "小食",
+    number: 12,
+    nameEn: "Salt and pepper chicken wings",
+    nameZh: "椒鹽雞翼",
+    description: "",
+    pricePence: 780,
+    confidence: 0.91,
+  },
+  {
+    id: "row-noodles",
+    categoryEn: "Noodles",
+    categoryZh: "麵",
+    number: 31,
+    nameEn: "House special noodles",
+    nameZh: "招牌麵",
+    description: "",
+    pricePence: null,
+    confidence: 0.42,
+  },
 ];
 
 export type AiPlan = {
@@ -177,14 +238,22 @@ export function plannedReply(message: string, attachments: number, locale: "en" 
     }
     return {
       deltas: [zh ? "已讀取餐牌。" : "I read the menu. "],
-      actions: [{ id: "import", label: zh ? "草稿已備妥，請到餐牌覆核" : "Draft ready, review in Menu" }],
+      actions: [
+        {
+          tool: IMPORT_TOOL,
+          ok: true,
+          summary: zh
+            ? "已存為草稿，共 2 項（1 項未有價錢，1 項要核對）。未有發布。"
+            : "Saved a menu draft with 2 items (1 still need a price, 1 to check). Nothing was published.",
+        },
+      ],
       rows: SAMPLE_IMPORT.map((row) => ({ ...row })),
     };
   }
   if (text.includes("sold out") || text.includes("售罄")) {
     return {
       deltas: [zh ? "已處理。" : "Done. "],
-      actions: [{ id: "sold-out", label: zh ? "已將椒鹽雞翼標為售罄" : "Marked Salt and pepper chicken wings sold out" }],
+      actions: [{ tool: "set_sold_out", ok: true, summary: zh ? "已將椒鹽雞翼標為售罄" : "Marked Salt and pepper chicken wings sold out" }],
       rows: null,
     };
   }
@@ -210,39 +279,36 @@ export function plannedReply(message: string, attachments: number, locale: "en" 
   };
 }
 
+/** Anyone showing the import review hears when the chat saved a new draft. */
 const importListeners = new Set<() => void>();
-let importState: ImportRow[] = [];
 
-export function getImportRows(): ImportRow[] {
-  return importState;
-}
-
-export function subscribeImport(listener: () => void): () => void {
+export function subscribeImports(listener: () => void): () => void {
   importListeners.add(listener);
   return () => importListeners.delete(listener);
 }
 
-export function rememberImport(rows: ImportRow[]): void {
-  importState = rows;
+export function noteImportsChanged(): void {
   importListeners.forEach((listener) => listener());
 }
 
 type Memory = {
   settings: AiSettings;
   connections: McpConnection[];
+  imports: MenuImport[];
 };
 
 /** The stand-in keeps the last 4 only. The key it was given is not stored. */
 export function createAiMemory(preset: "empty" | "saved" = "empty"): Memory {
   if (preset === "saved") {
     return {
-      settings: { provider: "OPENAI", model: "", keyLast4: "9f3a", configured: true },
+      settings: { provider: "openai", model: "model-from-your-provider", last4: "9f3a", configured: true },
       connections: [
-        { id: "conn-claude", appName: "Claude", createdAt: "2026-12-01T12:00:00.000Z", lastUsedAt: "2026-12-06T18:00:00.000Z" },
+        { id: "conn-claude", clientName: "Claude", createdAt: "2026-12-01T12:00:00.000Z", lastUsedAt: "2026-12-06T18:00:00.000Z" },
       ],
+      imports: [],
     };
   }
-  return { settings: { provider: null, model: "", keyLast4: "", configured: false }, connections: [] };
+  return { settings: { provider: null, model: "", last4: "", configured: false }, connections: [], imports: [] };
 }
 
 let memory: Memory | null = null;
@@ -279,7 +345,7 @@ export function resetAiForTests(): void {
   inflight = null;
   inflightKey = "";
   memory = null;
-  rememberImport([]);
+  importListeners.clear();
 }
 
 function signInKey(base: string, token: string): string {
@@ -319,64 +385,58 @@ export async function readAiSettings(base: string, token: string, fetchImpl: typ
   return readSettings(data.aiSettings);
 }
 
-export async function saveAiKey(
-  base: string,
-  token: string,
-  input: { provider: AiProviderId; apiKey: string; model: string },
-  fetchImpl: typeof fetch = fetch,
-): Promise<AiSettings> {
+export type KeyInput = { provider: AiProviderId; apiKey: string; model: string };
+
+/** Saves the key with its model. Both are required: Dan has no default model. */
+export async function saveAiKey(base: string, token: string, input: KeyInput, fetchImpl: typeof fetch = fetch): Promise<AiSettings> {
   const apiKey = input.apiKey.trim();
   const model = input.model.trim();
   if (aiMockOn()) {
-    const next = readSettings({ provider: input.provider, model, keyLast4: keyLast4(apiKey), configured: apiKey.length > 0 });
+    const next = readSettings({ provider: input.provider, model, last4: keyLast4(apiKey), configured: apiKey.length > 0 && model.length > 0 });
     browserMemory().settings = next;
     return { ...next };
   }
-  const data = await graphql<{ setAiKey: unknown }>(base, SET_KEY, { provider: input.provider, apiKey, model: model || null }, { token, fetchImpl });
+  const data = await graphql<{ setAiKey: unknown }>(base, SET_KEY, { provider: input.provider, apiKey, model }, { token, fetchImpl });
   return readSettings(data.setAiKey);
 }
 
 export async function clearAiKey(base: string, token: string, fetchImpl: typeof fetch = fetch): Promise<AiSettings> {
+  const empty = readSettings({});
   if (aiMockOn()) {
-    const next = readSettings({});
-    browserMemory().settings = next;
-    return { ...next };
+    browserMemory().settings = empty;
+    return { ...empty };
   }
-  const data = await graphql<{ clearAiKey: unknown }>(base, CLEAR_KEY, {}, { token, fetchImpl });
-  return readSettings(data.clearAiKey);
+  await graphql<{ clearAiKey: unknown }>(base, CLEAR_KEY, {}, { token, fetchImpl });
+  return empty;
 }
 
-export async function testAiKey(
-  base: string,
-  token: string,
-  input: { provider: AiProviderId; apiKey: string; model: string },
-  fetchImpl: typeof fetch = fetch,
-): Promise<boolean> {
-  const apiKey = input.apiKey.trim();
-  const model = input.model.trim();
+/**
+ * Asks the provider whether a key works. With a typed key, that key is tried
+ * and not saved. With `null`, the saved key and model are tried.
+ */
+export async function testAiKey(base: string, token: string, input: KeyInput | null, fetchImpl: typeof fetch = fetch): Promise<KeyTest> {
   if (aiMockOn()) {
-    if (!apiKey) return browserMemory().settings.configured;
-    return apiKey.length >= 8;
+    if (!input) return { ok: browserMemory().settings.configured, message: "" };
+    return { ok: input.apiKey.trim().length >= 20 && input.model.trim().length > 0, message: "" };
   }
-  const data = await graphql<{ testAiKey: { ok?: boolean } }>(
-    base,
-    TEST_KEY,
-    { provider: input.provider, apiKey, model: model || null },
-    { token, fetchImpl },
-  );
-  return data.testAiKey?.ok === true;
+  const variables = input ? { provider: input.provider, apiKey: input.apiKey.trim(), model: input.model.trim() } : {};
+  const data = await graphql<{ testAiKey: { ok?: unknown; message?: unknown } }>(base, TEST_KEY, variables, { token, fetchImpl });
+  return {
+    ok: data.testAiKey?.ok === true,
+    message: typeof data.testAiKey?.message === "string" ? data.testAiKey.message : "",
+  };
 }
 
 function readConnections(raw: unknown): McpConnection[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((entry) => {
     if (!entry || typeof entry !== "object") return [];
-    const row = entry as Partial<McpConnection>;
-    if (typeof row.id !== "string" || typeof row.appName !== "string") return [];
+    const row = entry as Partial<Record<keyof McpConnection, unknown>>;
+    if (typeof row.id !== "string" || typeof row.clientName !== "string") return [];
     return [
       {
         id: row.id,
-        appName: row.appName,
+        clientName: row.clientName,
         createdAt: typeof row.createdAt === "string" ? row.createdAt : "",
         lastUsedAt: typeof row.lastUsedAt === "string" ? row.lastUsedAt : null,
       },
@@ -407,70 +467,102 @@ export async function revokeMcpConnection(base: string, token: string, id: strin
 
 function rowOf(raw: unknown): ImportRow | null {
   if (!raw || typeof raw !== "object") return null;
-  const row = raw as Partial<ImportRow>;
-  if (typeof row.nameEn !== "string" || !row.nameEn) return null;
-  const price = typeof row.pricePence === "number" ? row.pricePence : null;
-  const confidence = typeof row.confidence === "number" ? row.confidence : null;
+  const row = raw as Partial<Record<keyof ImportRow, unknown>>;
+  if (typeof row.id !== "string" || typeof row.nameEn !== "string") return null;
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
   return {
-    id: typeof row.id === "string" ? row.id : null,
+    id: row.id,
+    categoryEn: text(row.categoryEn),
+    categoryZh: text(row.categoryZh),
+    number: typeof row.number === "number" ? row.number : null,
     nameEn: row.nameEn,
-    nameZh: typeof row.nameZh === "string" ? row.nameZh : "",
-    pricePence: price,
-    confidence,
+    nameZh: text(row.nameZh),
+    description: text(row.description),
+    pricePence: typeof row.pricePence === "number" ? row.pricePence : null,
+    confidence: typeof row.confidence === "number" ? row.confidence : null,
   };
 }
 
-/** The cloud's imported drafts, when it has them. A cloud without the field leaves the stand-in's rows as they are. */
-export async function refreshImportDrafts(base: string, token: string, fetchImpl: typeof fetch = fetch): Promise<void> {
-  if (aiMockOn()) return;
+export function readImport(raw: unknown): MenuImport | null {
+  if (!raw || typeof raw !== "object") return null;
+  const value = raw as Partial<Record<keyof MenuImport, unknown>>;
+  if (typeof value.id !== "string") return null;
+  const items = Array.isArray(value.items)
+    ? value.items.flatMap((entry) => {
+        const row = rowOf(entry);
+        return row ? [row] : [];
+      })
+    : [];
+  return {
+    id: value.id,
+    createdAt: typeof value.createdAt === "string" ? value.createdAt : "",
+    sourceName: typeof value.sourceName === "string" ? value.sourceName : "",
+    status: typeof value.status === "string" ? value.status : "draft",
+    items,
+  };
+}
+
+/** The newest draft still waiting for the owner, or null. `unsupported` when the cloud has no imports. */
+export async function loadDraftImport(base: string, token: string, fetchImpl: typeof fetch = fetch): Promise<MenuImport | null | "unsupported"> {
+  if (aiMockOn()) {
+    const draft = browserMemory().imports.find((entry) => entry.status === "draft");
+    return draft ? { ...draft, items: draft.items.map((row) => ({ ...row })) } : null;
+  }
   try {
-    const data = await graphql<{ importDrafts: unknown }>(base, IMPORT_QUERY, {}, { token, fetchImpl });
-    const rows = Array.isArray(data.importDrafts) ? data.importDrafts.flatMap((entry) => {
-      const row = rowOf(entry);
-      return row ? [row] : [];
-    }) : [];
-    rememberImport(rows);
+    const data = await graphql<{ menuImports: unknown }>(base, IMPORTS_QUERY, {}, { token, fetchImpl });
+    const list = Array.isArray(data.menuImports) ? data.menuImports : [];
+    for (const entry of list) {
+      const found = readImport(entry);
+      if (found?.status === "draft") return found;
+    }
+    return null;
   } catch (error) {
-    if (aiFieldMissing(error)) return;
+    if (aiFieldMissing(error)) return "unsupported";
     throw error;
   }
 }
 
-/**
- * Publishes the rows that have a price, through the menu's own save.
- * A row the cloud already created is updated. One that exists only in this
- * review is created into `categoryId`. Rows with no price are returned, still open.
- */
-export async function publishImported(
-  client: Pick<DanClient, "createMenuItem" | "updateMenuItem">,
-  rows: ImportRow[],
-  categoryId: string,
-  firstNumber: number,
-): Promise<ImportRow[]> {
-  const left: ImportRow[] = [];
-  let number = firstNumber;
-  for (const row of rows) {
-    if (missingPrice(row.pricePence)) {
-      left.push(row);
-      continue;
-    }
-    const pricePence = row.pricePence as number;
-    if (row.id) {
-      const patch: MenuItemPatch = { draft: false, pricePence };
-      await client.updateMenuItem(row.id, patch);
-    } else {
-      await client.createMenuItem({
-        number,
-        categoryId,
-        nameEn: row.nameEn,
-        nameZh: row.nameZh || row.nameEn,
-        pricePence,
-        draft: false,
-      });
-      number += 1;
-    }
+export async function updateImportRow(
+  base: string,
+  token: string,
+  importId: string,
+  itemId: string,
+  patch: ImportPatch,
+  fetchImpl: typeof fetch = fetch,
+): Promise<MenuImport> {
+  if (aiMockOn()) {
+    const held = browserMemory().imports.find((entry) => entry.id === importId);
+    if (!held) throw new DanError("not_found", "That menu import is not here.");
+    held.items = held.items.map((row) => (row.id === itemId ? { ...row, ...patch } : row));
+    return { ...held, items: held.items.map((row) => ({ ...row })) };
   }
-  return left;
+  const data = await graphql<{ updateMenuImportItem: unknown }>(base, UPDATE_ROW, { importId, itemId, patch }, { token, fetchImpl });
+  const read = readImport(data.updateMenuImportItem);
+  if (!read) throw new DanError("bad_response", "The Dan cloud sent an import it could not read.");
+  return read;
+}
+
+/** Puts a draft on the live menu. The cloud refuses while any price is missing (`price_missing`). */
+export async function publishImport(base: string, token: string, id: string, fetchImpl: typeof fetch = fetch): Promise<void> {
+  if (aiMockOn()) {
+    const held = browserMemory().imports.find((entry) => entry.id === id);
+    if (!held) throw new DanError("not_found", "That menu import is not here.");
+    if (held.items.some((row) => missingPrice(row.pricePence))) {
+      throw new DanError("price_missing", "Fill in every price before publishing. Dan does not guess a price.");
+    }
+    held.status = "published";
+    return;
+  }
+  await graphql(base, PUBLISH, { id }, { token, fetchImpl });
+}
+
+export async function discardImport(base: string, token: string, id: string, fetchImpl: typeof fetch = fetch): Promise<void> {
+  if (aiMockOn()) {
+    const held = browserMemory().imports.find((entry) => entry.id === id);
+    if (held) held.status = "discarded";
+    return;
+  }
+  await graphql(base, DISCARD, { id }, { token, fetchImpl });
 }
 
 export type ChatHandlers = {
@@ -486,6 +578,16 @@ export type ChatInput = {
   attachments: AiAttachment[];
   locale: "en" | "zh-Hant";
 };
+
+function readActions(raw: unknown): AiAction[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const action = entry as Partial<Record<keyof AiAction, unknown>>;
+    if (typeof action.tool !== "string" || typeof action.summary !== "string") return [];
+    return [{ tool: action.tool, ok: action.ok === true, summary: action.summary }];
+  });
+}
 
 /** Starts one reply. The function it returns stops the stream. */
 export function streamChat(base: string, token: string, input: ChatInput, handlers: ChatHandlers): () => void {
@@ -505,15 +607,20 @@ export function streamChat(base: string, token: string, input: ChatInput, handle
     onData: ({ aiChat: event }) => {
       if (event?.conversationId) conversationId = event.conversationId;
       if (event?.delta) handlers.onDelta(event.delta);
-      if (event?.actions?.length) handlers.onActions(event.actions);
+      const actions = readActions(event?.actions);
+      if (actions.length) {
+        handlers.onActions(actions);
+        if (actions.some((action) => action.tool === IMPORT_TOOL && action.ok)) noteImportsChanged();
+      }
       if (event?.done) {
         settled = true;
         handlers.onDone(conversationId);
       }
     },
-    onRefused: (code) => {
+    onRefused: (code, message) => {
       if (settled && code === "unreachable") return;
-      handlers.onError(new DanError(code, code));
+      settled = true;
+      handlers.onError(new DanError(code, message || code));
     },
     onDone: () => {
       if (!settled) {
@@ -538,8 +645,17 @@ function streamMock(input: ChatInput, handlers: ChatHandlers): () => void {
       timer = setTimeout(step, 30);
       return;
     }
+    if (plan.rows) {
+      browserMemory().imports.unshift({
+        id: `import-${browserMemory().imports.length + 1}`,
+        createdAt: new Date().toISOString(),
+        sourceName: input.attachments[0]?.filename ?? "",
+        status: "draft",
+        items: plan.rows,
+      });
+    }
     if (plan.actions.length) handlers.onActions(plan.actions);
-    if (plan.rows) rememberImport(plan.rows);
+    if (plan.rows) noteImportsChanged();
     handlers.onDone(input.conversationId || "mock-conversation");
   };
   timer = setTimeout(step, 30);
