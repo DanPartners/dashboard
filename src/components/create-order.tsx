@@ -2,7 +2,7 @@
 
 import { ArrowLeft, ArrowRight, Minus, Plus } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { amountLabel, signedPence } from "@/lib/addons";
 import { isDanError } from "@/lib/errors";
@@ -67,11 +67,13 @@ export function CreateOrder() {
   const extrasFor = (item: MenuItem) => offered(allAddons, item, "local");
   const choosingExtras = useMemo(() => (choosing ? offered(allAddons, choosing.item, "local") : []), [allAddons, choosing]);
   const billAddons = useMemo(() => offered(allAddons, "bill", "local"), [allAddons]);
+  // From a table on the floor plan (DAN-81): an order to eat in at that table.
+  const forTable = (useSearchParams()?.get("table") ?? "").trim().slice(0, 10);
   // Null: nobody has chosen, so the kind a new order starts on.
-  const [pickedKind, setFulfilment] = useState<"collection" | "eat_in" | null>(null);
+  const [pickedKind, setFulfilment] = useState<"collection" | "eat_in" | null>(forTable ? "eat_in" : null);
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
-  const [table, setTable] = useState("");
+  const [table, setTable] = useState(forTable);
   const [notes, setNotes] = useState("");
   // The note, name and number on the bill: out of the way until wanted.
   const [extraOpen, setExtraOpen] = useState(false);

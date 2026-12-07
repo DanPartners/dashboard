@@ -1,4 +1,5 @@
 import { columnOf, type Board } from "./board";
+import { isToPay } from "./paying";
 import { lineTotal } from "./pricing";
 import { billLines, lineDetails, type TicketDetail } from "./ticket";
 import type { Order } from "./types";
@@ -81,18 +82,44 @@ export function isAccepting(board: Board, order: Order, to: string): boolean {
 }
 
 /**
- * The order being printed, if any. One at a time: printing another replaces
- * it. The page that asks to print sets it; the ticket host shows it.
+ * A table's bill (DAN-81): every open order at the table, oldest first, as
+ * one ticket with the total, what was paid and what is still to pay.
+ */
+export type TableBill = { table: string; orders: Order[] };
+
+/** What a table's bill adds up to. */
+export function billTotals(bill: TableBill): { totalPence: number; paidPence: number; toPayPence: number } {
+  const totalPence = bill.orders.reduce((sum, order) => sum + order.totalPence, 0);
+  const toPayPence = bill.orders.filter(isToPay).reduce((sum, order) => sum + order.totalPence, 0);
+  return { totalPence, paidPence: totalPence - toPayPence, toPayPence };
+}
+
+/**
+ * The order or the table's bill being printed, if any. One at a time:
+ * printing another replaces it. The page that asks to print sets it; the
+ * ticket host shows it.
  */
 let printing: Order | null = null;
+let printingTable: TableBill | null = null;
 const listeners = new Set<() => void>();
 
 export function printingOrder(): Order | null {
   return printing;
 }
 
+export function printingBill(): TableBill | null {
+  return printingTable;
+}
+
 export function setPrintingOrder(order: Order | null) {
   printing = order;
+  printingTable = null;
+  for (const listener of listeners) listener();
+}
+
+export function setPrintingBill(bill: TableBill | null) {
+  printingTable = bill;
+  printing = null;
   for (const listener of listeners) listener();
 }
 

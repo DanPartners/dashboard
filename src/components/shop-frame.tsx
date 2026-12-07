@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, ViewTransition } from "react";
 import { FEATURES } from "@/lib/features";
-import { homeRoute, kindOf } from "@/lib/flows";
+import { FLOOR_ROUTE } from "@/lib/floor";
+import { homeRoute, kindOf, tableFeatures } from "@/lib/flows";
 import { featureState, type ProFeature } from "@/lib/plans";
 import { formatStamp } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
@@ -29,11 +30,16 @@ import { ClosedBand, OpenSwitch, useLeaveWarning } from "./open-switch";
 import { Button, Dialog, Segment, Segmented, Splash } from "./ui";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
 
-/** `pro`: a Dan Pro feature (DAN-109), with a lock while the shop's plan does not include it. */
-type NavLink = { href: string; label: CopyKey; gloss: CopyKey; pro?: ProFeature };
+/**
+ * `pro`: a Dan Pro feature (DAN-109), with a lock while the shop's plan does not include it.
+ * `tables`: only while the shop has table service on.
+ */
+type NavLink = { href: string; label: CopyKey; gloss: CopyKey; pro?: ProFeature; tables?: boolean };
 
 const LINKS: NavLink[] = [
   { href: "/shop/orders", label: "navOrders", gloss: "navOrdersZh" },
+  // The tables, live (RK, 6 Dec 2026, DAN-81).
+  { href: FLOOR_ROUTE, label: "navFloor", gloss: "navFloorZh", tables: true },
   { href: "/shop/bookings", label: "navBookings", gloss: "navBookingsZh", pro: "BOOKINGS" },
   { href: "/shop/menu", label: "navMenu", gloss: "navMenuZh" },
   FEATURES.stamps
@@ -160,7 +166,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const whole = pathname === CREATE_ORDER_ROUTE;
   // What a link shows: its name, and the name in the other language.
   type Shown = { href: string; name: string; gloss: string; locked?: boolean };
-  const links: Shown[] = LINKS.filter((link) => !visitor || !NOT_FOR_VISITORS.includes(link.href)).map((link) => ({
+  const tables = tableFeatures(shop.snapshot?.ordering?.settings ?? { table: false });
+  const links: Shown[] = LINKS.filter((link) => (!visitor || !NOT_FOR_VISITORS.includes(link.href)) && (!link.tables || tables)).map((link) => ({
     href: link.href,
     name: t(link.label),
     gloss: t(link.gloss),
@@ -172,7 +179,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const newOrder: Shown[] = visitor ? [] : [{ href: CREATE_ORDER_ROUTE, name: t("navNewOrder"), gloss: t("navNewOrderZh") }];
   // The bar holds what a counter uses all day; Dan Pro's items, coming soon, are under More (DAN-109).
   const mobile = [...links.filter((link) => link.href === "/shop/orders"), ...newOrder, ...links.filter((link) => link.href === "/shop/menu" || (FEATURES.stamps && link.href === "/shop/loyalty"))];
-  const inMore = (href: string) => ["/shop/bookings", "/shop/sales", SETTINGS_ROUTE].includes(href) || (!FEATURES.stamps && href === "/shop/loyalty");
+  const inMore = (href: string) => [FLOOR_ROUTE, "/shop/bookings", "/shop/sales", SETTINGS_ROUTE].includes(href) || (!FEATURES.stamps && href === "/shop/loyalty");
 
   // Where Dan opens for this kind of shop (DAN-143): the orders board for now, for every kind.
   const ordering = shop.snapshot?.ordering;

@@ -328,6 +328,32 @@ export async function counterOrder(
   return made.createOrder;
 }
 
+/** Table service on, beside collection, each paid in person or by card (DAN-143). */
+export async function tableService(request: APIRequestContext, shop: CloudShop) {
+  await cloudGraphql(
+    request,
+    "mutation($s: OrderingSettingsInput!) { updateOrderingSettings(settings: $s) { __typename } }",
+    {
+      s: {
+        till: true, table: true, collection: true, delivery: false, uberDirect: false, payInPerson: true, stripe: true, bankTransfer: false,
+        payments: { table: EVERY_WAY(true, true), collection: EVERY_WAY(true, true), delivery: EVERY_WAY(false, true) },
+      },
+    },
+    shop.token,
+  );
+}
+
+/** An order to eat in at a table, taken in the dashboard: paid, or to pay at the end. Its id, number and total. */
+export async function tableOrder(request: APIRequestContext, shop: CloudShop, table: string, pay: "paid" | "later", lines: Line[] = [{ number: 81, qty: 1 }]) {
+  const made = await cloudGraphql<{ createOrder: { id: string; number: number; totalPence: number } }>(
+    request,
+    "mutation($i: CreateOrderInput!) { createOrder(input: $i) { id number totalPence } }",
+    { i: { source: "counter", fulfilment: "eat_in", table, customerName: "", phone: "", lines, pay } },
+    shop.token,
+  );
+  return made.createOrder;
+}
+
 /** The shop's orders on its board, as the owner sees them: id, number, customer and column. */
 export async function boardOrders(request: APIRequestContext, shop: CloudShop) {
   const found = await cloudGraphql<{ orders: { id: string; number: number; customerName: string; column: string }[] }>(request, "{ orders { id number customerName column } }", {}, shop.token);

@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { formatPence, formatStamp, fulfilmentLabel, orderLabel, paymentLabel, primaryName, secondaryName } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
-import { onPrintingChange, printedOrder, printingOrder, setPrintingOrder } from "@/lib/printing";
+import { billTotals, onPrintingChange, printedOrder, printingBill, printingOrder, setPrintingBill, setPrintingOrder, type TableBill } from "@/lib/printing";
 import { useShop } from "@/lib/shop-context";
 import { writePersisted } from "@/lib/storage";
 import type { Order } from "@/lib/types";
@@ -26,6 +26,15 @@ let clearTicket: (() => void) | null = null;
  * open, and changing the printer there would then lay out a page without it.
  */
 export function printOrder(order: Order) {
+  printThrough(() => setPrintingOrder(order), () => setPrintingOrder(null));
+}
+
+/** Prints a table's bill on this device (DAN-81), as `printOrder` prints an order. */
+export function printBill(bill: TableBill) {
+  printThrough(() => setPrintingBill(bill), () => setPrintingBill(null));
+}
+
+function printThrough(show: () => void, clear: () => void) {
   if (typeof window === "undefined") return;
   clearTicket?.();
   const root = document.documentElement;
@@ -33,13 +42,13 @@ export function printOrder(order: Order) {
     window.removeEventListener("pointerdown", done, true);
     window.removeEventListener("keydown", done, true);
     root.classList.remove("printing-ticket");
-    setPrintingOrder(null);
+    clear();
     if (clearTicket === done) clearTicket = null;
   };
   clearTicket = done;
   // Printing never stands in the way of the order itself: a failure here only means no ticket.
   try {
-    flushSync(() => setPrintingOrder(order));
+    flushSync(show);
     root.classList.add("printing-ticket");
     window.print();
   } catch {
@@ -53,14 +62,99 @@ export function printOrder(order: Order) {
 /** Holds the ticket being printed. Use it once, beside the shop's pages: it shows nothing on screen. */
 export function PrintHost() {
   const order = useSyncExternalStore(onPrintingChange, printingOrder, () => null);
-  if (!order) return null;
+  const bill = useSyncExternalStore(onPrintingChange, printingBill, () => null);
+  if (!order && !bill) return null;
   return createPortal(
-    <div id="print-ticket" data-testid="print-ticket" data-order={order.id}>
+    <div id="print-ticket" data-testid="print-ticket" data-order={order?.id} data-bill={bill?.table}>
       {/* Only while a ticket prints: narrow margins, on whatever paper the printer has. */}
       <style>{"@page { margin: 3mm; }"}</style>
-      <TicketSlip order={order} />
+      {order ? <TicketSlip order={order} /> : bill ? <BillSlip bill={bill} /> : null}
     </div>,
     document.body,
+  );
+}
+
+/** A table's bill as it prints (DAN-81): each open order with its lines, then the total, what was paid and what is to pay. */
+function BillSlip({ bill }: { bill: TableBill }) {
+  const { t, locale } = useI18n();
+  const shop = useShop();
+  const info = shop.snapshot?.shop;
+  const name = (en: string, zh: string) => primaryName(en, zh, locale);
+  const other = (en: string, zh: string) => secondaryName(en, zh, locale);
+  const totals = billTotals(bill);
+  return (
+    <article className="ticket">
+      {info?.name || info?.nameZh ? (
+        <header className="ticket-head">
+          <p className="ticket-shop">{info.name || info.nameZh}</p>
+          {info.name && info.nameZh ? <p>{info.nameZh}</p> : null}
+        </header>
+      ) : null}
+      <p className="ticket-row ticket-big">
+        <span>{t("floorBill")}</span>
+        <span className="ticket-end" data-testid="ticket-table">
+          {t("table")} {bill.table}
+        </span>
+      </p>
+      <p className="ticket-row">
+        <span>{formatStamp(new Date())}</span>
+      </p>
+      {bill.orders.map((order) => {
+        const printed = printedOrder(order);
+        return (
+          <section key={order.id} data-testid="ticket-order" data-order={order.id}>
+            <hr />
+            <p className="ticket-row">
+              <span className="font-semibold">{orderLabel(order.number, t("numberWaiting"))}</span>
+              <span className="ticket-end">{formatStamp(new Date(order.createdAt))}</span>
+            </p>
+            <ul className="ticket-lines">
+              {printed.lines.map((line) => (
+                <li key={line.key} className="ticket-line" data-testid="ticket-line">
+                  <span className="ticket-num">{line.number}</span>
+                  <span>
+                    {name(line.nameEn, line.nameZh)}
+                    {other(line.nameEn, line.nameZh) ? <span className="ticket-other"> {other(line.nameEn, line.nameZh)}</span> : null}
+                  </span>
+                  <span className="ticket-qty">×{line.qty}</span>
+                  <span className="ticket-end">{formatPence(line.totalPence)}</span>
+                </li>
+              ))}
+            </ul>
+            {printed.charges.map((charge) => (
+              <p key={charge.id} className="ticket-row">
+                <span>
+                  {name(charge.nameEn, charge.nameZh)}
+                  {charge.rate ? ` ${charge.rate}` : ""}
+                </span>
+                <span className="ticket-end">{charge.amount}</span>
+              </p>
+            ))}
+            <p className="ticket-row">
+              <span>{t("floorSubtotal")}</span>
+              <span className="ticket-end">{formatPence(order.totalPence)}</span>
+            </p>
+          </section>
+        );
+      })}
+      <hr />
+      <p className="ticket-row ticket-total">
+        <span>{t("tillTotal")}</span>
+        <span className="ticket-end" data-testid="ticket-total">
+          {formatPence(totals.totalPence)}
+        </span>
+      </p>
+      {totals.paidPence > 0 ? (
+        <p className="ticket-row" data-testid="ticket-bill-paid">
+          <span>{t("floorPaid")}</span>
+          <span className="ticket-end">{formatPence(totals.paidPence)}</span>
+        </p>
+      ) : null}
+      <p className="ticket-row ticket-total" data-testid="ticket-to-pay">
+        <span>{t("floorToPay")}</span>
+        <span className="ticket-end">{formatPence(totals.toPayPence)}</span>
+      </p>
+    </article>
   );
 }
 

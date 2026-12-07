@@ -1,6 +1,7 @@
 import { FEATURES } from "../src/lib/features";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import {
+  cloudGraphql,
   cloudShopOn,
   cloudShopSkip,
   counterOrder,
@@ -13,6 +14,8 @@ import {
   openAsVisitor,
   paidCardOrder,
   sample,
+  tableOrder,
+  tableService,
   type CloudShop,
 } from "./cloud-shop";
 import { addDish, backToOrders, openTill, placeOrder } from "./create-order";
@@ -26,6 +29,20 @@ import { addDish, backToOrders, openTill, placeOrder } from "./create-order";
 test.skip(!cloudShopOn, cloudShopSkip);
 
 const out = "docs/screenshots";
+
+/** Golden Dragon's tables: Inside, Outside and the bar. */
+const FLOOR = {
+  areas: [
+    { id: "inside", name: "Inside" },
+    { id: "outside", name: "Outside" },
+    { id: "bar", name: "Bar" },
+  ],
+  tables: [
+    ...["1", "2", "3", "4", "5", "6", "7", "8"].map((name) => ({ id: `t${name}`, name, areaId: "inside" })),
+    ...["9", "10", "11", "12"].map((name) => ({ id: `t${name}`, name, areaId: "outside" })),
+    ...["B1", "B2", "B3"].map((name) => ({ id: `t${name}`, name, areaId: "bar" })),
+  ],
+};
 
 /** The board's pictures are wide enough for To pay and Paid side by side (DAN-121). */
 const BOARD = { width: 1536, height: 960 };
@@ -150,6 +167,21 @@ test("capture the sign-in page, the demo picker and the counter", async ({ page 
   await page.getByRole("link", { name: /^Sales/ }).first().click();
   await expect(page.getByText("Takings").filter({ visible: true }).first()).toBeVisible();
   await shot(page, "sales");
+
+  // The floor plan (DAN-81): table service on, the tables in their areas, orders at a few, and one table's menu open.
+  await tableService(page.request, shop);
+  await cloudGraphql(page.request, "mutation($p: FloorPlanInput!) { saveFloorPlan(plan: $p) { areas { id } } }", { p: FLOOR }, shop.token);
+  await tableOrder(page.request, shop, "2", "later", [{ number: 1, qty: 1 }, { number: 42, qty: 2 }, { number: 81, qty: 2 }]);
+  await tableOrder(page.request, shop, "2", "later", [{ number: 3, qty: 1 }]);
+  await tableOrder(page.request, shop, "4", "paid", [{ number: 2, qty: 2 }, { number: 80, qty: 2 }]);
+  await tableOrder(page.request, shop, "10", "later", [{ number: 42, qty: 1 }, { number: 81, qty: 1 }]);
+  await page.reload();
+  await page.getByRole("link", { name: /^Floor plan/ }).first().click();
+  await expect(page.locator('[data-testid="floor-table"][data-busy="true"]')).toHaveCount(3);
+  await page.locator('[data-testid="floor-table"][data-table="2"]').click();
+  await expect(page.getByTestId("floor-menu")).toBeVisible();
+  await shot(page, "floor-plan");
+  await page.keyboard.press("Escape");
   // The dashboard is always in Dan's look: there are no themes to capture (DAN-92).
 
   await page.setViewportSize({ width: 390, height: 844 });

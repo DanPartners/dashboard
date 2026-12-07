@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { sameAddress } from "@/lib/domain";
 import { isDanError } from "@/lib/errors";
+import { getFloorPlan, tablesText } from "@/lib/floor";
 import { tableFeatures } from "@/lib/flows";
 import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
@@ -37,6 +38,26 @@ function TableQrCodes() {
   const suggested = shopAddressOf(session);
   const [address, setAddress] = useState(() => shop.persisted.orderingAddress ?? suggested);
   const [tables, setTables] = useState("1-12");
+  // The floor plan's tables, once it has some (DAN-81), unless the owner typed their own here.
+  const typed = useRef(false);
+  const cloudUrl = session?.cloudUrl ?? null;
+  const cloudToken = session?.cloudToken ?? null;
+  useEffect(() => {
+    if (!tableService || !cloudUrl || !cloudToken) return;
+    let cancelled = false;
+    const tick = async () => {
+      try {
+        const text = tablesText(await getFloorPlan({ url: cloudUrl, token: cloudToken }));
+        if (!cancelled && text && !typed.current) setTables(text);
+      } catch {
+        // No plan to hand: the field keeps its own.
+      }
+    };
+    void tick();
+    return () => {
+      cancelled = true;
+    };
+  }, [tableService, cloudUrl, cloudToken]);
   // The shop's main address changed (Settings, Domain): follow it, unless the owner typed their own.
   const [seen, setSeen] = useState(suggested);
   if (seen !== suggested) {
@@ -98,7 +119,10 @@ function TableQrCodes() {
               autoComplete="off"
               hint={t("qrTablesHint")}
               error={tablesError ?? undefined}
-              onChange={(event) => setTables(event.target.value)}
+              onChange={(event) => {
+                typed.current = true;
+                setTables(event.target.value);
+              }}
             />
           ) : null}
         </div>

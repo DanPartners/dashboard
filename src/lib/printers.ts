@@ -55,9 +55,11 @@ export type FailedTicket = {
   id: string;
   printerId: string;
   printerName: string;
-  /** None for a test ticket. */
+  /** None for a test ticket or a table's bill. */
   orderId: string | null;
   orderNumber: number | null;
+  /** The table, for a table's bill from the floor plan (DAN-81). */
+  table: string | null;
   /** Why, in English and Chinese, from the cloud. */
   reason: string;
   at: string;
@@ -71,7 +73,7 @@ export const MAX_NAME = 40;
 export const CHECK_EVERY_MS = 30_000;
 
 const PRINTER = "id name paper categories language copies drawer enabled link";
-const PRINTING = "printers { printerId name enabled state code seenAt waiting } failed { id printerId printerName orderId orderNumber reason at }";
+const PRINTING = "printers { printerId name enabled state code seenAt waiting } failed { id printerId printerName orderId orderNumber table reason at }";
 
 export async function getPrinters(cloudUrl: string, token: string): Promise<Printer[]> {
   return (await graphql<{ printers: Printer[] }>(cloudUrl, `query { printers { ${PRINTER} } }`, {}, { token })).printers;

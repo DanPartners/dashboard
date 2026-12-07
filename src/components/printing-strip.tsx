@@ -87,8 +87,9 @@ export function PrintingStrip({ session }: { session: Session }) {
       ))}
       {failed.slice(0, SHOWN).map((ticket) => {
         const order = orderOf(ticket);
-        const what =
-          ticket.orderNumber === null
+        const what = ticket.table
+          ? t("printingBillFailed").replace("{table}", ticket.table).replace("{printer}", ticket.printerName)
+          : ticket.orderNumber === null
             ? t("printingTestFailed").replace("{printer}", ticket.printerName)
             : t("printingFailed").replace("{number}", String(ticket.orderNumber)).replace("{printer}", ticket.printerName);
         return (

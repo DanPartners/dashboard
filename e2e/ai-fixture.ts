@@ -73,6 +73,9 @@ export function answerShop(query: string, variables: Record<string, unknown> | u
   if (query.includes("setup")) return { setup: { done: true, step: "type", skipped: [] } };
   // Every device's printing strip asks (DAN-129): no printers here.
   if (query.includes("printing")) return { printing: { printers: [], failed: [] } };
+  // The floor plan and its tables (DAN-81): none here.
+  if (query.includes("floorPlan")) return { floorPlan: { areas: [], tables: [] } };
+  if (query.includes("tablesNow")) return { tablesNow: [] };
   if (query.includes("plan")) {
     return { plan: { plan, bannerLimit: plan === "PRO" ? null : 1, videoBanners: plan === "PRO", features: [] } };
   }

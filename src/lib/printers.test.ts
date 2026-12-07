@@ -80,7 +80,7 @@ describe("Kitchen printers (DAN-129)", () => {
 
   it("shows the strip only for printers down and tickets given up", () => {
     expect(needsSomeone(null)).toEqual({ down: [], failed: [] });
-    const failed = { id: "j1", printerId: "p1", printerName: "Kitchen", orderId: "o1", orderNumber: 12, reason: "Out of paper", at: "2026-12-06T12:00:00Z" };
+    const failed = { id: "j1", printerId: "p1", printerName: "Kitchen", orderId: "o1", orderNumber: 12, table: null, reason: "Out of paper", at: "2026-12-06T12:00:00Z" };
     const printing: Printing = { printers: [status({}), status({ printerId: "p2", state: "paper_out" })], failed: [failed] };
     const result = needsSomeone(printing);
     expect(result.down.map((entry) => entry.printerId)).toEqual(["p2"]);
