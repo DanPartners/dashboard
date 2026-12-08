@@ -87,6 +87,13 @@ const ACTIONS: Record<string, CopyKey> = {
   table_closed: "actTableClosed",
   table_key_reissued: "actTableKey",
   table_opening: "actTableOpening",
+  table_paying: "actTablePaying",
+  table_reopened: "actTableReopened",
+};
+
+/** An entry's detail in the page's language, where it is a word the cloud keeps rather than a name. */
+const DETAILS: Record<string, Record<string, CopyKey>> = {
+  table_opening: { staff: "tableOpeningStaff", guest: "actOpeningGuest" },
 };
 
 /**
@@ -226,7 +233,7 @@ export function ActivityView() {
                     </Link>
                   </>
                 ) : null}
-                {entry.detail ? <span className="text-ink-soft"> · {entry.detail}</span> : null}
+                {entry.detail ? <span className="text-ink-soft"> · {DETAILS[entry.action]?.[entry.detail] ? t(DETAILS[entry.action][entry.detail]) : entry.detail}</span> : null}
               </span>
             </li>
           ))}
