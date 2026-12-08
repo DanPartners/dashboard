@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isDanError } from "./errors";
-import { addTables, counts, liveNow, minutesSince, moveTargets, openCollection, removeArea, sections, sinceLabel, tablesText, type FloorPlan, type TableNow } from "./floor";
+import { EMPTY_PLAN, addTables, cardsOf, counts, liveNow, minutesSince, moveTargets, openCollection, removeArea, sections, sinceLabel, type FloorPlan, type TableNow } from "./floor";
 import type { Order } from "./types";
 
 const plan: FloorPlan = {
@@ -23,6 +23,7 @@ const busy = (over: Partial<TableNow> & Pick<TableNow, "name">): TableNow => ({
   totalPence: 1200,
   toPayPence: 0,
   since: "2026-12-07T12:00:00.000Z",
+  session: null,
   ...over,
 });
 
@@ -158,8 +159,16 @@ describe("editing the plan", () => {
     expect(next.tables.filter((table) => table.areaId === null).map((table) => table.name)).toEqual(["1", "2", "Bar"]);
   });
 
-  it("gives the QR codes the plan's tables a card can carry", () => {
-    expect(tablesText({ areas: [], tables: [...plan.tables, { id: "t9", name: "Patio 2", areaId: null }] })).toBe("1, 2, 3, Bar");
-    expect(tablesText({ areas: [], tables: [] })).toBe("");
+  it("gives each table on the plan its card, in the plan's order, once its code has come", () => {
+    const codes = [
+      { tableId: "t3", code: "33333333", generation: 1, issuedAt: "2026-12-08T18:00:00Z" },
+      { tableId: "t1", code: "11111111", generation: 2, issuedAt: "2026-12-08T18:00:00Z" },
+      { tableId: "gone", code: "99999999", generation: 1, issuedAt: "2026-12-08T18:00:00Z" },
+    ];
+    expect(cardsOf(plan, codes).map(({ table, code }) => [table.name, code])).toEqual([
+      ["1", "11111111"],
+      ["3", "33333333"],
+    ]);
+    expect(cardsOf(EMPTY_PLAN, codes)).toEqual([]);
   });
 });

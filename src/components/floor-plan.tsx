@@ -1,5 +1,6 @@
 "use client";
 
+import { Smartphone } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_BOARD, columnOf } from "@/lib/board";
@@ -10,8 +11,10 @@ import {
   MAX_AREA_CHARS,
   MAX_AREAS,
   addTables,
+  closeTable,
   counts,
   getFloorPlan,
+  getTableKeyLog,
   getTablesNow,
   liveNow,
   markTablePaid,
@@ -21,13 +24,17 @@ import {
   newId,
   onFloorPlan,
   openCollection,
+  openTable,
   printTableBill,
+  reissueTableKey,
   removeArea,
   saveFloorPlan,
   sections,
+  setTablePaying,
   sinceLabel,
   type FloorPlan,
   type Tab,
+  type TableKeyIssue,
   type TableNow,
   type Tile,
 } from "@/lib/floor";
@@ -261,7 +268,10 @@ export function FloorPlanView() {
   );
 }
 
-/** One table: its name, free or busy, what its open orders come to, how long, and To pay. */
+/**
+ * One table: its name, free or busy, what its open orders come to, how long,
+ * To pay, and whether it is open to phones (how many) or paying (DAN-130).
+ */
 function TableTile({ tile, clock, selected, dim, onSelect }: { tile: Tile; clock: number; selected: boolean; dim: boolean; onSelect: () => void }) {
   const { t } = useI18n();
   const { now } = tile;
@@ -281,6 +291,7 @@ function TableTile({ tile, clock, selected, dim, onSelect }: { tile: Tile; clock
       data-selected={selected ? "true" : "false"}
       data-dim={dim ? "true" : "false"}
       data-to-pay={now.toPayPence > 0 ? "true" : "false"}
+      data-session={now.session?.status ?? "none"}
     >
       <span className="font-display text-2xl leading-none tabular-nums md:text-3xl" data-testid="floor-table-name">
         {now.name}
@@ -297,8 +308,25 @@ function TableTile({ tile, clock, selected, dim, onSelect }: { tile: Tile; clock
         )}
       </span>
       {now.busy ? (
-        <span className="mt-auto pt-2 type-sub tabular-nums" data-testid="floor-table-total">
-          {formatPence(now.totalPence)}
+        <span className="mt-auto flex w-full items-end justify-between gap-1 pt-2">
+          {now.orderIds.length > 0 ? (
+            <span className="type-sub tabular-nums" data-testid="floor-table-total">
+              {formatPence(now.totalPence)}
+            </span>
+          ) : (
+            <span />
+          )}
+          {now.session?.status === "paying" ? (
+            <span className="type-tag text-accent-ink" data-testid="floor-table-session">
+              {t("floorPaying")}
+            </span>
+          ) : now.session ? (
+            <span className="inline-flex items-center gap-0.5 type-tag text-ink-soft tabular-nums" data-testid="floor-table-session">
+              <Smartphone aria-hidden className="size-3.5" />
+              <span aria-hidden>{now.session.phones}</span>
+              <span className="sr-only">{phonesLabel(now.session.phones, t)}</span>
+            </span>
+          ) : null}
         </span>
       ) : null}
       {now.toPayPence > 0 ? (
@@ -310,11 +338,29 @@ function TableTile({ tile, clock, selected, dim, onSelect }: { tile: Tile; clock
   );
 }
 
-type Step = { kind: "options" } | { kind: "pay" } | { kind: "move" } | { kind: "print"; printers: PrinterStatus[] | null };
+/** "2 phones", "1 phone". */
+function phonesLabel(phones: number, t: (key: "floorOnePhone" | "floorPhones") => string): string {
+  return phones === 1 ? t("floorOnePhone") : t("floorPhones").replace("{n}", String(phones));
+}
+
+/** When a table's card was given a key: "8 Dec 2026, 19:05", London time. */
+function keyDate(iso: string): string {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+}
+
+type Step =
+  | { kind: "options" }
+  | { kind: "pay" }
+  | { kind: "move" }
+  | { kind: "print"; printers: PrinterStatus[] | null }
+  | { kind: "close" }
+  | { kind: "key"; log: TableKeyIssue[] | null };
 
 /**
- * A table's menu, in two parts: the table now (its open orders, each opening
- * its own page, the total and how long), and what can be done there.
+ * A table's menu, in two parts: the table now (whether it is open to phones,
+ * its open orders, each opening its own page, the total and how long), and
+ * what can be done there. Opening, closing and taking orders again are for
+ * anyone signed in; a new key for the card is the owner's (DAN-130).
  */
 function TableMenu({
   tile,
@@ -346,6 +392,8 @@ function TableMenu({
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const minutes = minutesSince(table.since, clock);
+  const tableId = tile.table?.id ?? null;
+  const hasOrders = table.orderIds.length > 0;
   const area = tile.table?.areaId ? plan.areas.find((entry) => entry.id === tile.table?.areaId)?.name : null;
 
   const act = async (work: () => Promise<string>) => {
@@ -370,6 +418,15 @@ function TableMenu({
       setStep({ kind: "print", printers: printing.printers });
     } catch {
       setStep({ kind: "print", printers: [] });
+    }
+  };
+  const chooseKey = async (id: string) => {
+    setStep({ kind: "key", log: null });
+    try {
+      const log = await getTableKeyLog(cloud, id);
+      setStep((current) => (current.kind === "key" ? { kind: "key", log } : current));
+    } catch {
+      setStep((current) => (current.kind === "key" ? { kind: "key", log: [] } : current));
     }
   };
 
@@ -397,7 +454,16 @@ function TableMenu({
       {/* The table now. */}
       <section className="border-b border-rule px-4 py-3" data-testid="floor-menu-now" aria-label={t("floorNow")}>
         <h3 className="type-label text-ink-soft">{t("floorNow")}</h3>
-        {table.busy ? (
+        {tile.table ? (
+          <p className={`mt-1 type-hint ${table.session?.status === "paying" ? "text-accent-ink" : "text-ink-soft"}`} data-testid="floor-menu-session" data-status={table.session?.status ?? "none"}>
+            {table.session?.status === "paying"
+              ? t("floorSessionPaying")
+              : table.session
+                ? `${t("floorSessionOpen").replace("{time}", formatClock(new Date(table.session.openedAt)))} · ${phonesLabel(table.session.phones, t)} · ${t(table.session.openedBy === "staff" ? "floorByStaff" : "floorByGuest")}`
+                : t("floorSessionNone")}
+          </p>
+        ) : null}
+        {hasOrders ? (
           <>
             <p className="mt-1 flex flex-wrap items-baseline gap-x-3">
               <span className="type-sub text-accent-ink">{t("floorBusy")}</span>
@@ -443,7 +509,7 @@ function TableMenu({
             ) : null}
           </>
         ) : (
-          <p className="mt-1 text-ink-soft">{t("floorNoOrders")}</p>
+          <p className="mt-1 text-ink-soft">{t(table.session ? "floorNoOrdersYet" : "floorNoOrders")}</p>
         )}
       </section>
 
@@ -462,14 +528,54 @@ function TableMenu({
                 {t("floorMarkPaid")} · {formatPence(table.toPayPence)}
               </Button>
             ) : null}
-            {!visitor && table.busy ? (
+            {!visitor && hasOrders ? (
               <Button variant="line" disabled={busy} onClick={() => setStep({ kind: "move" })} data-testid="floor-move">
                 {t("floorMove")}
               </Button>
             ) : null}
-            {table.busy ? (
+            {hasOrders ? (
               <Button variant="line" disabled={busy} onClick={() => void choosePrinter()} data-testid="floor-print-bill">
                 {t("floorPrintBill")}
+              </Button>
+            ) : null}
+            {!visitor && tableId && !table.session ? (
+              <Button
+                variant="line"
+                disabled={busy}
+                onClick={() =>
+                  void act(async () => {
+                    await openTable(cloud, tableId);
+                    return t("floorOpened").replace("{table}", table.name);
+                  })
+                }
+                data-testid="floor-open-table"
+              >
+                {t("floorOpenTable")}
+              </Button>
+            ) : null}
+            {!visitor && tableId && table.session?.status === "paying" ? (
+              <Button
+                variant="line"
+                disabled={busy}
+                onClick={() =>
+                  void act(async () => {
+                    await setTablePaying(cloud, tableId, false);
+                    return t("floorReopened").replace("{table}", table.name);
+                  })
+                }
+                data-testid="floor-reopen"
+              >
+                {t("floorReopen")}
+              </Button>
+            ) : null}
+            {!visitor && tableId && table.session ? (
+              <Button variant="line" disabled={busy} onClick={() => setStep({ kind: "close" })} data-testid="floor-close-table">
+                {t("floorCloseTable")}
+              </Button>
+            ) : null}
+            {!visitor && tableId ? (
+              <Button variant="ghost" disabled={busy} onClick={() => void chooseKey(tableId)} data-testid="floor-new-key">
+                {t("floorNewKey")}
               </Button>
             ) : null}
           </div>
@@ -539,6 +645,12 @@ function TableMenu({
                 onClick={() => {
                   printBill({ table: table.name, orders: open });
                   setStep({ kind: "options" });
+                  // The bill is out: the table's phones order nothing new until staff let them (DAN-130).
+                  if (tableId && table.session?.status === "open") {
+                    void setTablePaying(cloud, tableId, true)
+                      .then(onDone)
+                      .catch((caught: unknown) => setError(cloudMessage(caught, t)));
+                  }
                 }}
                 data-testid="floor-print-here"
               >
@@ -567,6 +679,64 @@ function TableMenu({
             <Button variant="ghost" className="mt-2" disabled={busy} onClick={() => setStep({ kind: "options" })}>
               {t("cancel")}
             </Button>
+          </div>
+        ) : null}
+
+        {step.kind === "close" && tableId ? (
+          <div className="mt-2" data-testid="floor-close-confirm">
+            <p>{t("floorCloseConfirm").replace("{table}", table.name)}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  void act(async () => {
+                    await closeTable(cloud, tableId);
+                    return t("floorClosed").replace("{table}", table.name);
+                  })
+                }
+                data-testid="floor-close-yes"
+              >
+                {t("floorCloseTable")}
+              </Button>
+              <Button variant="ghost" disabled={busy} onClick={() => setStep({ kind: "options" })}>
+                {t("cancel")}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {step.kind === "key" && tableId ? (
+          <div className="mt-2" data-testid="floor-key-confirm">
+            <p>{t("floorNewKeyConfirm").replace("{table}", table.name)}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  void act(async () => {
+                    await reissueTableKey(cloud, tableId);
+                    return t("floorNewKeyDone").replace("{table}", table.name);
+                  })
+                }
+                data-testid="floor-key-yes"
+              >
+                {t("floorNewKeyYes")}
+              </Button>
+              <Button variant="ghost" disabled={busy} onClick={() => setStep({ kind: "options" })}>
+                {t("cancel")}
+              </Button>
+            </div>
+            <h4 className="mt-4 type-label text-ink-soft">{t("floorKeyLog")}</h4>
+            {step.log === null ? <p className="text-ink-soft">…</p> : null}
+            <ul className="mt-1 divide-y divide-rule-faint" data-testid="floor-key-log">
+              {(step.log ?? []).map((entry) => (
+                <li key={entry.generation} className="flex items-center gap-2 py-1.5 type-hint tabular-nums" data-testid="floor-key-entry" data-current={entry.current ? "true" : "false"}>
+                  <span className="min-w-0 flex-1">
+                    {t("floorKeyLine").replace("{n}", String(entry.generation)).replace("{date}", keyDate(entry.issuedAt)).replace("{by}", entry.byName)}
+                  </span>
+                  {entry.current ? <Pill tone="accent">{t("floorKeyNow")}</Pill> : null}
+                </li>
+              ))}
+            </ul>
           </div>
         ) : null}
 

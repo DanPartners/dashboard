@@ -5,7 +5,7 @@ import { openSettings } from "./settings";
 /** QR codes, on a shop of the test's own in a local Dan cloud (e2e/cloud-shop.ts). */
 test.skip(!cloudShopOn, cloudShopSkip);
 
-test("every shop gets a skip-the-queue QR card, and a shop with table service a card per table", async ({ page }) => {
+test("every shop gets a skip-the-queue QR card, and a shop with table service a card for each table on its floor plan", async ({ page }) => {
   test.setTimeout(120_000);
   const shop = await ownerShop(page, "qr");
 
@@ -31,33 +31,43 @@ test("every shop gets a skip-the-queue QR card, and a shop with table service a 
   await expect(address).toHaveValue("https://order.dan.partners/goldendragon");
   await expect(shopCard.locator("svg")).toHaveAttribute("data-qr", "https://order.dan.partners/goldendragon");
 
-  // A shop with table service gets a card per table as well.
+  // A shop with table service gets a card for each table on the floor plan as well (DAN-130), each with the table's own code. No table names are typed here.
   await openSettings(page, "ordering");
   await page.getByTestId("switch-table").filter({ visible: true }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByTestId("ordering-message")).toBeVisible();
   await openSettings(page, "tables");
-  await page.getByLabel("Tables").fill("7");
-  await expect(page.getByTestId("qr-card").first().locator("svg")).toHaveAttribute("data-qr", "https://order.dan.partners/goldendragon?table=7");
-  await address.fill("order.goldendragon.co.uk");
-  await address.blur();
-  await expect(address).toHaveValue("https://order.goldendragon.co.uk");
-
-  await page.getByLabel("Tables").fill("1-3, A1");
+  await expect(page.getByLabel("Tables")).toHaveCount(0);
+  await expect(page.getByTestId("qr-no-tables")).toBeVisible();
+  await page.getByTestId("qr-no-tables").getByRole("link").click();
+  await page.getByTestId("floor-start").click();
+  await page.getByTestId("floor-tables-input").fill("1-3, A1");
+  await page.getByTestId("floor-tables-add").click();
+  await page.getByTestId("floor-save").click();
+  await expect(page.getByTestId("floor-table")).toHaveCount(4);
+  await openSettings(page, "tables");
   const cards = page.getByTestId("qr-card");
   await expect(cards).toHaveCount(4);
   // The shop's own card stays first.
   await expect(page.getByTestId("qr-count")).toHaveText("5 cards");
-  await expect(shopCard.locator("svg")).toHaveAttribute("data-qr", "https://order.goldendragon.co.uk");
   await expect(cards.nth(3)).toContainText("A1");
-  await expect(cards.nth(3).locator("svg")).toHaveAttribute("data-qr", "https://order.goldendragon.co.uk/?table=A1");
+  const codeOf = async (index: number) => (await cards.nth(index).locator("svg").getAttribute("data-qr")) ?? "";
+  expect(await codeOf(0)).toMatch(/^https:\/\/order\.dan\.partners\/goldendragon\/t\/[a-z0-9]{8}$/);
+  const codes = await Promise.all([0, 1, 2, 3].map(codeOf));
+  expect(new Set(codes).size).toBe(4);
+  expect(codes.join(" ")).not.toContain("table=");
+
+  // A shop's own domain: the same codes, on its address.
+  await address.fill("order.goldendragon.co.uk");
+  await address.blur();
+  await expect(address).toHaveValue("https://order.goldendragon.co.uk");
+  await expect(shopCard.locator("svg")).toHaveAttribute("data-qr", "https://order.goldendragon.co.uk");
+  await expect(cards.nth(3).locator("svg")).toHaveAttribute("data-qr", codes[3].replace("https://order.dan.partners/goldendragon", "https://order.goldendragon.co.uk"));
 
   // Mistakes are said plainly, and nothing prints.
-  await page.getByLabel("Tables").fill("5-2");
-  await expect(page.getByText('"5-2" runs backwards.')).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Print/ })).toBeDisabled();
   await address.fill("http://order.example");
   await expect(page.getByText("The ordering address starts with https://")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Print/ })).toBeDisabled();
 
   await page.reload();
   await expect(page.getByLabel("Ordering address")).toHaveValue("https://order.goldendragon.co.uk");

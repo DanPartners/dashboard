@@ -1,8 +1,9 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { isDanError } from "@/lib/errors";
+import { getTableOpening, setTableOpening, type TableOpener } from "@/lib/floor";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { kindOf, TYPE_CARDS } from "@/lib/flows";
 import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings, type ShopType } from "@/lib/ordering";
@@ -166,6 +167,66 @@ function WaitSwitch() {
   );
 }
 
+/**
+ * Who opens a table (RK, 8 Dec 2026, DAN-130): the first guest to scan its
+ * card (the rest of the party join), or staff on the floor plan, while the
+ * guest's phone waits. Saved at once, like open and closed. Shown while table
+ * service is on; a cloud from before has no such setting, so none is shown.
+ */
+function TableOpeningSwitch() {
+  const { t } = useI18n();
+  const shop = useShop();
+  const session = shop.persisted.session;
+  const cloudUrl = session?.cloudUrl ?? null;
+  const cloudToken = session?.cloudToken ?? null;
+  const tables = shop.snapshot?.ordering.settings.table ?? false;
+  const [by, setBy] = useState<TableOpener | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!cloudUrl || !cloudToken || !tables) return;
+    let cancelled = false;
+    getTableOpening({ url: cloudUrl, token: cloudToken })
+      .then((saved) => {
+        if (!cancelled) setBy(saved);
+      })
+      .catch(() => {
+        if (!cancelled) setBy(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cloudUrl, cloudToken, tables]);
+  if (!cloudUrl || !cloudToken || !tables || by === null) return null;
+  const flip = () => {
+    setBusy(true);
+    setFailed(null);
+    void setTableOpening({ url: cloudUrl, token: cloudToken }, by === "staff" ? "guest" : "staff")
+      .then(setBy)
+      .catch((error: unknown) => setFailed(messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <section aria-labelledby="ordering-table-opening" className="mb-section" data-testid="table-opening" data-by={by}>
+      <h2 id="ordering-table-opening" className="type-section">
+        {t("tableOpeningTitle")}
+      </h2>
+      <div className="mt-2 flex items-center justify-between gap-4 border-y border-rule py-3">
+        <div className="min-w-0">
+          <p className="type-sub">{t("tableOpeningStaff")}</p>
+          <p className="type-hint text-ink-soft">{t("tableOpeningStaffHint")}</p>
+        </div>
+        <Switch on={by === "staff"} aria-label={t("tableOpeningStaff")} disabled={busy} data-testid="switch-staff-open" onClick={flip} />
+      </div>
+      {failed ? (
+        <p className="mt-2 notice text-accent-ink" role="alert">
+          {failed}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
 /** The owner chooses how the shop takes orders and payment. */
 export function OrderingView() {
   const { t } = useI18n();
@@ -234,6 +295,9 @@ export function OrderingView() {
 
       {/* The estimated wait customers see (DAN-58): saved at once too. */}
       <WaitSwitch />
+
+      {/* Who opens a table (DAN-130): saved at once too. */}
+      <TableOpeningSwitch />
 
       <section aria-labelledby="ordering-methods">
         <h2 id="ordering-methods" className="type-section">

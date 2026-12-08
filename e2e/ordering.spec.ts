@@ -233,11 +233,12 @@ test("a customer's delivery paid by bank transfer waits until the owner marks it
   await expect(customer.getByTestId("bank-transfer")).toHaveCount(0, { timeout: 20_000 });
   await expect(customer.getByTestId("order-payment")).toHaveText("Paid by bank transfer");
 
-  // The shop takes no table orders (it serves collection): a table's link offers collection instead.
+  // An old table card's link (`?table=5`, from before DAN-130) orders nothing at a table: it says to scan the new code, and offers collection.
   await customer.goto(`${orderingSite(shop)}?table=5`);
-  await expect(customer.getByTestId("table-off")).toBeVisible();
-  await expect(customer.getByRole("button", { name: "Add: 81 Egg fried rice", exact: true })).toHaveCount(0);
-  await customer.getByTestId("table-off").getByRole("button", { name: "Order for collection" }).click();
+  await expect(customer.getByTestId("table-notice")).toHaveAttribute("data-notice", "old_link");
+  await expect(customer.getByTestId("table-notice")).toContainText("Scan the new code on your table.");
+  await customer.getByTestId("table-notice").getByRole("button", { name: "Order for collection" }).click();
+  await expect(customer.getByTestId("table-notice")).toHaveCount(0);
   // Delivery is on too, so the header offers both.
   await expect(customer.getByTestId("ordering-for")).toHaveText("Collection or delivery");
   await expect(customer.getByRole("button", { name: "Add: 81 Egg fried rice", exact: true })).toBeVisible();

@@ -64,13 +64,12 @@ export function normalizeOrderingAddress(input: string): string {
 }
 
 /**
- * What a table's QR code opens. A host address gets `/?table=5`; an address
- * with a path keeps it, so https://order.dan.partners/goldendragon gives
- * https://order.dan.partners/goldendragon?table=5 (never a path lost, never
- * a slash between the shop and the query).
+ * What a table's QR card opens (DAN-130): the ordering address followed by
+ * `/t/<code>`, the table's own code. An address with a path keeps it, so
+ * https://order.dan.partners/goldendragon gives
+ * https://order.dan.partners/goldendragon/t/k7m2x9ab. The table's name is
+ * never in it: a typed `?table=3` orders nothing.
  */
-export function tableLink(address: string, table: string): string {
-  const base = address.trim().replace(/\/+$/, "");
-  const hasPath = /^[a-z][a-z0-9+.-]*:\/\/[^/]+\/./i.test(base);
-  return `${base}${hasPath ? "" : "/"}?table=${encodeURIComponent(table)}`;
+export function tableCardLink(address: string, code: string): string {
+  return `${address.trim().replace(/\/+$/, "")}/t/${encodeURIComponent(code)}`;
 }

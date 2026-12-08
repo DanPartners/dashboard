@@ -12,9 +12,11 @@ import type { Order } from "./types";
  * the owner lists the tables and puts each in an area.
  *
  * Tapping a table selects it and greys out the rest; its menu shows the
- * table now (its open orders, the total, how long since the first) and what
- * can be done there: a new order for it, Mark paid, Move to another table and
- * Print the bill. Tapping anywhere else lets go of it.
+ * table now (its open orders, the total, how long since the first, and
+ * whether it is open to phones) and what can be done there: a new order for
+ * it, Mark paid, Move to another table, Print the bill, Open or Close the
+ * table, and a new key for its QR card (DAN-130). Tapping anywhere else lets
+ * go of it.
  *
  * The cloud keeps the plan and says how each table is doing (`tablesNow`):
  * a table is free again by itself once every order at it is served (or
@@ -39,7 +41,26 @@ export type TableNow = {
   toPayPence: number;
   /** When its first open order was placed. */
   since: string | null;
+  /** Its table session while it is open or paying (DAN-130); null when the table is closed or not on the plan. */
+  session: TableSessionNow | null;
 };
+
+/**
+ * A table's session (RK, 8 Dec 2026, DAN-130): the party at the table, from
+ * the first scan of its QR card (or staff opening it) until it is paid.
+ * `paying`: its bill was printed, so phones order nothing new until staff
+ * reopen it.
+ */
+export type TableSessionNow = { id: string; status: "open" | "paying"; openedBy: "guest" | "staff"; openedAt: string; phones: number };
+
+/** A table's card code (owner only): the card's address is the ordering address with `/t/<code>`. */
+export type TableCode = { tableId: string; code: string; generation: number; issuedAt: string };
+
+/** One key a table was given (owner only): only the current one works. */
+export type TableKeyIssue = { generation: number; tableName: string; issuedAt: string; byName: string; current: boolean };
+
+/** Who opens a table: the first guest to scan its card, or staff on the floor plan. */
+export type TableOpener = "guest" | "staff";
 
 /** The page, in the menu after Orders while table service is on. */
 export const FLOOR_ROUTE = "/shop/floor";
@@ -51,7 +72,8 @@ export const MAX_AREA_CHARS = 24;
 export const CHECK_EVERY_MS = 30_000;
 
 const PLAN = "areas { id name } tables { id name areaId }";
-const NOW = "tableId name busy orderIds totalPence toPayPence since";
+const NOW = "tableId name busy orderIds totalPence toPayPence since session { id status openedBy openedAt phones }";
+const CODE = "tableId code generation issuedAt";
 
 type Cloud = { url: string; token: string };
 
@@ -90,9 +112,52 @@ export async function moveTable(cloud: Cloud, from: string, to: string): Promise
   return data.moveTable.length;
 }
 
-/** The table's bill on a kitchen printer (DAN-129). */
+/** The table's bill on a kitchen printer (DAN-129). An open table then takes no new orders (DAN-130). */
 export async function printTableBill(cloud: Cloud, table: string, printerId: string): Promise<void> {
   await graphql<{ printTableBill: boolean }>(cloud.url, "mutation($t: String!, $p: String!) { printTableBill(table: $t, printerId: $p) }", { t: table, p: printerId }, { token: cloud.token });
+}
+
+// ------------------------------------------------------------------ table sessions and cards (DAN-130)
+
+/** Opens a table for a party: phones that scan its card join. */
+export async function openTable(cloud: Cloud, tableId: string): Promise<void> {
+  await graphql<{ openTable: { id: string } }>(cloud.url, "mutation($t: String!) { openTable(tableId: $t) { id } }", { t: tableId }, { token: cloud.token });
+}
+
+/** Closes a table: its phones go back to the first screen. Its orders stay. */
+export async function closeTable(cloud: Cloud, tableId: string): Promise<void> {
+  await graphql<{ closeTable: boolean }>(cloud.url, "mutation($t: String!) { closeTable(tableId: $t) }", { t: tableId }, { token: cloud.token });
+}
+
+/** Stops a table's new orders while its bill is dealt with (`paying`), or lets them start again. */
+export async function setTablePaying(cloud: Cloud, tableId: string, paying: boolean): Promise<void> {
+  await graphql<{ setTablePaying: { id: string } }>(cloud.url, "mutation($t: String!, $p: Boolean!) { setTablePaying(tableId: $t, paying: $p) { id } }", { t: tableId, p: paying }, { token: cloud.token });
+}
+
+/** Owner only. Each table's card code, in the plan's order. */
+export async function getTableCodes(cloud: Cloud): Promise<TableCode[]> {
+  return (await graphql<{ tableCodes: TableCode[] }>(cloud.url, `query { tableCodes { ${CODE} } }`, {}, { token: cloud.token })).tableCodes;
+}
+
+/** Owner only. A new key for the table: old links stop, phones scan again, the card still works. */
+export async function reissueTableKey(cloud: Cloud, tableId: string): Promise<TableCode> {
+  return (await graphql<{ reissueTableKey: TableCode }>(cloud.url, `mutation($t: String!) { reissueTableKey(tableId: $t) { ${CODE} } }`, { t: tableId }, { token: cloud.token })).reissueTableKey;
+}
+
+/** Owner only. The keys a table was given, newest first. */
+export async function getTableKeyLog(cloud: Cloud, tableId: string): Promise<TableKeyIssue[]> {
+  return (
+    await graphql<{ tableKeyLog: TableKeyIssue[] }>(cloud.url, "query($t: String!) { tableKeyLog(tableId: $t) { generation tableName issuedAt byName current } }", { t: tableId }, { token: cloud.token })
+  ).tableKeyLog;
+}
+
+export async function getTableOpening(cloud: Cloud): Promise<TableOpener> {
+  return (await graphql<{ tableOpening: { by: TableOpener } }>(cloud.url, "query { tableOpening { by } }", {}, { token: cloud.token })).tableOpening.by;
+}
+
+/** Owner only. */
+export async function setTableOpening(cloud: Cloud, by: TableOpener): Promise<TableOpener> {
+  return (await graphql<{ setTableOpening: { by: TableOpener } }>(cloud.url, "mutation($b: TableOpener!) { setTableOpening(by: $b) { by } }", { b: by }, { token: cloud.token })).setTableOpening.by;
 }
 
 // ------------------------------------------------------------------ the page's rules
@@ -105,7 +170,7 @@ export type Tile = { table: FloorTable | null; now: TableNow };
 /** A part of the page: an area's tiles, the tiles in no area, or tables not on the plan. */
 export type Section = { key: string; area: FloorArea | null; offPlan: boolean; tiles: Tile[] };
 
-const free = (table: FloorTable): TableNow => ({ tableId: table.id, name: table.name, busy: false, orderIds: [], totalPence: 0, toPayPence: 0, since: null });
+const free = (table: FloorTable): TableNow => ({ tableId: table.id, name: table.name, busy: false, orderIds: [], totalPence: 0, toPayPence: 0, since: null, session: null });
 
 /**
  * The plan's tiles, area by area in the plan's order, then the tables in no
@@ -209,15 +274,15 @@ export function removeArea(plan: FloorPlan, areaId: string): FloorPlan {
 }
 
 /**
- * The plan's tables for Settings, QR codes, in order, as its field takes
- * them. A name the cards cannot carry (with a space, say "Patio 2") is left
- * for the owner to add.
+ * The cards to print (DAN-130): one per table on the plan, in its order, with
+ * its code. A table whose code has not come yet is left out.
  */
-export function tablesText(plan: FloorPlan): string {
-  return plan.tables
-    .map((table) => table.name)
-    .filter((name) => /^[A-Za-z0-9]{1,8}$/.test(name))
-    .join(", ");
+export function cardsOf(plan: FloorPlan, codes: TableCode[]): { table: FloorTable; code: string }[] {
+  const byId = new Map(codes.map((entry) => [entry.tableId, entry.code]));
+  return plan.tables.flatMap((table) => {
+    const code = byId.get(table.id);
+    return code ? [{ table, code }] : [];
+  });
 }
 
 // ------------------------------------------------------------------ the live channel
@@ -225,7 +290,10 @@ export function tablesText(plan: FloorPlan): string {
 type Listener = () => void;
 const listeners = new Set<Listener>();
 
-/** The owner changed the floor plan (the live channel's `floor_plan`): every Floor plan page loads again. */
+/**
+ * The owner changed the floor plan, or a table opened, closed or had its key
+ * reissued (the live channel's `floor_plan`): every Floor plan page loads again.
+ */
 export function tellFloorPlan() {
   for (const listener of [...listeners]) listener();
 }

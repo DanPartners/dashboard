@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TABLES, normalizeOrderingAddress, parseTables, tableLink } from "./tables";
+import { MAX_TABLES, normalizeOrderingAddress, parseTables, tableCardLink } from "./tables";
 
 describe("tables as an owner writes them", () => {
   it("reads numbers, ranges and short names, in order, without repeats", () => {
@@ -30,19 +30,18 @@ describe("the ordering address", () => {
     expect(normalizeOrderingAddress("order.dan.partners/goldendragon?x=1#top")).toBe("https://order.dan.partners/goldendragon");
   });
 
-  it("builds a table link from a path address without losing the shop", () => {
-    expect(tableLink("https://order.dan.partners/goldendragon", "5")).toBe("https://order.dan.partners/goldendragon?table=5");
-    expect(tableLink("https://order.dan.partners/goldendragon/", "5")).toBe("https://order.dan.partners/goldendragon?table=5");
-    expect(tableLink("https://order.dan.partners/goldendragon", "A 1")).toBe("https://order.dan.partners/goldendragon?table=A%201");
+  it("builds a table's card address from a path address without losing the shop", () => {
+    expect(tableCardLink("https://order.dan.partners/goldendragon", "k7m2x9ab")).toBe("https://order.dan.partners/goldendragon/t/k7m2x9ab");
+    expect(tableCardLink("https://order.dan.partners/goldendragon/", "k7m2x9ab")).toBe("https://order.dan.partners/goldendragon/t/k7m2x9ab");
   });
 
-  it("builds a table link from a host address", () => {
-    expect(tableLink("https://order.goldendragon.co.uk", "5")).toBe("https://order.goldendragon.co.uk/?table=5");
-    expect(tableLink("https://order.goldendragon.co.uk/", "5")).toBe("https://order.goldendragon.co.uk/?table=5");
+  it("builds a table's card address from a host address", () => {
+    expect(tableCardLink("https://order.goldendragon.co.uk", "k7m2x9ab")).toBe("https://order.goldendragon.co.uk/t/k7m2x9ab");
+    expect(tableCardLink("https://goldendragon.dan.partners/", "23456789")).toBe("https://goldendragon.dan.partners/t/23456789");
   });
 
-  it("puts the table in the link, safely", () => {
-    expect(tableLink("https://goldendragon.dan.partners", "12")).toBe("https://goldendragon.dan.partners/?table=12");
-    expect(tableLink("https://x.dan.partners", "A 1")).toBe("https://x.dan.partners/?table=A%201");
+  it("puts the code in the address safely, and never the table's name", () => {
+    expect(tableCardLink("https://x.dan.partners", "a b/c")).toBe("https://x.dan.partners/t/a%20b%2Fc");
+    expect(tableCardLink("https://x.dan.partners", "k7m2x9ab")).not.toContain("table=");
   });
 });

@@ -1,14 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { sameAddress } from "@/lib/domain";
 import { isDanError } from "@/lib/errors";
-import { getFloorPlan, tablesText } from "@/lib/floor";
+import { FLOOR_ROUTE, cardsOf, getFloorPlan, getTableCodes, onFloorPlan, type FloorPlan, type TableCode } from "@/lib/floor";
 import { tableFeatures } from "@/lib/flows";
 import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { writePersisted } from "@/lib/storage";
-import { normalizeOrderingAddress, parseTables, shopAddressOf, tableLink } from "@/lib/tables";
+import { normalizeOrderingAddress, shopAddressOf, tableCardLink } from "@/lib/tables";
 import type { Shop } from "@/lib/types";
 import { QrCode, qrModules } from "./qr-code";
 import { Button, TextField } from "./ui";
@@ -26,8 +27,9 @@ export function TablesSettings() {
 
 /**
  * The shop's QR codes (DAN-89): every shop's "skip the queue" card for its
- * address, for the counter or the window, and table cards for a shop that
- * offers table service.
+ * address, for the counter or the window, and for a shop that offers table
+ * service a card for each table on the floor plan (DAN-130), with the
+ * table's own code: the card opens `<address>/t/<code>`.
  */
 function TableQrCodes() {
   const { t } = useI18n();
@@ -37,9 +39,9 @@ function TableQrCodes() {
   const tableService = tableFeatures(shop.snapshot?.ordering.settings ?? { table: false });
   const suggested = shopAddressOf(session);
   const [address, setAddress] = useState(() => shop.persisted.orderingAddress ?? suggested);
-  const [tables, setTables] = useState("1-12");
-  // The floor plan's tables, once it has some (DAN-81), unless the owner typed their own here.
-  const typed = useRef(false);
+  // The floor plan's tables and their codes (DAN-130): the owner's only.
+  const [tables, setTables] = useState<{ plan: FloorPlan; codes: TableCode[] } | null>(null);
+  const [tablesError, setTablesError] = useState<string | null>(null);
   const cloudUrl = session?.cloudUrl ?? null;
   const cloudToken = session?.cloudToken ?? null;
   useEffect(() => {
@@ -47,15 +49,22 @@ function TableQrCodes() {
     let cancelled = false;
     const tick = async () => {
       try {
-        const text = tablesText(await getFloorPlan({ url: cloudUrl, token: cloudToken }));
-        if (!cancelled && text && !typed.current) setTables(text);
-      } catch {
-        // No plan to hand: the field keeps its own.
+        const cloud = { url: cloudUrl, token: cloudToken };
+        const [plan, codes] = await Promise.all([getFloorPlan(cloud), getTableCodes(cloud)]);
+        if (!cancelled) {
+          setTables({ plan, codes });
+          setTablesError(null);
+        }
+      } catch (error) {
+        if (!cancelled) setTablesError(isDanError(error) && error.code === "demo_read_only" ? "owner" : "failed");
       }
     };
     void tick();
+    // A table added on the floor plan, on any device, gets its card here.
+    const stop = onFloorPlan(() => void tick());
     return () => {
       cancelled = true;
+      stop();
     };
   }, [tableService, cloudUrl, cloudToken]);
   // The shop's main address changed (Settings, Domain): follow it, unless the owner typed their own.
@@ -74,17 +83,8 @@ function TableQrCodes() {
       addressError = isDanError(error) ? error.message : String(error);
     }
   }
-  let tablesError: string | null = null;
-  let labels: string[] = [];
-  if (tableService) {
-    try {
-      labels = parseTables(tables);
-    } catch (error) {
-      tablesError = isDanError(error) ? error.message : String(error);
-    }
-  }
-  // The shop's own card needs only the address; table cards need their tables too.
-  const ready = Boolean(origin) && !tablesError && session;
+  const cards = tableService && tables ? cardsOf(tables.plan, tables.codes) : [];
+  const ready = Boolean(origin) && session;
 
   return (
     // The page is the QR codes' own: its title says what this is.
@@ -93,39 +93,36 @@ function TableQrCodes() {
         <p className="text-ink-soft">{t("qrShopLede")}</p>
         {tableService ? <p className="mt-1 text-ink-soft">{t("qrLede")}</p> : null}
         <div className="mb-4" />
-        <div className="grid gap-4 md:grid-cols-2">
-          <TextField
-            name="ordering-address"
-            label={t("qrAddress")}
-            value={address}
-            inputMode="url"
-            autoComplete="off"
-            placeholder="https://order.dan.partners/yourshop"
-            hint={address.trim() ? t("qrAddressHint") : t("qrAddressMissing")}
-            error={addressError ?? undefined}
-            onChange={(event) => setAddress(event.target.value)}
-            onBlur={() => {
-              if (origin) {
-                setAddress(origin);
-                writePersisted({ orderingAddress: origin });
-              }
-            }}
-          />
-          {tableService ? (
-            <TextField
-              name="tables"
-              label={t("qrTables")}
-              value={tables}
-              autoComplete="off"
-              hint={t("qrTablesHint")}
-              error={tablesError ?? undefined}
-              onChange={(event) => {
-                typed.current = true;
-                setTables(event.target.value);
-              }}
-            />
-          ) : null}
-        </div>
+        <TextField
+          name="ordering-address"
+          label={t("qrAddress")}
+          value={address}
+          inputMode="url"
+          autoComplete="off"
+          placeholder="https://order.dan.partners/yourshop"
+          hint={address.trim() ? t("qrAddressHint") : t("qrAddressMissing")}
+          error={addressError ?? undefined}
+          onChange={(event) => setAddress(event.target.value)}
+          onBlur={() => {
+            if (origin) {
+              setAddress(origin);
+              writePersisted({ orderingAddress: origin });
+            }
+          }}
+        />
+        {tableService && tables && tables.plan.tables.length === 0 ? (
+          <p className="mt-3 text-ink-soft" data-testid="qr-no-tables">
+            {t("qrNoTables")}{" "}
+            <Link href={FLOOR_ROUTE} className="underline underline-offset-2">
+              {t("navFloor")}
+            </Link>
+          </p>
+        ) : null}
+        {tableService && tablesError ? (
+          <p className="mt-3 text-ink-soft" data-testid="qr-tables-error">
+            {t(tablesError === "owner" ? "qrOwnerOnly" : "qrTablesFailed")}
+          </p>
+        ) : null}
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button
             variant="accent"
@@ -139,7 +136,7 @@ function TableQrCodes() {
           </Button>
           {ready ? (
             <span className="text-ink-soft" data-testid="qr-count">
-              {labels.length + 1} {t(labels.length === 0 ? "qrCard" : "qrCards")}
+              {cards.length + 1} {t(cards.length === 0 ? "qrCard" : "qrCards")}
             </span>
           ) : null}
         </div>
@@ -148,8 +145,8 @@ function TableQrCodes() {
       {ready ? (
         <div className="qr-sheet mt-6" data-testid="qr-sheet">
           <TableCard shopInfo={session.shop} table={null} link={origin} />
-          {labels.map((label) => (
-            <TableCard key={label} shopInfo={session.shop} table={label} link={tableLink(origin, label)} />
+          {cards.map(({ table, code }) => (
+            <TableCard key={table.id} shopInfo={session.shop} table={table.name} link={tableCardLink(origin, code)} />
           ))}
         </div>
       ) : null}

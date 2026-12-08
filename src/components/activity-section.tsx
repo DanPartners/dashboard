@@ -83,6 +83,10 @@ const ACTIONS: Record<string, CopyKey> = {
   shop_closed_unwatched: "actShopClosedUnwatched",
   own_domain_added: "actOwnDomainAdded",
   own_domain_removed: "actOwnDomainRemoved",
+  table_opened: "actTableOpened",
+  table_closed: "actTableClosed",
+  table_key_reissued: "actTableKey",
+  table_opening: "actTableOpening",
 };
 
 /**
