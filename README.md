@@ -244,7 +244,7 @@ The key and the model are the owner's (RK, 7 Dec 2026, DAN-140). Dan pays for no
 | Text | Dan Pro | Pasted menu text, read by the owner's AI |
 | CSV file | Every plan | Dan's menu columns, up to 1 MB, read with no AI (`importMenuCsv`) |
 
-On Dan Basic the three AI ways show a lock and "Part of Dan Pro. Ask Dan to move your shop to Pro.", and the dialog opens on the CSV. Dan pays for no AI: reading uses the key and model the owner saved in Settings, AI assistant. Either way the result is a draft in the Dan cloud, and the Menu page shows it as **Imported menu draft**, the newest draft the cloud holds.
+On Dan Basic the three AI ways show a lock and "Part of Dan Pro. Ask Dan to move your shop to Pro.", and the dialog opens on the CSV. Dan pays for no AI: reading uses the key and model the owner saved in Settings, AI assistant. Either way the result is a draft in the Dan cloud, and the Menu page shows it as **Imported menu draft**, the newest draft the cloud holds. A menu too long for the AI to read in one reply is refused with "That menu is too long to read in one go. Import it in parts, a page or a section at a time." (`import_too_long`).
 
 ![Import a menu on Dan Basic: a CSV chosen, the AI ways locked](docs/screenshots/menu-import-csv.png)
 
