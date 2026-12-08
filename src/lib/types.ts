@@ -207,6 +207,13 @@ export type MenuItem = {
   /** Everything it carries, from any of the shop's groups of constraints (DAN-69), as `group/entry`: its allergens too. Missing from a server from before them. */
   constraints?: string[];
   soldOut: boolean;
+  /**
+   * How many are left (DAN-138, Dan Pro): each one sent in an order takes
+   * one, and at 0 the cloud marks it sold out. Null or missing: not counted.
+   * Below 0 only when a late payment took more than was left (shown as 0).
+   * On Basic a count set earlier is kept but not used.
+   */
+  remaining?: number | null;
   /** A draft is on the owner's menu only: customers never see it and no order can take it. */
   draft: boolean;
   kind: "item" | "set";
@@ -421,6 +428,11 @@ export interface DanClient {
   logout(): Promise<void>;
   getMenu(): Promise<MenuPayload>;
   updateMenuItem(id: string, patch: MenuItemPatch): Promise<MenuItem>;
+  /**
+   * Owner only, Dan Pro (DAN-138): how many of an item are left. Above 0 puts
+   * it on sale, 0 marks it sold out, null takes the count off.
+   */
+  setItemRemaining(id: string, remaining: number | null): Promise<MenuItem>;
   /** Owner only: building the menu. */
   createMenuItem(input: NewMenuItem): Promise<MenuItem>;
   /** Refused (`in_a_set`) while a set meal includes the item. */

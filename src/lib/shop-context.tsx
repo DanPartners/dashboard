@@ -83,6 +83,8 @@ type ShopContextValue = {
   /** Signs out; for a demo's visitor, leaves the demo. */
   logout: () => void;
   updateItem: (id: string, patch: MenuItemPatch) => Promise<void>;
+  /** Owner only, Dan Pro (DAN-138): how many of an item are left. Null takes the count off. */
+  setItemRemaining: (id: string, remaining: number | null) => Promise<void>;
   /** Owner only, through the Dan cloud. */
   addItemPhoto: (id: string, file: Blob) => Promise<void>;
   /** The shop's colour and logo for its ordering site (DAN-92). Null: a cloud from before them. */
@@ -492,6 +494,12 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const end = endpointFor(getSnapshot().session);
         if (!end) return;
         await new GraphQLDanClient(end.url, end.token).updateMenuItem(id, patch);
+        await refreshRemote();
+      },
+      async setItemRemaining(id, remaining) {
+        const end = endpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        await new GraphQLDanClient(end.url, end.token).setItemRemaining(id, remaining);
         await refreshRemote();
       },
       async saveOrdering(settings, bank) {

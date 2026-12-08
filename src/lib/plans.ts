@@ -5,6 +5,7 @@
  * no price yet. A feature not built yet shows where it will live, locked on
  * Basic, and "Coming soon" either way. The first built is the shop's own
  * address (RK, 3 Dec 2026, DAN-121), locked on Basic in Settings, Domain.
+ * Stock counts (DAN-138) are locked on Basic in the item editor.
  */
 
 export type Plan = "BASIC" | "PRO";
@@ -20,6 +21,7 @@ export const PRO_FEATURES = [
   "SCHEDULED_ORDERS",
   "FEE_DISCOUNT",
   "OWN_ADDRESS",
+  "STOCK_COUNTS",
 ] as const;
 export type ProFeature = (typeof PRO_FEATURES)[number];
 

@@ -17,7 +17,9 @@ import { fromOptionRows, OptionsEditor, toOptionRows, type GroupRow } from "./op
 import { Button, Dialog, IconButton, PageTitle, Pill, Segment, Segmented, Toggle } from "./ui";
 import { ImportedDraftReview } from "./imported-drafts";
 import { MenuImportDialog } from "./menu-import-dialog";
-import { ProFeatureCard } from "./pro-feature";
+import { featureState } from "@/lib/plans";
+import { leftOf, readRemaining } from "@/lib/stock";
+import { LockIcon, ProFeatureCard, usePlan } from "./pro-feature";
 import { ReadOnly, useVisitor, VisitorNote } from "./visitor-view";
 
 export function MenuBoard() {
@@ -37,6 +39,8 @@ export function MenuBoard() {
   const [notice, setNotice] = useState<string | null>(null);
   // A demo's visitor looks at the menu: changing it is the owner's (DAN-111).
   const visitor = useVisitor();
+  // How many are left (DAN-138): Dan Pro's. On Basic a count set earlier is not used, so not shown.
+  const counting = featureState(usePlan(), "STOCK_COUNTS") === "open";
   // The chosen category, or the first one if it has gone.
   const active = categories.some((category) => category.id === categoryId) ? categoryId : categories[0]?.id;
   const drafts = countDrafts(items);
@@ -140,6 +144,9 @@ export function MenuBoard() {
                         </Pill>
                       ) : null}
                       {item.soldOut ? <Pill tone="accent">{t("menuSoldOut")}</Pill> : null}
+                      {!item.soldOut && leftOf(item, counting) !== null ? (
+                        <Pill data-testid="dish-left">{withCount(t("menuLeft"), leftOf(item, counting) ?? 0)}</Pill>
+                      ) : null}
                     </span>
                     {item.draft ? (
                       <span className="mt-1 block pl-[3.25rem] type-hint text-ink-soft" data-testid="draft-note">
@@ -278,6 +285,10 @@ function DishForm({
   const groups = shop.snapshot?.constraints ?? [];
   const [constraints, setConstraints] = useState<string[]>(() => (item ? carried(item) : []));
   const [soldOut, setSoldOut] = useState(item?.soldOut ?? false);
+  // How many are left (DAN-138): Dan Pro's, set apart from the rest of the item.
+  const counting = featureState(usePlan(), "STOCK_COUNTS") === "open";
+  const leftBefore = item ? leftOf(item, true) : null;
+  const [remaining, setRemaining] = useState(leftBefore === null ? "" : String(leftBefore));
   const [optionRows, setOptionRows] = useState<GroupRow[]>(() => toOptionRows(item?.options ?? []));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -318,6 +329,12 @@ function DishForm({
       setError(t(named ? "errBadOptions" : "optionsInvalid"));
       return;
     }
+    const wantedLeft = counting ? readRemaining(remaining) : null;
+    if (wantedLeft === undefined) {
+      setSection("basics");
+      setError(t("menuRemainingInvalid"));
+      return;
+    }
     // An item that has no options, and had none, says nothing of them: the cloud has always understood that.
     const withOptions = options.length > 0 || (item?.options?.length ?? 0) > 0 ? { options } : {};
     setBusy(true);
@@ -325,6 +342,8 @@ function DishForm({
     try {
       if (item) {
         await shop.updateItem(item.id, { number: parsedNumber, nameEn, nameZh, pricePence, categoryId, descriptionEn, constraints, soldOut, ...withOptions });
+        // After the item: a new count puts it back on sale, whatever sold out said.
+        if (counting && wantedLeft !== leftBefore) await shop.setItemRemaining(item.id, wantedLeft);
         onDone(t("menuSaved"));
       } else {
         await shop.editMenu((client) =>
@@ -407,6 +426,27 @@ function DishForm({
             <input type="checkbox" checked={soldOut} onChange={(event) => setSoldOut(event.target.checked)} />
             {t("menuSoldOut")}
           </label>
+        ) : null}
+        {item ? (
+          counting ? (
+            <label className="block" data-testid="dish-remaining" data-state="open">
+              <span className={FIELD_LABEL}>{t("menuRemaining")}</span>
+              <input name="dish-remaining" value={remaining} onChange={(event) => setRemaining(event.target.value)} inputMode="numeric" placeholder="" className={`${FIELD_INPUT} max-w-32`} />
+              <span className="mt-1 block type-hint text-ink-soft">{t("menuRemainingHint")}</span>
+            </label>
+          ) : (
+            <div className="block" data-testid="dish-remaining" data-state="locked">
+              <span className={`flex items-center gap-2 ${FIELD_LABEL}`}>
+                <LockIcon />
+                {t("menuRemaining")}
+                <span className="sr-only">{t("proLocked")}</span>
+              </span>
+              <input name="dish-remaining" value="" disabled aria-describedby="dish-remaining-pro" className={`${FIELD_INPUT} max-w-32 cursor-not-allowed opacity-60`} />
+              <span id="dish-remaining-pro" className="mt-1 block type-hint text-ink-soft">
+                {t("menuRemainingPro")}
+              </span>
+            </div>
+          )
         ) : null}
         </div>
         <div className={section === "carries" ? "space-y-stack" : "hidden"}>

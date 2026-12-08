@@ -52,6 +52,8 @@ const ACTIONS: Record<string, CopyKey> = {
   order_cancelled: "actOrderCancelled",
   sold_out_on: "actSoldOutOn",
   sold_out_off: "actSoldOutOff",
+  stock_set: "actStockSet",
+  stock_off: "actStockOff",
   dish_changed: "actDishChanged",
   courier_booked: "actCourierBooked",
   courier_called_off: "actCourierCalledOff",

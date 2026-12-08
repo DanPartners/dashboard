@@ -85,6 +85,8 @@ const en = {
   proFeeDiscountBody: "A discount on Dan's fee for each card payment.",
   proOwnAddress: "Your own address",
   proOwnAddressBody: "Customers can also order at {address}, or at a domain of your own.",
+  proStockCounts: "Stock counts",
+  proStockCountsBody: "Say how many of an item are left. Each one sold takes one, and at 0 it is sold out.",
   navStamps: "Stamps",
   navSales: "Sales",
   navMore: "More",
@@ -453,6 +455,12 @@ const en = {
   menuTitle: "Menu",
   menuSoldOut: "Sold out",
   menuOnMenu: "On the menu",
+  menuLeft: "{count} left",
+  menuRemaining: "How many are left",
+  menuRemainingHint: "Leave it empty to not count. Each one sold takes one, and at 0 the item is sold out. Putting it back on the menu takes the count off.",
+  menuRemainingPro: "Part of Dan Pro. Ask Dan to move your shop to Pro.",
+  menuRemainingInvalid: "How many are left is a whole number from 0 to 9999, or empty.",
+  tillOnlyLeft: "Only {count} left of {name}.",
   menuDraft: "Draft",
   menuDraftNote: "Customers do not see a draft until you publish it.",
   menuPublish: "Publish",
@@ -780,6 +788,8 @@ const en = {
   actOrderCancelled: "Cancelled order",
   actSoldOutOn: "Marked sold out",
   actSoldOutOff: "Back on the menu",
+  actStockSet: "Set how many are left",
+  actStockOff: "Stopped counting",
   actDishChanged: "Item changed",
   actCourierBooked: "Booked a courier for",
   actCourierCalledOff: "Called off the courier for",
@@ -1352,6 +1362,8 @@ const zhHant: { [K in CopyKey]: string } = {
   proFeeDiscountBody: "Dan 每筆刷卡收費可享折扣。",
   proOwnAddress: "你自己的網址",
   proOwnAddressBody: "客人也可以在 {address} 或你自己的網域點餐。",
+  proStockCounts: "存貨數量",
+  proStockCountsBody: "設定項目剩下多少。每賣出一個就減一，到 0 便售罄。",
   navStamps: "印花",
   navSales: "營業",
   navMore: "更多",
@@ -1720,6 +1732,12 @@ const zhHant: { [K in CopyKey]: string } = {
   menuTitle: "餐牌",
   menuSoldOut: "售罄",
   menuOnMenu: "有售",
+  menuLeft: "剩 {count}",
+  menuRemaining: "剩下多少",
+  menuRemainingHint: "留空即不計數。每賣出一個就減一，到 0 便售罄。重新供應會取消計數。",
+  menuRemainingPro: "屬於 Dan Pro。請聯絡 Dan 將你的店舖轉用 Pro。",
+  menuRemainingInvalid: "剩下多少須為 0 至 9999 的整數，或留空。",
+  tillOnlyLeft: "{name} 只剩 {count} 個。",
   menuDraft: "草稿",
   menuDraftNote: "草稿要等你發布後，客人才看得到。",
   menuPublish: "發布",
@@ -2047,6 +2065,8 @@ const zhHant: { [K in CopyKey]: string } = {
   actOrderCancelled: "取消訂單",
   actSoldOutOn: "設為售罄",
   actSoldOutOff: "重新供應",
+  actStockSet: "設定剩下數量",
+  actStockOff: "取消計數",
   actDishChanged: "修改項目",
   actCourierBooked: "預約速遞：",
   actCourierCalledOff: "取消速遞：",
@@ -2537,6 +2557,9 @@ export function useI18n() {
 }
 
 export function messageForError(code: string | undefined, t: (key: CopyKey) => string, fallback?: string) {
+  // Fewer left than asked for (DAN-138): the cloud says how many, in English; said here in the owner's language.
+  const few = code === "sold_out" ? /^Only (\d+) left of (.+)\.$/.exec(fallback ?? "") : null;
+  if (few) return t("tillOnlyLeft").replace("{count}", few[1]).replace("{name}", few[2]);
   const map: Partial<Record<string, CopyKey>> = {
     unreachable: "errUnreachable",
     timeout: "errTimeout",

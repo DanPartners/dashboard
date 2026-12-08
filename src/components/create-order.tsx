@@ -20,6 +20,9 @@ import { lineDetails } from "@/lib/ticket";
 import type { MenuItem, OrderPayment } from "@/lib/types";
 import { defaultChoice, DishChooser, type DishChoice } from "./dish-chooser";
 import { sellable } from "@/lib/drafts";
+import { featureState } from "@/lib/plans";
+import { leftOf, shortOf } from "@/lib/stock";
+import { usePlan } from "./pro-feature";
 import { DishPhoto } from "./dish-photo";
 import { LineDetails } from "./line-details";
 import { StepFrame } from "./step-frame";
@@ -59,6 +62,8 @@ export function CreateOrder() {
   // Drafts are not for sale: the server refuses them, so the till never offers one.
   const items = useMemo(() => sellable(shop.snapshot?.items ?? []), [shop.snapshot?.items]);
   const [lines, setLines] = useState<Draft[]>([]);
+  // How many are left (DAN-138, Dan Pro): the slip takes no more than that. The cloud still decides.
+  const counting = featureState(usePlan(), "STOCK_COUNTS") === "open";
   // The bill add-ons ticked. Null: nobody has touched them, so the ones ticked by default.
   const [billTicked, setBillTicked] = useState<string[] | null>(null);
   const [choosing, setChoosing] = useState<Choosing | null>(null);
@@ -130,8 +135,19 @@ export function CreateOrder() {
       return;
     }
     const taken = choice ?? defaultChoice(item, extrasFor(item));
-    setLines((current) => mergeDraft(current, { number: item.number, qty, options: taken.options, addons: taken.addons }));
+    const draft = { number: item.number, qty, options: taken.options, addons: taken.addons };
+    if (tooMany(mergeDraft(lines, draft))) return;
+    setLines((current) => mergeDraft(current, draft));
     setSent(null);
+  }
+
+  /** Says so when the slip would take more of a counted item than is left (DAN-138). */
+  function tooMany(next: Draft[]): boolean {
+    const short = shortOf(next, items, counting);
+    if (!short) return false;
+    const name = `${short.item.number} ${primaryName(short.item.nameEn, short.item.nameZh, locale)}`;
+    setError(short.left === 0 ? `${name} · ${t("tillSoldOut")}` : t("tillOnlyLeft").replace("{count}", String(short.left)).replace("{name}", name));
+    return true;
   }
 
   /**
@@ -155,6 +171,7 @@ export function CreateOrder() {
     setChoosing(null);
     if (editing === null) return add(item, choice.qty, choice);
     // A line changed on the slip: taken off as it was, put back as it is now.
+    if (tooMany(mergeDraft(lines.filter((line) => draftKey(line) !== editing), { number: item.number, qty: choice.qty, options: choice.options, addons: choice.addons }))) return;
     setLines((current) => mergeDraft(current.filter((line) => draftKey(line) !== editing), { number: item.number, qty: choice.qty, options: choice.options, addons: choice.addons }));
   }
 
@@ -255,7 +272,7 @@ export function CreateOrder() {
     <>
       {/* On the till screen a problem is said beside the buttons that place the order. */}
       {wide ? null : problem}
-      <MenuPicker items={items} lines={lines} onPick={(item) => pick(item, 1)} grid={wide} />
+      <MenuPicker items={items} lines={lines} onPick={(item) => pick(item, 1)} grid={wide} counting={counting} />
     </>
   );
 
@@ -546,6 +563,8 @@ export function CreateOrder() {
 
   /** One fewer or one more of a line; at none, the line goes. */
   function changeQty(key: string, delta: number) {
+    if (delta > 0 && tooMany(lines.map((line) => (draftKey(line) === key ? { ...line, qty: line.qty + delta } : line)))) return;
+    setError(null);
     setLines((current) =>
       current.flatMap((line) => {
         if (draftKey(line) !== key) return [line];
@@ -558,7 +577,7 @@ export function CreateOrder() {
 }
 
 /** The menu to pick from: a search by name or number, the categories, and the items. A tap adds one. */
-function MenuPicker({ items, lines, onPick, grid = false }: { items: MenuItem[]; lines: Draft[]; onPick: (item: MenuItem) => void; grid?: boolean }) {
+function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { items: MenuItem[]; lines: Draft[]; onPick: (item: MenuItem) => void; grid?: boolean; counting?: boolean }) {
   const { t, locale } = useI18n();
   const shop = useShop();
   const categories = useMemo(() => [...(shop.snapshot?.categories ?? [])].sort((a, b) => a.sort - b.sort), [shop.snapshot?.categories]);
@@ -606,7 +625,7 @@ function MenuPicker({ items, lines, onPick, grid = false }: { items: MenuItem[];
         <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2" data-testid="menu-picker-tiles">
           {shown.map((item) => (
             <li key={item.id} className="flex">
-              <DishTile item={item} inSlip={lines.filter((line) => line.number === item.number).reduce((sum, line) => sum + line.qty, 0)} onPick={onPick} />
+              <DishTile item={item} inSlip={lines.filter((line) => line.number === item.number).reduce((sum, line) => sum + line.qty, 0)} onPick={onPick} left={leftOf(item, counting)} />
             </li>
           ))}
         </ul>
@@ -635,6 +654,11 @@ function MenuPicker({ items, lines, onPick, grid = false }: { items: MenuItem[];
                     ×{inSlip}
                   </span>
                 ) : null}
+                {!item.soldOut && leftOf(item, counting) !== null ? (
+                  <span className="shrink-0 type-hint text-ink-soft" data-testid="dish-left">
+                    {t("menuLeft").replace("{count}", String(leftOf(item, counting)))}
+                  </span>
+                ) : null}
                 <span className="w-16 shrink-0 text-right font-display">{item.soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
               </button>
             </li>
@@ -651,7 +675,7 @@ function MenuPicker({ items, lines, onPick, grid = false }: { items: MenuItem[];
  * languages, its price, its photo when it has one, and how many are on the
  * order. A tap adds one.
  */
-function DishTile({ item, inSlip, onPick }: { item: MenuItem; inSlip: number; onPick: (item: MenuItem) => void }) {
+function DishTile({ item, inSlip, onPick, left }: { item: MenuItem; inSlip: number; onPick: (item: MenuItem) => void; left: number | null }) {
   const { t, locale } = useI18n();
   return (
     <button
@@ -675,6 +699,11 @@ function DishTile({ item, inSlip, onPick }: { item: MenuItem; inSlip: number; on
       <span className="line-clamp-1 font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
       <span className="mt-auto flex items-baseline justify-between gap-2 pt-1">
         <span className="font-display">{item.soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
+        {!item.soldOut && left !== null ? (
+          <span className="type-hint text-ink-soft" data-testid="tile-left">
+            {t("menuLeft").replace("{count}", String(left))}
+          </span>
+        ) : null}
         {inSlip > 0 ? (
           <span className="rounded-stamp bg-ink px-1.5 py-0.5 font-display text-sm leading-none text-paper" aria-label={`${t("createInSlip")} ${inSlip}`} data-testid="tile-count">
             ×{inSlip}

@@ -55,8 +55,10 @@ const MENU_ITEM_OPTIONS = `${MENU_ITEM_PHOTO} options { id nameEn nameZh kind ch
 const MENU_ITEM = `${MENU_ITEM_OPTIONS} draft`;
 /** With what the item and each choice carry from the shop's groups of constraints (DAN-69). */
 const MENU_ITEM_CONSTRAINTS = MENU_ITEM.replace("allergens soldOut", "allergens constraints soldOut").replace("pricePence allergens }", "pricePence allergens constraints }");
+/** With how many are left (DAN-138). */
+const MENU_ITEM_STOCK = `${MENU_ITEM_CONSTRAINTS} remaining`;
 /** What the server may know of an item, newest first: asked in turn until one is read. */
-const MENU_ITEM_LEVELS = [MENU_ITEM_CONSTRAINTS, MENU_ITEM, MENU_ITEM_OPTIONS, MENU_ITEM_PHOTO, MENU_ITEM_BASE];
+const MENU_ITEM_LEVELS = [MENU_ITEM_STOCK, MENU_ITEM_CONSTRAINTS, MENU_ITEM, MENU_ITEM_OPTIONS, MENU_ITEM_PHOTO, MENU_ITEM_BASE];
 const CONSTRAINT_GROUP = "id nameEn nameZh entries { id nameEn nameZh } confirmEn confirmZh ask on locked";
 
 /**
@@ -392,15 +394,25 @@ export class GraphQLDanClient implements DanClient {
 
   async updateMenuItem(id: string, patch: MenuItemPatch): Promise<MenuItem> {
     const update = (fields: string) => `mutation UpdateItem($id: ID!, $patch: ItemPatch!) { updateItem(id: $id, patch: $patch) { ${fields} } }`;
-    try {
-      return withDraft((await this.run<{ updateItem: MenuItem }>(update(MENU_ITEM_CONSTRAINTS), { id, patch: withConstraints(patch) })).updateItem);
-    } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
-    }
     // A query the server cannot read is refused before it runs: asking again saves once.
+    for (const fields of [MENU_ITEM_STOCK, MENU_ITEM_CONSTRAINTS]) {
+      try {
+        return withDraft((await this.run<{ updateItem: MenuItem }>(update(fields), { id, patch: withConstraints(patch) })).updateItem);
+      } catch (error) {
+        if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      }
+    }
     // A shop server from before constraints takes the allergens alone.
-    const data = await this.withPhotos<{ updateItem: MenuItem }>(update, { id, patch: beforeConstraints(patch) }, 1);
+    const data = await this.withPhotos<{ updateItem: MenuItem }>(update, { id, patch: beforeConstraints(patch) }, 2);
     return withDraft(data.updateItem);
+  }
+
+  async setItemRemaining(id: string, remaining: number | null): Promise<MenuItem> {
+    const data = await this.run<{ setItemRemaining: MenuItem }>(
+      `mutation SetItemRemaining($id: ID!, $remaining: Int) { setItemRemaining(id: $id, remaining: $remaining) { ${MENU_ITEM_STOCK} } }`,
+      { id, remaining },
+    );
+    return withDraft(data.setItemRemaining);
   }
 
   async getOrders(): Promise<{ orders: Order[] }> {

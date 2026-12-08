@@ -22,19 +22,22 @@ describe("a shop server from before dish photos", () => {
     );
     const menu = await new GraphQLDanClient("http://shop.test", "token").getMenu();
     expect(menu.items[0].id).toBe("item-81");
-    // Asked with constraints, then with drafts, then with options, then with photos, then with none of them.
-    expect(asked).toHaveLength(5);
+    // Asked with stock counts (DAN-138), then constraints, then drafts, then options, then photos, then none of them.
+    expect(asked).toHaveLength(6);
+    expect(asked[0]).toContain("remaining");
     expect(asked[0]).toContain("constraints");
     // The dish's own constraints, not only its choices'.
     expect(asked[0]).toContain("allergens constraints soldOut");
     // Stations are gone (DAN-93): never asked.
     expect(asked.some((query) => query.includes("station"))).toBe(false);
-    expect(asked[1]).toContain("draft");
-    expect(asked[1]).not.toContain("constraints");
-    expect(asked[2]).toContain("options");
-    expect(asked[2]).not.toContain("draft");
-    expect(asked[3]).not.toContain("options");
-    expect(asked[4]).not.toContain("photo");
+    expect(asked[1]).toContain("constraints");
+    expect(asked[1]).not.toContain("remaining");
+    expect(asked[2]).toContain("draft");
+    expect(asked[2]).not.toContain("constraints");
+    expect(asked[3]).toContain("options");
+    expect(asked[3]).not.toContain("draft");
+    expect(asked[4]).not.toContain("options");
+    expect(asked[5]).not.toContain("photo");
     // A server that does not say counts every dish as for sale.
     expect(menu.items[0].draft).toBe(false);
     // And a dish from before constraints carries its allergens, here none.
@@ -384,11 +387,12 @@ describe("a shop server from before constraints", () => {
       constraints: ["allergens/soya", "g-legal/e-18"],
       options: [{ id: "size", nameEn: "Size", nameZh: "Size", kind: "one", choices: [{ id: "large", nameEn: "Large", nameZh: "Large", pricePence: 100, allergens: [], constraints: ["allergens/eggs"] }] }],
     });
-    expect(sent).toHaveLength(2);
-    // First as it is now: everything in the one field, each choice with its allergens in step.
+    expect(sent).toHaveLength(3);
+    // First as it is now (with counts, then without): everything in the one field, each choice with its allergens in step.
     expect(sent[0].patch.constraints).toEqual(["allergens/soya", "g-legal/e-18"]);
+    expect(sent[1].patch.constraints).toEqual(["allergens/soya", "g-legal/e-18"]);
     // Then as a server from before takes it: allergens only, on the item and on each choice.
-    expect(sent[1].patch).toEqual({
+    expect(sent[2].patch).toEqual({
       allergens: ["soya"],
       options: [{ id: "size", nameEn: "Size", nameZh: "Size", kind: "one", choices: [{ id: "large", nameEn: "Large", nameZh: "Large", pricePence: 100, allergens: ["eggs"] }] }],
     });
