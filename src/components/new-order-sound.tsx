@@ -29,12 +29,44 @@ export type NewOrderSound = {
 export function useNewOrderSound(): NewOrderSound {
   const shop = useShop();
   const muted = shop.persisted.soundMuted;
-  const [unlocked, setUnlocked] = useState<boolean | null>(null);
+  const [unlocked, setUnlocked] = useSoundAllowed(muted);
   const latestMuted = useRef(muted);
 
   useEffect(() => {
     latestMuted.current = muted;
   }, [muted]);
+
+  useEffect(
+    () =>
+      onArrival((arrival) => {
+        soundForArrival(arrival, latestMuted.current);
+      }),
+    [],
+  );
+
+  const toggle = () => {
+    if (!muted) {
+      writePersisted({ soundMuted: true });
+      return;
+    }
+    writePersisted({ soundMuted: false });
+    void unlockAudio().then((ok) => {
+      setUnlocked(ok);
+      // A quiet sample, so the shop knows it works.
+      if (ok) playSound();
+    });
+  };
+
+  return { muted, unlocked, toggle };
+}
+
+/**
+ * Whether the browser lets this page play sound: null until first checked.
+ * While the sound is on and not allowed yet, the first tap anywhere allows
+ * it. The new-order sound and the call sound (DAN-132) share it.
+ */
+export function useSoundAllowed(muted: boolean): [boolean | null, (allowed: boolean) => void] {
+  const [unlocked, setUnlocked] = useState<boolean | null>(null);
 
   // Sound already allowed on this page (an earlier tap): no need to ask.
   useEffect(() => {
@@ -59,28 +91,7 @@ export function useNewOrderSound(): NewOrderSound {
     };
   }, [muted, unlocked]);
 
-  useEffect(
-    () =>
-      onArrival((arrival) => {
-        soundForArrival(arrival, latestMuted.current);
-      }),
-    [],
-  );
-
-  const toggle = () => {
-    if (!muted) {
-      writePersisted({ soundMuted: true });
-      return;
-    }
-    writePersisted({ soundMuted: false });
-    void unlockAudio().then((ok) => {
-      setUnlocked(ok);
-      // A quiet sample, so the shop knows it works.
-      if (ok) playSound();
-    });
-  };
-
-  return { muted, unlocked, toggle };
+  return [unlocked, setUnlocked];
 }
 
 /** One line, only while the sound is on and the browser has not allowed it yet. It opens and folds its own space (DAN-113). */

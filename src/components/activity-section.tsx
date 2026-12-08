@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { isDanError } from "@/lib/errors";
+import { detailWords } from "@/lib/activity-details";
 import { formatClock } from "@/lib/format";
 import { type CopyKey, messageForError, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
@@ -89,11 +90,7 @@ const ACTIONS: Record<string, CopyKey> = {
   table_opening: "actTableOpening",
   table_paying: "actTablePaying",
   table_reopened: "actTableReopened",
-};
-
-/** An entry's detail in the page's language, where it is a word the cloud keeps rather than a name. */
-const DETAILS: Record<string, Record<string, CopyKey>> = {
-  table_opening: { staff: "tableOpeningStaff", guest: "actOpeningGuest" },
+  table_calls: "actTableCalls",
 };
 
 /**
@@ -233,7 +230,7 @@ export function ActivityView() {
                     </Link>
                   </>
                 ) : null}
-                {entry.detail ? <span className="text-ink-soft"> · {DETAILS[entry.action]?.[entry.detail] ? t(DETAILS[entry.action][entry.detail]) : entry.detail}</span> : null}
+                {entry.detail ? <span className="text-ink-soft"> · {detailWords(entry.action, entry.detail, t)}</span> : null}
               </span>
             </li>
           ))}

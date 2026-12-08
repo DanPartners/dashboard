@@ -4,7 +4,7 @@ import { DEFAULT_BOARD } from "./board";
 import { normalizePersisted } from "./storage";
 import type { Order } from "./types";
 
-vi.mock("./sounds", () => ({ audioUnlocked: () => true, playSound: vi.fn(() => true) }));
+vi.mock("./sounds", () => ({ audioUnlocked: () => true, playSound: vi.fn(() => true), playCallSound: vi.fn(() => true) }));
 
 const order = (id: string, status: Order["status"], column: string | null, columnAt: string, remap = false): Order =>
   ({ id, number: 1, status, column, columnAt, columnRemap: remap, createdAt: "2026-11-26T10:00:00Z", source: "online", fulfilment: "collection" }) as Order;
@@ -145,6 +145,16 @@ describe("playing", () => {
     expect(soundForArrival(arrival("z", true), false)).toBe(true);
     await vi.advanceTimersByTimeAsync(1000);
     expect(played.map((entry) => entry.key)).toEqual(["x|new|t1", "y|new|t2", "z|new|t3"]);
+
+    // A call from a table (DAN-132) has its own two notes, in the same queue: once, and 400 ms clear of the rest.
+    const { playCallSound } = await import("./sounds");
+    queueSound("call:c1", "call");
+    queueSound("call:c1", "call");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(playCallSound).toHaveBeenCalledTimes(1);
+    expect(playSound).toHaveBeenCalledTimes(3);
+    expect(played.map((entry) => entry.key)).toEqual(["x|new|t1", "y|new|t2", "z|new|t3", "call:c1"]);
+    expect(played[3].at - played[2].at).toBeGreaterThanOrEqual(400);
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });

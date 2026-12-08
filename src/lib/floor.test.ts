@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isDanError } from "./errors";
-import { EMPTY_PLAN, addTables, cardsOf, counts, liveNow, minutesSince, moveTargets, openCollection, removeArea, sections, sinceLabel, type FloorPlan, type TableNow } from "./floor";
+import { CALL_WORDS, EMPTY_PLAN, TABLE_CALL_KINDS, addTables, cardsOf, counts, liveNow, minutesSince, moveTargets, newCalls, openCollection, removeArea, sections, sinceLabel, waitingCalls, type FloorPlan, type TableNow, type TableSessionNow } from "./floor";
+import { copyFor } from "./i18n";
 import type { Order } from "./types";
 
 const plan: FloorPlan = {
@@ -170,5 +171,36 @@ describe("editing the plan", () => {
       ["3", "33333333"],
     ]);
     expect(cardsOf(EMPTY_PLAN, codes)).toEqual([]);
+  });
+});
+
+describe("calls from tables (DAN-132)", () => {
+  const session = (calls: TableSessionNow["calls"]): TableSessionNow => ({ id: "s", status: "open", openedBy: "guest", openedAt: "2026-12-08T12:00:00.000Z", phones: 1, calls });
+
+  it("lists every waiting call with its table, oldest first", () => {
+    const now = [
+      busy({ tableId: "t2", name: "2", session: session([{ id: "b", kind: "bill", at: "2026-12-08T12:05:00.000Z" }]) }),
+      busy({ tableId: "t1", name: "1", session: session([{ id: "a", kind: "water", at: "2026-12-08T12:01:00.000Z" }, { id: "c", kind: "come_over", at: "2026-12-08T12:09:00.000Z" }]) }),
+      busy({ tableId: "t3", name: "3", session: session([]) }),
+      // Not on the plan, or no session: no calls.
+      busy({ name: "9" }),
+    ];
+    expect(waitingCalls(now).map((call) => [call.table, call.tableId, call.kind])).toEqual([
+      ["1", "t1", "water"],
+      ["2", "t2", "bill"],
+      ["1", "t1", "come_over"],
+    ]);
+    expect(waitingCalls([])).toEqual([]);
+  });
+
+  it("rings for the calls not heard yet", () => {
+    const calls = waitingCalls([busy({ tableId: "t1", name: "1", session: session([{ id: "a", kind: "water", at: "2026-12-08T12:01:00.000Z" }, { id: "b", kind: "napkins", at: "2026-12-08T12:02:00.000Z" }]) })]);
+    expect(newCalls(new Set(["a"]), calls).map((call) => call.id)).toEqual(["b"]);
+    expect(newCalls(new Set(["a", "b"]), calls)).toEqual([]);
+  });
+
+  it("has words for every call, in English and Chinese", () => {
+    expect(TABLE_CALL_KINDS.map((kind) => copyFor("en", CALL_WORDS[kind]))).toEqual(["Water", "Cutlery", "Napkins", "Come to the table", "The bill"]);
+    expect(TABLE_CALL_KINDS.map((kind) => copyFor("zh-Hant", CALL_WORDS[kind]))).toEqual(["水", "餐具", "紙巾", "請過來", "埋單"]);
   });
 });

@@ -1,11 +1,12 @@
 "use client";
 
-import { Smartphone } from "lucide-react";
+import { BellRing, Smartphone } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_BOARD, columnOf } from "@/lib/board";
 import { isDanError } from "@/lib/errors";
 import {
+  CALL_WORDS,
   CHECK_EVERY_MS,
   EMPTY_PLAN,
   MAX_AREA_CHARS,
@@ -14,6 +15,7 @@ import {
   closeTable,
   counts,
   getFloorPlan,
+  getTableCalls,
   getTableKeyLog,
   getTablesNow,
   liveNow,
@@ -21,6 +23,7 @@ import {
   minutesSince,
   moveTable,
   moveTargets,
+  newCalls,
   newId,
   onFloorPlan,
   openCollection,
@@ -30,13 +33,16 @@ import {
   removeArea,
   saveFloorPlan,
   sections,
+  seeTableCalls,
   setTablePaying,
   sinceLabel,
+  waitingCalls,
   type FloorPlan,
   type Tab,
   type TableKeyIssue,
   type TableNow,
   type Tile,
+  type WaitingCall,
 } from "@/lib/floor";
 import { tableFeatures } from "@/lib/flows";
 import { CREATE_ORDER_ROUTE } from "@/lib/focus";
@@ -45,7 +51,9 @@ import { cloudMessage, useI18n } from "@/lib/i18n";
 import { isToPay } from "@/lib/paying";
 import { getPrinting, type PrinterStatus } from "@/lib/printers";
 import { useShop } from "@/lib/shop-context";
+import { queueSound } from "@/lib/sound-queue";
 import type { Order } from "@/lib/types";
+import { useSoundAllowed } from "./new-order-sound";
 import { printBill } from "./print-ticket";
 import { useVisitor } from "./visitor-view";
 import { Button, PageTitle, Pill, Segment, Segmented, SelectField, TextField } from "./ui";
@@ -74,6 +82,10 @@ export function FloorPlanView() {
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
+  const [offered, setOffered] = useState(false);
+  const [seeing, setSeeing] = useState<string | null>(null);
+  const muted = shop.persisted.soundMuted;
+  const [soundAllowed] = useSoundAllowed(muted);
   // Answers can cross on a slow line: only the latest one counts.
   const asked = useRef(0);
   const tRef = useRef(t);
@@ -127,6 +139,48 @@ export function FloorPlanView() {
     const timer = window.setInterval(() => setClock(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  // Whether guests can call staff (DAN-132): Dan Pro, eat-in on, and the owner has not turned it off.
+  useEffect(() => {
+    if (!cloudUrl || !cloudToken || !tableService) return;
+    let cancelled = false;
+    getTableCalls({ url: cloudUrl, token: cloudToken })
+      .then((settings) => {
+        if (!cancelled) setOffered(settings.offered.length > 0);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [cloudUrl, cloudToken, tableService]);
+
+  // A call new since the page loaded rings, once per device, unless this device muted the sound.
+  const calls = useMemo(() => waitingCalls(now), [now]);
+  const heard = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (plan === null) return;
+    if (heard.current === null) {
+      heard.current = new Set(calls.map((call) => call.id));
+      return;
+    }
+    for (const call of newCalls(heard.current, calls)) {
+      heard.current.add(call.id);
+      if (!muted) queueSound(`call:${call.id}`, "call");
+    }
+  }, [plan, calls, muted]);
+
+  const see = async (call: WaitingCall) => {
+    if (!cloudUrl || !cloudToken) return;
+    setSeeing(call.id);
+    try {
+      await seeTableCalls({ url: cloudUrl, token: cloudToken }, call.tableId, call.id);
+      await load();
+    } catch (caught) {
+      setError(cloudMessage(caught, t));
+    } finally {
+      setSeeing(null);
+    }
+  };
 
   // Tapping anywhere but a table or its menu lets go of the table; so does Escape.
   useEffect(() => {
@@ -198,6 +252,12 @@ export function FloorPlanView() {
   return (
     <section data-testid="floor-page">
       {title}
+      {offered && !muted && soundAllowed === false ? (
+        <p className="mb-4 notice type-hint" role="status" data-testid="floor-calls-sound">
+          {t("floorCallsSound")}
+        </p>
+      ) : null}
+      <CallsPanel calls={calls} clock={clock} seeing={seeing} canSee={!visitor} onSee={(call) => void see(call)} />
       <div className="md:grid md:grid-cols-[minmax(0,1fr)_17rem] md:gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -276,6 +336,7 @@ function TableTile({ tile, clock, selected, dim, onSelect }: { tile: Tile; clock
   const { t } = useI18n();
   const { now } = tile;
   const minutes = minutesSince(now.since, clock);
+  const calling = now.session?.calls?.length ?? 0;
   return (
     <button
       type="button"
@@ -292,6 +353,7 @@ function TableTile({ tile, clock, selected, dim, onSelect }: { tile: Tile; clock
       data-dim={dim ? "true" : "false"}
       data-to-pay={now.toPayPence > 0 ? "true" : "false"}
       data-session={now.session?.status ?? "none"}
+      data-calls={calling}
     >
       <span className="font-display text-2xl leading-none tabular-nums md:text-3xl" data-testid="floor-table-name">
         {now.name}
@@ -334,7 +396,59 @@ function TableTile({ tile, clock, selected, dim, onSelect }: { tile: Tile; clock
           {t("floorToPay")}
         </Pill>
       ) : null}
+      {calling > 0 ? (
+        // A call waiting (DAN-132): a badge on the corner, clear of the name and To pay.
+        <Pill tone="strong" className="absolute -top-2 -right-2 gap-0.5 px-2 shadow-float" data-testid="floor-table-calls">
+          <BellRing aria-hidden className="size-3.5" />
+          <span aria-hidden className="tabular-nums">
+            {calling}
+          </span>
+          <span className="sr-only">{callsLabel(calling, t)}</span>
+        </Pill>
+      ) : null}
     </button>
+  );
+}
+
+/** "2 calls", "1 call". */
+function callsLabel(calls: number, t: (key: "floorOneCall" | "floorCallsCount") => string): string {
+  return calls === 1 ? t("floorOneCall") : t("floorCallsCount").replace("{n}", String(calls));
+}
+
+/**
+ * Calls from tables staff have not seen yet (DAN-132), oldest first, above
+ * the tables. Seen tells the guest's phone; it is for anyone signed in but a
+ * demo shop's visitor.
+ */
+function CallsPanel({ calls, clock, seeing, canSee, onSee }: { calls: WaitingCall[]; clock: number; seeing: string | null; canSee: boolean; onSee: (call: WaitingCall) => void }) {
+  const { t } = useI18n();
+  return (
+    <section aria-labelledby="floor-calls-title" aria-live="polite" className={calls.length > 0 ? "mb-4 rounded-panel border border-accent bg-accent-soft px-4 py-3" : "sr-only"} data-testid="floor-calls" data-count={calls.length}>
+      <h2 id="floor-calls-title" className="flex items-center gap-2 type-sub text-accent-ink">
+        <BellRing aria-hidden className="size-4" />
+        {t("floorCalls")}
+        <span className="tabular-nums">· {callsLabel(calls.length, t)}</span>
+      </h2>
+      {calls.length > 0 ? (
+        <>
+          <ul className="mt-1 divide-y divide-rule-faint">
+            {calls.map((call) => (
+              <li key={call.id} className="flex min-h-control flex-wrap items-center gap-x-3 gap-y-1 py-1.5" data-testid="floor-call" data-table={call.table} data-kind={call.kind}>
+                <span className="type-sub tabular-nums">{t("floorCallTable").replace("{table}", call.table)}</span>
+                <span className={call.kind === "bill" ? "font-medium text-accent-ink" : ""}>{t(CALL_WORDS[call.kind])}</span>
+                <span className="ml-auto text-ink-soft tabular-nums">{sinceLabel(minutesSince(call.at, clock) ?? 0)}</span>
+                {canSee ? (
+                  <Button variant="line" disabled={seeing === call.id} onClick={() => onSee(call)} data-testid="floor-call-seen">
+                    {t("floorCallSeen")}
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 type-hint text-ink-soft">{t("floorCallsHint")}</p>
+        </>
+      ) : null}
+    </section>
   );
 }
 
@@ -462,6 +576,33 @@ function TableMenu({
                 ? `${t("floorSessionOpen").replace("{time}", formatClock(new Date(table.session.openedAt)))} · ${phonesLabel(table.session.phones, t)} · ${t(table.session.openedBy === "staff" ? "floorByStaff" : "floorByGuest")}`
                 : t("floorSessionNone")}
           </p>
+        ) : null}
+        {tableId && (table.session?.calls?.length ?? 0) > 0 ? (
+          <ul className="mt-2 divide-y divide-rule-faint rounded-control bg-accent-soft px-3" data-testid="floor-menu-calls">
+            {table.session!.calls.map((call) => (
+              <li key={call.id} className="flex min-h-control items-center gap-2 py-1" data-testid="floor-menu-call" data-kind={call.kind}>
+                <BellRing aria-hidden className="size-4 shrink-0 text-accent-ink" />
+                <span className="type-sub">{t(CALL_WORDS[call.kind])}</span>
+                <span className="text-ink-soft tabular-nums">{sinceLabel(minutesSince(call.at, clock) ?? 0)}</span>
+                {!visitor ? (
+                  <Button
+                    variant="line"
+                    className="ml-auto"
+                    disabled={busy}
+                    onClick={() =>
+                      void act(async () => {
+                        await seeTableCalls(cloud, tableId, call.id);
+                        return "";
+                      })
+                    }
+                    data-testid="floor-menu-call-seen"
+                  >
+                    {t("floorCallSeen")}
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         ) : null}
         {hasOrders ? (
           <>

@@ -58,3 +58,17 @@ export function playSound(): boolean {
   tone(ctx, now, 3136, 0.35, LEVEL * 0.25, "sine");
   return true;
 }
+
+/**
+ * The call sound (DAN-132): a guest at a table called staff. Two rising
+ * notes, so it is not taken for a new order's 叮. Returns false if the page
+ * may not play sound yet.
+ */
+export function playCallSound(): boolean {
+  const ctx = audio();
+  if (!ctx || ctx.state !== "running") return false;
+  const now = ctx.currentTime;
+  tone(ctx, now, 1175, 0.32, LEVEL, "sine");
+  tone(ctx, now + 0.18, 1568, 0.6, LEVEL, "sine");
+  return true;
+}

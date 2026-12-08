@@ -3,7 +3,7 @@
 import { ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { isDanError } from "@/lib/errors";
-import { getTableOpening, setTableOpening, type TableOpener } from "@/lib/floor";
+import { CALL_WORDS, getTableCalls, getTableOpening, setTableCalls, setTableOpening, TABLE_CALL_KINDS, type TableCallKind, type TableCallSettings, type TableOpener } from "@/lib/floor";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { kindOf, TYPE_CARDS } from "@/lib/flows";
 import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings, type ShopType } from "@/lib/ordering";
@@ -14,7 +14,8 @@ import { Button, Switch, TextField } from "./ui";
 import { OpenSwitch } from "./open-switch";
 import { usePaymentsStatus } from "./payments-view";
 import { WayPaymentsFields } from "./way-payments";
-import { ProFeatureCard } from "./pro-feature";
+import { featureState } from "@/lib/plans";
+import { LockIcon, ProFeatureCard, usePlan } from "./pro-feature";
 
 export type Flag = Exclude<keyof OrderingSettings, "deliveryFeePence" | "deliveryMinimumPence" | "payments">;
 
@@ -227,6 +228,96 @@ function TableOpeningSwitch() {
   );
 }
 
+/**
+ * Calls from tables (RK, 8 Dec 2026, DAN-132): on Dan Pro, guests at a table
+ * call staff from their phone. On for every eat-in Pro shop; the owner turns
+ * it off, or turns off what guests can ask for, one by one. Saved at once.
+ * Shown while table service is on; on Basic it shows locked.
+ */
+function TableCallsSection() {
+  const { t } = useI18n();
+  const shop = useShop();
+  const session = shop.persisted.session;
+  const cloudUrl = session?.cloudUrl ?? null;
+  const cloudToken = session?.cloudToken ?? null;
+  const tables = shop.snapshot?.ordering.settings.table ?? false;
+  const state = featureState(usePlan(), "TABLE_CALLS");
+  const [saved, setSaved] = useState<TableCallSettings | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!cloudUrl || !cloudToken || !tables) return;
+    let cancelled = false;
+    getTableCalls({ url: cloudUrl, token: cloudToken })
+      .then((next) => {
+        if (!cancelled) setSaved(next);
+      })
+      .catch(() => {
+        if (!cancelled) setSaved(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cloudUrl, cloudToken, tables, state]);
+  if (!cloudUrl || !cloudToken || !tables || saved === null) return null;
+  const locked = state !== "open";
+  const save = (on: boolean, kinds: TableCallKind[]) => {
+    setBusy(true);
+    setFailed(null);
+    void setTableCalls({ url: cloudUrl, token: cloudToken }, on, kinds)
+      .then(setSaved)
+      .catch((error: unknown) => setFailed(messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined)))
+      .finally(() => setBusy(false));
+  };
+  const flipKind = (kind: TableCallKind) =>
+    save(
+      saved.on,
+      TABLE_CALL_KINDS.filter((each) => (each === kind ? !saved.kinds.includes(each) : saved.kinds.includes(each))),
+    );
+  return (
+    <section aria-labelledby="ordering-table-calls" className="mb-section" data-testid="table-calls" data-on={!locked && saved.on ? "true" : "false"} data-state={state}>
+      <h2 id="ordering-table-calls" className="flex items-center gap-2 type-section">
+        {locked ? <LockIcon className="text-ink-soft" /> : null}
+        {t("tableCallsTitle")}
+        {locked ? <span className="sr-only">{t("proLocked")}</span> : null}
+      </h2>
+      {locked ? (
+        <p className="mt-2 border-y border-rule py-3 type-hint text-ink-soft" data-testid="table-calls-locked">
+          {t("tableCallsPro")}
+        </p>
+      ) : (
+        <>
+          <div className="mt-2 flex items-center justify-between gap-4 border-y border-rule py-3">
+            <div className="min-w-0">
+              <p className="type-sub">{t("tableCallsOn")}</p>
+              <p className="type-hint text-ink-soft">{t("tableCallsOnHint")}</p>
+            </div>
+            <Switch on={saved.on} aria-label={t("tableCallsOn")} disabled={busy} data-testid="switch-table-calls" onClick={() => save(!saved.on, saved.kinds)} />
+          </div>
+          {saved.on ? (
+            <div className="mt-3">
+              <p className="type-label text-ink-soft">{t("tableCallsKinds")}</p>
+              <ul className="divide-y divide-rule border-b border-rule">
+                {TABLE_CALL_KINDS.map((kind) => (
+                  <li key={kind} className="flex items-center justify-between gap-4 py-3">
+                    <p className="type-sub">{t(CALL_WORDS[kind])}</p>
+                    <Switch on={saved.kinds.includes(kind)} aria-label={t(CALL_WORDS[kind])} disabled={busy} data-testid={`switch-call-${kind}`} onClick={() => flipKind(kind)} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </>
+      )}
+      {failed ? (
+        <p className="mt-2 notice text-accent-ink" role="alert">
+          {failed}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
 /** The owner chooses how the shop takes orders and payment. */
 export function OrderingView() {
   const { t } = useI18n();
@@ -298,6 +389,9 @@ export function OrderingView() {
 
       {/* Who opens a table (DAN-130): saved at once too. */}
       <TableOpeningSwitch />
+
+      {/* Calls from tables (DAN-132): Dan Pro, saved at once too. */}
+      <TableCallsSection />
 
       <section aria-labelledby="ordering-methods">
         <h2 id="ordering-methods" className="type-section">

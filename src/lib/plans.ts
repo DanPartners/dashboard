@@ -22,6 +22,7 @@ export const PRO_FEATURES = [
   "FEE_DISCOUNT",
   "OWN_ADDRESS",
   "STOCK_COUNTS",
+  "TABLE_CALLS",
 ] as const;
 export type ProFeature = (typeof PRO_FEATURES)[number];
 

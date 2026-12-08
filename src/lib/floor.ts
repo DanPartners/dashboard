@@ -2,6 +2,7 @@ import { DanError } from "./errors";
 import { graphql } from "./graphql-client";
 import { isToPay } from "./paying";
 import { MAX_TABLES, parseTables } from "./tables";
+import type { CopyKey } from "./i18n";
 import type { Order } from "./types";
 
 /**
@@ -17,6 +18,11 @@ import type { Order } from "./types";
  * it, Mark paid, Move to another table, Print the bill, Open or Close the
  * table, and a new key for its QR card (DAN-130). Tapping anywhere else lets
  * go of it.
+ *
+ * On Dan Pro, guests at a table call staff from their phone (RK, 8 Dec 2026,
+ * DAN-132): for water, cutlery, napkins, someone to come over, or the bill.
+ * The calls show here only, at the top of the page and on the table's tile,
+ * with a sound, until staff tap Seen.
  *
  * The cloud keeps the plan and says how each table is doing (`tablesNow`):
  * a table is free again by itself once every order at it is served (or
@@ -51,7 +57,26 @@ export type TableNow = {
  * `paying`: its bill was printed, so phones order nothing new until staff
  * reopen it.
  */
-export type TableSessionNow = { id: string; status: "open" | "paying"; openedBy: "guest" | "staff"; openedAt: string; phones: number };
+export type TableSessionNow = { id: string; status: "open" | "paying"; openedBy: "guest" | "staff"; openedAt: string; phones: number; calls: TableCallNow[] };
+
+/** What a guest can call staff for (DAN-132), in Dan's order. */
+export const TABLE_CALL_KINDS = ["water", "cutlery", "napkins", "come_over", "bill"] as const;
+export type TableCallKind = (typeof TABLE_CALL_KINDS)[number];
+
+/** What each call says, in English and Chinese. */
+export const CALL_WORDS: Record<TableCallKind, CopyKey> = {
+  water: "callWater",
+  cutlery: "callCutlery",
+  napkins: "callNapkins",
+  come_over: "callComeOver",
+  bill: "callBill",
+};
+
+/** A call from a table that staff have not seen yet. */
+export type TableCallNow = { id: string; kind: TableCallKind; at: string };
+
+/** Calls from tables, as the owner set them: `offered` is what guests can call for now (Dan Pro, eat-in on). */
+export type TableCallSettings = { on: boolean; kinds: TableCallKind[]; offered: TableCallKind[] };
 
 /** A table's card code (owner only): the card's address is the ordering address with `/t/<code>`. */
 export type TableCode = { tableId: string; code: string; generation: number; issuedAt: string };
@@ -72,7 +97,7 @@ export const MAX_AREA_CHARS = 24;
 export const CHECK_EVERY_MS = 30_000;
 
 const PLAN = "areas { id name } tables { id name areaId }";
-const NOW = "tableId name busy orderIds totalPence toPayPence since session { id status openedBy openedAt phones }";
+const NOW = "tableId name busy orderIds totalPence toPayPence since session { id status openedBy openedAt phones calls { id kind at } }";
 const CODE = "tableId code generation issuedAt";
 
 type Cloud = { url: string; token: string };
@@ -158,6 +183,39 @@ export async function getTableOpening(cloud: Cloud): Promise<TableOpener> {
 /** Owner only. */
 export async function setTableOpening(cloud: Cloud, by: TableOpener): Promise<TableOpener> {
   return (await graphql<{ setTableOpening: { by: TableOpener } }>(cloud.url, "mutation($b: TableOpener!) { setTableOpening(by: $b) { by } }", { b: by }, { token: cloud.token })).setTableOpening.by;
+}
+
+// ------------------------------------------------------------------ calls from tables (DAN-132)
+
+/** Staff saw a call (`callId`), or every call the table has waiting. */
+export async function seeTableCalls(cloud: Cloud, tableId: string, callId?: string): Promise<void> {
+  await graphql<{ seeTableCalls: { id: string } }>(cloud.url, "mutation($t: String!, $c: String) { seeTableCalls(tableId: $t, callId: $c) { id } }", { t: tableId, c: callId ?? null }, { token: cloud.token });
+}
+
+export async function getTableCalls(cloud: Cloud): Promise<TableCallSettings> {
+  return (await graphql<{ tableCalls: TableCallSettings }>(cloud.url, "query { tableCalls { on kinds offered } }", {}, { token: cloud.token })).tableCalls;
+}
+
+/** Owner only, on Dan Pro. `kinds` are the calls switched on. */
+export async function setTableCalls(cloud: Cloud, on: boolean, kinds: TableCallKind[]): Promise<TableCallSettings> {
+  return (
+    await graphql<{ setTableCalls: TableCallSettings }>(cloud.url, "mutation($on: Boolean!, $k: [TableCallKind!]!) { setTableCalls(on: $on, kinds: $k) { on kinds offered } }", { on, k: kinds }, { token: cloud.token })
+  ).setTableCalls;
+}
+
+/** A waiting call with its table, for the list at the top of the page. */
+export type WaitingCall = TableCallNow & { tableId: string; table: string };
+
+/** Every waiting call, oldest first. */
+export function waitingCalls(now: TableNow[]): WaitingCall[] {
+  return now
+    .flatMap((entry) => (entry.tableId && entry.session ? (entry.session.calls ?? []).map((call) => ({ ...call, tableId: entry.tableId!, table: entry.name })) : []))
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id));
+}
+
+/** Calls not in `known`: the ones to sound for. */
+export function newCalls(known: ReadonlySet<string>, calls: WaitingCall[]): WaitingCall[] {
+  return calls.filter((call) => !known.has(call.id));
 }
 
 // ------------------------------------------------------------------ the page's rules
