@@ -1,75 +1,89 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { lowConfidence } from "@/lib/ai";
+import { ALLERGENS_GROUP, allergensGroup, labels, refOf } from "@/lib/constraints";
+import { formatPence, formatStamp, primaryName } from "@/lib/format";
 import {
+  blankPrice,
   discardImport,
-  loadDraftImport,
-  lowConfidence,
+  editOf,
+  importCounts,
+  importsNow,
+  loadImports,
+  patchOf,
   publishImport,
+  setImportHidden,
   subscribeImports,
+  undoImport,
   updateImportRow,
-  type ImportPatch,
+  type ImportChoice,
+  type ImportEdit,
   type ImportRow,
   type MenuImport,
-} from "@/lib/ai";
-import { parsePoundsToPence } from "@/lib/format";
-import { cloudMessage, useI18n } from "@/lib/i18n";
+} from "@/lib/menu-import";
+import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { isVisitor } from "@/lib/visitor";
 import { Button, Notice, Pill } from "./ui";
 
-type Edit = { nameEn: string; nameZh: string; price: string };
+const FIELD: Record<string, CopyKey> = {
+  price: "importFieldPrice",
+  number: "importFieldNumber",
+  nameEn: "importFieldNameEn",
+  nameZh: "importFieldNameZh",
+  description: "importFieldDescription",
+  category: "importFieldCategory",
+  allergens: "importFieldAllergens",
+  options: "importFieldOptions",
+  setMeal: "importFieldSetMeal",
+  shown: "importFieldShown",
+};
 
-function editOf(row: ImportRow): Edit {
-  return {
-    nameEn: row.nameEn,
-    nameZh: row.nameZh,
-    price: row.pricePence == null ? "" : (row.pricePence / 100).toFixed(2),
-  };
-}
+const STATE: Record<ImportRow["matchState"], { copy: CopyKey; tone: "quiet" | "strong" | "accent" }> = {
+  new: { copy: "importNew", tone: "strong" },
+  changed: { copy: "importChanged", tone: "accent" },
+  same: { copy: "importSame", tone: "quiet" },
+};
 
-/** What the owner changed on one line, or null when nothing changed. Prices are pence. */
-function patchOf(row: ImportRow, edit: Edit): ImportPatch | null {
-  const patch: ImportPatch = {};
-  const nameEn = edit.nameEn.trim();
-  const nameZh = edit.nameZh.trim();
-  if (nameEn && nameEn !== row.nameEn) patch.nameEn = nameEn;
-  if (nameZh && nameZh !== row.nameZh) patch.nameZh = nameZh;
-  const pence = edit.price.trim() ? parsePoundsToPence(edit.price) : null;
-  if (pence != null && pence !== row.pricePence) patch.pricePence = pence;
-  return Object.keys(patch).length ? patch : null;
-}
+const fill = (copy: string, values: Record<string, string | number>) =>
+  Object.entries(values).reduce((text, [key, value]) => text.replaceAll(`{${key}}`, String(value)), copy);
 
 /**
- * Menu, imported draft (DAN-140): the newest menu draft the assistant saved
- * in the Dan cloud. The owner fixes a line, adds the prices that were not
- * printed, then publishes it in the cloud, or discards it. A line the
- * assistant was unsure of is marked. Publishing is refused while a price is
- * blank: Dan never guesses one. Hidden when no draft is waiting.
+ * Menu, the import review (DAN-140, DAN-144): the newest menu draft, matched
+ * against the menu. Each line says whether publishing adds a dish, changes
+ * one (and what changes), or leaves it the same. The owner fixes a line,
+ * fills in missing prices, ticks dishes not in the import to hide, then
+ * publishes, which merges the draft in. The latest published import can be
+ * undone once. Customers see nothing until the owner publishes.
  */
-export function ImportedDraftReview() {
-  const { t } = useI18n();
+export function ImportedDraftReview({ notice }: { notice?: string | null }) {
+  const { t, locale } = useI18n();
   const shop = useShop();
   const session = shop.persisted.session;
   const visitor = isVisitor(session);
   const cloudUrl = session?.serverUrl ?? "";
   const token = session?.token ?? "";
   const [draft, setDraft] = useState<MenuImport | null>(null);
-  const [edits, setEdits] = useState<Record<string, Edit>>({});
-  const [busy, setBusy] = useState<"" | "publish" | "discard">("");
+  const [undoable, setUndoable] = useState<MenuImport | null>(null);
+  const [edits, setEdits] = useState<Record<string, ImportEdit>>({});
+  const [busy, setBusy] = useState<"" | "publish" | "discard" | "hide" | "undo">("");
+  const [asking, setAsking] = useState(false);
   const [note, setNote] = useState<{ tone: "ok" | "problem"; text: string } | null>(null);
   const [changed, setChanged] = useState(0);
 
-  // The chat says when it saved a new draft.
+  // The chat and the Import button say when they saved a new draft.
   useEffect(() => subscribeImports(() => setChanged((count) => count + 1)), []);
 
   useEffect(() => {
     if (visitor || !cloudUrl || !token) return;
     let current = true;
-    loadDraftImport(cloudUrl, token)
-      .then((found) => {
+    loadImports(cloudUrl, token)
+      .then((list) => {
         if (!current) return;
-        setDraft(found === "unsupported" ? null : found);
+        const now = importsNow(list === "unsupported" ? [] : list);
+        setDraft(now.draft);
+        setUndoable(now.undoable);
         setEdits({});
       })
       .catch(() => {
@@ -81,25 +95,86 @@ export function ImportedDraftReview() {
   }, [visitor, cloudUrl, token, changed]);
 
   if (visitor) return null;
+
+  const message = note ?? (notice ? { tone: "ok" as const, text: notice } : null);
+  const shownNote = message ? (
+    <Notice tone={message.tone} className="mb-6 max-w-list" data-testid="imported-draft-note">
+      {message.text}
+    </Notice>
+  ) : null;
+
+  const undo = async () => {
+    if (!undoable) return;
+    setNote(null);
+    setBusy("undo");
+    try {
+      await shop.editMenu(() => undoImport(cloudUrl, token, undoable.id));
+      setUndoable(null);
+      setAsking(false);
+      setNote({ tone: "ok", text: t("importUndone") });
+    } catch (error) {
+      setNote({ tone: "problem", text: cloudMessage(error, t) });
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const undoPanel = undoable ? (
+    <section className="mb-6 max-w-list rounded-panel border border-rule bg-paper-raised p-4" data-testid="import-undo">
+      <h2 className="type-sub">{t("importUndoTitle")}</h2>
+      <p className="mt-1 type-hint text-ink-soft">
+        {undoable.sourceName ? `${fill(t("importFromSource"), { name: undoable.sourceName })}. ` : ""}
+        {fill(t("importUndoLede"), { when: undoable.publishedAt ? formatStamp(new Date(undoable.publishedAt)) : "" })}
+      </p>
+      {undoable.undo?.editedSince.length ? (
+        <p className="mt-2 type-hint text-accent-ink" data-testid="import-undo-edited">
+          {fill(t("importUndoEdited"), { names: undoable.undo.editedSince.join(", ") })}
+        </p>
+      ) : null}
+      {asking ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <p className="type-hint">{t("importUndoSure")}</p>
+          <Button type="button" disabled={busy !== ""} onClick={() => void undo()} data-testid="import-undo-yes">
+            {busy === "undo" ? t("importUndoing") : t("importUndoYes")}
+          </Button>
+          <Button type="button" variant="ghost" disabled={busy !== ""} onClick={() => setAsking(false)}>
+            {t("importUndoKeep")}
+          </Button>
+        </div>
+      ) : (
+        <Button type="button" variant="line" className="mt-3" disabled={busy !== ""} onClick={() => setAsking(true)} data-testid="import-undo-open">
+          {t("importUndo")}
+        </Button>
+      )}
+    </section>
+  ) : null;
+
   if (!draft) {
-    return note ? (
-      <Notice tone={note.tone} className="mb-6 max-w-list" data-testid="imported-draft-note">
-        {note.text}
-      </Notice>
-    ) : null;
+    return (
+      <>
+        {shownNote}
+        {undoPanel}
+      </>
+    );
   }
 
   const editFor = (row: ImportRow) => edits[row.id] ?? editOf(row);
-  const priceOf = (row: ImportRow) => {
-    const typed = editFor(row).price.trim();
-    return typed ? parsePoundsToPence(typed) : null;
-  };
-  const setField = (row: ImportRow, field: keyof Edit, value: string) =>
+  const setField = (row: ImportRow, field: "number" | "nameEn" | "nameZh" | "price", value: string) =>
     setEdits((current) => ({ ...current, [row.id]: { ...(current[row.id] ?? editOf(row)), [field]: value } }));
+  const setSize = (row: ImportRow, index: number, value: string) =>
+    setEdits((current) => {
+      const edit = current[row.id] ?? editOf(row);
+      const sizes = edit.sizes.slice();
+      sizes[index] = value;
+      return { ...current, [row.id]: { ...edit, sizes } };
+    });
+  const counts = importCounts(draft);
+  const allergenNames = (names: string[]) => labels(names.map((name) => refOf(ALLERGENS_GROUP, name)), [allergensGroup(true)], locale).join(", ");
+  const choiceName = (choice: ImportChoice) => primaryName(choice.nameEn, choice.nameZh, locale);
 
   const publish = async () => {
     setNote(null);
-    if (draft.items.some((row) => priceOf(row) == null)) {
+    if (draft.items.some((row) => blankPrice(row, editFor(row)))) {
       setNote({ tone: "problem", text: t("aiImportLeft") });
       return;
     }
@@ -113,8 +188,9 @@ export function ImportedDraftReview() {
       }
       setDraft(latest);
       setEdits({});
-      await shop.editMenu(() => publishImport(cloudUrl, token, draft.id));
+      const published = await shop.editMenu(() => publishImport(cloudUrl, token, draft.id));
       setDraft(null);
+      setUndoable(published.undo?.available ? published : null);
       setNote({ tone: "ok", text: t("aiImportPublished") });
     } catch (error) {
       setNote({ tone: "problem", text: cloudMessage(error, t) });
@@ -138,77 +214,193 @@ export function ImportedDraftReview() {
     }
   };
 
-  return (
-    <section className="mb-6 max-w-list rounded-panel border border-rule bg-paper-raised p-4" data-testid="imported-draft">
-      <h2 className="type-section">{t("aiImportTitle")}</h2>
-      <p className="mt-1 type-hint text-ink-soft">{t("aiImportLede")}</p>
-      <ul className="mt-3 divide-y divide-rule border-y border-rule">
-        {draft.items.map((row) => {
-          const edit = editFor(row);
-          const low = lowConfidence(row.confidence);
-          const missing = priceOf(row) == null;
-          const category = [row.categoryEn, row.categoryZh].filter((name, index, all) => name && all.indexOf(name) === index).join(" · ");
-          return (
-            <li
-              key={row.id}
-              className="grid gap-2 py-3 sm:grid-cols-[1fr_1fr_7rem] sm:items-end"
-              data-testid="imported-draft-row"
-              data-low={low ? "true" : "false"}
-              data-missing-price={missing ? "true" : "false"}
-            >
-              <p className="flex flex-wrap items-center gap-2 type-hint text-ink-soft sm:col-span-3">
-                <span>
-                  {row.number != null ? `${row.number}. ` : ""}
-                  {category}
-                </span>
-                {low ? <Pill tone="accent">{t("aiImportLow")}</Pill> : null}
-                {missing ? <Pill tone="strong">{t("aiImportNoPrice")}</Pill> : null}
-              </p>
-              <label className="grid gap-1">
-                <span className="type-label text-ink-soft">{t("aiImportNameEn")}</span>
-                <input
-                  value={edit.nameEn}
-                  onChange={(event) => setField(row, "nameEn", event.target.value)}
-                  className="field"
-                  data-testid="imported-draft-name-en"
-                />
-              </label>
-              <label className="grid gap-1">
-                <span className="type-label text-ink-soft">{t("aiImportNameZh")}</span>
-                <input
-                  value={edit.nameZh}
-                  onChange={(event) => setField(row, "nameZh", event.target.value)}
-                  className="field font-zh"
-                  data-testid="imported-draft-name-zh"
-                />
-              </label>
-              <label className="grid gap-1">
-                <span className="type-label text-ink-soft">{t("aiImportPrice")}</span>
+  const toggleHide = async (itemId: string, hide: boolean) => {
+    const before = draft.notInImport;
+    const ticked = before.map((left) => (left.itemId === itemId ? { ...left, hide } : left));
+    const ids = ticked.filter((left) => left.hide).map((left) => left.itemId);
+    setNote(null);
+    setBusy("hide");
+    // The tick shows at once; it goes back if the cloud refuses.
+    setDraft((current) => (current ? { ...current, notInImport: ticked } : current));
+    try {
+      const next = await setImportHidden(cloudUrl, token, draft.id, ids);
+      setDraft((current) => (current ? { ...current, notInImport: next.notInImport } : current));
+    } catch (error) {
+      setDraft((current) => (current ? { ...current, notInImport: before } : current));
+      setNote({ tone: "problem", text: cloudMessage(error, t) });
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const line = (row: ImportRow) => {
+    const edit = editFor(row);
+    const low = lowConfidence(row.confidence);
+    const missing = blankPrice(row, edit);
+    const state = STATE[row.matchState];
+    const category = [row.categoryEn, row.categoryZh].filter((name, index, all) => name && all.indexOf(name) === index).join(" · ");
+    return (
+      <li
+        key={row.id}
+        className="grid gap-2 py-3 sm:grid-cols-[4.5rem_1fr_1fr_7rem] sm:items-end"
+        data-testid="imported-draft-row"
+        data-number={row.number ?? ""}
+        data-state={row.matchState}
+        data-low={low ? "true" : "false"}
+        data-missing-price={missing ? "true" : "false"}
+      >
+        <p className="flex flex-wrap items-center gap-2 type-hint text-ink-soft sm:col-span-4">
+          <Pill tone={state.tone} data-testid="imported-draft-state">
+            {t(state.copy)}
+          </Pill>
+          <span>{category}</span>
+          {row.matchState !== "new" && row.matchNameEn && row.matchNameEn !== row.nameEn ? (
+            <span>{fill(t("importMatches"), { name: `${row.matchNumber ?? ""} ${row.matchNameEn}`.trim() })}</span>
+          ) : null}
+          {row.includes.length ? <Pill>{t("importSet")}</Pill> : null}
+          {low ? <Pill tone="accent">{t("aiImportLow")}</Pill> : null}
+          {missing ? <Pill tone="strong">{t("aiImportNoPrice")}</Pill> : null}
+          {row.allergens.length ? <Pill tone="accent">{t("importCheckAllergens")}</Pill> : null}
+        </p>
+        <label className="grid gap-1">
+          <span className="type-label text-ink-soft">{t("importNumber")}</span>
+          <input
+            inputMode="numeric"
+            value={edit.number}
+            onChange={(event) => setField(row, "number", event.target.value)}
+            className="field tabular-nums"
+            data-testid="imported-draft-number"
+          />
+        </label>
+        <label className="grid gap-1">
+          <span className="type-label text-ink-soft">{t("aiImportNameEn")}</span>
+          <input value={edit.nameEn} onChange={(event) => setField(row, "nameEn", event.target.value)} className="field" data-testid="imported-draft-name-en" />
+        </label>
+        <label className="grid gap-1">
+          <span className="type-label text-ink-soft">{t("aiImportNameZh")}</span>
+          <input
+            value={edit.nameZh}
+            onChange={(event) => setField(row, "nameZh", event.target.value)}
+            className="field font-zh"
+            data-testid="imported-draft-name-zh"
+          />
+        </label>
+        {row.sizes.length === 0 ? (
+          <label className="grid gap-1">
+            <span className="type-label text-ink-soft">{t("aiImportPrice")}</span>
+            <input
+              inputMode="decimal"
+              value={edit.price}
+              onChange={(event) => setField(row, "price", event.target.value)}
+              className="field tabular-nums"
+              data-testid="imported-draft-price"
+            />
+          </label>
+        ) : (
+          <div className="hidden sm:block" />
+        )}
+        {row.sizes.length > 0 ? (
+          <fieldset className="flex flex-wrap gap-3 sm:col-span-4" data-testid="imported-draft-sizes">
+            <legend className="mb-1 type-label text-ink-soft">{t("importSizes")}</legend>
+            {row.sizes.map((size, index) => (
+              <label key={`${size.nameEn}-${index}`} className="grid w-32 gap-1">
+                <span className="type-hint text-ink-soft">{choiceName(size)} (£)</span>
                 <input
                   inputMode="decimal"
-                  value={edit.price}
-                  onChange={(event) => setField(row, "price", event.target.value)}
+                  value={edit.sizes[index] ?? ""}
+                  onChange={(event) => setSize(row, index, event.target.value)}
                   className="field tabular-nums"
-                  data-testid="imported-draft-price"
+                  data-testid="imported-draft-size-price"
                 />
               </label>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <Button type="button" disabled={busy !== ""} onClick={() => void publish()} data-testid="imported-draft-publish">
-          {busy === "publish" ? t("aiImportPublishing") : t("aiImportPublish")}
-        </Button>
-        <Button type="button" variant="ghost" disabled={busy !== ""} onClick={() => void discard()} data-testid="imported-draft-discard">
-          {busy === "discard" ? t("aiImportDiscarding") : t("aiImportDiscard")}
-        </Button>
-        {note ? (
-          <p className={`type-hint ${note.tone === "problem" ? "text-accent-ink" : ""}`} role="status" data-testid="imported-draft-note">
-            {note.text}
-          </p>
+            ))}
+          </fieldset>
         ) : null}
-      </div>
-    </section>
+        {row.extras.length || row.includes.length || row.allergens.length || row.changes.length ? (
+          <div className="grid gap-1 type-hint text-ink-soft sm:col-span-4">
+            {row.extras.length ? (
+              <p data-testid="imported-draft-extras">
+                {t("importExtras")}: {row.extras.map((extra) => `${choiceName(extra)} +${formatPence(extra.pricePence ?? 0)}`).join(", ")}
+              </p>
+            ) : null}
+            {row.includes.length ? (
+              <p data-testid="imported-draft-set">{fill(t("importSetHas"), { parts: row.includes.map((part) => `${part.qty} × ${part.number}`).join(", ") })}</p>
+            ) : null}
+            {row.allergens.length ? <p data-testid="imported-draft-allergens">{fill(t("importAllergens"), { names: allergenNames(row.allergens) })}</p> : null}
+            {row.matchState === "changed" && row.changes.length ? (
+              <ul className="grid gap-0.5" data-testid="imported-draft-changes">
+                {row.changes.map((change) => (
+                  <li key={change.field} data-field={change.field}>
+                    <span className="text-ink">{FIELD[change.field] ? t(FIELD[change.field]) : change.field}</span>: {change.before || "–"} → {change.after || "–"}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+      </li>
+    );
+  };
+
+  const fresh = draft.items.filter((row) => row.matchState !== "same");
+  const same = draft.items.filter((row) => row.matchState === "same");
+  return (
+    <>
+      {shownNote}
+      <section className="mb-6 max-w-list rounded-panel border border-rule bg-paper-raised p-4" data-testid="imported-draft">
+        <h2 className="type-section">{t("aiImportTitle")}</h2>
+        <p className="mt-1 type-hint text-ink-soft">
+          {draft.sourceName ? `${fill(t("importFromSource"), { name: draft.sourceName })}. ` : ""}
+          {t("aiImportLede")}
+        </p>
+        <p className="mt-2 type-hint" data-testid="imported-draft-summary">
+          {fill(t("importSummary"), counts)}
+          {counts.hidden ? ` · ${fill(t("importWillHide"), { count: counts.hidden })}` : ""}
+        </p>
+        {fresh.length ? <ul className="mt-3 divide-y divide-rule border-y border-rule">{fresh.map(line)}</ul> : null}
+        {same.length ? (
+          <details className="mt-3" data-testid="imported-draft-same">
+            <summary className="min-h-control cursor-pointer py-2 type-hint text-ink-soft">{fill(t("importSameLines"), { count: same.length })}</summary>
+            <ul className="divide-y divide-rule border-y border-rule">{same.map(line)}</ul>
+          </details>
+        ) : null}
+        {draft.notInImport.length ? (
+          <details className="mt-3" data-testid="imported-draft-left">
+            <summary className="min-h-control cursor-pointer py-2 type-sub">
+              {t("importLeftTitle")} ({draft.notInImport.length})
+            </summary>
+            <p className="type-hint text-ink-soft">{t("importLeftLede")}</p>
+            <ul className="mt-2 divide-y divide-rule border-y border-rule">
+              {draft.notInImport.map((left) => (
+                <li key={left.itemId} className="flex min-h-control items-center gap-3 py-1" data-testid="imported-draft-left-row" data-number={left.number}>
+                  <label className="flex flex-1 cursor-pointer items-center gap-3">
+                    <input
+                      type="checkbox"
+                      checked={left.hide}
+                      disabled={busy !== ""}
+                      onChange={(event) => void toggleHide(left.itemId, event.target.checked)}
+                      className="size-5 accent-accent"
+                      data-testid="imported-draft-hide"
+                    />
+                    <span className="w-10 shrink-0 tabular-nums text-accent-ink">{left.number}</span>
+                    <span className="min-w-0 flex-1">{primaryName(left.nameEn, left.nameZh, locale)}</span>
+                    <span className="type-hint text-ink-soft">{t("importLeftHide")}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Button type="button" disabled={busy !== ""} onClick={() => void publish()} data-testid="imported-draft-publish">
+            {busy === "publish" ? t("aiImportPublishing") : t("aiImportPublish")}
+          </Button>
+          <Button type="button" variant="ghost" disabled={busy !== ""} onClick={() => void discard()} data-testid="imported-draft-discard">
+            {busy === "discard" ? t("aiImportDiscarding") : t("aiImportDiscard")}
+          </Button>
+        </div>
+      </section>
+      {undoPanel}
+    </>
   );
 }

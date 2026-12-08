@@ -145,7 +145,7 @@ test("the owner's own key runs the shop assistant: sold out on Confirm, a cancel
   await expect(noodles).toHaveAttribute("data-missing-price", "true");
   await shot(page, "ai-import-review");
   await draft.getByTestId("imported-draft-publish").click();
-  await expect(draft.getByTestId("imported-draft-note")).toContainText("Add a price");
+  await expect(page.getByTestId("imported-draft-note")).toContainText("Add a price");
   await noodles.getByTestId("imported-draft-price").fill("6.80");
   await draft.getByTestId("imported-draft-publish").click();
   await expect(page.getByTestId("imported-draft-note")).toContainText("Published");

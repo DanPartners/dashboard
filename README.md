@@ -113,7 +113,7 @@ Prices are integer pence. Times are ISO-8601. The sales day and week are calenda
 
 ### The e2e suites
 
-The Playwright suites in `e2e/` are 57 tests in 27 files against a local Dan cloud, plus the 5 in `e2e/ai-assistant.spec.ts`, which stands in for the shop and does not need a cloud. Since DAN-111 there is no demo in the browser to test on. A test that lacks what it needs skips itself and says why, so `npx playwright test` with nothing set runs only the assistant screens. On 3 Dec 2026 (DAN-111) all 48 cloud tests passed against a local Dan cloud, in 5 minutes.
+The Playwright suites in `e2e/` are 59 tests in 28 files against a local Dan cloud, plus the 5 in `e2e/ai-assistant.spec.ts`, which stands in for the shop and does not need a cloud. Since DAN-111 there is no demo in the browser to test on. A test that lacks what it needs skips itself and says why, so `npx playwright test` with nothing set runs only the assistant screens. On 3 Dec 2026 (DAN-111) all 48 cloud tests passed against a local Dan cloud, in 5 minutes.
 
 | Group | Needs | Tests |
 |---|---|---|
@@ -162,6 +162,7 @@ Things to know when running them:
 - `e2e/shots.spec.ts` and the first test in `e2e/options.spec.ts` write the pictures in `docs/screenshots/` each time they run: the owner's screens on a shop of their own named Golden Dragon, with that demo's whole menu (`goldenDragonMenu` in `e2e/cloud-shop.ts`), and the demo picker and a visitor's board on the cloud's demo shops. The spec turns on reduced motion and waits until nothing is moving before each picture, so no screen is caught mid-fade; the two boards (`visitor.png`, `orders.png`) are taken at 1536px wide, where To pay and Paid sit side by side and every order is in view (DAN-121). Keep the new pictures only when a screen has changed.
 - `e2e/printing.spec.ts` stands in for the print dialog, which a test cannot drive: each page's `window.print` writes down the ticket that was on the paper.
 - `e2e/ai-assistant-live.spec.ts` (DAN-140) stands in for the AI provider with [`e2e/stand-ins/fake-ai.mjs`](e2e/stand-ins/fake-ai.mjs) (`node e2e/stand-ins/fake-ai.mjs 9140`), in OpenAI's format. No model runs and no key leaves the machine. On a Dan Pro shop, the owner is refused a save with no model, tests a typed key and model (the stand-in sees both), saves them, marks a dish sold out from the chat and sees it on the ordering site, is refused a refund, finds the chat in the activity log, and imports a menu file as a draft, which is refused until the missing price is added, then published to the menu and the ordering site. It needs a debug build of the cloud started with `DAN_SECRETS_KEY` (any age key made for the run) and `DAN_AI_TEST_BASE_URL=http://127.0.0.1:9140` (a release build ignores it), and `DAN_E2E_FAKE_AI=http://127.0.0.1:9140` here; without them, it is skipped. With `DAN_SHOTS=1` it writes `ai-settings.png`, `ai-chat.png` and `ai-import-review.png` in `docs/screenshots/`, and `e2e/ai-assistant.spec.ts` writes `ai-settings-google-desktop.png` there (its other pictures too).
+- `e2e/menu-import.spec.ts` (DAN-144): on Dan Basic, reading with AI is locked with Dan's sentence and a CSV is not. The CSV becomes a draft matched against the menu (2 new, 1 changed with its old and new price, 1 the same, a set and its printed allergens); item 42, not in the file, is ticked to hide; nothing reaches the ordering site until Publish, which merges the draft in; Undo puts the menu back, and the activity log says how each step was done. The second test makes the shop Dan Pro, saves the owner's key, and has the stand-in AI read a photo into a draft with a missing price, a line to check, sizes, an extra and a set; Publish waits for the owner's price. The second test needs the same cloud and `DAN_E2E_FAKE_AI` as `ai-assistant-live`. With `DAN_SHOTS=1` it writes `menu-import-csv.png`, `menu-import-review.png`, `menu-import-undo.png` and `menu-import-ai-review.png` in `docs/screenshots/`.
 - `e2e/printers.spec.ts` stands in for a Star printer (DAN-129): its own calls to the address Settings, Printers shows, as CloudPRNT makes them. Nothing is bought.
 - `e2e/floor-plan.spec.ts` (DAN-81): no Floor plan in the menu until table service is on; the owner adds two areas and their tables (one already there is said); orders at two tables, one not on the plan and one to collect show live, with the tabs' counts, the collection orders and the live bar; a table selected greys out the rest and shows its orders, and a tap elsewhere lets go; its bill prints on this device and is sent to a kitchen printer; Mark paid; Move to a free table; served and paid, a table is free by itself; a second device follows the plan; a busy table keeps its name; a free table's New order opens to eat in at it.
 
@@ -218,6 +219,7 @@ Two Pro features are built: the shop's own address, its subdomain and its own do
 | A lower card fee | Settings, Subscription, under "Your plan" |
 | Your own address (built) | Settings, Domain: the subdomain and the shop's own domains |
 | AI assistant (built) | A button on every page, and Settings, AI assistant |
+| Reading a menu with AI (built) | Menu, Import a menu: a photo, a PDF, a link or pasted text. A CSV works on every plan |
 
 A tap on one says "Part of Dan Pro. Coming soon." on Basic, and "Included in your plan. Coming soon." on Pro. Settings, Subscription names the plan. No price is shown: Pro's is undecided.
 
@@ -233,9 +235,32 @@ The key and the model are the owner's (RK, 7 Dec 2026, DAN-140). Dan pays for no
 
 ![Google chosen: the free tier warning, and a save refused with no model id](docs/screenshots/ai-settings-google-desktop.png)
 
-The Menu page then shows **Imported draft**, the newest draft the cloud holds. A line the assistant was less than 70% sure of says **Check this**, and a line with no price says so; Dan never guesses a price. The owner fixes names and prices on the page. **Publish** is refused while any price is blank; otherwise it saves the owner's fixes on the draft (`updateMenuImportItem`), then asks the cloud to publish it (`publishMenuImport`), which adds the lines to the menu once. **Discard** drops the draft (`discardMenuImport`). Nothing reaches the menu or the ordering site until the owner publishes.
+**Import a menu** (DAN-144; [`src/components/menu-import-dialog.tsx`](src/components/menu-import-dialog.tsx), [`src/components/imported-drafts.tsx`](src/components/imported-drafts.tsx), [`src/lib/menu-import.ts`](src/lib/menu-import.ts)). A button in the Menu page's tools opens it, for the owner only. There are four ways in (RK, 7 Dec 2026):
 
-![Imported menu draft: a line to check and a missing price, before Publish](docs/screenshots/ai-import-review.png)
+| From | Plan | What happens |
+|---|---|---|
+| Photo or PDF | Dan Pro | Up to 4 files, each up to 3.5 MB, read by the owner's own AI (`importMenu`) |
+| Web page | Dan Pro | The cloud fetches the page's text only, and the owner's AI reads it. A page that will not open is not worked around: save it as a PDF or a screenshot instead |
+| Text | Dan Pro | Pasted menu text, read by the owner's AI |
+| CSV file | Every plan | Dan's menu columns, up to 1 MB, read with no AI (`importMenuCsv`) |
+
+On Dan Basic the three AI ways show a lock and "Part of Dan Pro. Ask Dan to move your shop to Pro.", and the dialog opens on the CSV. Dan pays for no AI: reading uses the key and model the owner saved in Settings, AI assistant. Either way the result is a draft in the Dan cloud, and the Menu page shows it as **Imported menu draft**, the newest draft the cloud holds.
+
+![Import a menu on Dan Basic: a CSV chosen, the AI ways locked](docs/screenshots/menu-import-csv.png)
+
+The draft is matched against the menu, by number and then by name: each line is **New**, **Changed** (with what changed, "Price: £3.90 → £4.20") or **Same as menu** (folded away). A line the AI was less than 70% sure of says **Check this**, and a line with no price says **No price**; Dan never guesses a price. Sizes, extras, a set meal's contents ("Has 1 × 81, 1 × 300") and the allergens printed on the menu are shown; a line with printed allergens says **Check allergens**, and Dan adds no allergen the menu did not print. Chinese is never translated. The owner fixes numbers, names and prices on the page. Items on the menu but not in the import stay; the owner can tick any to hide when the draft is published (`setMenuImportHidden`). Hidden items are kept, not deleted.
+
+![The draft matched against the menu: new, changed and the same, and an item ticked to hide](docs/screenshots/menu-import-review.png)
+
+![Dan Pro: a photo read by the owner's AI, with a missing price, a line to check, sizes, an extra and a set](docs/screenshots/menu-import-ai-review.png)
+
+**Publish** is refused while any price is blank. Otherwise it saves the owner's fixes on the draft (`updateMenuImportItem`), then asks the cloud to publish it (`publishMenuImport`): new items are added, changed ones updated in place, ticked ones hidden. **Discard draft** drops it (`discardMenuImport`). Nothing reaches the menu or the ordering site until the owner publishes. After that, **Last import** offers **Undo last import** for the newest published import, once (`undoMenuImport`): it takes off the items it added, puts changed items back and shows hidden ones again, and names any item changed by hand since, which it puts back too. Every step goes in the shop's Activity, with how the draft was made: Import with AI, a CSV, the assistant's chat, a connected app, or Dan.
+
+![Undo the last import: the menu goes back to how it was](docs/screenshots/menu-import-undo.png)
+
+A draft the assistant saved from the chat shows the same way.
+
+![Imported menu draft from the chat: a line to check and a missing price, before Publish](docs/screenshots/ai-import-review.png)
 
 The chat is a subscription on the shop's live channel (`aiChat`); a held change's action carries `pendingId`, which the card passes to `confirmAiChange` or `cancelAiChange`. Settings calls `aiSettings`, `setAiKey`, `clearAiKey`, `testAiKey`, `mcpConnections` and `revokeMcpConnection`; the draft, `menuImports` and the three calls above. The MCP address is `https://<cloud host>/mcp/shop`. A cloud that does not know `aiSettings` yet leaves the button and the settings row hidden, so nothing else changes. `NEXT_PUBLIC_DAN_AI_MOCK=1`, or `sessionStorage` `dan.ai.mock` outside a production build, answers in the browser for review. Do not set the variable on the live dashboard. `e2e/ai-assistant.spec.ts` runs this way and does not need a Dan cloud; `e2e/ai-assistant-live.spec.ts` runs the same screens against a local Dan cloud (see [The e2e suites](#the-e2e-suites)).
 

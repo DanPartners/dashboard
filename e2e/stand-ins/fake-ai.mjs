@@ -13,6 +13,11 @@
 //   a file attached, or "import"
 //                             calls import_menu_draft: two dishes, one with
 //                             no price and a low confidence
+//   the Import button's prompt (Menu, Import a menu)
+//                             calls import_menu_draft with a fuller menu: 81
+//                             at a new price, a new squid dish with no price
+//                             and molluscs, a curry in two sizes with an
+//                             extra, and a set of 81 and the squid
 //   anything else             a short answer, no tool
 //
 // After a tool has run, it answers in one line from the tool's result. A
@@ -43,6 +48,7 @@ function answer(body) {
   const system = textOf(messages.find((message) => message.role === "system")?.content);
   const final = messages[messages.length - 1] ?? {};
   if (system.includes("Reply with ok.")) return { content: "ok" };
+  const importing = system.startsWith("You read menus for");
   if (final.role === "tool") {
     let result = {};
     try {
@@ -59,6 +65,36 @@ function answer(body) {
   }
   const text = textOf(final.content);
   const attached = Array.isArray(final.content) && final.content.length > 1;
+  if (importing && final.role === "user") {
+    return {
+      tool_calls: [
+        call("import_menu_draft", {
+          categories: [
+            { nameEn: "Rice", nameZh: "飯", items: [{ number: 81, nameEn: "Egg fried rice", nameZh: "蛋炒飯", pricePence: 420, confidence: 0.95 }] },
+            {
+              nameEn: "Chef's specials",
+              nameZh: "廚師推介",
+              items: [
+                { number: 300, nameEn: "Salt and pepper squid", nameZh: "椒鹽魷魚", pricePence: null, confidence: 0.5, allergens: ["molluscs"] },
+                {
+                  number: 301,
+                  nameEn: "Chicken curry",
+                  nameZh: "咖喱雞",
+                  confidence: 0.9,
+                  sizes: [
+                    { nameEn: "Small", nameZh: "細", pricePence: 450 },
+                    { nameEn: "Large", nameZh: "大", pricePence: 650 },
+                  ],
+                  extras: [{ nameEn: "Fried egg", nameZh: "煎蛋", pricePence: 100 }],
+                },
+                { number: 302, nameEn: "Squid set", nameZh: "魷魚套餐", pricePence: 990, confidence: 0.9, includes: [{ number: 81, qty: 1 }, { number: 300, qty: 1 }] },
+              ],
+            },
+          ],
+        }),
+      ],
+    };
+  }
   if (attached || /import/i.test(text)) {
     return {
       tool_calls: [

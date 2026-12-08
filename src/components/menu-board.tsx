@@ -16,6 +16,7 @@ import { DishPhoto } from "./dish-photo";
 import { fromOptionRows, OptionsEditor, toOptionRows, type GroupRow } from "./options-editor";
 import { Button, Dialog, IconButton, PageTitle, Pill, Segment, Segmented, Toggle } from "./ui";
 import { ImportedDraftReview } from "./imported-drafts";
+import { MenuImportDialog } from "./menu-import-dialog";
 import { ProFeatureCard } from "./pro-feature";
 import { ReadOnly, useVisitor, VisitorNote } from "./visitor-view";
 
@@ -31,6 +32,8 @@ export function MenuBoard() {
   const [editing, setEditing] = useState<MenuItem | null>(null);
   const [adding, setAdding] = useState(false);
   const [arranging, setArranging] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importNote, setImportNote] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // A demo's visitor looks at the menu: changing it is the owner's (DAN-111).
   const visitor = useVisitor();
@@ -51,7 +54,7 @@ export function MenuBoard() {
           {withCount(t(drafts === 1 ? "menuDraftsNoticeOne" : "menuDraftsNotice"), drafts)}
         </p>
       ) : null}
-      {visitor ? null : <ImportedDraftReview />}
+      {visitor ? null : <ImportedDraftReview notice={importNote} />}
       {visitor ? null : (
         <div className="mb-4 flex flex-wrap gap-2" data-testid="menu-tools">
           {categories.length > 0 ? (
@@ -62,7 +65,28 @@ export function MenuBoard() {
           <Button type="button" variant="line" onClick={() => setArranging(true)}>
             {categories.length > 0 ? t("menuEditCategories") : t("menuAddCategory")}
           </Button>
+          <Button
+            type="button"
+            variant="line"
+            onClick={() => {
+              setImportNote(null);
+              setImporting(true);
+            }}
+            data-testid="menu-import-open"
+          >
+            {t("importButton")}
+          </Button>
         </div>
+      )}
+      {visitor ? null : (
+        <MenuImportDialog
+          open={importing}
+          onClose={() => setImporting(false)}
+          onSaved={() => {
+            setImporting(false);
+            setImportNote(t("importReady"));
+          }}
+        />
       )}
       {notice ? (
         <p className="mb-4 type-hint text-accent-ink" role="status" data-testid="menu-notice">
