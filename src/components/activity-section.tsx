@@ -95,6 +95,11 @@ const ACTIONS: Record<string, CopyKey> = {
   kitchen_station_changed: "actKitchenStationChanged",
   kitchen_station_removed: "actKitchenStationRemoved",
   kitchen_delay: "actKitchenDelay",
+  menu_languages: "actMenuLanguages",
+  menu_names_translated: "actMenuNamesTranslated",
+  menu_name_changed: "actMenuNameChanged",
+  menu_names_published: "actMenuNamesPublished",
+  menu_names_discarded: "actMenuNamesDiscarded",
 };
 
 /**

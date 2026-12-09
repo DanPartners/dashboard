@@ -6,7 +6,8 @@
  * Basic, and "Coming soon" either way. The first built is the shop's own
  * address (RK, 3 Dec 2026, DAN-121), locked on Basic in Settings, Domain.
  * Stock counts (DAN-138) are locked on Basic in the item editor; kitchen
- * screens (DAN-133) in Settings, Kitchen screens, with no Kitchen page.
+ * screens (DAN-133) in Settings, Kitchen screens, with no Kitchen page;
+ * menu languages (DAN-137) in Menu, Languages.
  */
 
 export type Plan = "BASIC" | "PRO";
@@ -25,6 +26,7 @@ export const PRO_FEATURES = [
   "STOCK_COUNTS",
   "TABLE_CALLS",
   "KITCHEN_SCREENS",
+  "MENU_LANGUAGES",
 ] as const;
 export type ProFeature = (typeof PRO_FEATURES)[number];
 

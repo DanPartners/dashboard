@@ -32,4 +32,14 @@ describe("detailWords", () => {
     expect(detailWords("order_moved", "Ready", en)).toBe("Ready");
     expect(detailWords("table_opening", "guest", en)).toBe(en("actOpeningGuest"));
   });
+
+  it("names the menu languages in the page's language (DAN-137)", () => {
+    expect(detailWords("menu_languages", "zh_hans,ja", en)).toBe("Simplified Chinese, Japanese");
+    expect(detailWords("menu_languages", "none", en)).toBe("None");
+    expect(detailWords("menu_names_translated", "ja: 12", en)).toBe("Japanese: 12");
+    expect(detailWords("menu_names_published", "fr: 3", zh)).toBe(`${zh("langFr")}: 3`);
+    // A name changed: the language, then the name as typed.
+    expect(detailWords("menu_name_changed", "ja Egg fried rice: 卵チャーハン", en)).toBe("Japanese Egg fried rice: 卵チャーハン");
+    expect(detailWords("menu_name_changed", "something else", en)).toBe("something else");
+  });
 });

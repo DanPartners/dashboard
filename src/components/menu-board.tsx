@@ -17,6 +17,7 @@ import { fromOptionRows, OptionsEditor, toOptionRows, type GroupRow } from "./op
 import { Button, Dialog, IconButton, PageTitle, Pill, Segment, Segmented, Toggle } from "./ui";
 import { ImportedDraftReview } from "./imported-drafts";
 import { MenuImportDialog } from "./menu-import-dialog";
+import { MenuLanguagesDialog } from "./menu-languages-dialog";
 import { featureState } from "@/lib/plans";
 import { leftOf, readRemaining } from "@/lib/stock";
 import { LockIcon, ProFeatureCard, usePlan } from "./pro-feature";
@@ -40,7 +41,11 @@ export function MenuBoard() {
   // A demo's visitor looks at the menu: changing it is the owner's (DAN-111).
   const visitor = useVisitor();
   // How many are left (DAN-138): Dan Pro's. On Basic a count set earlier is not used, so not shown.
-  const counting = featureState(usePlan(), "STOCK_COUNTS") === "open";
+  const plan = usePlan();
+  const counting = featureState(plan, "STOCK_COUNTS") === "open";
+  // Menu languages (DAN-137): Dan Pro's. On Basic the tool opens locked.
+  const [languages, setLanguages] = useState(false);
+  const languagesLocked = featureState(plan, "MENU_LANGUAGES") !== "open";
   // The chosen category, or the first one if it has gone.
   const active = categories.some((category) => category.id === categoryId) ? categoryId : categories[0]?.id;
   const drafts = countDrafts(items);
@@ -80,8 +85,13 @@ export function MenuBoard() {
           >
             {t("importButton")}
           </Button>
+          <Button type="button" variant="line" onClick={() => setLanguages(true)} data-testid="menu-languages-open">
+            {languagesLocked ? <LockIcon /> : null}
+            {t("langButton")}
+          </Button>
         </div>
       )}
+      {visitor ? null : <MenuLanguagesDialog open={languages} onClose={() => setLanguages(false)} />}
       {visitor ? null : (
         <MenuImportDialog
           open={importing}
