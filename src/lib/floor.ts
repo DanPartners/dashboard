@@ -57,7 +57,23 @@ export type TableNow = {
  * `paying`: its bill was printed, so phones order nothing new until staff
  * reopen it.
  */
-export type TableSessionNow = { id: string; status: "open" | "paying"; openedBy: "guest" | "staff"; openedAt: string; phones: number; calls: TableCallNow[] };
+export type TableSessionNow = {
+  id: string;
+  status: "open" | "paying";
+  openedBy: "guest" | "staff";
+  openedAt: string;
+  phones: number;
+  calls: TableCallNow[];
+  /** A guest paying for the table's cart by card (DAN-146); null otherwise. */
+  cardPayment: TableCardPayment | null;
+};
+
+/**
+ * A guest paying for the table's shared cart by card (RK, 9 Dec 2026,
+ * DAN-146): who (as the table knows them: a first name, or Guest 2), since
+ * when, and until when it holds the cart at the latest.
+ */
+export type TableCardPayment = { by: { number: number; name: string }; since: string; until: string };
 
 /** What a guest can call staff for (DAN-132), in Dan's order. */
 export const TABLE_CALL_KINDS = ["water", "cutlery", "napkins", "come_over", "bill"] as const;
@@ -97,7 +113,7 @@ export const MAX_AREA_CHARS = 24;
 export const CHECK_EVERY_MS = 30_000;
 
 const PLAN = "areas { id name } tables { id name areaId }";
-const NOW = "tableId name busy orderIds totalPence toPayPence since session { id status openedBy openedAt phones calls { id kind at } }";
+const NOW = "tableId name busy orderIds totalPence toPayPence since session { id status openedBy openedAt phones calls { id kind at } cardPayment { by { number name } since until } }";
 const CODE = "tableId code generation issuedAt";
 
 type Cloud = { url: string; token: string };
@@ -260,6 +276,21 @@ export function counts(plan: FloorPlan, now: TableNow[]): { all: number; busy: n
 }
 
 /** Whole minutes since `iso`, never below 0. */
+/**
+ * The card payment a table's guest is making now (DAN-146), or null. Its
+ * `until` is when the cloud lets go of the cart at the latest: past it, the
+ * page stops showing it, even if no word came.
+ */
+export function payingByCard(session: TableSessionNow | null, now: number): TableCardPayment | null {
+  const card = session?.cardPayment ?? null;
+  return card && Date.parse(card.until) > now ? card : null;
+}
+
+/** The guest as the table knows them: their first name, or "Guest 2". */
+export function guestName(by: { number: number; name: string }, guestN: string): string {
+  return by.name || guestN.replace("{n}", String(by.number));
+}
+
 export function minutesSince(iso: string | null, now: number): number | null {
   if (!iso) return null;
   return Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000));

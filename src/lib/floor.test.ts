@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isDanError } from "./errors";
-import { CALL_WORDS, EMPTY_PLAN, TABLE_CALL_KINDS, addTables, cardsOf, counts, liveNow, minutesSince, moveTargets, newCalls, openCollection, removeArea, sections, sinceLabel, waitingCalls, type FloorPlan, type TableNow, type TableSessionNow } from "./floor";
+import { CALL_WORDS, EMPTY_PLAN, TABLE_CALL_KINDS, addTables, cardsOf, counts, guestName, liveNow, minutesSince, moveTargets, newCalls, openCollection, payingByCard, removeArea, sections, sinceLabel, waitingCalls, type FloorPlan, type TableNow, type TableSessionNow } from "./floor";
 import { copyFor } from "./i18n";
 import type { Order } from "./types";
 
@@ -175,7 +175,7 @@ describe("editing the plan", () => {
 });
 
 describe("calls from tables (DAN-132)", () => {
-  const session = (calls: TableSessionNow["calls"]): TableSessionNow => ({ id: "s", status: "open", openedBy: "guest", openedAt: "2026-12-08T12:00:00.000Z", phones: 1, calls });
+  const session = (calls: TableSessionNow["calls"]): TableSessionNow => ({ id: "s", status: "open", openedBy: "guest", openedAt: "2026-12-08T12:00:00.000Z", phones: 1, calls, cardPayment: null });
 
   it("lists every waiting call with its table, oldest first", () => {
     const now = [
@@ -202,5 +202,26 @@ describe("calls from tables (DAN-132)", () => {
   it("has words for every call, in English and Chinese", () => {
     expect(TABLE_CALL_KINDS.map((kind) => copyFor("en", CALL_WORDS[kind]))).toEqual(["Water", "Cutlery", "Napkins", "Come to the table", "The bill"]);
     expect(TABLE_CALL_KINDS.map((kind) => copyFor("zh-Hant", CALL_WORDS[kind]))).toEqual(["水", "餐具", "紙巾", "請過來", "埋單"]);
+  });
+});
+
+describe("a guest paying by card (DAN-146)", () => {
+  const card = { by: { number: 2, name: "" }, since: "2026-12-09T12:00:00.000Z", until: "2026-12-09T12:07:00.000Z" };
+  const session = (cardPayment: TableSessionNow["cardPayment"]): TableSessionNow => ({ id: "s", status: "open", openedBy: "guest", openedAt: "2026-12-09T11:30:00.000Z", phones: 2, calls: [], cardPayment });
+
+  it("shows while the payment holds the cart, and not past its time", () => {
+    expect(payingByCard(session(card), Date.parse("2026-12-09T12:03:00.000Z"))).toEqual(card);
+    // Past its time with no word from the cloud: the cart is no longer held, so nor is the tile.
+    expect(payingByCard(session(card), Date.parse("2026-12-09T12:07:00.000Z"))).toBeNull();
+    expect(payingByCard(session(null), Date.parse("2026-12-09T12:03:00.000Z"))).toBeNull();
+    expect(payingByCard(null, Date.parse("2026-12-09T12:03:00.000Z"))).toBeNull();
+  });
+
+  it("names the guest as the table knows them", () => {
+    expect(guestName(card.by, copyFor("en", "floorGuestN"))).toBe("Guest 2");
+    expect(guestName({ number: 1, name: "Ana" }, copyFor("en", "floorGuestN"))).toBe("Ana");
+    expect(guestName(card.by, copyFor("zh-Hant", "floorGuestN"))).toBe("客人 2");
+    expect(copyFor("en", "floorPayingByCard")).toBe("Paying by card");
+    expect(copyFor("zh-Hant", "floorPayingByCard")).toBe("刷卡付款中");
   });
 });

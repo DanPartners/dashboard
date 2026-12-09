@@ -13,7 +13,9 @@ import { cardPaid, checkoutToPay, cloud, cloudGraphql, cloudShopOn, cloudShopSki
  * Paid by card (DAN-145), the cart waits for the payment: the other phone
  * says who is paying and cannot change it; the guest paying goes back to the
  * bill, which cancels the payment and gives the cart back on both phones; a
- * payment that goes through empties it with the order's number.
+ * payment that goes through empties it with the order's number. While a
+ * guest pays, the floor plan says the table is paying by card, and its menu
+ * says who (DAN-146).
  *
  * DAN_PICTURES=<folder> also saves pictures of each step there.
  */
@@ -181,6 +183,10 @@ test("a table's cart paid by card waits for the payment: the other phone sees wh
   const codes = await cloudGraphql<{ tableCodes: { tableId: string; code: string }[] }>(page.request, "{ tableCodes { tableId code } }", {}, shop.token);
   const card = `${orderingSite(shop)}/t/${codes.tableCodes[0].code}`;
   const intents = async () => (await stripeAsked()).intents.filter((intent) => intent.account === shop.account);
+  // The owner's floor plan, to see the table while a guest pays (DAN-146).
+  await openAsOwner(page, shop);
+  await page.goto("/shop/floor");
+  await expect(tile(page, "6")).toHaveAttribute("data-card-payment", "false");
 
   const ana = await phone(browser);
   await ana.goto(card);
@@ -217,6 +223,25 @@ test("a table's cart paid by card waits for the payment: the other phone sees wh
   await expect(line(ben, /Egg fried rice/).getByRole("button", { name: "Add: 81", exact: true })).toBeDisabled();
   await picture(ben, "3-other-phone-locked");
 
+  // The floor plan says table 6 is paying by card, and its menu says who and since when (DAN-146).
+  await expect(tile(page, "6")).toHaveAttribute("data-card-payment", "true", { timeout: 10_000 });
+  const paying = tile(page, "6").getByTestId("floor-table-card-payment");
+  await expect(paying).toHaveText("Paying by card");
+  // The words are whole on the tile, not cut short, on a computer and on a phone.
+  const whole = () => paying.evaluate((label) => label.scrollWidth <= label.clientWidth && label.getBoundingClientRect().right <= label.closest("button")!.getBoundingClientRect().right);
+  expect(await whole()).toBe(true);
+  await picture(page, "3a-floor-plan-paying-by-card");
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await whole()).toBe(true);
+  await picture(page, "3a-floor-plan-paying-by-card-phone");
+  await page.setViewportSize(size);
+  await tile(page, "6").click();
+  await expect(page.getByTestId("floor-menu-card-payment")).toHaveText(/^Ana is paying for the table's order by card, since \d{2}:\d{2}\. It goes on the board once paid\.$/);
+  await picture(page, "3b-floor-menu-who-is-paying");
+  await page.getByTestId("floor-menu-close").click();
+  await expect(page.getByTestId("floor-menu")).toHaveCount(0);
+
   // Ana goes back to the bill: the payment is cancelled, and the cart is as it was on both phones.
   await ana.getByTestId("pay-back-to-bill").click();
   await expect(ana.getByTestId("checkout-step")).toHaveAttribute("data-step", "order", { timeout: 10_000 });
@@ -226,6 +251,9 @@ test("a table's cart paid by card waits for the payment: the other phone sees wh
   await expect(line(ben, /Egg fried rice/).getByRole("button", { name: "Add: 81", exact: true })).toBeEnabled();
   await picture(ana, "4-back-to-the-bill");
   await picture(ben, "5-other-phone-unlocked");
+  // The floor plan lets go of it too.
+  await expect(tile(page, "6")).toHaveAttribute("data-card-payment", "false", { timeout: 10_000 });
+  await expect(tile(page, "6").getByTestId("floor-table-card-payment")).toHaveCount(0);
 
   // Now Ben adds boiled rice and pays for it all; Ana's phone says he is paying.
   await nameAt(ben, "Ben");

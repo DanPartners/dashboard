@@ -1,6 +1,6 @@
 "use client";
 
-import { BellRing, Smartphone } from "lucide-react";
+import { BellRing, CreditCard, Smartphone } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_BOARD, columnOf } from "@/lib/board";
@@ -18,6 +18,7 @@ import {
   getTableCalls,
   getTableKeyLog,
   getTablesNow,
+  guestName,
   liveNow,
   markTablePaid,
   minutesSince,
@@ -28,6 +29,7 @@ import {
   onFloorPlan,
   openCollection,
   openTable,
+  payingByCard,
   printTableBill,
   reissueTableKey,
   removeArea,
@@ -331,12 +333,15 @@ export function FloorPlanView() {
 /**
  * One table: its name, free or busy, what its open orders come to, how long,
  * To pay, and whether it is open to phones (how many) or paying (DAN-130).
+ * While a guest pays for the table's cart by card it says so instead of the
+ * phones (DAN-146).
  */
 function TableTile({ tile, clock, selected, dim, onSelect }: { tile: Tile; clock: number; selected: boolean; dim: boolean; onSelect: () => void }) {
   const { t } = useI18n();
   const { now } = tile;
   const minutes = minutesSince(now.since, clock);
   const calling = now.session?.calls?.length ?? 0;
+  const card = payingByCard(now.session, clock);
   return (
     <button
       type="button"
@@ -354,6 +359,7 @@ function TableTile({ tile, clock, selected, dim, onSelect }: { tile: Tile; clock
       data-to-pay={now.toPayPence > 0 ? "true" : "false"}
       data-session={now.session?.status ?? "none"}
       data-calls={calling}
+      data-card-payment={card ? "true" : "false"}
     >
       <span className="font-display text-2xl leading-none tabular-nums md:text-3xl" data-testid="floor-table-name">
         {now.name}
@@ -369,6 +375,13 @@ function TableTile({ tile, clock, selected, dim, onSelect }: { tile: Tile; clock
           t(now.busy ? "floorBusy" : "floorFree")
         )}
       </span>
+      {card && now.session?.status !== "paying" ? (
+        // A guest paying by card (DAN-146): a line of its own, the tile's full width, so the words are never cut.
+        <span className="mt-1 flex items-start gap-1 type-tag text-accent-ink" data-testid="floor-table-card-payment">
+          <CreditCard aria-hidden className="mt-px size-3.5 shrink-0" />
+          <span>{t("floorPayingByCard")}</span>
+        </span>
+      ) : null}
       {now.busy ? (
         <span className="mt-auto flex w-full items-end justify-between gap-1 pt-2">
           {now.orderIds.length > 0 ? (
@@ -382,7 +395,7 @@ function TableTile({ tile, clock, selected, dim, onSelect }: { tile: Tile; clock
             <span className="type-tag text-accent-ink" data-testid="floor-table-session">
               {t("floorPaying")}
             </span>
-          ) : now.session ? (
+          ) : card ? null : now.session ? (
             <span className="inline-flex items-center gap-0.5 type-tag text-ink-soft tabular-nums" data-testid="floor-table-session">
               <Smartphone aria-hidden className="size-3.5" />
               <span aria-hidden>{now.session.phones}</span>
@@ -577,6 +590,16 @@ function TableMenu({
                 : t("floorSessionNone")}
           </p>
         ) : null}
+        {(() => {
+          // A guest paying for the table's cart by card (DAN-146): who, and since when.
+          const card = payingByCard(table.session, clock);
+          return card ? (
+            <p className="mt-1 flex items-start gap-1.5 type-hint text-accent-ink" data-testid="floor-menu-card-payment">
+              <CreditCard aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <span>{t("floorCardPayment").replace("{name}", guestName(card.by, t("floorGuestN"))).replace("{time}", formatClock(new Date(card.since)))}</span>
+            </p>
+          ) : null;
+        })()}
         {tableId && (table.session?.calls?.length ?? 0) > 0 ? (
           <ul className="mt-2 divide-y divide-rule-faint rounded-control bg-accent-soft px-3" data-testid="floor-menu-calls">
             {table.session!.calls.map((call) => (
