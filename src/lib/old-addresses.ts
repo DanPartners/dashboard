@@ -27,8 +27,8 @@ export const MOVED_PAGES: MovedPage[] = [
   // The restaurant setup goes (RK, 1 Dec 2026, DAN-93). The Ticket page's order opens on its own page.
   { from: "/shop/ticket", has: [{ type: "query", key: "order", value: "(?<id>.+)" }], to: "/shop/orders/:id" },
   { from: "/shop/ticket", to: "/shop/orders" },
-  // The views (the kitchen, the pass, the owner's own): the Orders board is where orders are made.
-  { from: "/shop/kitchen", to: "/shop/orders" },
+  // The views (the pass, the owner's own): the Orders board is where orders are made. The
+  // kitchen's address is its own page again, the kitchen screen by station (DAN-133).
   { from: "/shop/pass", to: "/shop/orders" },
   { from: "/shop/view/:id", to: "/shop/orders" },
   // There is no shop server (RK, 1 Dec 2026, DAN-94): the page that connected to one by its address goes, and the owner signs in on the first page.

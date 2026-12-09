@@ -91,6 +91,10 @@ const ACTIONS: Record<string, CopyKey> = {
   table_paying: "actTablePaying",
   table_reopened: "actTableReopened",
   table_calls: "actTableCalls",
+  kitchen_station_added: "actKitchenStationAdded",
+  kitchen_station_changed: "actKitchenStationChanged",
+  kitchen_station_removed: "actKitchenStationRemoved",
+  kitchen_delay: "actKitchenDelay",
 };
 
 /**
@@ -230,7 +234,7 @@ export function ActivityView() {
                     </Link>
                   </>
                 ) : null}
-                {entry.detail ? <span className="text-ink-soft"> · {detailWords(entry.action, entry.detail, t)}</span> : null}
+                {entry.detail ? <span className="text-ink-soft"> · {detailWords(entry.action, entry.detail, t, locale)}</span> : null}
               </span>
             </li>
           ))}

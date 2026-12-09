@@ -34,10 +34,13 @@ describe("old addresses forward (DAN-33, DAN-93, DAN-94)", () => {
     expect((await forward("/shop/ticket?order="))?.to?.startsWith("/shop/orders?")).toBe(true);
   });
 
-  it("sends the kitchen, the pass and every view to the Orders board", async () => {
-    expect(await forward("/shop/kitchen")).toEqual({ status: 307, to: "/shop/orders" });
+  it("sends the pass and every view to the Orders board", async () => {
     expect(await forward("/shop/pass")).toEqual({ status: 307, to: "/shop/orders" });
     expect(await forward("/shop/view/packing")).toEqual({ status: 307, to: "/shop/orders" });
+  });
+
+  it("keeps the kitchen's address for the kitchen screen (DAN-133)", async () => {
+    expect((await forward("/shop/kitchen")).to).toBeNull();
   });
 
   it("sends the shop server's connect page to the sign-in", async () => {

@@ -1,0 +1,348 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { cloudMessage, useI18n } from "@/lib/i18n";
+import {
+  delayChoices,
+  getKitchen,
+  KITCHEN_ROUTE,
+  MAX_STATION_NAME,
+  MAX_STATIONS,
+  onKitchen,
+  removeKitchenStation,
+  saveKitchenStation,
+  setKitchenDelay,
+  stationProblem,
+  type Kitchen,
+  type KitchenStation,
+  type StationDraft,
+} from "@/lib/kitchen";
+import { featureState } from "@/lib/plans";
+import { useShop } from "@/lib/shop-context";
+import { LockIcon, usePlan } from "./pro-feature";
+import { Button, Dialog, Hint, Label, Segment, Segmented, SelectField, TextField, Toggle } from "./ui";
+
+/**
+ * Settings, Kitchen screens (RK, 8 Dec 2026, DAN-133), on Dan Pro: the
+ * kitchen's stations, each a name and the menu categories it makes (none:
+ * whole orders, for a pass), and how long a ticket waits before it is late.
+ * Owner only: a demo's visitor is told it is the owner's (the cloud refuses
+ * anyway). On Basic the stations are kept, locked, and the board is the only
+ * screen.
+ */
+export function KitchenSettings() {
+  const { t } = useI18n();
+  const shop = useShop();
+  const session = shop.persisted.session;
+  const cloudUrl = session?.cloudUrl ?? null;
+  const cloudToken = session?.cloudToken ?? null;
+  const state = featureState(usePlan(), "KITCHEN_SCREENS");
+  const [kitchen, setKitchen] = useState<Kitchen | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // `opened` tells one opening of the form from the next.
+  const [editing, setEditing] = useState<{ opened: number; draft: StationDraft; whole: boolean } | null>(null);
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
+
+  useEffect(() => {
+    if (!cloudUrl || !cloudToken) return;
+    let cancelled = false;
+    const load = () =>
+      void getKitchen({ url: cloudUrl, token: cloudToken })
+        .then((next) => {
+          if (!cancelled) setKitchen(next);
+        })
+        .catch((caught: unknown) => {
+          if (!cancelled) setError(cloudMessage(caught, tRef.current));
+        });
+    load();
+    const stop = onKitchen(load);
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [cloudUrl, cloudToken]);
+
+  if (!cloudUrl || !cloudToken) {
+    return (
+      <div className="max-w-read" data-testid="kitchen-settings">
+        <p className="text-ink-soft">{t("kitchenNeedCloud")}</p>
+      </div>
+    );
+  }
+  if (!kitchen) {
+    return (
+      <div className="max-w-read" data-testid="kitchen-settings">
+        {error ? (
+          <p className="notice type-hint text-accent-ink" role="alert" data-testid="kitchen-settings-error">
+            {error}
+          </p>
+        ) : (
+          <p className="text-ink-soft">{t("kitchenChecking")}</p>
+        )}
+      </div>
+    );
+  }
+
+  const cloud = { url: cloudUrl, token: cloudToken };
+  const locked = state !== "open";
+  const full = kitchen.stations.length >= MAX_STATIONS;
+  const open = (station: KitchenStation | null) => {
+    const opened = (editing?.opened ?? 0) + 1;
+    setNote(null);
+    setEditing(station ? { opened, draft: { id: station.id, name: station.name, categories: [...station.categories] }, whole: station.categories.length === 0 } : { opened, draft: { name: "", categories: [] }, whole: false });
+  };
+  const delay = async (minutes: number) => {
+    setBusy(true);
+    setError(null);
+    setNote(null);
+    try {
+      setKitchen(await setKitchenDelay(cloud, minutes));
+      setNote(t("kitchenDelaySaved"));
+    } catch (caught) {
+      setError(cloudMessage(caught, t));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="max-w-read space-y-section" data-testid="kitchen-settings" data-state={state}>
+      <p className="max-w-form text-ink-soft">{t("kitchenLede")}</p>
+      {locked ? (
+        <p className="flex max-w-form items-start gap-2 border-y border-rule py-3 type-hint" data-testid="kitchen-settings-locked">
+          <LockIcon className="mt-1 text-ink-soft" />
+          <span>
+            {t("kitchenProLocked")}
+            <span className="sr-only"> {t("proLocked")}</span>
+          </span>
+        </p>
+      ) : null}
+      {error ? (
+        <p className="notice type-hint text-accent-ink" role="alert" data-testid="kitchen-settings-error">
+          {error}
+        </p>
+      ) : null}
+      {note ? (
+        <p className="type-hint" role="status" data-testid="kitchen-settings-note">
+          {note}
+        </p>
+      ) : null}
+      <section aria-labelledby="kitchen-stations-title" className="space-y-3">
+        <h2 id="kitchen-stations-title" className="type-section">
+          {t("kitchenStations")}
+        </h2>
+        {kitchen.stations.length === 0 ? (
+          <p className="text-ink-soft" data-testid="kitchen-stations-none">
+            {t("kitchenStationsNone")}
+          </p>
+        ) : (
+          <ul className="divide-y divide-rule border-y border-rule">
+            {kitchen.stations.map((station) => (
+              <StationRow key={station.id} station={station} locked={locked} onEdit={() => open(station)} />
+            ))}
+          </ul>
+        )}
+        {locked ? null : (
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" variant="line" disabled={full} onClick={() => open(null)} data-testid="kitchen-station-add">
+              {t("kitchenStationAdd")}
+            </Button>
+            {full ? <Hint>{t("kitchenStationsFull")}</Hint> : null}
+            {kitchen.on ? (
+              <Link href={KITCHEN_ROUTE} className="underline underline-offset-4" data-testid="kitchen-open">
+                {t("kitchenOpen")}
+              </Link>
+            ) : null}
+          </div>
+        )}
+      </section>
+      <section aria-labelledby="kitchen-delay-title" className="max-w-form space-y-2">
+        <h2 id="kitchen-delay-title" className="type-section">
+          {t("kitchenDelay")}
+        </h2>
+        <SelectField
+          label={t("kitchenDelayLabel")}
+          name="kitchen-delay"
+          hint={t("kitchenDelayHint")}
+          value={String(kitchen.delayMinutes)}
+          disabled={locked || busy}
+          onChange={(event) => void delay(Number(event.target.value))}
+          data-testid="kitchen-delay"
+        >
+          {delayChoices(kitchen.delayMinutes).map((minutes) => (
+            <option key={minutes} value={minutes}>
+              {t("kitchenMinutesLong").replace("{n}", String(minutes))}
+            </option>
+          ))}
+        </SelectField>
+      </section>
+      {editing ? (
+        <StationEditor
+          key={editing.opened}
+          cloud={cloud}
+          start={editing}
+          stations={kitchen.stations}
+          onSaved={(next, removed) => {
+            setKitchen(next);
+            setEditing(null);
+            setNote(t(removed ? "kitchenStationRemoved" : "kitchenStationSaved"));
+          }}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function StationRow({ station, locked, onEdit }: { station: KitchenStation; locked: boolean; onEdit: () => void }) {
+  const { t, locale } = useI18n();
+  const categories = useShop().snapshot?.categories ?? [];
+  const takes =
+    station.categories.length === 0
+      ? t("kitchenWholeShort")
+      : station.categories
+          .map((id) => categories.find((category) => category.id === id))
+          .filter((category) => category !== undefined)
+          .map((category) => (locale === "zh-Hant" ? category.nameZh || category.nameEn : category.nameEn || category.nameZh))
+          .join(", ");
+  return (
+    <li className="flex flex-wrap items-center gap-3 px-2 py-3" data-testid="kitchen-station" data-station={station.id}>
+      <span className="min-w-0 flex-1">
+        <span className="block type-sub leading-tight" data-testid="kitchen-station-name">
+          {station.name}
+        </span>
+        <span className="block type-hint text-ink-soft" data-testid="kitchen-station-takes">
+          {takes}
+        </span>
+      </span>
+      {locked ? null : (
+        <Button type="button" variant="line" onClick={onEdit} data-testid="kitchen-station-edit">
+          {t("printerEdit")}
+        </Button>
+      )}
+    </li>
+  );
+}
+
+function StationEditor({
+  cloud,
+  start,
+  stations,
+  onSaved,
+  onClose,
+}: {
+  cloud: { url: string; token: string };
+  start: { draft: StationDraft; whole: boolean };
+  stations: KitchenStation[];
+  onSaved: (kitchen: Kitchen, removed?: boolean) => void;
+  onClose: () => void;
+}) {
+  const { t, locale } = useI18n();
+  const categories = useShop().snapshot?.categories ?? [];
+  const [draft, setDraft] = useState(start.draft);
+  const [whole, setWhole] = useState(start.whole);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const name = (en: string, zh: string) => (locale === "zh-Hant" ? zh || en : en || zh);
+
+  async function run(work: () => Promise<void>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await work();
+    } catch (caught) {
+      setError(cloudMessage(caught, t));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    const problem = stationProblem(draft, whole, stations);
+    if (problem) {
+      setError(t(problem));
+      return;
+    }
+    await run(async () => onSaved(await saveKitchenStation(cloud, { ...draft, categories: whole ? [] : draft.categories })));
+  }
+
+  const id = draft.id;
+  return (
+    <Dialog open title={id ? draft.name || t("printerEdit") : t("kitchenStationAdd")} onClose={onClose}>
+      <form className="space-y-stack" onSubmit={(event) => void save(event)} data-testid="kitchen-station-form">
+        <TextField
+          label={t("kitchenStationName")}
+          name="kitchen-station-name"
+          value={draft.name}
+          maxLength={MAX_STATION_NAME}
+          placeholder={t("kitchenStationNameHint")}
+          onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
+          data-testid="kitchen-station-name-field"
+        />
+        <div>
+          <Label>{t("kitchenTakes")}</Label>
+          <Segmented label={t("kitchenTakes")} className="mt-2">
+            <Segment pressed={!whole} onClick={() => setWhole(false)} data-testid="kitchen-chosen">
+              {t("printerChosen")}
+            </Segment>
+            <Segment pressed={whole} onClick={() => setWhole(true)} data-testid="kitchen-whole">
+              {t("kitchenWhole")}
+            </Segment>
+          </Segmented>
+          <Hint className="mt-2">{t(whole ? "kitchenWholeHint" : "kitchenChosenHint")}</Hint>
+          {whole ? null : (
+            <div className="mt-2 flex flex-wrap gap-2" data-testid="kitchen-categories">
+              {categories.map((category) => {
+                const chosen = draft.categories.includes(category.id);
+                return (
+                  <Toggle
+                    key={category.id}
+                    pressed={chosen}
+                    onClick={() =>
+                      setDraft((current) => ({ ...current, categories: chosen ? current.categories.filter((entry) => entry !== category.id) : [...current.categories, category.id] }))
+                    }
+                    data-testid="kitchen-category"
+                    data-category={category.id}
+                  >
+                    {name(category.nameEn, category.nameZh)}
+                  </Toggle>
+                );
+              })}
+            </div>
+          )}
+        </div>
+        {error ? (
+          <p className="notice type-hint text-accent-ink" role="alert" data-testid="kitchen-station-error">
+            {error}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit" disabled={busy} data-testid="kitchen-station-save">
+            {busy ? t("printerSaving") : t("printerSave")}
+          </Button>
+          {id ? (
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => {
+                if (!window.confirm(t("kitchenStationRemoveConfirm").replace("{name}", draft.name))) return;
+                void run(async () => onSaved(await removeKitchenStation(cloud, id), true));
+              }}
+              data-testid="kitchen-station-remove"
+            >
+              {t("printerRemove")}
+            </Button>
+          ) : null}
+        </div>
+      </form>
+    </Dialog>
+  );
+}

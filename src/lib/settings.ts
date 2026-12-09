@@ -3,12 +3,13 @@ import type { CopyKey } from "./i18n";
 /**
  * Settings: every setting of the shop in one place, one page per section
  * (RK, 27 Nov 2026, DAN-33). Order of the list is the owner's order of need:
- * who the shop is, how it takes orders, its QR codes, its printers, what
+ * who the shop is, how it takes orders, its QR codes, its printers and
+ * kitchen screens, what
  * was done in the shop, the outside services, and what the shop has agreed
  * with Dan. Every section is the owner's: the owner is the only person who
  * signs in (DAN-94).
  */
-export type SettingsSection = "shop" | "domain" | "ordering" | "tables" | "printers" | "activity" | "integrations" | "ai" | "subscription";
+export type SettingsSection = "shop" | "domain" | "ordering" | "tables" | "printers" | "kitchen" | "activity" | "integrations" | "ai" | "subscription";
 
 export const SETTINGS_ROUTE = "/shop/settings";
 export const settingsRoute = (section: SettingsSection) => `${SETTINGS_ROUTE}/${section}`;
@@ -21,6 +22,8 @@ export const SETTINGS_SECTIONS: { id: SettingsSection; label: CopyKey; gloss: Co
   { id: "tables", label: "settingsTables", gloss: "settingsTablesZh", hint: "settingsTablesHint" },
   // Kitchen printers that print by themselves, through the cloud (DAN-129).
   { id: "printers", label: "settingsPrinters", gloss: "settingsPrintersZh", hint: "settingsPrintersHint" },
+  // Kitchen screens by station, on Dan Pro (DAN-133).
+  { id: "kitchen", label: "settingsKitchen", gloss: "settingsKitchenZh", hint: "settingsKitchenHint" },
   // The activity log (DAN-44), its own page since there are no staff (RK, 1 Dec 2026, DAN-94).
   { id: "activity", label: "activityTitle", gloss: "activityTitleZh", hint: "settingsActivityHint" },
   { id: "integrations", label: "settingsIntegrations", gloss: "settingsIntegrationsZh", hint: "settingsIntegrationsHint" },

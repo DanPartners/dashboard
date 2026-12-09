@@ -16,9 +16,9 @@ import { Button } from "./ui";
 export const HOLD_MS = 3000;
 
 /**
- * The screen of a tablet locked to one place (New order or the orders
- * board): no menu, one job, a line at the top saying so, and a lock in the
- * corner held for 3 seconds to leave.
+ * The screen of a tablet locked to one place (New order, the orders board
+ * or the kitchen screen): no menu, one job, a line at the top saying so,
+ * and a lock in the corner held for 3 seconds to leave.
  */
 export function FocusFrame({ session, focus, children }: { session: Session; focus: Focus; children: React.ReactNode }) {
   const { t } = useI18n();
@@ -27,9 +27,9 @@ export function FocusFrame({ session, focus, children }: { session: Session; foc
   const router = useRouter();
   const fullscreen = useIsFullscreen();
   const route = focusRoute(focus);
-  // What the page is locked to, for the touch rules in globals.css and for tests: till or board.
+  // What the page is locked to, for the touch rules in globals.css and for tests: till, board or stations.
   const position = focus.position;
-  const name = t(position === "till" ? "navTill" : "focusBoard");
+  const name = t(position === "till" ? "navTill" : position === "stations" ? "navKitchen" : "focusBoard");
 
   // Marks the page as locked, for the touch rules in globals.css.
   useEffect(() => {

@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { focusRoute, normalizeFocus } from "./focus";
 
 describe("the saved lock", () => {
-  it("keeps New order or the orders board, and nothing else", () => {
+  it("keeps New order, the orders board or the kitchen screen, and nothing else", () => {
     expect(normalizeFocus({ position: "till" })).toEqual({ position: "till" });
     expect(normalizeFocus({ position: "board" })).toEqual({ position: "board" });
+    expect(normalizeFocus({ position: "stations" })).toEqual({ position: "stations" });
+    expect(focusRoute({ position: "stations" })).toBe("/shop/kitchen");
     expect(normalizeFocus({ position: "office" })).toBeNull();
     expect(normalizeFocus("kitchen")).toBeNull();
     expect(normalizeFocus(null)).toBeNull();

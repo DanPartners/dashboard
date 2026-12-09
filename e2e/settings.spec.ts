@@ -165,18 +165,22 @@ test("the old pages forward to their place in Settings, the address's details wi
   }
 });
 
-test("the Ticket page opens its order's own page; the kitchen, the pass and the views go to the Orders board (DAN-93)", async ({ page }) => {
+test("the Ticket page opens its order's own page; the pass and the views go to the Orders board (DAN-93)", async ({ page }) => {
   await openShop(page, "ticket", { order: true });
   const id = (await page.locator("article[data-order-id]").first().getAttribute("data-order-id"))!;
   // The query string goes with the forward.
   await page.goto(`/shop/ticket?order=${id}`);
   await expect(page).toHaveURL(new RegExp(`/shop/orders/${id}\\?order=${id}$`));
   await expect(page.getByTestId("order-screen")).toHaveAttribute("data-order", id);
-  for (const from of ["/shop/ticket", "/shop/kitchen", "/shop/pass", "/shop/view/packing"]) {
+  for (const from of ["/shop/ticket", "/shop/pass", "/shop/view/packing"]) {
     await page.goto(from);
     await expect(page).toHaveURL(/\/shop\/orders$/);
     await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
   }
+  // The kitchen's address is the kitchen screen by station again (DAN-133): with no stations, it says where to set them up.
+  await page.goto("/shop/kitchen");
+  await expect(page).toHaveURL(/\/shop\/kitchen$/);
+  await expect(page.getByTestId("kitchen-no-stations")).toContainText("No kitchen stations yet.");
 });
 
 test("on a phone, Settings is under More", async ({ page }) => {

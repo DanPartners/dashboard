@@ -1,0 +1,349 @@
+"use client";
+
+import Link from "next/link";
+import { Check } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { fulfilmentLabel, orderLabel, primaryName, secondaryName } from "@/lib/format";
+import { cloudMessage, useI18n } from "@/lib/i18n";
+import {
+  CHECK_EVERY_MS,
+  getKitchenTickets,
+  isLate,
+  kitchenDone,
+  kitchenRecall,
+  minutesWaiting,
+  newTickets,
+  onKitchen,
+  otherStations,
+  pickedStations,
+  ticketKey,
+  type KitchenStation,
+  type KitchenTicket,
+} from "@/lib/kitchen";
+import { settingsRoute } from "@/lib/settings";
+import { useShop } from "@/lib/shop-context";
+import { queueSound } from "@/lib/sound-queue";
+import { writePersisted } from "@/lib/storage";
+import { lineDetails } from "@/lib/ticket";
+import { useKitchen } from "@/lib/use-kitchen";
+import { LineDetails, SetParts } from "./line-details";
+import { NewOrderSoundNotice, NewOrderSoundToggle, useSoundSetting } from "./new-order-sound";
+import { Button, PageTitle, Pill, Toggle } from "./ui";
+
+/**
+ * The kitchen screen (RK, 8 Dec 2026, DAN-133), on Dan Pro: a tablet picks
+ * the stations it shows (kept on the tablet), and sees each order the shop
+ * has accepted with only those stations' items, oldest first. A ticket that
+ * has waited longer than the owner's delay is red and says Late. Done takes a
+ * station's part off its screen; once every station is done, the cloud moves
+ * the order to Ready. Recall brings back the station's last Done, within 10
+ * minutes. A new ticket plays the 叮, with the same mute as the Orders page.
+ */
+export function KitchenScreen() {
+  const { t } = useI18n();
+  const shop = useShop();
+  const session = shop.persisted.session;
+  const cloudUrl = session?.cloudUrl ?? null;
+  const cloudToken = session?.cloudToken ?? null;
+  const live = Boolean(cloudUrl && cloudToken);
+  const kitchen = useKitchen();
+  const locked = shop.persisted.focus?.position === "stations";
+  const picked = shop.persisted.screenStations;
+  const shown = useMemo(() => (kitchen ? pickedStations(picked, kitchen.stations) : []), [kitchen, picked]);
+  const shownIds = shown.map((station) => station.id).join(",");
+  const on = Boolean(kitchen?.on);
+  const orders = shop.snapshot?.orders;
+  const sound = useSoundSetting();
+  const [tickets, setTickets] = useState<KitchenTicket[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [clock, setClock] = useState(() => Date.now());
+  // Answers can cross on a slow line: only the latest one counts.
+  const asked = useRef(0);
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
+
+  const load = useCallback(async () => {
+    if (!cloudUrl || !cloudToken || !on) return;
+    const ask = ++asked.current;
+    const ids = shownIds ? shownIds.split(",") : [];
+    try {
+      const next = await getKitchenTickets({ url: cloudUrl, token: cloudToken }, ids);
+      if (ask !== asked.current) return;
+      setTickets(next);
+      setError(null);
+    } catch (caught) {
+      if (ask === asked.current) setError(cloudMessage(caught, tRef.current));
+    }
+  }, [cloudUrl, cloudToken, on, shownIds]);
+
+  // Whenever an order changes (the live channel brings each one), and when the stations do.
+  useEffect(() => {
+    let cancelled = false;
+    const tick = () => {
+      if (!cancelled) void load();
+    };
+    tick();
+    return () => {
+      cancelled = true;
+    };
+  }, [load, orders]);
+  // And every half minute, in case the channel missed one.
+  useEffect(() => {
+    if (!on) return;
+    const tick = () => void load();
+    const stop = onKitchen(tick);
+    const timer = window.setInterval(tick, CHECK_EVERY_MS);
+    return () => {
+      stop();
+      window.clearInterval(timer);
+    };
+  }, [on, load]);
+  // A ticket turns late by itself.
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // A ticket new on the screen since the stations were picked plays the 叮, once per device, unless this
+  // device muted it: an accepted order, one moved back by hand, or one whose items changed. Not a recall,
+  // which the screen asked for (the same ticket, already played).
+  const heard = useRef<{ stations: string; keys: Set<string> } | null>(null);
+  useEffect(() => {
+    if (tickets === null) return;
+    const keys = new Set(tickets.map(ticketKey));
+    if (heard.current === null || heard.current.stations !== shownIds) {
+      heard.current = { stations: shownIds, keys };
+      return;
+    }
+    for (const ticket of newTickets(heard.current.keys, tickets)) {
+      if (!sound.muted) queueSound(`kitchen:${ticketKey(ticket)}:${ticket.since}:${ticket.changed ? "changed" : "new"}`);
+    }
+    heard.current = { stations: shownIds, keys };
+  }, [tickets, shownIds, sound.muted]);
+
+  const pick = (station: KitchenStation) => {
+    const next = picked.includes(station.id) ? picked.filter((id) => id !== station.id) : [...picked, station.id];
+    // Only stations the shop still has.
+    writePersisted({ screenStations: next.filter((id) => kitchen?.stations.some((entry) => entry.id === id)) });
+  };
+
+  const done = async (ticket: KitchenTicket) => {
+    if (!cloudUrl || !cloudToken) return;
+    setBusy(ticketKey(ticket));
+    setError(null);
+    setNote(null);
+    try {
+      await kitchenDone({ url: cloudUrl, token: cloudToken }, ticket.orderId, ticket.stationId);
+      // Off this screen at once; the cloud's answer follows.
+      setTickets((current) => (current ?? []).filter((entry) => ticketKey(entry) !== ticketKey(ticket)));
+      void load();
+    } catch (caught) {
+      setError(cloudMessage(caught, t));
+      void load();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const recall = async (station: KitchenStation) => {
+    if (!cloudUrl || !cloudToken) return;
+    setBusy(`recall:${station.id}`);
+    setError(null);
+    setNote(null);
+    try {
+      const number = await kitchenRecall({ url: cloudUrl, token: cloudToken }, station.id);
+      setNote(t("kitchenRecalled").replace("{number}", orderLabel(number)).replace("{station}", station.name));
+      void load();
+    } catch (caught) {
+      setError(cloudMessage(caught, t));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const title = locked ? null : <PageTitle title={t("navKitchen")} gloss={t("navKitchenZh")} className="mb-4" />;
+  const plain = (testId: string, text: string, link = false) => (
+    <section data-testid="kitchen-page">
+      {title}
+      <p className="max-w-form text-ink-soft" data-testid={testId}>
+        {text}
+        {link ? (
+          <>
+            {" "}
+            <Link href={settingsRoute("kitchen")} className="underline underline-offset-4" data-testid="kitchen-settings-link">
+              {t("kitchenSetUp")}
+            </Link>
+          </>
+        ) : null}
+      </p>
+    </section>
+  );
+  if (!live) return plain("kitchen-need-cloud", t("kitchenNeedCloud"));
+  if (!kitchen) return plain("kitchen-checking", t("kitchenChecking"));
+  if (kitchen.stations.length === 0) return plain("kitchen-no-stations", t("kitchenNoStations"), true);
+  if (!kitchen.on) return plain("kitchen-locked", t("kitchenPro"));
+
+  const several = shown.length > 1;
+  const nameOf = (id: string) => kitchen.stations.find((station) => station.id === id)?.name ?? "";
+  return (
+    <section data-testid="kitchen-page">
+      {title}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <p className="mr-1 type-label text-ink-soft" id="kitchen-stations-label">
+          {t("kitchenShows")}
+        </p>
+        <div className="flex flex-wrap gap-2" role="group" aria-labelledby="kitchen-stations-label" data-testid="kitchen-picker">
+          {kitchen.stations.map((station) => (
+            <Toggle key={station.id} pressed={picked.includes(station.id)} onClick={() => pick(station)} data-testid="kitchen-pick" data-station={station.id}>
+              {station.name}
+            </Toggle>
+          ))}
+        </div>
+        <span className="ml-auto flex flex-wrap items-center gap-2">
+          {shown.map((station) => (
+            <Button
+              key={station.id}
+              type="button"
+              variant="line"
+              disabled={busy !== null}
+              onClick={() => void recall(station)}
+              data-testid="kitchen-recall"
+              data-station={station.id}
+            >
+              {several ? t("kitchenRecallAt").replace("{station}", station.name) : t("kitchenRecall")}
+            </Button>
+          ))}
+          <NewOrderSoundToggle sound={sound} />
+        </span>
+      </div>
+      <NewOrderSoundNotice sound={sound} />
+      {error ? (
+        <p className="mb-4 notice type-hint text-accent-ink" role="alert" data-testid="kitchen-error">
+          {error}
+        </p>
+      ) : null}
+      {note ? (
+        <p className="mb-4 type-hint" role="status" data-testid="kitchen-note">
+          {note}
+        </p>
+      ) : null}
+      {shown.length === 0 ? (
+        <p className="max-w-form text-ink-soft" data-testid="kitchen-pick-first">
+          {t("kitchenPickFirst")}
+        </p>
+      ) : tickets === null ? (
+        <p className="text-ink-soft" data-testid="kitchen-loading">
+          {t("kitchenChecking")}
+        </p>
+      ) : tickets.length === 0 ? (
+        <p className="text-ink-soft" data-testid="kitchen-empty">
+          {t("kitchenEmpty")}
+        </p>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" data-testid="kitchen-tickets">
+          {tickets.map((ticket) => (
+            <TicketCard
+              key={ticketKey(ticket)}
+              ticket={ticket}
+              station={several ? nameOf(ticket.stationId) : null}
+              late={isLate(ticket, kitchen.delayMinutes, clock)}
+              minutes={minutesWaiting(ticket, clock)}
+              busy={busy === ticketKey(ticket)}
+              onDone={() => void done(ticket)}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function TicketCard({
+  ticket,
+  station,
+  late,
+  minutes,
+  busy,
+  onDone,
+}: {
+  ticket: KitchenTicket;
+  /** The station's name, when the screen shows more than one. */
+  station: string | null;
+  late: boolean;
+  minutes: number;
+  busy: boolean;
+  onDone: () => void;
+}) {
+  const { t, locale } = useI18n();
+  const others = otherStations(ticket);
+  return (
+    <article
+      className={`flex flex-col rounded-panel border-2 px-4 py-3 transition-colors duration-300 ${late ? "border-accent bg-accent-soft" : "border-rule bg-paper-raised"}`}
+      data-testid="kitchen-ticket"
+      data-order-id={ticket.orderId}
+      data-station={ticket.stationId}
+      data-late={late ? "true" : "false"}
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="type-number" data-testid="kitchen-number">
+          {orderLabel(ticket.number)}
+        </h2>
+        <p className={`shrink-0 tabular-nums ${late ? "font-semibold text-accent-ink" : "type-hint text-ink-soft"}`} data-testid="kitchen-minutes">
+          {t("kitchenMinutes").replace("{n}", String(minutes))}
+        </p>
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        {late ? (
+          // Red, as the ticket: the shared Pill's own colours would win over a class added to it.
+          <span className="inline-flex items-center whitespace-nowrap rounded-full bg-accent px-2.5 py-0.5 text-sm leading-5 font-medium text-on-accent" data-testid="kitchen-late">
+            {t("kitchenLate")}
+          </span>
+        ) : null}
+        {ticket.changed ? <Pill data-testid="kitchen-changed">{t("changedMark")}</Pill> : null}
+        {station ? (
+          <span className="type-label text-ink-soft" data-testid="kitchen-ticket-station">
+            {station}
+          </span>
+        ) : null}
+      </div>
+      <p className="mt-2 type-label text-ink-soft">
+        {t(ticket.source === "online" ? "sourceOnline" : ticket.source === "phone" ? "sourcePhone" : "sourceCounter")} · {fulfilmentLabel(ticket, t)}
+      </p>
+      <ul className="mt-3 space-y-2" data-testid="kitchen-lines">
+        {ticket.lines.map((line, index) => (
+          <li key={`${line.number}-${index}`} className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-2 text-lg leading-snug" data-testid="kitchen-line">
+            <span className="font-display tabular-nums" data-testid="kitchen-qty">
+              {line.qty}×
+            </span>
+            <span className="min-w-0">
+              <span className="font-display tabular-nums text-accent-ink">{line.number}</span> {primaryName(line.nameEn, line.nameZh, locale)}
+              <span className="ml-2 font-zh text-base text-ink-soft">{secondaryName(line.nameEn, line.nameZh, locale)}</span>
+              <SetParts parts={line.components} className="text-base text-ink-soft" />
+              <LineDetails details={lineDetails(line)} className="text-base text-ink-soft" />
+            </span>
+          </li>
+        ))}
+      </ul>
+      {ticket.notes ? <p className="mt-2 font-medium italic">{ticket.notes}</p> : null}
+      {others.length > 0 ? (
+        <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 type-hint text-ink-soft" data-testid="kitchen-others">
+          <span>{t("kitchenAlso")}</span>
+          {others.map((part) => (
+            <span key={part.stationId} className={`inline-flex items-center gap-1 ${part.done ? "text-ink" : ""}`} data-testid="kitchen-other" data-done={part.done ? "true" : "false"}>
+              {part.done ? <Check className="size-4" aria-hidden /> : null}
+              {part.name}
+              {part.done ? <span className="sr-only"> {t("kitchenStationDone")}</span> : null}
+            </span>
+          ))}
+        </p>
+      ) : null}
+      <Button type="button" className="mt-4 min-h-14 w-full text-lg" disabled={busy} onClick={onDone} data-testid="kitchen-done">
+        {busy ? t("kitchenDoing") : t("kitchenDone")}
+      </Button>
+    </article>
+  );
+}

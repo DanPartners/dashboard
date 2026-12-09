@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Kanban, List, Plus } from "lucide-react";
+import { ArrowLeft, Check, Kanban, List, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { isToPay } from "@/lib/paying";
@@ -32,6 +32,8 @@ import { writePersisted } from "@/lib/storage";
 import { crossfade } from "@/lib/crossfade";
 import { isSample } from "@/lib/samples";
 import { isVisitor } from "@/lib/visitor";
+import type { KitchenPart } from "@/lib/kitchen";
+import { useKitchen, useKitchenProgress } from "@/lib/use-kitchen";
 
 /**
  * The Orders page: every order, as the board or as a list (kept per device),
@@ -178,6 +180,9 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
   // Tickets travel between columns, arrive and leave: nothing pops (DAN-57).
   const columnsRef = useRef<HTMLDivElement>(null);
   useBoardTravel(columnsRef);
+  // Which kitchen stations are done with each order, while the shop uses kitchen screens (DAN-133).
+  const kitchen = useKitchen();
+  const progress = useKitchenProgress(Boolean(kitchen?.on));
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -251,6 +256,7 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
               locked={locked}
               guard={guard}
               onError={setCardError}
+              stations={progress.get(order.id)}
             />
           );
           const split = isIncoming(column);
@@ -324,6 +330,7 @@ export function Docket({
   ticketLink = true,
   editLink = true,
   bill = false,
+  stations,
 }: {
   order: Order;
   board: Board;
@@ -341,6 +348,8 @@ export function Docket({
   editLink?: boolean;
   /** The bill's charges and discounts above the total: on the order's own page. */
   bill?: boolean;
+  /** The kitchen stations with something on the order, and which are done (DAN-133): on the board while it is in the kitchen. */
+  stations?: KitchenPart[];
 }) {
   const { t, locale } = useI18n();
   const shop = useShop();
@@ -425,6 +434,22 @@ export function Docket({
             </li>
           ))}
         </ul>
+        {stations && stations.length > 0 ? (
+          <p className="mt-2 flex flex-wrap gap-1.5" data-testid="docket-stations">
+            {stations.map((part) => (
+              <span
+                key={part.stationId}
+                className={`inline-flex items-center gap-1 rounded-stamp px-1.5 py-0.5 text-sm leading-tight ${part.done ? "bg-tint-2 font-medium text-ink" : "border border-rule text-ink-soft"}`}
+                data-testid="docket-station"
+                data-done={part.done ? "true" : "false"}
+              >
+                {part.done ? <Check className="size-3.5" aria-hidden /> : null}
+                {part.name}
+                {part.done ? <span className="sr-only"> {t("kitchenStationDone")}</span> : null}
+              </span>
+            ))}
+          </p>
+        ) : null}
         {order.customerName || order.phone ? (
           <p className="mt-3 text-sm">
             {order.customerName}

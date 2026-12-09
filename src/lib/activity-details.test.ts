@@ -13,6 +13,20 @@ describe("detailWords", () => {
     expect(detailWords("table_calls", "none", zh)).toBe("沒有");
   });
 
+  it("says the minutes before a kitchen ticket is late (DAN-133)", () => {
+    expect(detailWords("kitchen_delay", "20", en)).toBe("20 minutes");
+    expect(detailWords("kitchen_delay", "20", zh)).toBe("20 分鐘");
+    // A station's name is a name.
+    expect(detailWords("kitchen_station_added", "Wok", en)).toBe("Wok");
+  });
+
+  it("names the column a moved order went to as the board does (DAN-133)", () => {
+    expect(detailWords("order_moved", "ready", en)).toBe("Ready");
+    expect(detailWords("order_moved", "completed", en)).toBe("Served");
+    expect(detailWords("order_moved", "preparing", zh, "zh-Hant")).toBe("製作中");
+    expect(detailWords("order_moved", "elsewhere", en)).toBe("elsewhere");
+  });
+
   it("keeps a detail it has no words for as the cloud wrote it", () => {
     expect(detailWords("table_calls", "water,teapot", en)).toBe("water,teapot");
     expect(detailWords("order_moved", "Ready", en)).toBe("Ready");

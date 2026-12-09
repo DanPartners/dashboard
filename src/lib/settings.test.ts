@@ -6,7 +6,7 @@ describe("Settings", () => {
   it("lists the sections, in the owner's order of need", () => {
     // As the wiki's Settings table has them: Activity between QR codes and Integrations (DAN-94). No Order columns: one board for every shop (DAN-118). Printers after QR codes (DAN-129).
     // AI assistant sits with the outside services, before the plan (Dan Pro).
-    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(["shop", "domain", "ordering", "tables", "printers", "activity", "integrations", "ai", "subscription"]);
+    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(["shop", "domain", "ordering", "tables", "printers", "kitchen", "activity", "integrations", "ai", "subscription"]);
   });
 
   it("forwards every page that moved into Settings to a section that exists", () => {

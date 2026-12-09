@@ -9,12 +9,13 @@ import { homeRoute, kindOf, tableFeatures } from "@/lib/flows";
 import { featureState, type ProFeature } from "@/lib/plans";
 import { formatStamp } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
-import { CREATE_ORDER_ROUTE, type Focus } from "@/lib/focus";
+import { CREATE_ORDER_ROUTE, KITCHEN_ROUTE, type Focus } from "@/lib/focus";
 import { useSessionRedirect, useShop } from "@/lib/shop-context";
 import { SETTINGS_ROUTE } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
 import { useSetupGate } from "@/lib/use-setup";
 import { useTermsGate } from "@/lib/use-terms-gate";
+import { useKitchen } from "@/lib/use-kitchen";
 import { isVisitor } from "@/lib/visitor";
 import { AiAssistant } from "./ai-assistant";
 import { PrintingStrip } from "./printing-strip";
@@ -33,13 +34,16 @@ import { Collapse } from "@/stageshow/kit/motion/Collapse";
 /**
  * `pro`: a Dan Pro feature (DAN-109), with a lock while the shop's plan does not include it.
  * `tables`: only while the shop has table service on.
+ * `kitchen`: only while the shop uses kitchen screens (Dan Pro, with a station set up, DAN-133).
  */
-type NavLink = { href: string; label: CopyKey; gloss: CopyKey; pro?: ProFeature; tables?: boolean };
+type NavLink = { href: string; label: CopyKey; gloss: CopyKey; pro?: ProFeature; tables?: boolean; kitchen?: boolean };
 
 const LINKS: NavLink[] = [
   { href: "/shop/orders", label: "navOrders", gloss: "navOrdersZh" },
   // The tables, live (RK, 6 Dec 2026, DAN-81).
   { href: FLOOR_ROUTE, label: "navFloor", gloss: "navFloorZh", tables: true },
+  // Each station's part of every accepted order (RK, 8 Dec 2026, DAN-133).
+  { href: KITCHEN_ROUTE, label: "navKitchen", gloss: "navKitchenZh", kitchen: true },
   { href: "/shop/bookings", label: "navBookings", gloss: "navBookingsZh", pro: "BOOKINGS" },
   { href: "/shop/menu", label: "navMenu", gloss: "navMenuZh" },
   FEATURES.stamps
@@ -53,16 +57,19 @@ const LINKS: NavLink[] = [
 
 /**
  * What a demo shop's visitor never opens (DAN-111): taking an order at the
- * till, and the stamp cards (customers are the owner's). The cloud refuses
- * them anyway; a link to one goes to the board.
+ * till, the stamp cards (customers are the owner's) and the kitchen screen
+ * (DAN-133: the demo is the board). The cloud refuses them anyway; a link to
+ * one goes to the board.
  */
-const NOT_FOR_VISITORS = [CREATE_ORDER_ROUTE, "/shop/till", "/shop/loyalty"];
+const NOT_FOR_VISITORS = [CREATE_ORDER_ROUTE, "/shop/till", "/shop/loyalty", KITCHEN_ROUTE];
 
 export function ShopFrame({ children }: { children: React.ReactNode }) {
   const { t, locale, setLocale } = useI18n();
   const shop = useShop();
   // Dan Basic or Dan Pro (DAN-109): a Pro item in the menu has a lock on Basic.
   const plan = usePlan();
+  // The Kitchen link shows while the shop uses kitchen screens (DAN-133).
+  const kitchen = useKitchen();
   const { ready, session } = useSessionRedirect("home");
   const pathname = usePathname();
   const [more, setMore] = useState(false);
@@ -151,9 +158,9 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // A visitor's tablet locks to the board only: New order is the owner's (DAN-111).
+  // A visitor's tablet locks to the board only: New order is the owner's (DAN-111), and the demo has no kitchen (DAN-133).
   const saved = shop.persisted.focus;
-  const focus: Focus | null = saved && visitor && saved.position === "till" ? { position: "board" } : saved;
+  const focus: Focus | null = saved && visitor && saved.position !== "board" ? { position: "board" } : saved;
   if (focus) {
     return (
       <FocusFrame session={session} focus={focus}>
@@ -167,7 +174,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   // What a link shows: its name, and the name in the other language.
   type Shown = { href: string; name: string; gloss: string; locked?: boolean };
   const tables = tableFeatures(shop.snapshot?.ordering?.settings ?? { table: false });
-  const links: Shown[] = LINKS.filter((link) => (!visitor || !NOT_FOR_VISITORS.includes(link.href)) && (!link.tables || tables)).map((link) => ({
+  const links: Shown[] = LINKS.filter((link) => (!visitor || !NOT_FOR_VISITORS.includes(link.href)) && (!link.tables || tables) && (!link.kitchen || Boolean(kitchen?.on))).map((link) => ({
     href: link.href,
     name: t(link.label),
     gloss: t(link.gloss),
@@ -179,7 +186,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const newOrder: Shown[] = visitor ? [] : [{ href: CREATE_ORDER_ROUTE, name: t("navNewOrder"), gloss: t("navNewOrderZh") }];
   // The bar holds what a counter uses all day; Dan Pro's items, coming soon, are under More (DAN-109).
   const mobile = [...links.filter((link) => link.href === "/shop/orders"), ...newOrder, ...links.filter((link) => link.href === "/shop/menu" || (FEATURES.stamps && link.href === "/shop/loyalty"))];
-  const inMore = (href: string) => [FLOOR_ROUTE, "/shop/bookings", "/shop/sales", SETTINGS_ROUTE].includes(href) || (!FEATURES.stamps && href === "/shop/loyalty");
+  const inMore = (href: string) => [FLOOR_ROUTE, KITCHEN_ROUTE, "/shop/bookings", "/shop/sales", SETTINGS_ROUTE].includes(href) || (!FEATURES.stamps && href === "/shop/loyalty");
 
   // Where Dan opens for this kind of shop (DAN-143): the orders board for now, for every kind.
   const ordering = shop.snapshot?.ordering;
@@ -383,7 +390,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         </div>
       </Dialog>
 
-      <FocusDialog open={focusOpen} onClose={() => setFocusOpen(false)} />
+      <FocusDialog open={focusOpen} kitchen={Boolean(kitchen?.on)} onClose={() => setFocusOpen(false)} />
       <AiAssistant />
     </div>
   );

@@ -8,10 +8,11 @@ import { Dialog } from "./ui";
 import { useVisitor } from "./visitor-view";
 
 /**
- * Picks what this tablet is locked to: New order or the orders board. Anyone
- * signed in can; a demo shop's visitor only to the board (DAN-111).
+ * Picks what this tablet is locked to: New order, the orders board, or the
+ * kitchen screen while the shop uses it (DAN-133). Anyone signed in can; a
+ * demo shop's visitor only to the board (DAN-111).
  */
-export function FocusDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function FocusDialog({ open, kitchen = false, onClose }: { open: boolean; kitchen?: boolean; onClose: () => void }) {
   const { t } = useI18n();
   const router = useRouter();
   const visitor = useVisitor();
@@ -46,6 +47,7 @@ export function FocusDialog({ open, onClose }: { open: boolean; onClose: () => v
       <div className="space-y-3" data-testid="focus-dialog">
         {visitor ? null : choice("focus-till", t("navTill"), t("focusTillHint"), { position: "till" })}
         {choice("focus-board", t("focusBoard"), t("focusBoardHint"), { position: "board" })}
+        {kitchen && !visitor ? choice("focus-kitchen", t("navKitchen"), t("focusKitchenHint"), { position: "stations" }) : null}
       </div>
     </Dialog>
   );

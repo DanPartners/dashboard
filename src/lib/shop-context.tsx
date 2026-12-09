@@ -46,6 +46,7 @@ import { demoSignIn, type CloudSession } from "./cloud";
 import { demoInLink, isVisitor } from "./visitor";
 import { ensureSamples, getSamples, getServerSamples, isSample, moveSample, paySample, subscribeSamples, updateSample, writeSamples } from "./samples";
 import { tellFloorPlan } from "./floor";
+import { tellKitchen } from "./kitchen";
 import { tellPrinting } from "./printers";
 
 export type Notice = {
@@ -305,8 +306,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       payload: { token },
       query: shopEvents(),
       onOpen: () => {
-        // The floor plan may have changed while the channel was closed (DAN-81).
+        // The floor plan and the kitchen's stations may have changed while the channel was closed (DAN-81, DAN-133).
         tellFloorPlan();
+        tellKitchen();
         void refreshRemote()
           .then(() => {
             // Orders already on the board when the channel opens are not news.
@@ -356,6 +358,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             .then(({ customers }) => setRemote((current) => (current ? { ...current, customers } : current)))
             .catch(() => undefined);
         } else if (event.kind === "settings") {
+          // The kitchen's stations or its delay (DAN-133): every kitchen screen and the board's progress load again.
+          tellKitchen();
           void client
             .getOrderingSettings()
             .then((ordering) => setRemote((current) => (current ? { ...current, ordering } : current)))

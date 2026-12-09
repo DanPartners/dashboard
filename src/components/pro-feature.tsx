@@ -26,6 +26,7 @@ const WORDS: Record<ProFeature, { title: CopyKey; body: CopyKey }> = {
   OWN_ADDRESS: { title: "proOwnAddress", body: "proOwnAddressBody" },
   STOCK_COUNTS: { title: "proStockCounts", body: "proStockCountsBody" },
   TABLE_CALLS: { title: "proTableCalls", body: "proTableCallsBody" },
+  KITCHEN_SCREENS: { title: "proKitchenScreens", body: "proKitchenScreensBody" },
 };
 
 /** The last plan read, per sign-in, so a page does not flash its locks each time it opens. */

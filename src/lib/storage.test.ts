@@ -103,6 +103,14 @@ describe("what a device saved before DAN-93", () => {
     expect("sounds" in saved).toBe(false);
   });
 
+  it("keeps the kitchen stations this screen shows, as ids, and no more than a kitchen has (DAN-133)", async () => {
+    const storage = await import("./storage");
+    expect(storage.getSnapshot().screenStations).toEqual([]);
+    expect(storage.normalizePersisted({ screenStations: ["s1", 2, "s2"] }).screenStations).toEqual(["s1", "s2"]);
+    expect(storage.normalizePersisted({ screenStations: "s1" }).screenStations).toEqual([]);
+    expect(storage.normalizePersisted({ screenStations: Array.from({ length: 12 }, (_, index) => `s${index}`) }).screenStations).toHaveLength(8);
+  });
+
   it("prints on accept only once this device is switched to (DAN-107)", async () => {
     const storage = await import("./storage");
     expect(storage.getSnapshot().printOnAccept).toBe(false);
