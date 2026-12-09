@@ -466,6 +466,8 @@ export const orderingSite = (shop: CloudShop) => `${customerSite}/${shop.address
 type StripeState = {
   intents: { id: string; account: string | null; amount: string; fee: string | null; pending: string | null }[];
   refunds: { id: string; paymentIntent: string | null; account: string | null; feeRefunded: boolean; amount: number; status: string }[];
+  /** The payments the cloud cancelled (DAN-145). */
+  cancelled: string[];
 };
 /** What the stand-in Stripe was asked. */
 export const stripeAsked = async () => (await (await fetch(`${fakeStripe}/__state`)).json()) as StripeState;

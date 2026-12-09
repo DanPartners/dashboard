@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { checkoutToPay, cloud, cloudGraphql, cloudShopOn, cloudShopSkip, makeCloudShop, openAsOwner, orderingSite, tableService } from "./cloud-shop";
+import { cardPaid, checkoutToPay, cloud, cloudGraphql, cloudShopOn, cloudShopSkip, makeCloudShop, openAsOwner, orderingSite, stripeAsked, tableService } from "./cloud-shop";
 
 /*
  * A table's shared cart (DAN-136), across two guests' phones, the shop's
@@ -9,6 +9,11 @@ import { checkoutToPay, cloud, cloudGraphql, cloudShopOn, cloudShopSkip, makeClo
  * refused. Both phones press Send together and the shop gets one order; the
  * cart empties on both, and the other phone says who sent it. Closing the
  * table ends the cart: the next party starts with an empty one.
+ *
+ * Paid by card (DAN-145), the cart waits for the payment: the other phone
+ * says who is paying and cannot change it; the guest paying goes back to the
+ * bill, which cancels the payment and gives the cart back on both phones; a
+ * payment that goes through empties it with the order's number.
  *
  * DAN_PICTURES=<folder> also saves pictures of each step there.
  */
@@ -155,4 +160,101 @@ test("phones at a table share one cart: both see each add and who made it, a sta
   await expect(next.getByTestId("in-order-81")).toHaveCount(0);
   await expect(next.getByTestId("basket-bar")).toHaveCount(0);
   await expect(next.getByTestId("cart-sent")).toHaveCount(0);
+});
+
+const SIX = "t6666666666666666";
+
+/** A guest gives the first name the table knows them by. */
+async function nameAt(guest: Page, name: string) {
+  await guest.getByTestId("table-guest-edit").click();
+  await guest.getByTestId("table-guest-input").fill(name);
+  await guest.getByTestId("table-guest-input").press("Enter");
+  await expect(guest.getByTestId("table-guest-name")).toHaveText(name);
+}
+
+test("a table's cart paid by card waits for the payment: the other phone sees who is paying, going back gives the cart back on both, and a paid one empties with its number", async ({ page, browser }) => {
+  test.setTimeout(300_000);
+  if (pictures) await page.setViewportSize({ width: 1280, height: 900 });
+  const shop = await makeCloudShop(page.request, "cartcard");
+  await tableService(page.request, shop);
+  await cloudGraphql(page.request, "mutation($p: FloorPlanInput!) { saveFloorPlan(plan: $p) { tables { id } } }", { p: { areas: [], tables: [{ id: SIX, name: "6", areaId: null }] } }, shop.token);
+  const codes = await cloudGraphql<{ tableCodes: { tableId: string; code: string }[] }>(page.request, "{ tableCodes { tableId code } }", {}, shop.token);
+  const card = `${orderingSite(shop)}/t/${codes.tableCodes[0].code}`;
+  const intents = async () => (await stripeAsked()).intents.filter((intent) => intent.account === shop.account);
+
+  const ana = await phone(browser);
+  await ana.goto(card);
+  await expect(ana.getByTestId("ordering-for")).toHaveText(/Eat in · Table 6/);
+  const ben = await phone(browser);
+  await ben.goto(card);
+  await expect(ben.getByTestId("ordering-for")).toHaveText(/Eat in · Table 6/);
+
+  // Ana adds egg fried rice, names herself, and pays for the table's order by card.
+  await ana.getByRole("button", { name: /^Add: 81 / }).click();
+  await expect(ben.getByTestId("basket-bar")).toContainText("1 item", { timeout: 10_000 });
+  await ana.getByTestId("basket-bar").click();
+  await nameAt(ana, "Ana");
+  await expect(async () => {
+    await checkoutToPay(ana, "Ana");
+    await expect(ana.getByTestId("pay-card")).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  await ana.getByTestId("pay-card").check();
+  await ana.getByTestId("send-order").click();
+  await expect(ana.getByTestId("bill-paying")).toBeVisible({ timeout: 10_000 });
+  await expect(ana.getByTestId("pay-back-to-bill")).toHaveText("Back to the bill");
+  await expect.poll(async () => (await intents()).length, { timeout: 10_000 }).toBe(1);
+  const [anas] = await intents();
+  await picture(ana, "1-paying-with-back-to-the-bill");
+
+  // Ben's phone: the cart is still there, and says Ana is paying for it. He cannot add to it or change it.
+  await expect(ben.getByTestId("bill-paying-by")).toHaveText("Ana is paying for the table's order.", { timeout: 10_000 });
+  await expect(ben.getByTestId("basket-bar")).toContainText("1 item");
+  await picture(ben, "2-other-phone-sees-who-is-paying");
+  await ben.getByRole("button", { name: /^Add: 80 / }).click();
+  await expect(ben.getByTestId("cart-problem")).toHaveText("Someone at your table is paying for the order. Wait until they have paid or gone back to the bill.");
+  await ben.getByTestId("basket-bar").click();
+  await expect(ben.getByTestId("cart-sending")).toHaveText("Ana is paying for the table's order.");
+  await expect(line(ben, /Egg fried rice/).getByRole("button", { name: "Add: 81", exact: true })).toBeDisabled();
+  await picture(ben, "3-other-phone-locked");
+
+  // Ana goes back to the bill: the payment is cancelled, and the cart is as it was on both phones.
+  await ana.getByTestId("pay-back-to-bill").click();
+  await expect(ana.getByTestId("checkout-step")).toHaveAttribute("data-step", "order", { timeout: 10_000 });
+  await expect(line(ana, /Egg fried rice/)).toContainText("1 ×");
+  expect((await stripeAsked()).cancelled).toContain(anas.id);
+  await expect(ben.getByTestId("cart-sending")).toHaveCount(0, { timeout: 10_000 });
+  await expect(line(ben, /Egg fried rice/).getByRole("button", { name: "Add: 81", exact: true })).toBeEnabled();
+  await picture(ana, "4-back-to-the-bill");
+  await picture(ben, "5-other-phone-unlocked");
+
+  // Now Ben adds boiled rice and pays for it all; Ana's phone says he is paying.
+  await nameAt(ben, "Ben");
+  await ben.getByTestId("bill-close").click();
+  await ben.getByRole("button", { name: /^Add: 80 / }).click();
+  await expect(ben.getByTestId("basket-bar")).toContainText("2 items");
+  await ben.getByTestId("basket-bar").click();
+  await checkoutToPay(ben, "Ben");
+  await ben.getByTestId("pay-card").check();
+  await ben.getByTestId("send-order").click();
+  await expect(ben.getByTestId("bill-paying")).toBeVisible({ timeout: 10_000 });
+  await expect(ana.getByTestId("cart-sending")).toHaveText("Ben is paying for the table's order.", { timeout: 10_000 });
+  await expect.poll(async () => (await intents()).length, { timeout: 10_000 }).toBe(2);
+  const bens = (await intents())[1];
+
+  // Stripe says Ben's payment went through: one order for the shop, and the cart empties with its number on Ana's phone.
+  await cardPaid(page.request, bens.id, Number(bens.amount));
+  const orders = async () => (await cloudGraphql<{ orders: { number: number; table: string | null; lines: { number: number; qty: number }[] }[] }>(page.request, "{ orders { number table lines { number qty } } }", {}, shop.token)).orders;
+  await expect.poll(async () => (await orders()).length, { timeout: 15_000 }).toBe(1);
+  const [order] = await orders();
+  expect(order.table).toBe("6");
+  expect(order.lines.map((entry) => [entry.number, entry.qty]).sort()).toEqual([
+    [80, 1],
+    [81, 1],
+  ]);
+  await expect(ana.getByTestId("cart-sent")).toHaveText(`Ben sent the table's order, number ${order.number}.`, { timeout: 15_000 });
+  await expect(ana.getByTestId("basket-bar")).toHaveCount(0);
+  await expect(ben).toHaveURL(/\/order\//, { timeout: 15_000 });
+  await expect(ben.getByTestId("order-number")).toHaveText(`#${order.number}`, { timeout: 10_000 });
+  await picture(ana, "6-paid-cart-empties-with-number");
+  await picture(ben, "7-payer-order-page");
 });
