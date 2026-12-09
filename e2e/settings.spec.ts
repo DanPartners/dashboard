@@ -53,8 +53,10 @@ test("the owner finds every setting under Settings, a page per section", async (
     /^Ordering點餐/,
     /^QR codes二維碼/,
     /^Printers打印機/,
+    /^Kitchen screens廚房螢幕/,
     /^Activity活動記錄Everything done in the shop/,
     /^Integrations整合服務/,
+    /^AI assistantAI 助手/,
     /^Subscription訂閱/,
   ]);
   // No Order columns: every shop has the same board (DAN-118). The menu says where you are, inside a section too.
@@ -187,7 +189,7 @@ test("on a phone, Settings is under More", async ({ page }) => {
   await openShop(page, "phonesettings", { width: 390 });
   await page.getByRole("button", { name: /^More/ }).click();
   await page.getByRole("link", { name: /^Settings/ }).filter({ visible: true }).click();
-  await expect(page.getByTestId("settings-section").filter({ visible: true })).toHaveCount(8);
+  await expect(page.getByTestId("settings-section").filter({ visible: true })).toHaveCount(10);
 });
 
 test("Integrations says when Stripe holds the shop's payouts, and points the owner to Stripe", async ({ page, request }) => {

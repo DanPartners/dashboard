@@ -39,7 +39,8 @@ test("the owner edits an item", async ({ page }) => {
   await page.getByRole("link", { name: /^Menu/ }).click();
   await page.getByRole("button", { name: /Rice/ }).first().click();
   await page.getByRole("button", { name: /Boiled rice/ }).first().click();
-  await page.getByLabel("Price").fill("3.20");
+  // The item's own price box: the menu import's CSV hint also says "price" (DAN-144).
+  await page.getByRole("textbox", { name: /^Price/ }).fill("3.20");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
   await expect(page.getByRole("button", { name: /Boiled rice/ }).first()).toContainText("£3.20");
@@ -73,8 +74,19 @@ test("an order from a table's link shows its table and is marked served", async 
   await signInOwner(page, shop);
   await page.waitForTimeout(1000);
 
+  // A phone orders at a table only once it has joined it with the table's code (DAN-130).
+  await cloudGraphql(request, "mutation($p: FloorPlanInput!) { saveFloorPlan(plan: $p) { tables { id } } }", {
+    p: { areas: [], tables: [{ id: "t7777777777777777", name: "7", areaId: null }] },
+  }, shop.token);
+  const codes = await cloudGraphql<{ tableCodes: { code: string }[] }>(request, "{ tableCodes { code } }", {}, shop.token);
+  const joined = await page.request.post(`${cloud}/graphql?shop=${shop.address}`, {
+    headers: { origin: customerSite },
+    data: { query: "mutation($c: String) { joinTable(code: $c) { token } }", variables: { c: codes.tableCodes[0].code } },
+  });
+  const { data } = (await joined.json()) as { data: { joinTable: { token: string } } };
+
   const customer = `Table ${Date.now()}`;
-  await placeOrder(page, customer, "07700 900777", { table: "7" });
+  await placeOrder(page, customer, "07700 900777", { tableToken: data.joinTable.token });
   const docket = page.locator("article", { hasText: customer });
   await expect(docket).toBeVisible({ timeout: 10_000 });
   await expect(docket.getByTestId("docket-table")).toHaveText("Eat in · Table 7");
