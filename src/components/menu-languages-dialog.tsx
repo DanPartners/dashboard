@@ -61,7 +61,16 @@ const FILTERS: { id: NameFilter; name: "langFilterAll" | "langFilterMissing" | "
  * filled here from the Chinese names. On Basic it is all locked, and the
  * names are kept.
  */
-export function MenuLanguagesDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function MenuLanguagesDialog({
+  open,
+  onClose,
+  start = null,
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** Where it opens: a language's names with a filter on, from the note after an item is saved (DAN-137). Else the list. */
+  start?: { language: MenuLanguage; filter: NameFilter } | null;
+}) {
   const { t } = useI18n();
   const shop = useShop();
   const session = shop.persisted.session;
@@ -69,9 +78,9 @@ export function MenuLanguagesDialog({ open, onClose }: { open: boolean; onClose:
   const token = session?.token ?? "";
   const locked = featureState(usePlan(), "MENU_LANGUAGES") !== "open";
   const [settings, setSettings] = useState<MenuLanguageSettings | null>(null);
-  const [language, setLanguage] = useState<MenuLanguage | null>(null);
+  const [language, setLanguage] = useState<MenuLanguage | null>(start?.language ?? null);
   const [names, setNames] = useState<MenuNames | null>(null);
-  const [filter, setFilter] = useState<NameFilter>("all");
+  const [filter, setFilter] = useState<NameFilter>(start?.filter ?? "all");
   const [discarding, setDiscarding] = useState(false);
   const [busy, setBusy] = useState<"fill" | "publish" | "discard" | "switch" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);

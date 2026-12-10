@@ -18,6 +18,7 @@ import { Button, Dialog, IconButton, PageTitle, Pill, Segment, Segmented, Toggle
 import { ImportedDraftReview } from "./imported-drafts";
 import { MenuImportDialog } from "./menu-import-dialog";
 import { MenuLanguagesDialog } from "./menu-languages-dialog";
+import { getMenuLanguages, LANGUAGE_NAME, languagesMissing, newNames, type MenuLanguage, type NameFilter } from "@/lib/menu-languages";
 import { featureState } from "@/lib/plans";
 import { leftOf, readRemaining } from "@/lib/stock";
 import { LockIcon, ProFeatureCard, usePlan } from "./pro-feature";
@@ -38,6 +39,12 @@ export function MenuBoard() {
   const [importing, setImporting] = useState(false);
   const [importNote, setImportNote] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // After a new or renamed item (DAN-137): the languages switched on still missing names, for the owner to type.
+  const [missing, setMissing] = useState<MenuLanguage[]>([]);
+  const say = (message: string | null, languagesToType: MenuLanguage[] = []) => {
+    setNotice(message);
+    setMissing(languagesToType);
+  };
   // A demo's visitor looks at the menu: changing it is the owner's (DAN-111).
   const visitor = useVisitor();
   // How many are left (DAN-138): Dan Pro's. On Basic a count set earlier is not used, so not shown.
@@ -45,6 +52,14 @@ export function MenuBoard() {
   const counting = featureState(plan, "STOCK_COUNTS") === "open";
   // Menu languages (DAN-137): Dan Pro's. On Basic the tool opens locked.
   const [languages, setLanguages] = useState(false);
+  // Where Languages opens: from the note, one language's missing names; else the list. Opened afresh each time.
+  const [languagesStart, setLanguagesStart] = useState<{ language: MenuLanguage; filter: NameFilter } | null>(null);
+  const [languagesOpened, setLanguagesOpened] = useState(0);
+  const openLanguages = (start: { language: MenuLanguage; filter: NameFilter } | null) => {
+    setLanguagesStart(start);
+    setLanguagesOpened((count) => count + 1);
+    setLanguages(true);
+  };
   const languagesLocked = featureState(plan, "MENU_LANGUAGES") !== "open";
   // The chosen category, or the first one if it has gone.
   const active = categories.some((category) => category.id === categoryId) ? categoryId : categories[0]?.id;
@@ -85,13 +100,24 @@ export function MenuBoard() {
           >
             {t("importButton")}
           </Button>
-          <Button type="button" variant="line" onClick={() => setLanguages(true)} data-testid="menu-languages-open">
+          <Button type="button" variant="line" onClick={() => openLanguages(null)} data-testid="menu-languages-open">
             {languagesLocked ? <LockIcon /> : null}
             {t("langButton")}
           </Button>
         </div>
       )}
-      {visitor ? null : <MenuLanguagesDialog open={languages} onClose={() => setLanguages(false)} />}
+      {visitor ? null : (
+        <MenuLanguagesDialog
+          key={languagesOpened}
+          open={languages}
+          start={languagesStart}
+          onClose={() => {
+            setLanguages(false);
+            // Whatever was typed there, the note has had its say.
+            setMissing([]);
+          }}
+        />
+      )}
       {visitor ? null : (
         <MenuImportDialog
           open={importing}
@@ -103,9 +129,22 @@ export function MenuBoard() {
         />
       )}
       {notice ? (
-        <p className="mb-4 type-hint text-accent-ink" role="status" data-testid="menu-notice">
+        <p className={`${missing.length > 0 ? "mb-2" : "mb-4"} type-hint text-accent-ink`} role="status" data-testid="menu-notice">
           {notice}
         </p>
+      ) : null}
+      {missing.length > 0 ? (
+        <div className="mb-4 flex max-w-form flex-wrap items-center gap-x-3 gap-y-2 notice type-hint" data-testid="menu-languages-missing">
+          <span>{t("langItemMissing").replace("{languages}", missing.map((code) => t(LANGUAGE_NAME[code])).join(t("langListJoin")))}</span>
+          <Button
+            type="button"
+            variant="line"
+            onClick={() => openLanguages(missing.length === 1 ? { language: missing[0], filter: "missing" } : null)}
+            data-testid="menu-languages-missing-open"
+          >
+            {t("langItemOpen")}
+          </Button>
+        </div>
       ) : null}
       {categories.length === 0 ? (
         <div className="border-y border-rule py-10 text-center" data-testid="menu-empty">
@@ -184,9 +223,9 @@ export function MenuBoard() {
                       data-testid="publish-toggle"
                       aria-label={`${item.draft ? t("menuPublish") : t("menuUnpublish")} ${item.number} ${item.nameEn}`}
                       onClick={() => {
-                        setNotice(null);
+                        say(null);
                         void shop.updateItem(item.id, publishPatch(item)).catch((error: unknown) => {
-                          setNotice(isDanError(error) ? error.message : t("errGeneric"));
+                          say(isDanError(error) ? error.message : t("errGeneric"));
                         });
                       }}
                     >
@@ -201,9 +240,9 @@ export function MenuBoard() {
                     aria-label={`${item.number} ${item.nameEn}`}
                     className={`mt-1 min-h-control min-w-16 cursor-pointer border px-2 font-display text-sm disabled:cursor-default ${item.soldOut ? "border-accent-ink text-accent-ink" : "border-rule"}`}
                     onClick={() => {
-                      setNotice(null);
+                      say(null);
                       void shop.updateItem(item.id, { soldOut: !item.soldOut }).catch((error: unknown) => {
-                        setNotice(isDanError(error) ? error.message : t("errGeneric"));
+                        say(isDanError(error) ? error.message : t("errGeneric"));
                       });
                     }}
                   >
@@ -222,9 +261,9 @@ export function MenuBoard() {
           item={editing}
           categoryId={editing.categoryId}
           onClose={() => setEditing(null)}
-          onDone={(message) => {
+          onDone={(done) => {
             setEditing(null);
-            setNotice(message);
+            say(done.message, done.missing);
           }}
         />
       ) : null}
@@ -234,10 +273,10 @@ export function MenuBoard() {
           categoryId={active}
           nextNumber={nextFreeNumber(items)}
           onClose={() => setAdding(false)}
-          onDone={(message, category) => {
+          onDone={(done) => {
             setAdding(false);
-            setNotice(message);
-            if (category) setCategoryId(category);
+            say(done.message, done.missing);
+            if (done.categoryId) setCategoryId(done.categoryId);
           }}
         />
       ) : null}
@@ -280,7 +319,8 @@ function DishForm({
   categoryId: string;
   nextNumber?: number;
   onClose: () => void;
-  onDone: (message: string, categoryId?: string) => void;
+  /** What to say on the Menu page; with the languages still missing names after a new name (DAN-137). */
+  onDone: (done: { message: string; categoryId?: string; missing?: MenuLanguage[] }) => void;
 }) {
   const { t } = useI18n();
   const shop = useShop();
@@ -296,7 +336,11 @@ function DishForm({
   const [constraints, setConstraints] = useState<string[]>(() => (item ? carried(item) : []));
   const [soldOut, setSoldOut] = useState(item?.soldOut ?? false);
   // How many are left (DAN-138): Dan Pro's, set apart from the rest of the item.
-  const counting = featureState(usePlan(), "STOCK_COUNTS") === "open";
+  const plan = usePlan();
+  const counting = featureState(plan, "STOCK_COUNTS") === "open";
+  // Menu languages (DAN-137): Dan translated once, at setup, so a new name is the owner's to type in each language.
+  const translating = featureState(plan, "MENU_LANGUAGES") === "open";
+  const session = shop.persisted.session;
   const leftBefore = item ? leftOf(item, true) : null;
   const [remaining, setRemaining] = useState(leftBefore === null ? "" : String(leftBefore));
   const [optionRows, setOptionRows] = useState<GroupRow[]>(() => toOptionRows(item?.options ?? []));
@@ -306,6 +350,16 @@ function DishForm({
   // One section of the item on the page at a time (RK, 30 Nov 2026, DAN-77). A set meal has no options; a new item no photo yet.
   const sections = ITEM_SECTIONS.filter((entry) => (entry !== "options" || item?.kind !== "set") && (entry !== "photo" || Boolean(item)));
   const [section, setSection] = useState<ItemSection>("basics");
+
+  /** After a save that gave the menu a new name: the languages switched on still missing names. Nothing if the cloud cannot say. */
+  async function languagesToType(): Promise<MenuLanguage[]> {
+    if (!session?.serverUrl || !session.token) return [];
+    try {
+      return languagesMissing(await getMenuLanguages({ url: session.serverUrl, token: session.token }));
+    } catch {
+      return [];
+    }
+  }
 
   const fail = (caught: unknown) => {
     const code = isDanError(caught) ? caught.code : undefined;
@@ -354,13 +408,13 @@ function DishForm({
         await shop.updateItem(item.id, { number: parsedNumber, nameEn, nameZh, pricePence, categoryId, descriptionEn, constraints, soldOut, ...withOptions });
         // After the item: a new count puts it back on sale, whatever sold out said.
         if (counting && wantedLeft !== leftBefore) await shop.setItemRemaining(item.id, wantedLeft);
-        onDone(t("menuSaved"));
       } else {
         await shop.editMenu((client) =>
           client.createMenuItem({ number: parsedNumber, nameEn, nameZh, pricePence, categoryId, descriptionEn, constraints, ...withOptions }),
         );
-        onDone(t("menuAdded"), categoryId);
       }
+      const missing = translating && newNames(item, { nameEn, nameZh, options }) ? await languagesToType() : [];
+      onDone(item ? { message: t("menuSaved"), missing } : { message: t("menuAdded"), categoryId, missing });
     } catch (caught) {
       fail(caught);
     }
@@ -372,7 +426,7 @@ function DishForm({
     setError(null);
     try {
       await shop.editMenu((client) => client.deleteMenuItem(item.id));
-      onDone(t("menuRemoved"));
+      onDone({ message: t("menuRemoved") });
     } catch (caught) {
       setRemoving(false);
       fail(caught);

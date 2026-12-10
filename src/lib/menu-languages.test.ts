@@ -4,13 +4,16 @@ import {
   danDrafts,
   fillSimplifiedChinese,
   filterNames,
+  languagesMissing,
   languageWords,
   MENU_LANGUAGES,
+  newNames,
   OWN_NAME,
   placesWords,
   setMenuName,
   shownName,
   withName,
+  type MenuLanguageSettings,
   type MenuName,
   type MenuNames,
 } from "./menu-languages";
@@ -110,6 +113,40 @@ describe("Menu languages (DAN-137)", () => {
     };
     expect(danDrafts(list)).toBe(2);
     expect(danDrafts({ ...list, names: [] })).toBe(0);
+  });
+
+  it("knows a save gave the menu a new name: an item added, or an item, option or choice renamed", () => {
+    const rice = {
+      nameEn: "Egg fried rice",
+      nameZh: "蛋炒飯",
+      options: [{ nameEn: "Size", nameZh: "大小", choices: [{ nameEn: "Large", nameZh: "大" }, { nameEn: "Small", nameZh: "小" }] }],
+    };
+    expect(newNames(null, rice)).toBe(true);
+    expect(newNames(rice, { ...rice })).toBe(false);
+    // Spaces are not a new name; one name alone is used for both languages, as the cloud keeps it.
+    expect(newNames(rice, { ...rice, nameEn: " Egg fried rice " })).toBe(false);
+    expect(newNames({ nameEn: "Tea", nameZh: "Tea" }, { nameEn: "Tea", nameZh: "" })).toBe(false);
+    expect(newNames(rice, { ...rice, nameEn: "Fried rice" })).toBe(true);
+    expect(newNames(rice, { ...rice, nameZh: "炒飯" })).toBe(true);
+    expect(newNames(rice, { ...rice, options: [{ ...rice.options[0], nameEn: "Portion" }] })).toBe(true);
+    expect(newNames(rice, { ...rice, options: [{ ...rice.options[0], choices: [{ nameEn: "Medium", nameZh: "中" }] }] })).toBe(true);
+    // An option taken away, or the choices put in another order, adds no name.
+    expect(newNames(rice, { ...rice, options: [] })).toBe(false);
+    expect(newNames(rice, { ...rice, options: [{ ...rice.options[0], choices: [...rice.options[0].choices].reverse() }] })).toBe(false);
+  });
+
+  it("lists the languages switched on that still have names to type, in Dan's order", () => {
+    const progress = (language: "ja" | "ko" | "fr" | "zh_hans", missing: number) => ({ language, names: 10, published: 10 - missing, drafts: 0, missing });
+    const settings: MenuLanguageSettings = {
+      languages: ["zh_hans", "ja", "ko"],
+      offered: ["zh_hans", "ja", "ko"],
+      // French is missing names too, but it is switched off.
+      progress: [progress("zh_hans", 0), progress("ja", 1), progress("ko", 2), progress("fr", 10)],
+    };
+    expect(languagesMissing(settings)).toEqual(["ja", "ko"]);
+    expect(languagesMissing({ ...settings, languages: [] })).toEqual([]);
+    // A language with no progress yet has nothing counted as missing.
+    expect(languagesMissing({ ...settings, progress: [] })).toEqual([]);
   });
 
   it("fills Simplified Chinese in the cloud, and sends a typed name without its spaces", async () => {

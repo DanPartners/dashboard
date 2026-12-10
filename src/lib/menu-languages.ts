@@ -189,6 +189,37 @@ export function placesWords(name: MenuName, t: (key: CopyKey) => string): string
   return more > 0 ? `${shown} ${t("langPlacesMore").replace("{n}", String(more))}` : shown;
 }
 
+type Named = { nameEn: string; nameZh: string };
+/** An item as far as its names go: its own, its options' and their choices'. */
+export type NamedItem = Named & { options?: (Named & { choices: Named[] })[] };
+
+/** Every name on an item, as the cloud keeps it: one name alone is used for both languages. */
+function itemNames(item: NamedItem): string[] {
+  const one = (entry: Named) => {
+    const en = entry.nameEn.trim();
+    const zh = entry.nameZh.trim();
+    return `${en || zh}|${zh || en}`;
+  };
+  return [one(item), ...(item.options ?? []).flatMap((group) => [one(group), ...group.choices.map(one)])];
+}
+
+/**
+ * A save that gives the menu a name it did not have (DAN-137): a new item,
+ * or a renamed item, option or choice. Dan translates once, at setup, so the
+ * owner types these in each language. A price, photo or description is not a
+ * name; nor is an option taken away.
+ */
+export function newNames(before: NamedItem | null, after: NamedItem): boolean {
+  if (!before) return true;
+  const had = new Set(itemNames(before));
+  return itemNames(after).some((name) => !had.has(name));
+}
+
+/** The languages switched on that still have names to type, in Dan's order. */
+export function languagesMissing(settings: MenuLanguageSettings): MenuLanguage[] {
+  return settings.languages.filter((code) => (settings.progress.find((entry) => entry.language === code)?.missing ?? 0) > 0);
+}
+
 /** A language code from the activity log ("ja"), named in the dashboard's language. */
 export function languageWords(code: string, t: (key: CopyKey) => string): string {
   return (MENU_LANGUAGES as readonly string[]).includes(code) ? t(LANGUAGE_NAME[code as MenuLanguage]) : code;
