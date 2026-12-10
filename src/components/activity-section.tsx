@@ -97,6 +97,7 @@ const ACTIONS: Record<string, CopyKey> = {
   kitchen_delay: "actKitchenDelay",
   menu_languages: "actMenuLanguages",
   menu_names_translated: "actMenuNamesTranslated",
+  menu_names_filled: "actMenuNamesFilled",
   menu_name_changed: "actMenuNameChanged",
   menu_names_published: "actMenuNamesPublished",
   menu_names_discarded: "actMenuNamesDiscarded",

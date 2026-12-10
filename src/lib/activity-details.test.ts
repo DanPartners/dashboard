@@ -41,5 +41,9 @@ describe("detailWords", () => {
     // A name changed: the language, then the name as typed.
     expect(detailWords("menu_name_changed", "ja Egg fried rice: 卵チャーハン", en)).toBe("Japanese Egg fried rice: 卵チャーハン");
     expect(detailWords("menu_name_changed", "something else", en)).toBe("something else");
+    // The owner's Simplified Chinese fill has its own line, with how many (RK, 10 Dec 2026).
+    expect(detailWords("menu_names_filled", "9", en)).toBe("9");
+    expect(en("actMenuNamesFilled")).toBe("Filled Simplified Chinese names");
+    expect(zh("actMenuNamesFilled")).toBe("填上簡體中文名稱");
   });
 });

@@ -349,6 +349,9 @@ function LanguageNames({
   const shown = filterNames(all, filter);
   const count = (id: NameFilter) => filterNames(all, id).length;
   const fromDan = names ? danDrafts(names) : 0;
+  // Dan translates once, at menu setup (RK, 10 Dec 2026): a name added or
+  // changed on the menu since is the owner's to type, in each language.
+  const missing = count("missing");
   return (
     <div className="grid gap-4" data-testid="menu-language-names" data-language={language}>
       <div>
@@ -366,6 +369,11 @@ function LanguageNames({
           {fromDan > 0 ? (
             <p className="notice max-w-read type-hint" data-testid="menu-language-from-dan">
               {t("langDanDrafts").replace("{n}", String(fromDan))}
+            </p>
+          ) : null}
+          {missing > 0 && missing < all.length ? (
+            <p className="notice max-w-read type-hint" data-testid="menu-language-missing">
+              {t("langMissingHint").replace("{language}", t(LANGUAGE_NAME[language])).replace("{n}", String(missing))}
             </p>
           ) : null}
           <div className="flex flex-wrap items-center gap-2" data-testid="menu-language-actions">
