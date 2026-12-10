@@ -3,15 +3,21 @@ import type { CopyKey } from "./i18n";
 
 /**
  * Menu names in more languages (RK, 9 Dec 2026, DAN-137), on Dan Pro. The
- * owner switches on any of Dan's ten languages, has the names translated
- * with DeepL (Dan's account, at Dan's cost), changes any of them, and
- * publishes. Only names: sections, items, options, choices and add-ons.
- * Guests pick the language on the ordering site; its own words stay English.
+ * owner switches on any of Dan's ten languages, checks the names, changes
+ * any of them, and publishes. Only names: sections, items, options, choices
+ * and add-ons. Guests pick the language on the ordering site; its own words
+ * stay English.
+ *
+ * Who translates (RK, 10 Dec 2026): Dan, when the shop gives Dan its menu,
+ * with Dan's own tools. Dan's translations arrive as drafts ("From Dan") for
+ * the owner to publish; nothing is paid per shop. Simplified Chinese can also
+ * be filled here from the shop's Chinese names, in the cloud. The owner can
+ * type any name.
  *
  * A translation is kept for a name, not a place: "Large" is translated once
- * wherever it is. A name the owner typed is theirs, and translating again
- * leaves it unless they tick Replace my edits. A name changed later on the
- * menu is a new name, shown to guests in English until one is published.
+ * wherever it is. A name the owner typed is theirs: Dan leaves it unless the
+ * owner asks. A name changed later on the menu is a new name, shown to
+ * guests in English until one is published.
  *
  * Not part of DanClient: the names are the cloud's, like the kitchen.
  */
@@ -51,7 +57,8 @@ export const LANGUAGE_NAME: Record<MenuLanguage, CopyKey> = {
 export const MAX_MENU_NAME = 80;
 
 export type MenuNameKind = "category" | "item" | "option_group" | "choice" | "addon";
-export type MenuNameBy = "auto" | "owner";
+/** Who wrote a name: filled from the Chinese name, the owner, or Dan. */
+export type MenuNameBy = "auto" | "owner" | "dan";
 export type MenuNameStatus = "missing" | "draft" | "published";
 
 export type MenuNamePlace = { kind: MenuNameKind; itemNumber: number | null };
@@ -85,17 +92,14 @@ export type MenuLanguageSettings = {
   /** What guests can choose now: switched on, with a published name. */
   offered: MenuLanguage[];
   progress: MenuLanguageProgress[];
-  /** DeepL is set up for this shop. */
-  canTranslate: boolean;
-  usedThisMonth: number;
-  monthlyLimit: number;
 };
 
-export type MenuTranslation = { translated: number; keptEdits: number; untranslated: number; characters: number; names: MenuNames };
+/** What filling Simplified Chinese did: `untranslated` have no Chinese name to fill from. */
+export type MenuTranslation = { translated: number; untranslated: number; names: MenuNames };
 
 type Cloud = { url: string; token: string };
 
-const SETTINGS = "languages offered canTranslate usedThisMonth monthlyLimit progress { language names published drafts missing }";
+const SETTINGS = "languages offered progress { language names published drafts missing }";
 const NAME = "key text fromChinese places { kind itemNumber } uses live draft by status";
 const NAMES = `language drafts names { ${NAME} }`;
 
@@ -113,15 +117,14 @@ export async function getMenuNames(cloud: Cloud, language: MenuLanguage): Promis
   return (await graphql<{ menuNames: MenuNames }>(cloud.url, `query($l: MenuLanguage!) { menuNames(language: $l) { ${NAMES} } }`, { l: language }, { token: cloud.token })).menuNames;
 }
 
-/** Owner only. Dan Pro. `keys` null: every name with no translation yet. */
-export async function translateMenuNames(cloud: Cloud, language: MenuLanguage, keys: string[] | null, replaceEdits: boolean): Promise<MenuTranslation> {
-  const data = await graphql<{ translateMenuNames: MenuTranslation }>(
-    cloud.url,
-    `mutation($l: MenuLanguage!, $k: [String!], $r: Boolean!) { translateMenuNames(language: $l, keys: $k, replaceEdits: $r) { translated keptEdits untranslated characters names { ${NAMES} } } }`,
-    { l: language, k: keys, r: replaceEdits },
-    { token: cloud.token },
-  );
-  return data.translateMenuNames;
+/**
+ * Owner only. Dan Pro. Writes each Chinese name with no Simplified Chinese
+ * yet in Simplified characters, as drafts, in the cloud. Free, and nothing
+ * leaves the cloud.
+ */
+export async function fillSimplifiedChinese(cloud: Cloud): Promise<MenuTranslation> {
+  const data = await graphql<{ fillSimplifiedChinese: MenuTranslation }>(cloud.url, `mutation { fillSimplifiedChinese { translated untranslated names { ${NAMES} } } }`, {}, { token: cloud.token });
+  return data.fillSimplifiedChinese;
 }
 
 /** Owner only. Dan Pro. "" removes the name when published. */
@@ -149,6 +152,11 @@ export type NameFilter = "all" | "missing" | "draft" | "published";
 
 export function filterNames(names: MenuName[], filter: NameFilter): MenuName[] {
   return filter === "all" ? names : names.filter((name) => name.status === filter);
+}
+
+/** Dan's translations waiting for the owner to check and publish. */
+export function danDrafts(list: MenuNames): number {
+  return list.names.filter((name) => name.status === "draft" && name.by === "dan").length;
 }
 
 /** Puts a name the owner changed back into the list, and counts the drafts again. */
@@ -184,9 +192,4 @@ export function placesWords(name: MenuName, t: (key: CopyKey) => string): string
 /** A language code from the activity log ("ja"), named in the dashboard's language. */
 export function languageWords(code: string, t: (key: CopyKey) => string): string {
   return (MENU_LANGUAGES as readonly string[]).includes(code) ? t(LANGUAGE_NAME[code as MenuLanguage]) : code;
-}
-
-/** Characters, with thousands marked: 12,345. */
-export function characters(count: number): string {
-  return count.toLocaleString("en-GB");
 }

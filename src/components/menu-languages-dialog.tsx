@@ -4,8 +4,9 @@ import { ArrowLeft } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cloudMessage, useI18n } from "@/lib/i18n";
 import {
-  characters,
+  danDrafts,
   discardMenuNames,
+  fillSimplifiedChinese,
   filterNames,
   getMenuLanguages,
   getMenuNames,
@@ -18,7 +19,6 @@ import {
   setMenuLanguages,
   setMenuName,
   shownName,
-  translateMenuNames,
   withName,
   type MenuLanguage,
   type MenuLanguageSettings,
@@ -54,9 +54,12 @@ const FILTERS: { id: NameFilter; name: "langFilterAll" | "langFilterMissing" | "
 
 /**
  * Menu, Languages (RK, 9 Dec 2026, DAN-137), on Dan Pro: which of Dan's ten
- * languages guests can pick, and each language's names. The owner has them
- * translated (DeepL, at Dan's cost), changes any, and publishes; guests see
- * published names only. On Basic it is all locked, and the names are kept.
+ * languages guests can pick, and each language's names. Dan translates a
+ * shop's names when it gives Dan its menu (RK, 10 Dec 2026): they arrive as
+ * drafts, marked From Dan. The owner checks them, changes any, and
+ * publishes; guests see published names only. Simplified Chinese can be
+ * filled here from the Chinese names. On Basic it is all locked, and the
+ * names are kept.
  */
 export function MenuLanguagesDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useI18n();
@@ -69,10 +72,8 @@ export function MenuLanguagesDialog({ open, onClose }: { open: boolean; onClose:
   const [language, setLanguage] = useState<MenuLanguage | null>(null);
   const [names, setNames] = useState<MenuNames | null>(null);
   const [filter, setFilter] = useState<NameFilter>("all");
-  const [selected, setSelected] = useState<string[]>([]);
-  const [replace, setReplace] = useState(false);
   const [discarding, setDiscarding] = useState(false);
-  const [busy, setBusy] = useState<"translate" | "publish" | "discard" | "switch" | null>(null);
+  const [busy, setBusy] = useState<"fill" | "publish" | "discard" | "switch" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const tRef = useRef(t);
@@ -132,9 +133,7 @@ export function MenuLanguagesDialog({ open, onClose }: { open: boolean; onClose:
     setLanguage(next);
     setNames(null);
     setFilter("all");
-    setSelected([]);
     setDiscarding(false);
-    setReplace(false);
     say(null);
     if (!next) void loadSettings();
   };
@@ -158,19 +157,17 @@ export function MenuLanguagesDialog({ open, onClose }: { open: boolean; onClose:
     }
   };
 
-  const translate = async () => {
-    if (!language || busy || locked) return;
-    setBusy("translate");
+  const fill = async () => {
+    if (language !== "zh_hans" || busy || locked) return;
+    setBusy("fill");
     say(null);
     try {
-      const done = await translateMenuNames(cloud, language, selected.length > 0 ? selected : null, replace);
+      const done = await fillSimplifiedChinese(cloud);
       setNames(done.names);
-      setSelected([]);
       const lines = [];
-      if (done.translated > 0) lines.push(t("langTranslated").replace("{n}", String(done.translated)));
-      if (done.keptEdits > 0) lines.push(t("langKeptEdits").replace("{n}", String(done.keptEdits)));
-      if (done.untranslated > 0) lines.push(t("langUntranslated").replace("{n}", String(done.untranslated)));
-      say(lines.length > 0 ? lines.join(" ") : t("langNothingToTranslate"));
+      if (done.translated > 0) lines.push(t("langFilled").replace("{n}", String(done.translated)));
+      if (done.untranslated > 0) lines.push(t("langNotFilled").replace("{n}", String(done.untranslated)));
+      say(done.translated > 0 ? lines.join(" ") : [t("langNothingToFill"), ...lines].join(" "));
       void loadSettings();
     } catch (caught) {
       fail(caught);
@@ -231,11 +228,6 @@ export function MenuLanguagesDialog({ open, onClose }: { open: boolean; onClose:
             <span>{t("langLocked")}</span>
           </p>
         ) : null}
-        {settings && !settings.canTranslate && !locked ? (
-          <p className="notice max-w-read type-hint" data-testid="menu-languages-not-set-up">
-            {t("langNotSetUp")}
-          </p>
-        ) : null}
         {problem ? (
           <p className="max-w-read type-hint text-accent-ink" role="alert" data-testid="menu-languages-problem">
             {problem}
@@ -251,26 +243,21 @@ export function MenuLanguagesDialog({ open, onClose }: { open: boolean; onClose:
             language={language}
             names={names}
             locked={locked}
-            canTranslate={settings?.canTranslate ?? false}
             filter={filter}
             onFilter={setFilter}
-            selected={selected}
-            onSelect={setSelected}
-            replace={replace}
-            onReplace={setReplace}
             discarding={discarding}
             onDiscarding={setDiscarding}
             busy={busy}
             onBack={() => openLanguage(null)}
-            onTranslate={() => void translate()}
+            onFill={() => void fill()}
             onPublish={() => void publish()}
             onDiscard={() => void discard()}
             onSave={(name, value) => void save(name, value)}
           />
         ) : settings ? (
           <>
-            <p className="type-hint text-ink-soft" data-testid="menu-languages-usage">
-              {t("langUsage").replace("{used}", characters(settings.usedThisMonth)).replace("{limit}", characters(settings.monthlyLimit))}
+            <p className="max-w-read type-hint" data-testid="menu-languages-from-dan">
+              {t("langDanTranslates")}
             </p>
             <ul className="divide-y divide-rule border-y border-rule" data-testid="menu-languages-list">
               {MENU_LANGUAGES.map((code) => {
@@ -332,18 +319,13 @@ function LanguageNames({
   language,
   names,
   locked,
-  canTranslate,
   filter,
   onFilter,
-  selected,
-  onSelect,
-  replace,
-  onReplace,
   discarding,
   onDiscarding,
   busy,
   onBack,
-  onTranslate,
+  onFill,
   onPublish,
   onDiscard,
   onSave,
@@ -351,18 +333,13 @@ function LanguageNames({
   language: MenuLanguage;
   names: MenuNames | null;
   locked: boolean;
-  canTranslate: boolean;
   filter: NameFilter;
   onFilter: (filter: NameFilter) => void;
-  selected: string[];
-  onSelect: (keys: string[]) => void;
-  replace: boolean;
-  onReplace: (replace: boolean) => void;
   discarding: boolean;
   onDiscarding: (discarding: boolean) => void;
   busy: string | null;
   onBack: () => void;
-  onTranslate: () => void;
+  onFill: () => void;
   onPublish: () => void;
   onDiscard: () => void;
   onSave: (name: MenuName, value: string) => void;
@@ -371,8 +348,7 @@ function LanguageNames({
   const all = names?.names ?? [];
   const shown = filterNames(all, filter);
   const count = (id: NameFilter) => filterNames(all, id).length;
-  // Simplified Chinese from Chinese names needs no DeepL; the rest does.
-  const canRun = !locked && (canTranslate || language === "zh_hans");
+  const fromDan = names ? danDrafts(names) : 0;
   return (
     <div className="grid gap-4" data-testid="menu-language-names" data-language={language}>
       <div>
@@ -387,14 +363,17 @@ function LanguageNames({
         <p className="text-ink-soft">{t("langNoMenu")}</p>
       ) : (
         <>
+          {fromDan > 0 ? (
+            <p className="notice max-w-read type-hint" data-testid="menu-language-from-dan">
+              {t("langDanDrafts").replace("{n}", String(fromDan))}
+            </p>
+          ) : null}
           <div className="flex flex-wrap items-center gap-2" data-testid="menu-language-actions">
-            <Button type="button" variant="line" disabled={!canRun || busy != null} onClick={onTranslate} data-testid="menu-language-translate">
-              {busy === "translate"
-                ? t("langTranslating")
-                : selected.length > 0
-                  ? t("langTranslateSelected").replace("{n}", String(selected.length))
-                  : t("langTranslateMissing")}
-            </Button>
+            {language === "zh_hans" ? (
+              <Button type="button" variant="line" disabled={locked || busy != null} onClick={onFill} data-testid="menu-language-fill">
+                {busy === "fill" ? t("langFilling") : t("langFillChinese")}
+              </Button>
+            ) : null}
             <Button type="button" disabled={locked || busy != null || names.drafts === 0} onClick={onPublish} data-testid="menu-language-publish">
               {names.drafts > 0 ? t("langPublishCount").replace("{n}", String(names.drafts)) : t("langPublish")}
             </Button>
@@ -415,13 +394,7 @@ function LanguageNames({
               </Button>
             </div>
           ) : null}
-          <label className="flex max-w-read cursor-pointer items-start gap-2">
-            <input type="checkbox" className="mt-1 size-4 accent-accent" checked={replace} disabled={locked} onChange={(event) => onReplace(event.target.checked)} data-testid="menu-language-replace" />
-            <span>
-              <span className="block">{t("langReplaceEdits")}</span>
-              <span className="block type-hint text-ink-soft">{t("langReplaceEditsHint")}</span>
-            </span>
-          </label>
+          {language === "zh_hans" ? <p className="max-w-read type-hint text-ink-soft">{t("langFillChineseHint")}</p> : null}
           <Segmented label={t("langFilter")} className="max-w-full self-start overflow-x-auto" data-testid="menu-language-filter">
             {FILTERS.map((entry) => (
               <Segment key={entry.id} pressed={filter === entry.id} onClick={() => onFilter(entry.id)} className="whitespace-nowrap" data-testid={`menu-language-filter-${entry.id}`}>
@@ -439,8 +412,6 @@ function LanguageNames({
                   name={name}
                   language={language}
                   locked={locked}
-                  selected={selected.includes(name.key)}
-                  onSelect={(on) => onSelect(on ? [...selected, name.key] : selected.filter((key) => key !== name.key))}
                   onSave={(value) => onSave(name, value)}
                 />
               ))}
@@ -456,15 +427,11 @@ function NameRow({
   name,
   language,
   locked,
-  selected,
-  onSelect,
   onSave,
 }: {
   name: MenuName;
   language: MenuLanguage;
   locked: boolean;
-  selected: boolean;
-  onSelect: (on: boolean) => void;
   onSave: (value: string) => void;
 }) {
   const { t } = useI18n();
@@ -475,34 +442,15 @@ function NameRow({
     if (value.trim() !== shownName(name)) onSave(value);
   };
   return (
-    <li className="grid gap-2 py-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] sm:items-center sm:gap-x-3" data-testid="menu-name" data-key={name.key} data-status={name.status}>
-      <input
-        type="checkbox"
-        className="hidden size-4 accent-accent sm:block"
-        checked={selected}
-        disabled={locked}
-        aria-label={t("langSelect").replace("{text}", name.text)}
-        onChange={(event) => onSelect(event.target.checked)}
-        data-testid="menu-name-select"
-      />
-      <div className="flex min-w-0 items-start gap-2">
-        <input
-          type="checkbox"
-          className="mt-1 size-4 shrink-0 accent-accent sm:hidden"
-          checked={selected}
-          disabled={locked}
-          aria-label={t("langSelect").replace("{text}", name.text)}
-          onChange={(event) => onSelect(event.target.checked)}
-        />
-        <div className="min-w-0">
-          <p className={`break-words ${name.fromChinese ? "font-zh" : ""}`} data-testid="menu-name-text">
-            {name.text}
-          </p>
-          <p className="type-hint text-ink-soft">
-            {placesWords(name, t)}
-            {name.fromChinese ? ` · ${t("langFromChinese")}` : ""}
-          </p>
-        </div>
+    <li className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center sm:gap-x-3" data-testid="menu-name" data-key={name.key} data-status={name.status}>
+      <div className="min-w-0">
+        <p className={`break-words ${name.fromChinese ? "font-zh" : ""}`} data-testid="menu-name-text">
+          {name.text}
+        </p>
+        <p className="type-hint text-ink-soft">
+          {placesWords(name, t)}
+          {name.fromChinese ? ` · ${t("langFromChinese")}` : ""}
+        </p>
       </div>
       <div className="grid gap-1">
         <input
@@ -524,6 +472,11 @@ function NameRow({
             {status}
           </Pill>
           {name.by === "owner" ? <span className="type-hint text-ink-soft">{t("langByOwner")}</span> : null}
+          {name.by === "dan" ? (
+            <span className="type-hint text-ink-soft" data-testid="menu-name-by-dan">
+              {t("langByDan")}
+            </span>
+          ) : null}
         </span>
       </div>
     </li>

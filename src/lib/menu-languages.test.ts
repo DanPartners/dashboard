@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { copyFor, messageForError, type CopyKey } from "./i18n";
+import { copyFor, type CopyKey } from "./i18n";
 import {
-  characters,
+  danDrafts,
+  fillSimplifiedChinese,
   filterNames,
   languageWords,
   MENU_LANGUAGES,
@@ -9,7 +10,6 @@ import {
   placesWords,
   setMenuName,
   shownName,
-  translateMenuNames,
   withName,
   type MenuName,
   type MenuNames,
@@ -96,12 +96,23 @@ describe("Menu languages (DAN-137)", () => {
     expect(languageWords("xx", en)).toBe("xx");
   });
 
-  it("marks thousands in the monthly count", () => {
-    expect(characters(100000)).toBe("100,000");
-    expect(characters(0)).toBe("0");
+  it("counts Dan's translations still waiting for the owner", () => {
+    const list: MenuNames = {
+      language: "ja",
+      drafts: 3,
+      names: [
+        name({ key: "en|Large", status: "draft", draft: "大", by: "dan" }),
+        name({ key: "en|Small", status: "draft", draft: "小", by: "owner" }),
+        name({ key: "en|Tea", status: "draft", draft: "お茶", by: "dan" }),
+        // Published: no longer waiting, though Dan wrote it.
+        name({ key: "en|Rice", status: "published", live: "ご飯", by: "dan" }),
+      ],
+    };
+    expect(danDrafts(list)).toBe(2);
+    expect(danDrafts({ ...list, names: [] })).toBe(0);
   });
 
-  it("asks the cloud for missing names or the selected ones, and keeps edits unless told", async () => {
+  it("fills Simplified Chinese in the cloud, and sends a typed name without its spaces", async () => {
     const bodies: { query: string; variables: Record<string, unknown> }[] = [];
     vi.stubGlobal(
       "fetch",
@@ -110,23 +121,16 @@ describe("Menu languages (DAN-137)", () => {
         bodies.push(body);
         const data = body.query.includes("setMenuName")
           ? { setMenuName: name({ draft: "Grand", status: "draft", by: "owner" }) }
-          : { translateMenuNames: { translated: 1, keptEdits: 0, untranslated: 0, characters: 5, names: { language: "fr", drafts: 1, names: [] } } };
+          : { fillSimplifiedChinese: { translated: 8, untranslated: 2, names: { language: "zh_hans", drafts: 8, names: [] } } };
         return new Response(JSON.stringify({ data }), { status: 200, headers: { "content-type": "application/json" } });
       }),
     );
     const cloud = { url: "https://cloud.test", token: "tok" };
-    await translateMenuNames(cloud, "fr", null, false);
-    await translateMenuNames(cloud, "fr", ["en|Large"], true);
+    const done = await fillSimplifiedChinese(cloud);
+    expect(done).toMatchObject({ translated: 8, untranslated: 2 });
+    expect(bodies[0].query).toContain("fillSimplifiedChinese");
+    expect(bodies[0].variables).toEqual({});
     await setMenuName(cloud, "fr", "en|Large", "  Grand  ");
-    expect(bodies[0].variables).toEqual({ l: "fr", k: null, r: false });
-    expect(bodies[1].variables).toEqual({ l: "fr", k: ["en|Large"], r: true });
-    // Spaces round a typed name are dropped.
-    expect(bodies[2].variables).toEqual({ l: "fr", k: "en|Large", n: "Grand" });
-  });
-
-  it("explains a translation the cloud could not do, in the page's language", () => {
-    expect(messageForError("translation_unavailable", en, "Translation is not set up yet. You can type the names yourself.")).toBe(en("errTranslationNotSetUp"));
-    expect(messageForError("translation_unavailable", zh, "Translation is not available just now. Try again later, or type the names yourself.")).toBe(zh("errTranslationUnavailable"));
-    expect(messageForError("translation_limit", en, "Over the limit.")).toBe(en("errTranslationLimit"));
+    expect(bodies[1].variables).toEqual({ l: "fr", k: "en|Large", n: "Grand" });
   });
 });

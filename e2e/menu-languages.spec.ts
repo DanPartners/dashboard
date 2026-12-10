@@ -1,22 +1,29 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import { cloudCommand, cloudShopOn, cloudShopSkip, makeCloudShop, orderingSite, signInOwner } from "./cloud-shop";
+import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
+import { cloud, cloudCommand, cloudGraphql, cloudShopOn, cloudShopSkip, makeCloudShop, orderingSite, signInOwner } from "./cloud-shop";
 
 /*
  * Menu languages (RK, 9 Dec 2026, DAN-137), across the dashboard, the shop's
- * local Dan cloud with the stand-in DeepL (e2e/stand-ins/fake-deepl.mjs) and
- * the ordering site. On Dan Basic the tool is locked. On Dan Pro the owner
- * switches Japanese on, has the names translated as drafts, changes one, and
+ * local Dan cloud and the ordering site. On Dan Basic the tool is locked. On
+ * Dan Pro, Dan translates the menu's Japanese names (RK, 10 Dec 2026): with
+ * Dan's own Claude Code, through Dan's admin MCP, reading them with
+ * shop_menu_names and saving them with draft_shop_menu_names. They arrive
+ * as drafts, From Dan, with Japanese switched on. The owner changes one and
  * publishes; a guest's phone then offers 日本語 and shows the Japanese names
  * with the English under them, the page's own words still in English.
- * Simplified Chinese is made from the Chinese names in the cloud. Settings,
- * Activity says what was done.
+ * Simplified Chinese is filled from the Chinese names in the cloud.
+ * Settings, Activity says what was done, and by whom.
  *
- * The cloud runs with DAN_DEEPL_API_KEY=fake-e2e and
- * DAN_DEEPL_API_BASE=<the stand-in>; DAN_E2E_FAKE_DEEPL names the stand-in.
+ * No AI and no translation service: the test writes the translations as
+ * Dan's Claude Code would. Dan's AI key is made as on the admin app: Dan
+ * signs in with the admin app's stand-in for Google (admin repo,
+ * e2e/stand-ins/google.mjs), named by DAN_E2E_GOOGLE, on a cloud started
+ * with DAN_GOOGLE_CLIENT_ID=dan-admin-e2e.apps.googleusercontent.com,
+ * DAN_ADMIN_EMAILS=admin@slashie.app and
+ * DAN_GOOGLE_CERTS_URL=<the stand-in>/certs. Never the real Google.
  * DAN_PICTURES=<folder> also saves pictures of each step there.
  */
-const fakeDeepl = process.env.DAN_E2E_FAKE_DEEPL ?? "";
-test.skip(!cloudShopOn || !fakeDeepl, `${cloudShopSkip} And the stand-in DeepL (DAN_E2E_FAKE_DEEPL).`);
+const google = process.env.DAN_E2E_GOOGLE ?? "";
+test.skip(!cloudShopOn || !google, `${cloudShopSkip} And the admin app's stand-in for Google (DAN_E2E_GOOGLE), for Dan's AI key.`);
 
 const pictures = process.env.DAN_PICTURES ?? "";
 
@@ -40,7 +47,38 @@ async function offeredOnLoad(guest: Page, load: () => Promise<unknown>): Promise
   return ((await (await asked).json()) as { data: { menuLanguages: string[] } }).data.menuLanguages;
 }
 
-const deeplCalls = async () => ((await (await fetch(`${fakeDeepl}/__last`)).json()) as { calls: number }).calls;
+/** What Dan's Claude Code writes for the test menu's names. */
+const JAPANESE: Record<string, string> = {
+  Appetisers: "前菜",
+  Beef: "牛肉",
+  Rice: "ご飯",
+  "Crispy aromatic duck (quarter)": "香ばしいダック（4分の1）",
+  "Mini vegetable spring rolls": "ミニ野菜春巻き",
+  "Prawn toast": "エビトースト",
+  "Crispy chilli beef": "カリカリチリビーフ",
+  "Boiled rice": "白ご飯",
+  "Egg fried rice": "卵チャーハン",
+};
+
+/** Dan's AI key, made as Dan makes one on the admin app's AI keys page. */
+async function dansKey(request: APIRequestContext): Promise<string> {
+  const { idToken } = (await (await fetch(`${google}/token?email=admin@slashie.app&verified=true`)).json()) as { idToken: string };
+  const session = await cloudGraphql<{ signInAdmin: { token: string } }>(request, "mutation($t: String!) { signInAdmin(googleIdToken: $t) { token } }", { t: idToken });
+  const made = await cloudGraphql<{ makeAiKey: { key: string } }>(request, 'mutation { makeAiKey(name: "Claude Code") { key } }', {}, session.signInAdmin.token);
+  return made.makeAiKey.key;
+}
+
+/** One of Dan's admin tools, called as Dan's Claude Code does: the key, no Origin. */
+async function adminTool<T>(request: APIRequestContext, key: string, name: string, args: Record<string, unknown>): Promise<T> {
+  const answer = await request.post(`${cloud}/mcp`, {
+    headers: { "x-dan-admin-key": key, "content-type": "application/json", accept: "application/json, text/event-stream" },
+    data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } },
+  });
+  const body = (await answer.json()) as { result: { isError: boolean; structuredContent: T; content: { text: string }[] } };
+  expect(body.result.isError, body.result.content[0]?.text).toBe(false);
+  return body.result.structuredContent;
+}
+
 const language = (page: Page, code: string) => page.locator(`[data-testid="menu-language"][data-language="${code}"]`);
 const name = (page: Page, key: string) => page.locator(`[data-testid="menu-name"][data-key="${key}"]`);
 
@@ -52,7 +90,7 @@ async function openLanguages(page: Page) {
   await expect(page.getByTestId("menu-languages")).toBeVisible();
 }
 
-test("the owner translates, changes and publishes Japanese names; a guest's phone reads the menu in Japanese, and Basic is locked", async ({ page, browser }) => {
+test("Dan translates the Japanese names as drafts, the owner changes one and publishes; a guest's phone reads the menu in Japanese, and Basic is locked", async ({ page, browser }) => {
   test.setTimeout(300_000);
   await page.setViewportSize({ width: 1280, height: 900 });
   const shop = await makeCloudShop(page.request, "langs");
@@ -81,62 +119,84 @@ test("the owner translates, changes and publishes Japanese names; a guest's phon
     await openLanguages(page);
     await expect(page.getByTestId("menu-languages")).toHaveAttribute("data-state", "open", { timeout: 3000 });
   }).toPass({ timeout: 90_000, intervals: [5_000] });
-  await expect(page.getByTestId("menu-languages-usage")).toHaveText("Translated this month: 0 of 100,000 characters.");
-  await expect(page.getByTestId("menu-languages-not-set-up")).toHaveCount(0);
+  // Who translates: Dan, when the shop sends its menu. No allowance, nothing to set up.
+  await expect(page.getByTestId("menu-languages-from-dan")).toHaveText(
+    "Dan translates your menu's names for you: when you send Dan your menu, or when you ask. They arrive here as drafts for you to check, change and publish. You can also type any name yourself.",
+  );
+  await expect(language(page, "ja")).toHaveAttribute("data-on", "false");
+  await page.keyboard.press("Escape");
 
-  // Japanese on: guests cannot choose it until a name is published.
-  await language(page, "ja").getByTestId("menu-language-switch").click();
+  // Dan's Claude Code reads the shop's Japanese names, each once, and saves its translations as drafts.
+  const key = await dansKey(page.request);
+  const listed = await adminTool<{ names: { key: string; text: string; status: string }[] }>(page.request, key, "shop_menu_names", { shop: shop.address, language: "ja" });
+  expect(listed.names).toHaveLength(9);
+  expect(listed.names.every((entry) => entry.status === "missing")).toBe(true);
+  const saved = await adminTool<{ saved: number; drafts: number; missing: number }>(page.request, key, "draft_shop_menu_names", {
+    shop: shop.address,
+    language: "ja",
+    names: listed.names.map((entry) => ({ key: entry.key, name: JAPANESE[entry.text] })),
+  });
+  expect(saved).toMatchObject({ saved: 9, drafts: 9, missing: 0 });
+
+  // Japanese is on now, waiting for the owner: guests cannot choose it until a name is published.
+  await openLanguages(page);
   await expect(language(page, "ja")).toHaveAttribute("data-on", "true");
   await expect(language(page, "ja").getByTestId("menu-language-state")).toHaveText("Shows once a name is published");
+  await expect(language(page, "ja").getByTestId("menu-language-progress")).toHaveText("0 of 9 published · 9 to publish");
+  expect(await offeredOnLoad(guest, () => guest.reload())).toEqual([]);
+  await picture(page, "2-languages-from-dan");
 
-  // The names: three sections and six items, all missing.
+  // The names: Dan's drafts, each marked From Dan.
   await language(page, "ja").getByTestId("menu-language-open").click();
   await expect(page.getByTestId("menu-name")).toHaveCount(9);
-  await expect(page.getByTestId("menu-language-filter-missing")).toContainText("9");
-  await expect(name(page, "en|Egg fried rice")).toContainText("Item 81");
-  await picture(page, "2-japanese-missing");
-
-  // Translate missing names: drafts, from the stand-in DeepL.
-  const before = await deeplCalls();
-  await page.getByTestId("menu-language-translate").click();
-  await expect(page.getByTestId("menu-languages-note")).toHaveText("9 translated as drafts. Check them, then publish.");
-  expect(await deeplCalls()).toBe(before + 1);
-  await expect(name(page, "en|Egg fried rice").getByTestId("menu-name-input")).toHaveValue("卵チャーハン");
-  await expect(name(page, "en|Egg fried rice").getByTestId("menu-name-status")).toHaveText("Draft");
+  await expect(page.getByTestId("menu-language-from-dan")).toHaveText("Translations from Dan to check: 9. Change any you like, then publish.");
+  await expect(page.getByTestId("menu-language-fill")).toHaveCount(0);
+  const egg = name(page, "en|Egg fried rice");
+  await expect(egg).toContainText("Item 81");
+  await expect(egg.getByTestId("menu-name-input")).toHaveValue("卵チャーハン");
+  await expect(egg.getByTestId("menu-name-status")).toHaveText("Draft");
+  await expect(egg.getByTestId("menu-name-by-dan")).toHaveText("From Dan");
   await expect(page.getByTestId("menu-language-publish")).toHaveText("Publish 9");
+  await picture(page, "3-japanese-from-dan");
 
-  // The owner changes one: it is marked as theirs.
+  // The owner changes one: it is marked as theirs, and Dan's count goes down.
   const boiled = name(page, "en|Boiled rice");
   await boiled.getByTestId("menu-name-input").fill("ライス");
   await boiled.getByTestId("menu-name-input").press("Enter");
   await expect(page.getByTestId("menu-languages-note")).toHaveText("Saved as a draft. Publish to show it to guests.");
   await expect(boiled).toContainText("Edited by you");
+  await expect(boiled.getByTestId("menu-name-by-dan")).toHaveCount(0);
+  await expect(page.getByTestId("menu-language-from-dan")).toHaveText("Translations from Dan to check: 8. Change any you like, then publish.");
 
-  // Translating again leaves it: nothing is missing, and the owner's name is kept.
-  await page.getByTestId("menu-language-translate").click();
-  await expect(page.getByTestId("menu-languages-note")).toHaveText("Every name already has a translation.");
-  await expect(boiled.getByTestId("menu-name-input")).toHaveValue("ライス");
-  await picture(page, "3-japanese-drafts");
+  // Dan saves again: the owner's name is kept.
+  const again = await adminTool<{ saved: number; keptEdits: number; drafts: number }>(page.request, key, "draft_shop_menu_names", {
+    shop: shop.address,
+    language: "ja",
+    names: [{ key: "en|Boiled rice", name: JAPANESE["Boiled rice"] }],
+  });
+  expect(again).toMatchObject({ saved: 0, keptEdits: 1, drafts: 9 });
 
   // Publish: guests can choose Japanese.
   await page.getByTestId("menu-language-publish").click();
   await expect(page.getByTestId("menu-languages-note")).toHaveText("Published. Guests see these names now.");
   await expect(name(page, "en|Egg fried rice").getByTestId("menu-name-status")).toHaveText("Published");
+  await expect(page.getByTestId("menu-language-from-dan")).toHaveCount(0);
   await page.getByTestId("menu-language-back").click();
   await expect(language(page, "ja").getByTestId("menu-language-state")).toHaveText("Guests can choose it");
   await expect(language(page, "ja").getByTestId("menu-language-progress")).toHaveText("9 of 9 published");
-  await expect(page.getByTestId("menu-languages-usage")).toContainText(/Translated this month: [1-9][0-9]* of 100,000 characters\./);
   await picture(page, "4-languages-pro");
 
-  // Simplified Chinese: made from the Chinese names in the cloud, no DeepL.
+  // Simplified Chinese: filled from the Chinese names in the cloud.
   await language(page, "zh_hans").getByTestId("menu-language-switch").click();
   await expect(language(page, "zh_hans")).toHaveAttribute("data-on", "true");
   await language(page, "zh_hans").getByTestId("menu-language-open").click();
-  const calls = await deeplCalls();
-  await page.getByTestId("menu-language-translate").click();
-  await expect(page.getByTestId("menu-languages-note")).toHaveText("9 translated as drafts. Check them, then publish.");
-  expect(await deeplCalls()).toBe(calls);
+  await page.getByTestId("menu-language-fill").click();
+  await expect(page.getByTestId("menu-languages-note")).toHaveText("9 filled as drafts. Check them, then publish.");
   await expect(name(page, "zh|蛋炒飯").getByTestId("menu-name-input")).toHaveValue("蛋炒饭");
+  await picture(page, "5-simplified-filled");
+  // Again: nothing left to fill.
+  await page.getByTestId("menu-language-fill").click();
+  await expect(page.getByTestId("menu-languages-note")).toHaveText("Every Chinese name already has Simplified Chinese.");
   await expect(name(page, "zh|蛋炒飯")).toContainText("From the Chinese name");
   await page.getByTestId("menu-language-publish").click();
   await expect(page.getByTestId("menu-languages-note")).toHaveText("Published. Guests see these names now.");
@@ -156,19 +216,19 @@ test("the owner translates, changes and publishes Japanese names; a guest's phon
   await expect(guest.getByRole("button", { name: "Add: 81 卵チャーハン", exact: true })).toBeVisible();
   await expect(guest.locator("html")).toHaveAttribute("lang", "en");
   await expect(rice.locator('[lang="ja"]').first()).toHaveText("卵チャーハン");
-  await picture(guest, "5-guest-japanese");
+  await picture(guest, "6-guest-japanese");
 
   // The item's sheet too.
   await rice.getByRole("button", { name: "81 卵チャーハン", exact: true }).click();
   await expect(guest.getByRole("heading", { name: "卵チャーハン" })).toBeVisible();
-  await picture(guest, "6-guest-japanese-item");
+  await picture(guest, "7-guest-japanese-item");
   await guest.keyboard.press("Escape");
 
   // Simplified Chinese: the page's words in Traditional Chinese, the names in Simplified.
   await picker.selectOption("zh_hans");
   await expect(guest.getByTestId("dish-81")).toContainText("蛋炒饭");
   await expect(guest.locator("html")).toHaveAttribute("lang", "zh-Hant");
-  await picture(guest, "7-guest-simplified");
+  await picture(guest, "8-guest-simplified");
 
   // The choice is kept for the shop: the next visit opens in it.
   await guest.reload();
@@ -184,10 +244,13 @@ test("the owner translates, changes and publishes Japanese names; a guest's phon
   await page.keyboard.press("Escape");
   await page.goto("/shop/settings/activity");
   const log = page.getByTestId("activity").filter({ visible: true });
-  await expect(log).toContainText("Japanese: 9");
+  // Dan's save and switching Japanese on, by Dan; the owner's change and the rest, by the owner.
+  const entry = (action: string) => log.locator(`[data-testid="activity-entry"][data-action="${action}"]`);
+  await expect(entry("menu_names_translated").filter({ hasText: "Japanese: 9" }).getByTestId("activity-who")).toHaveText("Dan");
+  await expect(entry("menu_languages").filter({ hasNotText: "Simplified" }).getByTestId("activity-who")).toHaveText("Dan");
   await expect(log).toContainText("Japanese Boiled rice: ライス");
-  await expect(log).toContainText("Simplified Chinese, Japanese");
-  await picture(page, "8-activity");
+  await expect(entry("menu_languages").filter({ hasText: "Simplified Chinese, Japanese" })).toHaveCount(1);
+  await picture(page, "9-activity");
 
   // Back on Dan Basic: locked again, the names kept; the guest sees English and Traditional Chinese only.
   cloudCommand(["shop", "plan", shop.address, "basic"]);
