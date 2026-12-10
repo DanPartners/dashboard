@@ -221,12 +221,14 @@ describe("a shop server from before dish options and add-ons", () => {
     const client = new Fresh("http://shop.test", "token");
     const { orders } = await client.getOrders();
     expect(orders[0].editCount).toBe(2);
-    // With who took it (DAN-44), with options, then without. How it was paid in person is no longer asked (DAN-91).
-    expect(asked).toHaveLength(3);
-    expect(asked[0]).toContain("takenBy");
+    // With promo codes (DAN-67), with who took it (DAN-44), with options, then without. How it was paid in person is no longer asked (DAN-91).
+    expect(asked).toHaveLength(4);
+    expect(asked[0]).toContain("promo");
+    expect(asked[1]).toContain("takenBy");
+    expect(asked[1]).not.toContain("promo");
     expect(asked[0]).not.toContain("paidWith");
-    expect(asked[1]).toContain("amountPence");
-    expect(asked[2]).toContain("paidPence");
+    expect(asked[2]).toContain("amountPence");
+    expect(asked[3]).toContain("paidPence");
     const menu = await client.getMenu();
     expect(menu.items[0].photo).toBe("images/abc");
     expect(asked.at(-1)).toContain("photo");
@@ -307,10 +309,10 @@ describe("a shop server from before the owner could change an order", () => {
     );
     const { orders } = await new Fresh("http://shop.test", "token").getOrders();
     expect(orders[0].column).toBe("ready");
-    // Asked with who took it, with options and add-ons, then with the owner's changes, then without any of them.
-    expect(asked).toHaveLength(4);
-    expect(asked[3]).toContain("columnRemap");
-    expect(asked[3]).not.toContain("paidPence");
+    // Asked with promo codes, with who took it, with options and add-ons, then with the owner's changes, then without any of them.
+    expect(asked).toHaveLength(5);
+    expect(asked[4]).toContain("columnRemap");
+    expect(asked[4]).not.toContain("paidPence");
   });
 });
 
@@ -330,10 +332,10 @@ describe("a shop server from before Uber couriers", () => {
     );
     const { orders } = await new GraphQLDanClient("http://shop.test", "token").getOrders();
     expect(orders[0].deliveryBy).toBe("shop");
-    // Asked with who took it, with options and add-ons, then with the owner's changes, then with board columns, then with couriers, then with none of them.
-    expect(asked).toHaveLength(6);
-    expect(asked[5]).toContain("deliveryBy");
-    expect(asked[5]).not.toContain("courier");
+    // Asked with promo codes, with who took it, with options and add-ons, then with the owner's changes, then with board columns, then with couriers, then with none of them.
+    expect(asked).toHaveLength(7);
+    expect(asked[6]).toContain("deliveryBy");
+    expect(asked[6]).not.toContain("courier");
   });
 
   it("says Uber is not connected rather than failing", async () => {
@@ -362,10 +364,34 @@ describe("a shop server from before who took each order (DAN-44)", () => {
     );
     const { orders } = await new Fresh("http://shop.test", "token").getOrders();
     expect(orders[0].paidPence).toBe(900);
-    // With who took it, then without.
+    // With promo codes and who took it, with who took it, then without.
+    expect(asked).toHaveLength(3);
+    expect(asked[2]).toContain("paidPence");
+    expect(asked[2]).not.toContain("takenBy");
+  });
+});
+
+describe("a cloud from before promo codes (DAN-67)", () => {
+  it("still gives the board, asked again without the code and free orders", async () => {
+    vi.resetModules();
+    const { GraphQLDanClient: Fresh } = await import("./graphql-client");
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const { query } = JSON.parse(String(init.body)) as { query: string };
+        asked.push(query);
+        if (/\bpromo\b|\bfree\b/.test(query)) return reply({ data: null, errors: [{ message: 'Unknown field "promo" on type "Order".' }] });
+        return reply({ data: { orders: [{ id: "o1", takenBy: { id: "owner", name: "Owner" } }] } });
+      }),
+    );
+    const { orders } = await new Fresh("http://shop.test", "token").getOrders();
+    expect(orders[0].takenBy?.name).toBe("Owner");
     expect(asked).toHaveLength(2);
-    expect(asked[1]).toContain("paidPence");
-    expect(asked[1]).not.toContain("takenBy");
+    expect(asked[0]).toContain("promo { codeId code kind value amountPence }");
+    expect(asked[0]).toContain("payment { free }");
+    expect(asked[1]).toContain("takenBy");
+    expect(asked[1]).not.toMatch(/\bpromo\b|\bfree\b/);
   });
 });
 

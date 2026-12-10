@@ -101,6 +101,10 @@ const ACTIONS: Record<string, CopyKey> = {
   menu_name_changed: "actMenuNameChanged",
   menu_names_published: "actMenuNamesPublished",
   menu_names_discarded: "actMenuNamesDiscarded",
+  promo_code_added: "actPromoAdded",
+  promo_code_changed: "actPromoChanged",
+  promo_code_paused: "actPromoPaused",
+  promo_code_resumed: "actPromoResumed",
 };
 
 /**

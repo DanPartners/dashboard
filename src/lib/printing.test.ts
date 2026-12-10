@@ -53,6 +53,16 @@ describe("a printed ticket (DAN-107)", () => {
     expect(printedOrder(order({ payment: null })).paid).toBeNull();
   });
 
+  it("puts the promo code after the charges, and a free order is paid (DAN-67)", () => {
+    const promo = { codeId: "c1", code: "LUNCH10", kind: "fixed" as const, value: 200, amountPence: -200 };
+    const printed = printedOrder(order({ promo, totalPence: 1780 }));
+    expect(printed.charges.map((charge) => [charge.nameEn, charge.amount])).toEqual([
+      ["Service", "£1.80"],
+      ["Code LUNCH10", "-£2.00"],
+    ]);
+    expect(printedOrder(order({ promo, totalPence: 0, payment: { method: "at_shop", status: "paid", free: true } })).paid).toBe(true);
+  });
+
   it("puts no phone number or address on paper unless it is a delivery", () => {
     const collection = printedOrder(order({ address: "1 High St" }));
     expect(collection.phone).toBe("");

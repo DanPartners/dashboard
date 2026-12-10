@@ -195,6 +195,21 @@ export type AppliedAddon = {
   amountPence: number;
 };
 
+/**
+ * The promo code the customer typed at checkout (RK, 10 Dec 2026, DAN-67),
+ * as the order keeps it: what the code was then, and what it took off.
+ */
+export type AppliedPromo = {
+  /** The code's id, for its list of orders. */
+  codeId: string;
+  code: string;
+  kind: AmountKind;
+  /** The code's own amount then: pence, or hundredths of a percent. */
+  value: number;
+  /** What it took off this bill, in pence: 0 or below. Already in `totalPence`. */
+  amountPence: number;
+};
+
 export type MenuItem = {
   id: string;
   number: number;
@@ -308,6 +323,8 @@ export type Order = {
   totalPence: number;
   /** Add-ons on the whole bill, with what each came to. Already in `totalPence`. */
   addons?: AppliedAddon[];
+  /** The promo code typed at checkout (DAN-67): after the add-ons, before any delivery fee. */
+  promo?: AppliedPromo | null;
   /** Orders from the customer site say how they are paid. Counter and phone orders have none. */
   payment?: OrderPayment | null;
   /** A delivery's fee, already in the total. */
@@ -354,6 +371,8 @@ export type Courier = {
 export type OrderPayment = {
   method: "card" | "at_shop" | "bank_transfer";
   status: "due" | "paid";
+  /** A free order (DAN-67): a promo code took the bill to £0, so nothing was paid. Shown as at the shop, paid. */
+  free?: boolean;
 };
 
 export type CreateOrderLine = {

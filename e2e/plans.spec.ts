@@ -6,7 +6,8 @@ import { openSettings } from "./settings";
  * Dan's plans (RK, 2 Dec 2026, DAN-109). Every Pro feature not built yet
  * shows where it will live: locked on Dan Basic, "Coming soon" either way.
  * The shop's own address is built (DAN-121): locked in Settings, Domain on
- * Basic, switched on there on Pro. Dan moves a shop to Dan Pro, and the
+ * Basic, switched on there on Pro. So are promo codes (DAN-67), on the Menu
+ * page. Dan moves a shop to Dan Pro, and the
  * locks go. On shops of their own in a local Dan cloud (e2e/cloud-shop.ts).
  */
 test.skip(!cloudShopOn, cloudShopSkip);
@@ -30,7 +31,11 @@ async function everyFeature(page: Page, state: "locked" | "soon") {
   await expect(card(page, "SALES_ANALYTICS")).toHaveAttribute("data-state", state);
   await expect(card(page, "REPORTS")).toHaveAttribute("data-state", state);
   await menu.getByRole("link", { name: /^Menu/ }).click();
-  await expect(card(page, "PROMO_CODES")).toHaveAttribute("data-state", state);
+  // Promo codes are built (DAN-67): their own section on the Menu page, locked on Basic, open on Pro.
+  const promo = page.getByTestId("promo-codes");
+  await expect(promo).toHaveAttribute("data-state", state === "locked" ? "locked" : "open");
+  await expect(promo.getByTestId("promo-codes-locked")).toHaveCount(state === "locked" ? 1 : 0);
+  await expect(promo.getByTestId("promo-add")).toHaveCount(state === "locked" ? 0 : 1);
   await openSettings(page, "shop");
   await expect(card(page, "ORDERING_PAGE_CONTENT")).toHaveAttribute("data-state", state);
   await openSettings(page, "ordering");

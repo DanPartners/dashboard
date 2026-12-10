@@ -21,7 +21,8 @@ import { MenuLanguagesDialog } from "./menu-languages-dialog";
 import { getMenuLanguages, LANGUAGE_NAME, languagesMissing, newNames, type MenuLanguage, type NameFilter } from "@/lib/menu-languages";
 import { featureState } from "@/lib/plans";
 import { leftOf, readRemaining } from "@/lib/stock";
-import { LockIcon, ProFeatureCard, usePlan } from "./pro-feature";
+import { LockIcon, usePlan } from "./pro-feature";
+import { PromoCodesSection } from "./promo-codes-section";
 import { ReadOnly, useVisitor, VisitorNote } from "./visitor-view";
 
 export function MenuBoard() {
@@ -284,8 +285,10 @@ export function MenuBoard() {
       <ReadOnly>
         <AddonsSection />
       </ReadOnly>
-      {/* Dan Pro (DAN-109): promo codes and offers, beside the charges and discounts. Coming soon. */}
-      <ProFeatureCard feature="PROMO_CODES" className="mt-6 max-w-list" />
+      {/* Dan Pro: promo codes (DAN-67), under the charges and discounts. A demo's visitor looks. */}
+      <ReadOnly>
+        <PromoCodesSection />
+      </ReadOnly>
     </div>
   );
 }

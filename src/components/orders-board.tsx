@@ -15,7 +15,7 @@ import { useBoardTravel } from "@/lib/use-board-travel";
 import { Roll } from "@/stageshow/kit/motion/Roll";
 import { backStep, columnGloss, columnName, columnOf, DEFAULT_BOARD, nextStep, type Board, type BoardColumn, type NextStep } from "@/lib/board";
 import type { Order } from "@/lib/types";
-import { billLines, lineDetails } from "@/lib/ticket";
+import { billLines, lineDetails, PROMO_LINE } from "@/lib/ticket";
 import { lineSignature } from "@/lib/pricing";
 import { LineDetails, SetParts } from "./line-details";
 import { Button, PageTitle, Pill, Segment, Segmented } from "./ui";
@@ -458,11 +458,11 @@ export function Docket({
         ) : null}
         {order.address ? <p className="type-hint text-ink-soft">{order.address}</p> : null}
         {order.notes ? <p className="mt-1 type-hint italic text-ink-soft">{order.notes}</p> : null}
-        {/* The bill's charges and discounts, each with what it came to, above the total. */}
-        {bill && order.addons?.length ? (
+        {/* The bill's charges and discounts, then the promo code (DAN-67), each with what it came to, above the total. */}
+        {bill && (order.addons?.length || order.promo) ? (
           <ul className="mt-3 space-y-0.5 text-sm" data-testid="docket-bill">
             {billLines(order).map((line) => (
-              <li key={line.id} className="flex justify-between gap-3" data-testid="docket-addon">
+              <li key={line.id} className="flex justify-between gap-3" data-testid={line.id.startsWith(PROMO_LINE) ? "docket-promo" : "docket-addon"}>
                 <span className="min-w-0">
                   {primaryName(line.nameEn, line.nameZh, locale)}
                   {line.rate ? <span className="text-ink-soft"> {line.rate}</span> : null}

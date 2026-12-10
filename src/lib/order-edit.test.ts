@@ -123,6 +123,24 @@ describe("the owner's change to an order, by the server's rules", () => {
     expect(courierBooked({ courier: { ...courier, deliveryId: "", status: "failed" } })).toBe(false);
   });
 
+  it("keeps the order's promo code and works it out again on the bill as it is now, never on the delivery fee (DAN-67)", () => {
+    const food = 2 * price(81);
+    const tenth = Math.round(food / 10);
+    const base = placed([[81, 2]], { fulfilment: "delivery", address: "1 High St", deliveryFeePence: 250 });
+    const promo = { codeId: "c1", code: "LUNCH10", kind: "percent" as const, value: 1000, amountPence: -tenth };
+    const order = { ...base, promo, totalPence: food - tenth + 250 };
+    const more = applyEdit(order, { lines: [{ number: 81, qty: 4 }] }, menu, [], false).order;
+    expect(more.promo).toEqual({ ...promo, amountPence: -2 * tenth });
+    expect(more.totalPence).toBe(2 * food - 2 * tenth + 250);
+    // A fixed amount stays what it was, but never takes the food below nothing; the fee is still paid.
+    const fixed = { ...order, promo: { ...promo, kind: "fixed" as const, value: food, amountPence: -food }, totalPence: 250 };
+    const less = applyEdit(fixed, { lines: [{ number: 81, qty: 1 }] }, menu, [], false).order;
+    expect(less.promo?.amountPence).toBe(-price(81));
+    expect(less.totalPence).toBe(250);
+    // Details alone leave the code as it was.
+    expect(applyEdit(order, { notes: "Ring" }, menu, [], false).order.promo).toEqual(promo);
+  });
+
   it("gives only an eat-in order a table, and keeps one", () => {
     const eatIn = placed([[81, 1]], { fulfilment: "eat_in", table: "7" });
     expect(applyEdit(eatIn, { table: " Patio  2 " }, menu, [], false).order.table).toBe("Patio 2");

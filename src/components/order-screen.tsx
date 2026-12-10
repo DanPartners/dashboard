@@ -414,6 +414,8 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
     ...allAddons.filter((addon) => addon.level === "bill" && !onBill.some((sold) => sold.id === addon.id)).map((addon) => ({ ...addon, sold: false })),
   ];
   const billNow = preview.applied?.order.addons ?? onBill;
+  // The promo code typed at checkout (DAN-67) stays on the order, worked out again on the bill as it would be.
+  const promoNow = preview.applied?.order.promo ?? order.promo ?? null;
 
   const save = () => {
     if (preview.problem) return setMessage({ text: preview.problem, failed: true });
@@ -567,6 +569,16 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
       ) : null}
 
       </div>
+
+      {promoNow ? (
+        <p className={`mt-6 flex items-baseline justify-between gap-3 border-y border-rule py-2 ${part === "items" ? "" : "hidden"}`} data-testid="edit-promo">
+          <span className="min-w-0">
+            {t("promoCode")} {promoNow.code}
+            <span className="ml-2 text-sm text-ink-soft">{t("editPromoNote")}</span>
+          </span>
+          <span className="w-20 shrink-0 text-right font-display">{signedPence(promoNow.amountPence)}</span>
+        </p>
+      ) : null}
 
       <div className={`mt-5 flex items-baseline justify-between border-t border-rule pt-3 ${part === "items" ? "" : "hidden"}`}>
         <span className="type-label text-ink-soft">{t("editBill")}</span>

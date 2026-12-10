@@ -1,6 +1,6 @@
 import { isOn } from "./addons";
 import { DanError } from "./errors";
-import { asApplied, bill, chosen, lineDetail, lineFromMenu, lineSignature, lineTotal, MAX_LINES, MAX_QTY, withAddons } from "./pricing";
+import { asApplied, bill, chosen, lineDetail, lineFromMenu, lineSignature, lineTotal, MAX_LINES, MAX_QTY, promoAgain, withAddons } from "./pricing";
 import type { Addon, AppliedAddon, CreateOrderLine, MenuItem, Order, OrderLine, Session } from "./types";
 
 /**
@@ -255,8 +255,11 @@ export function applyEdit(order: Order, input: OrderEditInput, menu: MenuItem[],
     if (record.length > 0 || addonsChanged) {
       // The bill's add-ons are worked out again on the items as they are now.
       const priced = bill(after, onBill);
+      // The order keeps its promo code (DAN-67), worked out again on the bill as it is now. Its minimum is not checked again.
+      const promo = order.promo ? promoAgain(order.promo, priced.totalPence) : null;
       // Whatever else is in the bill (a delivery fee) stays in it.
-      next.totalPence = order.totalPence - billTotal(order.lines, sold) + priced.totalPence;
+      next.totalPence = order.totalPence - billTotal(order.lines, sold) - (order.promo?.amountPence ?? 0) + priced.totalPence + (promo?.amountPence ?? 0);
+      if (order.promo) next.promo = promo;
       if (addonsChanged) note("addons", sold.map((addon) => addon.nameEn).join(", "), priced.addons.map((addon) => addon.nameEn).join(", "));
       next.lines = priced.lines;
       next.addons = priced.addons;

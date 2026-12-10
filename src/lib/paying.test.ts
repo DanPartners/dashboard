@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { MockDanServer } from "./testing/mock-server";
 import { DEFAULT_ORDERING, type OrderingSettings } from "./ordering";
 import { choiceFilter } from "./history";
-import { isToPay, mayPayLater, staffPayment, wayOf } from "./paying";
+import { isPaidInPerson, isToPay, mayPayLater, staffPayment, wayOf } from "./paying";
+import { paymentLabel } from "./format";
+import { english } from "./i18n";
 import { summarizeSales } from "./sales";
 import type { Order } from "./types";
 
@@ -46,6 +48,15 @@ describe("paying in person (DAN-75)", () => {
       order("called-off", "cancelled", due),
     ];
     expect(all.filter(isToPay).map((entry) => entry.id)).toEqual(["done", "cooking"]);
+  });
+
+  it("calls a free order Free order, never to pay and never paid in person, so it cannot be marked not paid (DAN-67)", () => {
+    const free = { status: "new", payment: { method: "at_shop", status: "paid", free: true }, fulfilment: "collection", totalPence: 0 } as const;
+    expect(isToPay(free)).toBe(false);
+    expect(isPaidInPerson(free)).toBe(false);
+    expect(isPaidInPerson({ ...free, payment: { method: "at_shop", status: "paid" } })).toBe(true);
+    expect(paymentLabel(free, english)).toEqual({ text: "Free order", paid: true });
+    expect(paymentLabel({ ...free, payment: { method: "at_shop", status: "paid" } }, english)?.text).toBe("Paid");
   });
 });
 

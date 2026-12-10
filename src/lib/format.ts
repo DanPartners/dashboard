@@ -30,17 +30,19 @@ export function fulfilmentLabel(
   return t("fulfilCollection");
 }
 
-type PaymentKey = "paymentPaidCard" | "paymentPaidBank" | "paymentDueShop" | "paymentCashOnDelivery" | "paidShort";
+type PaymentKey = "paymentPaidCard" | "paymentPaidBank" | "paymentDueShop" | "paymentCashOnDelivery" | "paidShort" | "paymentFree";
 
 /**
  * How an order is paid, as the docket says it: paid by card or by bank
  * transfer, or the amount still to take (at the shop, or cash on delivery).
+ * A promo code that took the bill to £0 makes a free order (DAN-67).
  */
 export function paymentLabel(
-  order: { payment?: { method: string; status: string; paidWith?: string | null } | null; fulfilment: string; totalPence: number },
+  order: { payment?: { method: string; status: string; paidWith?: string | null; free?: boolean } | null; fulfilment: string; totalPence: number },
   t: (key: PaymentKey) => string,
 ): { text: string; paid: boolean } | null {
   if (!order.payment) return null;
+  if (order.payment.free) return { text: t("paymentFree"), paid: true };
   if (order.payment.status === "paid") {
     // Paid in person is Paid, however it was paid; old orders marked cash or card machine too (DAN-91).
     const key = order.payment.method === "bank_transfer" ? "paymentPaidBank" : order.payment.method === "card" ? "paymentPaidCard" : "paidShort";
