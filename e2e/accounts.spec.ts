@@ -243,7 +243,7 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   const log = page.getByTestId("activity").filter({ visible: true });
   await expect(log.locator('[data-testid="activity-entry"][data-action="signed_in"]')).not.toHaveCount(0);
   await expect(log.locator('[data-testid="activity-entry"][data-action="signed_in"]').first().getByTestId("activity-who")).toHaveText("Mei Chan");
-  await expect(log.locator('[data-testid="activity-entry"][data-action="order_taken"]').first()).toContainText("#1");
+  await expect(log.locator('[data-testid="activity-entry"][data-action="order_taken"]').first()).toContainText("#0001");
   // Who: the owner, or online customers. This shop has had no online order yet.
   await expect(log.getByTestId("activity-by").locator("option")).toHaveText(["Everyone", "Owner", "Online customer"]);
   await log.getByTestId("activity-by").selectOption({ label: "Owner" });

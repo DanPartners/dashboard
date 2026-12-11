@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { cloudShopOn, cloudShopSkip, counterOrder, customerOrder, makeCloudShop, moveTo, openAsOwner, paidCardOrder, type CloudShop } from "./cloud-shop";
 import { backToOrders, placeOrder } from "./create-order";
+import { orderLabel } from "../src/lib/format";
 
 /**
  * The Orders page: the board or a list, and New order (picked from the
@@ -26,7 +27,7 @@ test("orders as a list: searched, narrowed, opened and moved on; the choice is k
   const duck = await counterOrder(page.request, shop, { name: "Mr Lee", lines: [{ number: 1, qty: 1 }] });
   const collected = await counterOrder(page.request, shop, { name: "Ann Hill" });
   await moveTo(page.request, shop, collected.id, "completed");
-  const preparing = `#${duck.number}`;
+  const preparing = orderLabel(duck.number);
   await openShop(page, shop);
   // (Pages visited before can stay in the document, hidden: the one in view.)
   const screen = page.locator("[data-orders-layout]").filter({ visible: true });
@@ -362,7 +363,7 @@ test("the owner changes an order: details and dishes, what was paid, the record,
 
   // A cancelled order is final: its page shows it, and offers no change.
   await screen.getByRole("link", { name: "Back to orders" }).click();
-  await page.locator("section[data-column='preparing'] article").filter({ visible: true }).filter({ hasText: `#${other.number}` }).getByTestId("docket-edit").click();
+  await page.locator("section[data-column='preparing'] article").filter({ visible: true }).filter({ hasText: orderLabel(other.number) }).getByTestId("docket-edit").click();
   await open("cancel");
   await screen.getByTestId("cancel-start").click();
   await screen.getByTestId("cancel-confirm").click();

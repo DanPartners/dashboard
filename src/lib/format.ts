@@ -6,12 +6,14 @@ const gbp = new Intl.NumberFormat("en-GB", {
 });
 
 /**
- * An order's number as the shop sees it. 0 means not numbered yet: an order
- * kept from before DAN-94, when a shop server numbered it. The Dan cloud now
+ * An order's number as the shop sees it, always at least four digits:
+ * #0001, #0023, #9999, then #10000 (DAN-149). The cloud keeps the plain
+ * number; only the screen pads it. 0 means not numbered yet: an order kept
+ * from before DAN-94, when a shop server numbered it. The Dan cloud now
  * numbers every order as it is placed.
  */
 export function orderLabel(number: number, waiting = "…"): string {
-  return number > 0 ? `#${number}` : waiting;
+  return number > 0 ? `#${String(number).padStart(4, "0")}` : waiting;
 }
 
 type FulfilmentKey = "fulfilCollection" | "fulfilDelivery" | "fulfilEatIn" | "table" | "deliveryShop" | "deliveryUber";

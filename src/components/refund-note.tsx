@@ -1,6 +1,6 @@
 "use client";
 
-import { formatPence } from "@/lib/format";
+import { formatPence, orderLabel } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { refundState } from "@/lib/order-edit";
 import type { Order } from "@/lib/types";
@@ -48,7 +48,7 @@ export function RefundFailures({ orders }: { orders: Order[] }) {
   if (failed.length === 0) return null;
   return (
     <p className="mb-4 notice text-sm" role="alert" data-testid="refund-failed">
-      {t("refundFailedFor")} {failed.map((order) => (order.number > 0 ? `#${order.number}` : order.customerName)).join(", ")}
+      {t("refundFailedFor")} {failed.map((order) => orderLabel(order.number, order.customerName)).join(", ")}
     </p>
   );
 }

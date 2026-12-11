@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { caller, cloud, cloudShopOn, cloudShopSkip, counterOrder, makeCloudShop, openAsOwner } from "./cloud-shop";
+import { orderLabel } from "../src/lib/format";
 
 /*
  * Kitchen printers that print by themselves (DAN-129): the owner adds one in
@@ -161,7 +162,7 @@ test("the owner adds a kitchen printer, which prints the orders the shop takes; 
   await expect(strip.getByTestId("printing-down")).toHaveCount(0);
   const failed = strip.getByTestId("printing-failed");
   await expect(failed).toHaveCount(1);
-  await expect(failed).toContainText(`#${second.number} did not print on Kitchen.`);
+  await expect(failed).toContainText(`${orderLabel(second.number)} did not print on Kitchen.`);
   await expect(failed).toContainText("The ticket took too long to reach the printer.");
   await failed.getByTestId("printing-retry").click();
   await expect(strip).toHaveCount(0);
@@ -179,7 +180,7 @@ test("the owner adds a kitchen printer, which prints the orders the shop takes; 
   // Given up again: Print here prints it on this device instead, and it goes.
   const third = await counterOrder(page.request, shop, { pay: "paid" });
   await printer.failThrice();
-  await expect(failed).toContainText(`#${third.number} did not print on Kitchen.`);
+  await expect(failed).toContainText(`${orderLabel(third.number)} did not print on Kitchen.`);
   await failed.getByTestId("printing-here").click();
   await expect(strip).toHaveCount(0);
   expect(await printed(orders)).toEqual([third.id]);
@@ -190,7 +191,7 @@ test("the owner adds a kitchen printer, which prints the orders the shop takes; 
   await printer.confirm(copyThree!);
   const fourth = await counterOrder(page.request, shop, { pay: "paid" });
   await printer.failThrice();
-  await expect(failed).toContainText(`#${fourth.number} did not print on Kitchen.`);
+  await expect(failed).toContainText(`${orderLabel(fourth.number)} did not print on Kitchen.`);
   await failed.getByTestId("printing-dismiss").click();
   await expect(strip).toHaveCount(0);
   await expect(page.getByTestId("printing-strip")).toHaveCount(0);

@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import crypto from "node:crypto";
 import { boardOrders, cloudShopOn, cloudShopSkip, deliveryToo, makeCloudShop, openAsOwner, paidCardOrder, type CloudShop } from "./cloud-shop";
 import { addDish, backToOrders, openTill, placeOrder } from "./create-order";
+import { orderLabel } from "../src/lib/format";
 
 /*
  * Printing an order through the browser (DAN-107), on a shop of each test's
@@ -95,7 +96,7 @@ test("Print on an order prints its ticket alone, with prices, and a phone number
     {
       order: collection.id,
       alone: true,
-      number: `#${collection.number}`,
+      number: orderLabel(collection.number),
       fulfilment: "Collection",
       name: "Test",
       address: null,

@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { caller, cloud, cloudCommand, cloudGraphql, cloudShopOn, cloudShopSkip, customerSite, makeCloudShop, openAsOwner, orderingSite, type CloudShop } from "./cloud-shop";
+import { orderLabel } from "../src/lib/format";
 
 /*
  * Kitchen screens by station (DAN-133), across the dashboard, the shop's
@@ -160,7 +161,7 @@ test("each kitchen station sees its own items of an accepted order, late tickets
     { number: 2, qty: 2 },
   ]);
   await page.goto("/shop/orders");
-  const docket = page.locator("article", { hasText: `#${order.number}` }).filter({ visible: true });
+  const docket = page.locator("article", { hasText: orderLabel(order.number) }).filter({ visible: true });
   await expect(docket).toBeVisible({ timeout: 15_000 });
   await docket.getByTestId("docket-paid").click();
   await page.waitForTimeout(1500);
@@ -170,7 +171,7 @@ test("each kitchen station sees its own items of an accepted order, late tickets
   // Each station sees its own items, with the chime.
   await expect(ticket(wok)).toHaveCount(1, { timeout: 15_000 });
   await expect(ticket(fryer)).toHaveCount(1, { timeout: 15_000 });
-  await expect(ticket(wok).getByTestId("kitchen-number")).toHaveText(`#${order.number}`);
+  await expect(ticket(wok).getByTestId("kitchen-number")).toHaveText(orderLabel(order.number));
   await expect(ticket(wok).getByTestId("kitchen-line")).toHaveCount(1);
   await expect(ticket(wok).getByTestId("kitchen-line")).toContainText("Egg fried rice");
   await expect(ticket(fryer).getByTestId("kitchen-line")).toHaveCount(1);
@@ -198,7 +199,7 @@ test("each kitchen station sees its own items of an accepted order, late tickets
   await expect(wok.getByTestId("kitchen-empty")).toBeVisible();
   await expect(ticket(fryer).getByTestId("kitchen-other")).toHaveAttribute("data-done", "true", { timeout: 15_000 });
   await expect(docket.locator('[data-testid="docket-station"][data-done="true"]')).toHaveText(["Wok done"], { timeout: 15_000 });
-  await expect(page.locator("section[data-column='preparing'] article", { hasText: `#${order.number}` }).filter({ visible: true })).toBeVisible();
+  await expect(page.locator("section[data-column='preparing'] article", { hasText: orderLabel(order.number) }).filter({ visible: true })).toBeVisible();
   await picture(page, "6-board-wok-done");
 
   // The customer is watching their order's page.
@@ -209,19 +210,19 @@ test("each kitchen station sees its own items of an accepted order, late tickets
   // Fryer is done too: every station is, so the order moves to Ready, on the board and the customer's page.
   await ticket(fryer).getByTestId("kitchen-done").click();
   await expect(ticket(fryer)).toHaveCount(0);
-  await expect(page.locator("section[data-column='ready'] article", { hasText: `#${order.number}` }).filter({ visible: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator("section[data-column='ready'] article", { hasText: orderLabel(order.number) }).filter({ visible: true })).toBeVisible({ timeout: 15_000 });
   await expect(customer.getByTestId("order-status")).toHaveAttribute("data-status", "ready", { timeout: 15_000 });
   await picture(customer, "7-customer-ready");
 
   // Fryer tapped Done too soon: Recall brings the ticket back, and the order back to Preparing.
   await fryer.locator(`[data-testid="kitchen-recall"][data-station="${fryerId}"]`).click();
-  await expect(fryer.getByTestId("kitchen-note")).toHaveText(`#${order.number} is back on Fryer.`);
+  await expect(fryer.getByTestId("kitchen-note")).toHaveText(`${orderLabel(order.number)} is back on Fryer.`);
   await expect(ticket(fryer)).toHaveCount(1, { timeout: 15_000 });
-  await expect(page.locator("section[data-column='preparing'] article", { hasText: `#${order.number}` }).filter({ visible: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator("section[data-column='preparing'] article", { hasText: orderLabel(order.number) }).filter({ visible: true })).toBeVisible({ timeout: 15_000 });
   await expect(customer.getByTestId("order-status")).toHaveAttribute("data-status", "preparing", { timeout: 15_000 });
   await picture(fryer, "8-fryer-recalled");
   await ticket(fryer).getByTestId("kitchen-done").click();
-  await expect(page.locator("section[data-column='ready'] article", { hasText: `#${order.number}` }).filter({ visible: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator("section[data-column='ready'] article", { hasText: orderLabel(order.number) }).filter({ visible: true })).toBeVisible({ timeout: 15_000 });
 
   // Settings, Activity: a line for each station and the delay; none for Done or Recall, and each move they made, named as on the board.
   await page.goto("/shop/settings/activity");
@@ -229,9 +230,9 @@ test("each kitchen station sees its own items of an accepted order, late tickets
   await expect(what.filter({ hasText: "Added a kitchen station · Wok" })).toHaveCount(1, { timeout: 15_000 });
   await expect(what.filter({ hasText: "Added a kitchen station · Fryer" })).toHaveCount(1);
   await expect(what.filter({ hasText: "Set when a kitchen ticket is late · 5 minutes" })).toHaveCount(1);
-  await expect(what.filter({ hasText: `Moved order #${order.number} · Ready` })).toHaveCount(2);
+  await expect(what.filter({ hasText: `Moved order ${orderLabel(order.number)} · Ready` })).toHaveCount(2);
   // Accept, then Recall.
-  await expect(what.filter({ hasText: `Moved order #${order.number} · Preparing` })).toHaveCount(2);
+  await expect(what.filter({ hasText: `Moved order ${orderLabel(order.number)} · Preparing` })).toHaveCount(2);
   for (const raw of ["kitchen_done", "kitchen_recall", "Kitchen done"]) await expect(what.filter({ hasText: new RegExp(`^${raw}`) })).toHaveCount(0);
   await picture(page, "9-activity");
 

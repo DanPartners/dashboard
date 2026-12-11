@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { cardPaid, checkoutToPay, cloud, cloudGraphql, cloudShopOn, cloudShopSkip, makeCloudShop, openAsOwner, orderingSite, stripeAsked, tableService } from "./cloud-shop";
+import { orderLabel } from "../src/lib/format";
 
 /*
  * A table's shared cart (DAN-136), across two guests' phones, the shop's
@@ -131,7 +132,7 @@ test("phones at a table share one cart: both see each add and who made it, a sta
   await expect.poll(async () => [ana.url(), ben.url()].filter((url) => url.includes("/order/")).length, { timeout: 15_000 }).toBe(1);
   const anaSent = ana.url().includes("/order/");
   const [sender, other] = anaSent ? [ana, ben] : [ben, ana];
-  await expect(sender.getByTestId("order-number")).toHaveText(`#${order.number}`, { timeout: 10_000 });
+  await expect(sender.getByTestId("order-number")).toHaveText(orderLabel(order.number), { timeout: 10_000 });
   // It names the sender as the table knows them: Ana gave no name at the table (the name at checkout is for the shop), so she is Guest 1.
   await expect(other.getByTestId("cart-sent")).toHaveText(`${anaSent ? "Guest 1" : "Ben"} sent the table's order, number ${order.number}.`, { timeout: 10_000 });
   await expect(other.getByTestId("basket-bar")).toHaveCount(0);
@@ -282,7 +283,7 @@ test("a table's cart paid by card waits for the payment: the other phone sees wh
   await expect(ana.getByTestId("cart-sent")).toHaveText(`Ben sent the table's order, number ${order.number}.`, { timeout: 15_000 });
   await expect(ana.getByTestId("basket-bar")).toHaveCount(0);
   await expect(ben).toHaveURL(/\/order\//, { timeout: 15_000 });
-  await expect(ben.getByTestId("order-number")).toHaveText(`#${order.number}`, { timeout: 10_000 });
+  await expect(ben.getByTestId("order-number")).toHaveText(orderLabel(order.number), { timeout: 10_000 });
   await picture(ana, "6-paid-cart-empties-with-number");
   await picture(ben, "7-payer-order-page");
 });

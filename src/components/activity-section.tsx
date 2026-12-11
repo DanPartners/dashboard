@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { detailWords } from "@/lib/activity-details";
-import { formatClock } from "@/lib/format";
+import { formatClock, orderLabel } from "@/lib/format";
 import { type CopyKey, messageForError, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import type { ActivityEntry } from "@/lib/types";
@@ -240,7 +240,7 @@ export function ActivityView() {
                   <>
                     {" "}
                     <Link href={`/shop/orders/${entry.orderId}`} className="underline">
-                      #{entry.orderNumber}
+                      {orderLabel(entry.orderNumber)}
                     </Link>
                   </>
                 ) : null}

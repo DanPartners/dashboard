@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { orderLabel } from "@/lib/format";
 import { cloudMessage, useI18n } from "@/lib/i18n";
 import { CHECK_EVERY_MS, dismissPrintJob, getPrinting, needsSomeone, onPrinting, retryPrintJob, STATE_WORDS, type FailedTicket, type Printing } from "@/lib/printers";
 import { useShop } from "@/lib/shop-context";
@@ -91,7 +92,7 @@ export function PrintingStrip({ session }: { session: Session }) {
           ? t("printingBillFailed").replace("{table}", ticket.table).replace("{printer}", ticket.printerName)
           : ticket.orderNumber === null
             ? t("printingTestFailed").replace("{printer}", ticket.printerName)
-            : t("printingFailed").replace("{number}", String(ticket.orderNumber)).replace("{printer}", ticket.printerName);
+            : t("printingFailed").replace("{number}", orderLabel(ticket.orderNumber)).replace("{printer}", ticket.printerName);
         return (
           <div key={ticket.id} className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="printing-failed" data-job={ticket.id}>
             <p className="min-w-0 flex-1 type-hint">
