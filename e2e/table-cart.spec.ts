@@ -134,7 +134,7 @@ test("phones at a table share one cart: both see each add and who made it, a sta
   const [sender, other] = anaSent ? [ana, ben] : [ben, ana];
   await expect(sender.getByTestId("order-number")).toHaveText(orderLabel(order.number), { timeout: 10_000 });
   // It names the sender as the table knows them: Ana gave no name at the table (the name at checkout is for the shop), so she is Guest 1.
-  await expect(other.getByTestId("cart-sent")).toHaveText(`${anaSent ? "Guest 1" : "Ben"} sent the table's order, number ${order.number}.`, { timeout: 10_000 });
+  await expect(other.getByTestId("cart-sent")).toHaveText(`${anaSent ? "Guest 1" : "Ben"} sent the table's order as ${orderLabel(order.number)}.`, { timeout: 10_000 });
   await expect(other.getByTestId("basket-bar")).toHaveCount(0);
   // The note sits where the bill was, so it is seen wherever the guest is on the menu.
   await expect(other.getByTestId("cart-sent")).toBeInViewport();
@@ -280,7 +280,7 @@ test("a table's cart paid by card waits for the payment: the other phone sees wh
     [80, 1],
     [81, 1],
   ]);
-  await expect(ana.getByTestId("cart-sent")).toHaveText(`Ben sent the table's order, number ${order.number}.`, { timeout: 15_000 });
+  await expect(ana.getByTestId("cart-sent")).toHaveText(`Ben sent the table's order as ${orderLabel(order.number)}.`, { timeout: 15_000 });
   await expect(ana.getByTestId("basket-bar")).toHaveCount(0);
   await expect(ben).toHaveURL(/\/order\//, { timeout: 15_000 });
   await expect(ben.getByTestId("order-number")).toHaveText(orderLabel(order.number), { timeout: 10_000 });
