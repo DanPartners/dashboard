@@ -42,7 +42,8 @@ import { useKitchen, useKitchenProgress } from "@/lib/use-kitchen";
  *
  * On a phone the top is one thin row (RK, 1 Dec 2026, DAN-80): Board and
  * List as two icons, then the board's columns, one line of text high. Create
- * order floats at the bottom right, above the bottom bar.
+ * order floats at the bottom right, level with the menu button at the
+ * bottom left (DAN-152).
  *
  * The new-order sound plays here and nowhere else (DAN-93). Its mute is in
  * the top row: beside Create order, or in the phone's one row.
@@ -150,13 +151,13 @@ export function OrdersScreen() {
           />
         )}
       </div>
-      {/* On a phone, Create order floats in the thumb's corner, above the bottom bar. */}
+      {/* On a phone, Create order floats in the thumb's corner, level with the menu button (DAN-152). */}
       {!locked && !visitor ? (
         <Link
           href={CREATE_ORDER_ROUTE}
           aria-label={t("createOrder")}
           title={t("createOrder")}
-          className="no-print fixed right-3 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 grid size-14 place-items-center rounded-full bg-accent text-on-accent shadow-float transition-[background-color,transform] duration-150 hover:bg-accent-deep active:scale-[0.94] md:hidden"
+          className="no-print fixed right-3 bottom-[var(--float-bottom)] z-20 grid size-14 place-items-center rounded-full bg-accent text-on-accent shadow-float transition-[background-color,transform] duration-150 hover:bg-accent-deep active:scale-[0.94] md:hidden"
           data-testid="create-order-fab"
         >
           <Plus className="size-6" strokeWidth={2.5} aria-hidden />
@@ -472,18 +473,8 @@ export function Docket({
             ))}
           </ul>
         ) : null}
-        {/* The order's number is the one big figure; the total is plain to read, not a second headline. */}
-        <p className="mt-3 type-amount" data-testid="docket-total">
-          {formatPence(order.totalPence)}
-          {order.deliveryFeePence ? (
-            <span className="ml-2 font-body text-sm text-ink-soft">
-              {t("deliveryFeeShort")} {formatPence(order.deliveryFeePence)}
-            </span>
-          ) : null}
-        </p>
         <PaidDifference order={order} className="mt-2" />
         <RefundNote order={order} className="mt-2" />
-        {/* What the shop does to the order, then the quiet ways to look at it: two rows, so nothing wraps by chance. */}
         {rejecting && rejectable ? (
           <RejectConfirm
             order={order}
@@ -500,109 +491,129 @@ export function Docket({
                 .finally(() => setBusy(false));
             }}
           />
-        ) : (
-          <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
-            {next ? (
-              <Button
-                variant="accent"
-                disabled={busy}
-                onClick={() => {
-                  const done = guard.run(() => shop.advanceOrder(order));
-                  if (!done) return;
-                  setBusy(true);
-                  onError(null);
-                  // Accepted on a device set to print what it accepts: its ticket prints (DAN-107).
-                  const printing = step?.kind === "accept" && shop.persisted.printOnAccept;
-                  void done
-                    .then(() => {
-                      if (printing) printOrder(order);
-                    })
-                    .catch((error: unknown) => {
-                      onError(isDanError(error) ? error.message : t("errGeneric"));
-                    })
-                    .finally(() => setBusy(false));
-                }}
-              >
-                {next.label}
-              </Button>
-            ) : null}
-            {back ? (
-              <Button
-                variant="line"
-                disabled={busy}
-                aria-label={`${t("sendBackTo")} ${columnName(back, locale)}`}
-                onClick={() => {
-                  const done = guard.run(() => shop.sendBack(order));
-                  if (!done) return;
-                  setBusy(true);
-                  onError(null);
-                  void done.catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric"))).finally(() => setBusy(false));
-                }}
-              >
-                <ArrowLeft className="size-4 shrink-0" aria-hidden />
-                {columnName(back, locale)}
-              </Button>
-            ) : null}
-            {/* Still to pay in person: Paid, with one tap, on the card itself (DAN-91). */}
-            {isToPay(order) ? (
-              <Button
-                variant="line"
-                disabled={busy}
-                data-testid="docket-paid"
-                onClick={() => {
-                  setBusy(true);
-                  onError(null);
-                  void shop
-                    .markOrderPaid(order.id)
-                    .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric")))
-                    .finally(() => setBusy(false));
-                }}
-              >
-                {t("markPaid")}
-              </Button>
-            ) : null}
-            {/* Turned down, last: the step forward comes first (DAN-131). */}
-            {rejectable ? (
-              <Button variant="line" disabled={busy} onClick={() => setRejecting(true)} data-testid="docket-reject">
-                {t("rejectOrder")}
-              </Button>
-            ) : null}
-            {FEATURES.stamps && order.phone ? (
-              rewardReady ? (
-                <Link href="/shop/loyalty" className="inline-flex min-h-control items-center px-2 font-display text-accent-ink">
-                  {t("rewardWaiting")}
-                </Link>
-              ) : (
+        ) : null}
+        {/*
+          One row (RK, 12 Dec 2026, DAN-152): what the shop does to the order,
+          then the quiet ways to look at it, then the total at the right. On a
+          narrow column the ways to look and the total go down a line together,
+          so the total is never on a line of its own.
+        */}
+        <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="docket-foot">
+          {rejecting && rejectable ? null : (
+            <>
+              {next ? (
+                <Button
+                  variant="accent"
+                  disabled={busy}
+                  onClick={() => {
+                    const done = guard.run(() => shop.advanceOrder(order));
+                    if (!done) return;
+                    setBusy(true);
+                    onError(null);
+                    // Accepted on a device set to print what it accepts: its ticket prints (DAN-107).
+                    const printing = step?.kind === "accept" && shop.persisted.printOnAccept;
+                    void done
+                      .then(() => {
+                        if (printing) printOrder(order);
+                      })
+                      .catch((error: unknown) => {
+                        onError(isDanError(error) ? error.message : t("errGeneric"));
+                      })
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  {next.label}
+                </Button>
+              ) : null}
+              {back ? (
                 <Button
                   variant="line"
                   disabled={busy}
+                  aria-label={`${t("sendBackTo")} ${columnName(back, locale)}`}
+                  onClick={() => {
+                    const done = guard.run(() => shop.sendBack(order));
+                    if (!done) return;
+                    setBusy(true);
+                    onError(null);
+                    void done.catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric"))).finally(() => setBusy(false));
+                  }}
+                >
+                  <ArrowLeft className="size-4 shrink-0" aria-hidden />
+                  {columnName(back, locale)}
+                </Button>
+              ) : null}
+              {/* Still to pay in person: Paid, with one tap, on the card itself (DAN-91). */}
+              {isToPay(order) ? (
+                <Button
+                  variant="line"
+                  disabled={busy}
+                  data-testid="docket-paid"
                   onClick={() => {
                     setBusy(true);
                     onError(null);
-                    void shop.addStamp(order.phone).catch((error: unknown) => {
-                      onError(isDanError(error) ? error.message : t("errGeneric"));
-                    }).finally(() => setBusy(false));
+                    void shop
+                      .markOrderPaid(order.id)
+                      .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric")))
+                      .finally(() => setBusy(false));
                   }}
                 >
-                  {t("stampThis")}
+                  {t("markPaid")}
                 </Button>
-              )
-            ) : null}
+              ) : null}
+              {/* Turned down, last: the step forward comes first (DAN-131). */}
+              {rejectable ? (
+                <Button variant="line" disabled={busy} onClick={() => setRejecting(true)} data-testid="docket-reject">
+                  {t("rejectOrder")}
+                </Button>
+              ) : null}
+              {FEATURES.stamps && order.phone ? (
+                rewardReady ? (
+                  <Link href="/shop/loyalty" className="inline-flex min-h-control items-center px-2 font-display text-accent-ink">
+                    {t("rewardWaiting")}
+                  </Link>
+                ) : (
+                  <Button
+                    variant="line"
+                    disabled={busy}
+                    onClick={() => {
+                      setBusy(true);
+                      onError(null);
+                      void shop.addStamp(order.phone).catch((error: unknown) => {
+                        onError(isDanError(error) ? error.message : t("errGeneric"));
+                      }).finally(() => setBusy(false));
+                    }}
+                  >
+                    {t("stampThis")}
+                  </Button>
+                )
+              ) : null}
+            </>
+          )}
+          <div className="flex flex-1 items-center justify-between gap-2 first:-ml-2">
+            <div className="flex items-center empty:hidden">
+              {/* One way to the order's own page (DAN-113): Edit, or for a cancelled order, View ticket. */}
+              {locked ? null : editLink && !visitor && order.status !== "cancelled" ? (
+                <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-control items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline" data-testid="docket-edit">
+                  {t("editLink")}
+                </Link>
+              ) : ticketLink || (visitor && editLink) ? (
+                <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-control items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline" data-testid="docket-view">
+                  {t("viewTicket")}
+                </Link>
+              ) : null}
+              {/* Every order can be printed through this device's own print dialog (DAN-107). */}
+              {order.status === "cancelled" ? null : <PrintButton order={order} />}
+            </div>
+            {/* The order's number is the one big figure; the total is plain to read, not a second headline. */}
+            <p className="ml-auto shrink-0 text-right type-amount" data-testid="docket-total">
+              {formatPence(order.totalPence)}
+              {order.deliveryFeePence ? (
+                <span className="ml-2 font-body text-sm whitespace-nowrap text-ink-soft">
+                  {t("deliveryFeeShort")} {formatPence(order.deliveryFeePence)}
+                </span>
+              ) : null}
+            </p>
           </div>
-        )}
-        <div className="-mb-1 -ml-2 flex flex-wrap items-center empty:hidden">
-          {/* One way to the order's own page (DAN-113): Edit, or for a cancelled order, View ticket. */}
-          {locked ? null : editLink && !visitor && order.status !== "cancelled" ? (
-            <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-control items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline" data-testid="docket-edit">
-              {t("editLink")}
-            </Link>
-          ) : ticketLink || (visitor && editLink) ? (
-            <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-control items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline" data-testid="docket-view">
-              {t("viewTicket")}
-            </Link>
-          ) : null}
-          {/* Every order can be printed through this device's own print dialog (DAN-107). */}
-          {order.status === "cancelled" ? null : <PrintButton order={order} />}
         </div>
       </article>
     </div>

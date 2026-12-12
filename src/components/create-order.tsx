@@ -15,6 +15,7 @@ import { mayPayLater, type StaffPay } from "@/lib/paying";
 import { lineTotal, offered } from "@/lib/pricing";
 import { useShop } from "@/lib/shop-context";
 import { stepAfter, stepBefore, stepPlace, useSteps } from "@/lib/steps";
+import { useDock } from "@/lib/use-dock";
 import { useWide } from "@/lib/use-wide";
 import { lineDetails } from "@/lib/ticket";
 import type { MenuItem, OrderPayment } from "@/lib/types";
@@ -59,6 +60,8 @@ export function CreateOrder() {
   const { t, locale } = useI18n();
   const shop = useShop();
   const router = useRouter();
+  // The order bar along a phone's foot: the floating buttons ride above it (DAN-152).
+  const dock = useDock<HTMLDivElement>();
   // Drafts are not for sale: the server refuses them, so the till never offers one.
   const items = useMemo(() => sellable(shop.snapshot?.items ?? []), [shop.snapshot?.items]);
   const [lines, setLines] = useState<Draft[]>([]);
@@ -530,8 +533,15 @@ export function CreateOrder() {
         >
           {kindRow}
           <div className="mt-3">{menuArea}</div>
-          {/* What is on the order so far, and the way on: always in reach, above the menu bar on a phone. */}
-          <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 mt-4 bg-paper md:bottom-3" data-testid="order-bar">
+          {/*
+            What is on the order so far, and the way on: always in reach.
+            Along a phone's foot, with the floating buttons above it (DAN-152).
+          */}
+          <div
+            ref={dock}
+            className="fixed inset-x-0 bottom-0 z-20 bg-paper px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:sticky md:inset-x-auto md:bottom-3 md:z-10 md:mt-4 md:p-0"
+            data-testid="order-bar"
+          >
             <Button className="flex min-h-control w-full items-center justify-between gap-3 px-3" disabled={lines.length === 0} onClick={() => next && go(next)} data-testid="step-next">
               <span>
                 {t("newOrderBar")} · ×{count}

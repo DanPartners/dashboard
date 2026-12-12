@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { BookOpen, CalendarDays, ChartColumn, ChefHat, Gift, LayoutGrid, LogOut, ReceiptText, Settings, Stamp, type LucideIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, ViewTransition } from "react";
 import { FEATURES } from "@/lib/features";
@@ -28,31 +29,33 @@ import { DashboardName } from "./brand-header";
 import { DanGlyph } from "./mark";
 import { LockIcon, usePlan } from "./pro-feature";
 import { ClosedBand, OpenSwitch, useLeaveWarning } from "./open-switch";
-import { Button, Dialog, Segment, Segmented, Splash } from "./ui";
+import { PhoneMenu } from "./phone-menu";
+import { Button, Segment, Segmented, Splash } from "./ui";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
 
 /**
  * `pro`: a Dan Pro feature (DAN-109), with a lock while the shop's plan does not include it.
  * `tables`: only while the shop has table service on.
  * `kitchen`: only while the shop uses kitchen screens (Dan Pro, with a station set up, DAN-133).
+ * `icon`: the page's picture in the phone's menu (RK, 12 Dec 2026, DAN-152).
  */
-type NavLink = { href: string; label: CopyKey; gloss: CopyKey; pro?: ProFeature; tables?: boolean; kitchen?: boolean };
+type NavLink = { href: string; label: CopyKey; gloss: CopyKey; icon: LucideIcon; pro?: ProFeature; tables?: boolean; kitchen?: boolean };
 
 const LINKS: NavLink[] = [
-  { href: "/shop/orders", label: "navOrders", gloss: "navOrdersZh" },
+  { href: "/shop/orders", label: "navOrders", gloss: "navOrdersZh", icon: ReceiptText },
   // The tables, live (RK, 6 Dec 2026, DAN-81).
-  { href: FLOOR_ROUTE, label: "navFloor", gloss: "navFloorZh", tables: true },
+  { href: FLOOR_ROUTE, label: "navFloor", gloss: "navFloorZh", icon: LayoutGrid, tables: true },
   // Each station's part of every accepted order (RK, 8 Dec 2026, DAN-133).
-  { href: KITCHEN_ROUTE, label: "navKitchen", gloss: "navKitchenZh", kitchen: true },
-  { href: "/shop/bookings", label: "navBookings", gloss: "navBookingsZh", pro: "BOOKINGS" },
-  { href: "/shop/menu", label: "navMenu", gloss: "navMenuZh" },
+  { href: KITCHEN_ROUTE, label: "navKitchen", gloss: "navKitchenZh", icon: ChefHat, kitchen: true },
+  { href: "/shop/bookings", label: "navBookings", gloss: "navBookingsZh", icon: CalendarDays, pro: "BOOKINGS" },
+  { href: "/shop/menu", label: "navMenu", gloss: "navMenuZh", icon: BookOpen },
   FEATURES.stamps
-    ? { href: "/shop/loyalty", label: "navStamps", gloss: "navStampsZh" }
-    : { href: "/shop/loyalty", label: "navLoyalty", gloss: "navLoyaltyZh", pro: "LOYALTY" },
-  { href: "/shop/sales", label: "navSales", gloss: "navSalesZh" },
+    ? { href: "/shop/loyalty", label: "navStamps", gloss: "navStampsZh", icon: Stamp }
+    : { href: "/shop/loyalty", label: "navLoyalty", gloss: "navLoyaltyZh", icon: Gift, pro: "LOYALTY" },
+  { href: "/shop/sales", label: "navSales", gloss: "navSalesZh", icon: ChartColumn },
   // Last, at the bottom of the menu: setting-up tools.
   // Every setting, one place (DAN-33).
-  { href: SETTINGS_ROUTE, label: "navSettings", gloss: "navSettingsZh" },
+  { href: SETTINGS_ROUTE, label: "navSettings", gloss: "navSettingsZh", icon: Settings },
 ];
 
 /**
@@ -72,7 +75,6 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const kitchen = useKitchen();
   const { ready, session } = useSessionRedirect("home");
   const pathname = usePathname();
-  const [more, setMore] = useState(false);
   const [focusOpen, setFocusOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const router = useRouter();
@@ -171,22 +173,21 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
 
   // New order is a till screen, and takes the whole of a tablet or desktop: no side menu (RK, 1 Dec 2026, DAN-82).
   const whole = pathname === CREATE_ORDER_ROUTE;
-  // What a link shows: its name, and the name in the other language.
-  type Shown = { href: string; name: string; gloss: string; locked?: boolean };
+  // What a link shows: its name, the name in the other language, and its picture on a phone.
+  type Shown = { href: string; name: string; gloss: string; icon: LucideIcon; active: boolean; locked?: boolean };
   const tables = tableFeatures(shop.snapshot?.ordering?.settings ?? { table: false });
   const links: Shown[] = LINKS.filter((link) => (!visitor || !NOT_FOR_VISITORS.includes(link.href)) && (!link.tables || tables) && (!link.kitchen || Boolean(kitchen?.on))).map((link) => ({
     href: link.href,
     name: t(link.label),
     gloss: t(link.gloss),
+    icon: link.icon,
+    // Orders and Settings stay lit on the pages under them (an order, a setting).
+    active: pathname === link.href || ((link.href === "/shop/orders" || link.href === SETTINGS_ROUTE) && pathname.startsWith(`${link.href}/`)),
     locked: link.pro ? featureState(plan, link.pro) === "locked" : false,
   }));
   const lock = (link: Shown) => (link.locked ? <LockIcon className="ml-1.5 align-[-1px]" /> : null);
-  // On a phone, creating an order is one tap from anywhere: it sits in the bar where the till was.
-  // Not for a demo's visitor (DAN-111).
-  const newOrder: Shown[] = visitor ? [] : [{ href: CREATE_ORDER_ROUTE, name: t("navNewOrder"), gloss: t("navNewOrderZh") }];
-  // The bar holds what a counter uses all day; Dan Pro's items, coming soon, are under More (DAN-109).
-  const mobile = [...links.filter((link) => link.href === "/shop/orders"), ...newOrder, ...links.filter((link) => link.href === "/shop/menu" || (FEATURES.stamps && link.href === "/shop/loyalty"))];
-  const inMore = (href: string) => [FLOOR_ROUTE, KITCHEN_ROUTE, "/shop/bookings", "/shop/sales", SETTINGS_ROUTE].includes(href) || (!FEATURES.stamps && href === "/shop/loyalty");
+  // Who is signed in: the owner, Dan support by name, or a demo's visitor.
+  const who = session.support ? session.staff.name : visitor ? t("roleVisitor") : t("roleOwner");
 
   // Where Dan opens for this kind of shop (DAN-143): the orders board for now, for every kind.
   const ordering = shop.snapshot?.ordering;
@@ -215,7 +216,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           <p className="mt-2 type-hint text-ink-soft" data-testid="signed-in-as">
             {t("signedInAs")}{" "}
             {/* The owner as the owner; a support session as Dan support; a demo's visitor as a visitor. */}
-            <span className="font-display text-ink">{session.support ? session.staff.name : visitor ? t("roleVisitor") : t("roleOwner")}</span>
+            <span className="font-display text-ink">{who}</span>
           </p>
           {/* The clock, where the header had it: a screen that is full has no other. */}
           <p className="mt-2 type-tag text-ink-soft">{formatStamp(now)}</p>
@@ -224,7 +225,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         </div>
         <nav className="flex flex-col gap-0.5 px-3 pt-3" aria-label="Dan">
           {links.map((link) => {
-            const active = pathname === link.href || ((link.href === "/shop/orders" || link.href === SETTINGS_ROUTE) && pathname.startsWith(`${link.href}/`));
+            const active = link.active;
             return (
               <Link
                 key={link.href}
@@ -254,8 +255,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         {/*
           No header (RK, 1 Dec 2026, DAN-78): a phone taking orders needs the
           row. What it held is in the corner (connection, focus mode, full
-          screen), in the side menu (the shop, the clock) and under More on a
-          phone. The support band (DAN-62) still stays at the top, and the
+          screen), in the side menu (the shop, the clock) and in the menu
+          behind the round button at a phone's bottom left (DAN-152). The support band (DAN-62) still stays at the top, and the
           corner hangs beneath it.
         */}
         <div className="no-print sticky top-0 z-20">
@@ -307,88 +308,51 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           ) : null}
         </Collapse>
 
-        <main id="main" className={`px-3 pt-2.5 pb-24 ${whole ? "md:px-4 md:pt-3 md:pb-4" : "md:px-8 md:pt-5 md:pb-10"}`}>
+        <main id="main" className={`px-3 pt-2.5 pb-[calc(var(--float-top)+1rem)] ${whole ? "md:px-4 md:pt-3 md:pb-4" : "md:px-8 md:pt-5 md:pb-10"}`}>
           {/* A page change crossfades the body, the new page rising 8px (DAN-113); the frame around it simply changes. */}
           <ViewTransition key={pathname} enter="dan-page" exit="dan-page" default="none">
             {children}
           </ViewTransition>
         </main>
-
-        <nav
-          className="no-print fixed inset-x-0 bottom-0 z-20 grid border-t border-rule bg-bar px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden"
-          style={{ gridTemplateColumns: `repeat(${mobile.length + 1}, minmax(0, 1fr))` }}
-          aria-label="Dan"
-        >
-          {mobile.map((link) => {
-            const active = pathname === link.href;
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                aria-current={active ? "page" : undefined}
-                className="group flex min-h-12 flex-col items-center justify-center"
-              >
-                <span className={`flex flex-col items-center rounded-full px-3 py-1 transition-colors duration-150 ${active ? "bg-tint-2 text-ink" : "text-ink-soft group-active:bg-tint-1"}`}>
-                  <span className="text-sm leading-none font-semibold">
-                    {link.name}
-                    {lock(link)}
-                  </span>
-                  <span className="font-zh text-[10px]">{link.gloss}</span>
-                </span>
-              </Link>
-            );
-          })}
-          <button
-            type="button"
-            className="group flex min-h-12 cursor-pointer flex-col items-center justify-center text-ink-soft"
-            onClick={() => setMore(true)}
-          >
-            <span className="flex flex-col items-center rounded-full px-3 py-1 transition-colors duration-150 group-active:bg-tint-1">
-              <span className="text-sm leading-none font-semibold">{t("navMore")}</span>
-              <span className="font-zh text-[10px]">{locale === "zh-Hant" ? "More" : "更多"}</span>
-            </span>
-          </button>
-        </nav>
       </div>
 
-      <Dialog open={more} title={t("moreTitle")} onClose={() => setMore(false)}>
-        <div className="flex flex-col">
-          {/* Whose shop this is: on a phone the side menu that says so is not there. */}
-          <p className="border-b border-rule pb-3" data-testid="more-shop">
-            <span className="block type-sub leading-tight">{session.shop.name}</span>
-            {session.shop.nameZh ? <span className="block font-zh text-accent-ink">{session.shop.nameZh}</span> : null}
-            <span className="mt-1 block type-hint text-ink-soft">
-              {t("signedInAs")} {session.support ? session.staff.name : visitor ? t("roleVisitor") : t("roleOwner")}
-            </span>
-          </p>
-          <div className="border-b border-rule pb-3">
-            <OpenSwitch place="more" />
+      {/*
+        A phone's menu (RK, 12 Dec 2026, DAN-152): a round button at the
+        bottom left in place of the bar along the bottom, opening every page
+        with its picture. New order is not in it: on Orders it has its own
+        button, at the bottom right.
+      */}
+      <PhoneMenu
+        links={links}
+        top={
+          <div data-testid="phone-menu-shop">
+            <p className="type-sub leading-tight">{session.shop.name}</p>
+            {session.shop.nameZh ? <p className="font-zh text-accent-ink">{session.shop.nameZh}</p> : null}
+            <p className="mt-1 type-hint text-ink-soft">
+              {t("signedInAs")} {who}
+            </p>
+            <OpenSwitch place="phone" />
           </div>
-          {links.filter((link) => inMore(link.href)).map((link) => (
-            <Link key={link.href} href={link.href} className="flex min-h-control items-center justify-between border-b border-rule" onClick={() => setMore(false)}>
-              <span className="type-sub" data-locked={link.locked ? "true" : undefined}>
-                {link.name}
-                {lock(link)}
-              </span>
-              <span className="font-zh text-accent-ink">{link.gloss}</span>
-            </Link>
-          ))}
-          <div className="mt-4">
+        }
+        bottom={(close) => (
+          <>
             <LanguageToggle locale={locale} setLocale={setLocale} labelEn={t("langEn")} labelZh={t("langZh")} />
-          </div>
-          <Button
-            variant="line"
-            className="mt-3 w-full"
-            onClick={() => {
-              setMore(false);
-              shop.logout();
-            }}
-            data-testid="more-sign-out"
-          >
-            {visitor ? t("leaveDemo") : t("signOut")}
-          </Button>
-        </div>
-      </Dialog>
+            {/* A demo's visitor leaves the demo: the same as signing out (DAN-111). */}
+            <Button
+              variant="line"
+              className="w-full"
+              onClick={() => {
+                close();
+                shop.logout();
+              }}
+              data-testid="phone-menu-sign-out"
+            >
+              <LogOut className="size-4" aria-hidden />
+              {visitor ? t("leaveDemo") : t("signOut")}
+            </Button>
+          </>
+        )}
+      />
 
       <FocusDialog open={focusOpen} kitchen={Boolean(kitchen?.on)} onClose={() => setFocusOpen(false)} />
       <AiAssistant />

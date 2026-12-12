@@ -274,8 +274,8 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
 
   const configured = settings?.configured === true && !needKey;
   const bottom = till
-    ? "bottom-[calc(4.25rem+env(safe-area-inset-bottom))] md:bottom-40"
-    : "bottom-[calc(4.25rem+env(safe-area-inset-bottom))] md:bottom-6";
+    ? "bottom-[var(--float-bottom)] md:bottom-40"
+    : "bottom-[var(--float-bottom)] md:bottom-6";
   const right = ordersHome ? "right-[4.75rem] md:right-6" : "right-3 md:right-6";
 
   return (

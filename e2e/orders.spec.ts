@@ -211,9 +211,9 @@ test("new order: picked from the menu, placed Paid or Not paid yet, and To pay f
   await page.getByTestId("list-which").selectOption("to_pay");
   await expect(page.getByTestId("list-number").filter({ hasText: `#${keyed}` })).toHaveCount(0);
 
-  // On a phone, New order sits in the bar where the till was.
+  // On a phone, New order is the round + at the bottom right (DAN-152).
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("navigation", { name: "Dan" }).getByRole("link", { name: /^New order/ }).click();
+  await page.getByTestId("create-order-fab").click();
   await expect(page).toHaveURL(/\/shop\/orders\/new$/);
   await page.getByTestId("menu-picker").locator('[data-number="1"]').click();
   // A phone keeps its pages (DAN-77): a bar says what is on the order and goes on to the bill,

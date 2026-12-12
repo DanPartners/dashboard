@@ -325,6 +325,20 @@
   font-display: swap;
 }
 
+/*
+ * A phone's floating buttons (RK, 12 Dec 2026, DAN-152): the menu at the
+ * bottom left, the chat and Create order at the right, all on one line near
+ * the foot of the screen. A page's own bar along the bottom (the floor plan's
+ * live strip, New order's order bar) sets --dock to its height (useDock), and
+ * the buttons ride just above it. --float-top is the top of that line, for
+ * what opens above the buttons.
+ */
+:root {
+  --dock: 0px;
+  --float-bottom: calc(var(--dock) + max(0.75rem, env(safe-area-inset-bottom)));
+  --float-top: calc(var(--float-bottom) + 3.5rem);
+}
+
 html {
   background: var(--color-paper);
 }

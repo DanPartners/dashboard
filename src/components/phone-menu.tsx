@@ -1,0 +1,111 @@
+"use client";
+
+import Link from "next/link";
+import { Menu, X, type LucideIcon } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useI18n } from "@/lib/i18n";
+import { LockIcon } from "./pro-feature";
+
+/** A page in the phone's menu: its name, the name in the other language, and its icon. */
+export type PhoneMenuLink = { href: string; name: string; gloss: string; icon: LucideIcon; active: boolean; locked?: boolean };
+
+/**
+ * A phone's menu (RK, 12 Dec 2026, DAN-152), in place of the bottom bar: a
+ * round button at the bottom left that opens every page, each with its icon,
+ * above it. The shop and its Open switch head the menu; the language and
+ * Sign out close it. New order is not here: on Orders it has its own button.
+ *
+ * Escape, a tap outside or a page chosen closes it. The button sits under the
+ * chat's panel while the menu is shut, and over its own shade while it is open.
+ */
+export function PhoneMenu({
+  links,
+  top,
+  bottom,
+}: {
+  links: PhoneMenuLink[];
+  /** Whose shop this is, and whether it is open. */
+  top: React.ReactNode;
+  /** The language and Sign out; `close` shuts the menu first. */
+  bottom: (close: () => void) => React.ReactNode;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const shut = useCallback(() => setOpen(false), []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setOpen(false);
+      button.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    // The page you are on takes the focus, or else the first.
+    const here = panel.current?.querySelector<HTMLElement>("[aria-current='page']") ?? panel.current?.querySelector<HTMLElement>("a[href]");
+    here?.focus({ preventScroll: true });
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  return (
+    <>
+      <div
+        aria-hidden
+        className={`no-print fixed inset-0 z-40 bg-[rgb(27_25_22/0.25)] transition-opacity duration-200 md:hidden motion-reduce:transition-none ${open ? "opacity-100" : "pointer-events-none opacity-0"}`}
+        onClick={shut}
+        data-testid="phone-menu-shade"
+      />
+      <div
+        ref={panel}
+        id={id}
+        role="dialog"
+        aria-label={t("phoneMenu")}
+        inert={!open}
+        className={`no-print fixed bottom-[calc(var(--float-top)+0.5rem)] left-3 z-50 flex max-h-[calc(100dvh-var(--float-top)-1.5rem)] w-[min(20rem,calc(100vw-1.5rem))] origin-bottom-left flex-col overflow-y-auto rounded-panel bg-paper-raised text-ink shadow-float transition-[opacity,transform,visibility] duration-200 ease-(--ease-arrive) md:hidden motion-reduce:transition-none ${open ? "visible scale-100 opacity-100" : "invisible translate-y-2 scale-95 opacity-0"}`}
+        data-testid="phone-menu"
+        data-open={open ? "true" : "false"}
+      >
+        <div className="border-b border-rule px-4 pt-3.5 pb-3">{top}</div>
+        <nav aria-label="Dan" className="flex flex-col gap-0.5 p-1.5">
+          {links.map((link) => {
+            const Icon = link.icon;
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                aria-current={link.active ? "page" : undefined}
+                onClick={shut}
+                className={`flex min-h-control items-center gap-3 rounded-row px-2.5 transition-colors duration-150 ${link.active ? "bg-tint-2 text-ink" : "text-ink-soft hover:bg-tint-1 hover:text-ink active:bg-tint-2"}`}
+                data-testid="phone-menu-link"
+              >
+                <Icon className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />
+                <span className="min-w-0 flex-1 text-base leading-none font-medium" data-locked={link.locked ? "true" : undefined}>
+                  {link.name}
+                  {link.locked ? <LockIcon className="ml-1.5 align-[-1px]" /> : null}
+                </span>
+                <span className="shrink-0 font-zh text-xs">{link.gloss}</span>
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="space-y-2 border-t border-rule px-4 pt-3 pb-4">{bottom(shut)}</div>
+      </div>
+      <button
+        ref={button}
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        aria-label={open ? t("phoneMenuHide") : t("phoneMenuShow")}
+        onClick={() => setOpen((was) => !was)}
+        className={`no-print fixed bottom-[var(--float-bottom)] left-3 grid size-14 cursor-pointer place-items-center rounded-full bg-paper-raised text-ink shadow-float transition-[background-color,transform] duration-150 hover:bg-paper-raised-tint active:scale-[0.94] md:hidden ${open ? "z-50" : "z-30"}`}
+        data-testid="phone-menu-button"
+      >
+        {open ? <X className="size-6" aria-hidden /> : <Menu className="size-6" aria-hidden />}
+      </button>
+    </>
+  );
+}

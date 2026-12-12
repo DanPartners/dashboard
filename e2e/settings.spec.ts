@@ -185,10 +185,10 @@ test("the Ticket page opens its order's own page; the pass and the views go to t
   await expect(page.getByTestId("kitchen-no-stations")).toContainText("No kitchen stations yet.");
 });
 
-test("on a phone, Settings is under More", async ({ page }) => {
+test("on a phone, Settings is in the menu behind the round button", async ({ page }) => {
   await openShop(page, "phonesettings", { width: 390 });
-  await page.getByRole("button", { name: /^More/ }).click();
-  await page.getByRole("link", { name: /^Settings/ }).filter({ visible: true }).click();
+  await page.getByTestId("phone-menu-button").click();
+  await page.getByTestId("phone-menu").getByRole("link", { name: /^Settings/ }).click();
   await expect(page.getByTestId("settings-section").filter({ visible: true })).toHaveCount(10);
 });
 

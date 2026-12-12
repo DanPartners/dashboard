@@ -59,6 +59,7 @@ import { useSoundAllowed } from "./new-order-sound";
 import { printBill } from "./print-ticket";
 import { useVisitor } from "./visitor-view";
 import { Button, PageTitle, Pill, Segment, Segmented, SelectField, TextField } from "./ui";
+import { useDock } from "@/lib/use-dock";
 
 const NO_ORDERS: Order[] = [];
 
@@ -562,7 +563,7 @@ function TableMenu({
       data-floor-keep
       role="dialog"
       aria-label={`${t("table")} ${table.name}`}
-      className="fixed inset-x-2 bottom-[calc(6.35rem+max(0.25rem,env(safe-area-inset-bottom)))] z-30 max-h-[62dvh] overflow-y-auto rounded-panel border border-rule bg-paper-raised shadow-float md:inset-x-auto md:right-8 md:bottom-20 md:w-[25rem]"
+      className="fixed inset-x-2 bottom-[calc(var(--float-top)+0.5rem)] z-30 max-h-[62dvh] overflow-y-auto rounded-panel border border-rule bg-paper-raised shadow-float md:inset-x-auto md:right-8 md:bottom-20 md:w-[25rem]"
       data-testid="floor-menu"
       data-table={table.name}
     >
@@ -972,6 +973,7 @@ function CollectionAside({ orders, clock }: { orders: Order[]; clock: number }) 
 /** Along the bottom: the board's columns, the tables and the collection orders, live. */
 function LiveBar({ plan, now, orders, locale }: { plan: FloorPlan; now: TableNow[]; orders: Order[]; locale: string }) {
   const { t } = useI18n();
+  const dock = useDock<HTMLElement>();
   const shop = useShop();
   const board = shop.snapshot?.board ?? DEFAULT_BOARD;
   const live = liveNow(plan, now, orders);
@@ -988,9 +990,10 @@ function LiveBar({ plan, now, orders, locale }: { plan: FloorPlan; now: TableNow
     { key: "collection", text: t("floorLiveCollection").replace("{n}", String(live.collection)) },
   ];
   return (
-    // Along the bottom of the screen, over the phone's menu bar or beside the side menu.
+    // Along the bottom of the screen, beside the side menu; on a phone the floating buttons ride above it (DAN-152).
     <section
-      className="no-print fixed inset-x-0 bottom-[calc(3.35rem+max(0.25rem,env(safe-area-inset-bottom)))] z-20 border-t border-rule bg-bar px-3 py-2 md:bottom-0 md:left-[13.75rem] md:px-8"
+      ref={dock}
+      className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-rule bg-bar px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:left-[13.75rem] md:px-8 md:pb-2"
       aria-label={t("floorLive")}
       data-testid="floor-live"
     >
@@ -1029,6 +1032,7 @@ function FloorEditor({
   onCancel: () => void;
 }) {
   const { t } = useI18n();
+  const dock = useDock<HTMLDivElement>();
   const [draft, setDraft] = useState<FloorPlan>(plan);
   const [adding, setAdding] = useState("");
   const [addTo, setAddTo] = useState<string>(plan.areas[0]?.id ?? "");
@@ -1210,7 +1214,11 @@ function FloorEditor({
           {error}
         </p>
       ) : null}
-      <div className="sticky bottom-[calc(3.35rem+max(0.25rem,env(safe-area-inset-bottom)))] z-10 -mx-3 mt-8 flex gap-2 border-t border-rule bg-bar px-3 py-3 md:bottom-0 md:-mx-8 md:px-8">
+      {/* Save and Cancel: fixed along a phone's foot, under the floating buttons (DAN-152); at the foot of the column on a tablet. */}
+      <div
+        ref={dock}
+        className="fixed inset-x-0 bottom-0 z-20 flex gap-2 border-t border-rule bg-bar px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:sticky md:inset-x-auto md:z-10 md:-mx-8 md:mt-8 md:px-8 md:pb-3"
+      >
         <Button disabled={saving} onClick={() => void save()} data-testid="floor-save">
           {saving ? t("floorSaving") : t("floorSave")}
         </Button>

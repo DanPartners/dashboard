@@ -34,7 +34,7 @@ test("a phone has no header: the corner holds the connection, focus mode and ful
   expect(title.x + title.width).toBeLessThanOrEqual(box.x);
   await expectFits(page);
 
-  // Focus mode is here, and nowhere else: not in the side menu, not under More.
+  // Focus mode is here, and nowhere else: not in the side menu, not in the phone's menu.
   await expect(page.getByTestId("focus-button")).toHaveCount(1);
   await corner.getByTestId("focus-button").click();
   await expect(page.getByTestId("focus-dialog")).toBeVisible();
@@ -49,10 +49,84 @@ test("a phone has no header: the corner holds the connection, focus mode and ful
   await full.click();
   await expect(full).toHaveAttribute("aria-pressed", "false");
 
-  // Whose counter it is, now that no header says so: under More.
-  await page.getByRole("navigation", { name: "Dan" }).last().getByRole("button", { name: /^More/ }).click();
-  await expect(page.getByTestId("more-shop")).toContainText("Takoyaki Party");
-  await expect(page.getByTestId("more-shop")).toContainText("Signed in as");
+  // Whose counter it is, now that no header says so: at the top of the menu behind the round button (DAN-152).
+  await page.getByTestId("phone-menu-button").click();
+  await expect(page.getByTestId("phone-menu-shop")).toContainText("Takoyaki Party");
+  await expect(page.getByTestId("phone-menu-shop")).toContainText("Signed in as");
+});
+
+test("on a phone the pages are behind a round button at the bottom left, each with its icon; New order is not among them", async ({ page }) => {
+  test.skip(!cloudShopOn, cloudShopSkip);
+  await ownerShop(page, "phone-menu");
+  // No bar along the bottom (RK, 12 Dec 2026, DAN-152): the menu button, the chat and Create order float on one line.
+  const button = page.getByTestId("phone-menu-button");
+  const menu = page.getByTestId("phone-menu");
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await expect(menu).toBeHidden();
+  await expect(page.getByRole("navigation", { name: "Dan" }).filter({ visible: true })).toHaveCount(0);
+  const round = (await button.boundingBox())!;
+  const fab = (await page.getByTestId("create-order-fab").filter({ visible: true }).boundingBox())!;
+  expect(round.x).toBeLessThanOrEqual(16);
+  expect(844 - (round.y + round.height)).toBeLessThanOrEqual(16);
+  expect(fab.x + fab.width).toBeGreaterThan(370);
+  expect(Math.round(fab.y)).toBe(Math.round(round.y));
+  // The chat, where the build has it on, sits beside Create order on the same line.
+  const chat = page.getByTestId("ai-open").filter({ visible: true });
+  if (await chat.count()) {
+    const beside = (await chat.boundingBox())!;
+    expect(Math.round(beside.y)).toBe(Math.round(round.y));
+    expect(beside.x + beside.width).toBeLessThanOrEqual(fab.x);
+  }
+  await expectFits(page);
+
+  // Open: the shop and its Open switch, every page with its icon, then the language and Sign out.
+  await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect(button).toHaveAccessibleName("Hide the pages");
+  await expect(menu).toBeVisible();
+  await expect(menu.getByTestId("phone-menu-shop")).toContainText("Signed in as");
+  await expect(menu.getByTestId("open-switch-phone")).toBeVisible();
+  const links = menu.getByRole("navigation", { name: "Dan" }).getByTestId("phone-menu-link");
+  await expect(links.first()).toContainText("Orders");
+  await expect(links.first()).toHaveAttribute("aria-current", "page");
+  for (const name of ["Orders", "Menu", "Sales", "Settings"]) await expect(links.filter({ hasText: name })).toHaveCount(1);
+  const count = await links.count();
+  for (let index = 0; index < count; index++) await expect(links.nth(index).locator("svg").first()).toBeVisible();
+  await expect(menu.getByRole("link", { name: /New order/ })).toHaveCount(0);
+  await expect(menu.getByTestId("phone-menu-sign-out")).toBeVisible();
+  // It opens up from the button, inside the screen.
+  const box = (await menu.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(8);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(round.y);
+  await expectFits(page);
+
+  // Escape closes it, and the focus goes back to the button.
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(button).toBeFocused();
+  // A tap on the shade closes it too.
+  await button.click();
+  await expect(menu).toBeVisible();
+  await page.getByTestId("phone-menu-shade").click({ position: { x: 300, y: 100 } });
+  await expect(menu).toBeHidden();
+
+  // A page chosen: it opens, the menu shuts, and the page is the one lit.
+  await button.click();
+  await links.filter({ hasText: "Menu" }).click();
+  await expect(page).toHaveURL(/\/shop\/menu$/);
+  await expect(menu).toBeHidden();
+  await button.click();
+  await expect(links.filter({ hasText: "Menu" })).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("Escape");
+
+  // The menu button stays on New order, above the order bar along the foot, clear of its button.
+  await page.goto("/shop/orders/new");
+  await page.locator("[data-testid='menu-picker-dish']").filter({ visible: true }).first().click();
+  const bar = (await page.getByTestId("order-bar").filter({ visible: true }).boundingBox())!;
+  const above = (await button.boundingBox())!;
+  expect(Math.round(bar.y + bar.height)).toBe(844);
+  expect(above.y + above.height).toBeLessThanOrEqual(bar.y);
 });
 
 test("on a phone the Orders page starts with one thin row; a demo's visitor has no Create order", async ({ page }) => {
@@ -91,20 +165,23 @@ test("on a phone the Orders page starts with one thin row; a demo's visitor has 
   await expect(page.getByTestId("orders-layout-icon-list")).toHaveAttribute("aria-pressed", "true");
   await page.getByTestId("orders-layout-icon-board").click();
 
-  // New order is the owner's (DAN-111): no floating Create order, and no New order in the bar.
+  // New order is the owner's (DAN-111): no floating Create order. The phone's menu never has it (DAN-152).
   await expect(page.getByTestId("create-order-fab")).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "Dan" }).last().getByRole("link", { name: /^New order/ })).toHaveCount(0);
+  await page.getByTestId("phone-menu-button").click();
+  await expect(page.getByTestId("phone-menu").getByRole("link", { name: /New order/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 });
 
 test("on a phone Create order floats, and a new order is two pages: Eat in or Takeaway, the table optional, the customer asked nothing", async ({ page }) => {
   test.skip(!cloudShopOn, cloudShopSkip);
   test.setTimeout(120_000);
   await ownerShop(page, "phone");
-  // Create order floats at the bottom right, above the bottom bar.
+  // Create order floats at the bottom right, level with the menu button at the bottom left (DAN-152).
   const fab = (await page.getByTestId("create-order-fab").filter({ visible: true }).boundingBox())!;
-  const bar = (await page.getByRole("navigation", { name: "Dan" }).last().boundingBox())!;
+  const round = (await page.getByTestId("phone-menu-button").boundingBox())!;
   expect(fab.x + fab.width).toBeGreaterThan(370);
-  expect(fab.y + fab.height).toBeLessThanOrEqual(bar.y);
+  expect(Math.round(fab.y)).toBe(Math.round(round.y));
+  expect(844 - (fab.y + fab.height)).toBeLessThanOrEqual(16);
   // Table service switched on beside collection (DAN-143): a manual order takes eating in at a table (DAN-91).
   await page.goto("/shop/settings/ordering");
   await page.getByTestId("switch-table").filter({ visible: true }).click();

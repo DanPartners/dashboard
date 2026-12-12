@@ -63,6 +63,20 @@ test("on a phone New's tab counts both, and To pay sits above Paid", async ({ pa
   await expect(toPay.locator("article", { hasText: orderLabel(first) })).toBeVisible();
   const [above, below] = await Promise.all([toPay.boundingBox(), paid.boundingBox()]);
   expect(above!.y + above!.height).toBeLessThanOrEqual(below!.y);
+
+  // The ticket's foot is one row (RK, 12 Dec 2026, DAN-152): Paid, then Edit and Print, then the total at the right.
+  const ticket = toPay.locator("article", { hasText: orderLabel(first) });
+  const place = async (testId: string) => {
+    const box = (await ticket.getByTestId(testId).boundingBox())!;
+    return { middle: box.y + box.height / 2, left: box.x, right: box.x + box.width };
+  };
+  const [paidButton, edit, print, total] = await Promise.all(["docket-paid", "docket-edit", "docket-print", "docket-total"].map(place));
+  for (const part of [edit, print, total]) expect(Math.abs(part.middle - paidButton.middle)).toBeLessThanOrEqual(2);
+  expect(paidButton.right).toBeLessThanOrEqual(edit.left);
+  expect(edit.right).toBeLessThanOrEqual(print.left);
+  expect(print.right).toBeLessThan(total.left);
+  const card = (await ticket.boundingBox())!;
+  expect(card.x + card.width - total.right).toBeLessThanOrEqual(24);
 });
 
 test("below 1536px wide To pay sits above Paid in one column; from 1536px they sit side by side", async ({ page }) => {
