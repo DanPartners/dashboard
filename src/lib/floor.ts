@@ -6,18 +6,20 @@ import type { CopyKey } from "./i18n";
 import type { Order } from "./types";
 
 /**
- * The floor plan (RK, 6 and 7 Dec 2026, DAN-81): a page of its own, in the
- * menu while table service is on, that shows the shop's tables as tiles in
- * their areas (Inside, Outside, Bar) with how each is doing now, the
- * collection orders beside them and a live bar along the bottom. No drawing:
- * the owner lists the tables and puts each in an area.
+ * The floor plan (RK, 6 and 7 Dec 2026, DAN-81): a page of its own. The menu
+ * link stays up even when table service is off; the page then says to switch
+ * it on in Settings, Ordering. With it on, the page shows the shop's tables
+ * as a room in the area chosen at the top (Inside, Outside, Bar), the
+ * collection orders and a live bar along the bottom. The cloud stores no
+ * position or shape, so the room is derived from each table's place in its
+ * area (see floor-layout). The owner lists the tables and puts each in an area.
  *
- * Tapping a table selects it and greys out the rest; its menu shows the
- * table now (its open orders, the total, how long since the first, and
- * whether it is open to phones) and what can be done there: a new order for
- * it, Mark paid, Move to another table, Print the bill, Open or Close the
- * table, and a new key for its QR card (DAN-130). Tapping anywhere else lets
- * go of it.
+ * Tapping a table lights it and opens a small menu beside it: the area and
+ * the table, then phones, time and the bill when those exist, then what can
+ * be done there. A new order for it, Mark paid, Move to another table (the
+ * other tables are outlined; tap the one to move to), Print the bill, Open
+ * or Close the table, and a new key for its QR card (DAN-130). Tapping
+ * anywhere else lets go of it.
  *
  * On Dan Pro, guests at a table call staff from their phone (RK, 8 Dec 2026,
  * DAN-132): for water, cutlery, napkins, someone to come over, or the bill.
@@ -103,7 +105,7 @@ export type TableKeyIssue = { generation: number; tableName: string; issuedAt: s
 /** Who opens a table: the first guest to scan its card, or staff on the floor plan. */
 export type TableOpener = "guest" | "staff";
 
-/** The page, in the menu after Orders while table service is on. */
+/** The page, in the menu after Orders. The link stays when table service is off. */
 export const FLOOR_ROUTE = "/shop/floor";
 
 export const EMPTY_PLAN: FloorPlan = { areas: [], tables: [] };
@@ -265,6 +267,27 @@ export function sections(plan: FloorPlan, now: TableNow[], tab: Tab = "all"): Se
   out.push({ key: "none", area: null, offPlan: false, tiles: plan.tables.filter((table) => !table.areaId || !areaIds.has(table.areaId)).map(tileOf).filter(keep) });
   out.push({ key: "off-plan", area: null, offPlan: true, tiles: now.filter((entry) => !entry.tableId && entry.busy).map((entry) => ({ table: null, now: entry })).filter(keep) });
   return out.filter((section) => section.tiles.length > 0);
+}
+
+/** One room the area tabs can show: a named area, tables in no area, or busy tables that are not on the plan. */
+export type RoomChoice = { key: string; area: FloorArea | null; offPlan: boolean };
+
+/**
+ * The rooms, in the plan's order. An area is listed even while it has no
+ * tables. Tables in no area (or in an area that has gone) share a room.
+ * Busy tables that are not on the plan are a room of their own.
+ */
+export function roomChoices(plan: FloorPlan, now: TableNow[]): RoomChoice[] {
+  const areaIds = new Set(plan.areas.map((area) => area.id));
+  const choices: RoomChoice[] = plan.areas.map((area) => ({ key: area.id, area, offPlan: false }));
+  if (plan.tables.some((table) => !table.areaId || !areaIds.has(table.areaId))) choices.push({ key: "none", area: null, offPlan: false });
+  if (now.some((entry) => !entry.tableId && entry.busy)) choices.push({ key: "off-plan", area: null, offPlan: true });
+  return choices;
+}
+
+/** The tiles of one room, in plan order. Empty when that room has nothing to show. */
+export function roomTiles(plan: FloorPlan, now: TableNow[], key: string): Tile[] {
+  return sections(plan, now).find((section) => section.key === key)?.tiles ?? [];
 }
 
 /** How many tables are busy and free, for the tabs and the live bar. Off-plan tables count as busy. */

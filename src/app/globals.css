@@ -861,3 +861,8 @@ dialog.sheet:not([open])::backdrop {
   font-weight: 800;
   text-transform: uppercase;
 }
+
+/* Moving an order: the other tables take Dan's success green. */
+.floor-transfer {
+  box-shadow: 0 0 0 3px var(--color-ok);
+}

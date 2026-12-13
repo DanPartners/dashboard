@@ -142,6 +142,7 @@ test("a guest at a table calls staff from their phone; the floor plan shows it w
   // The table's menu lists its waiting calls too, with Seen.
   await tile(page, "1").click();
   const menu = page.getByTestId("floor-menu");
+  await menu.getByTestId("floor-details").click();
   await expect(menu.getByTestId("floor-menu-call")).toHaveCount(1);
   await expect(menu.getByTestId("floor-menu-call")).toHaveAttribute("data-kind", "bill");
   await picture(page, "7-table-menu-call");

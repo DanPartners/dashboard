@@ -7,9 +7,10 @@ import { useEffect, useState, ViewTransition } from "react";
 import { FEATURES } from "@/lib/features";
 import { FLOOR_ROUTE } from "@/lib/floor";
 import { homeRoute, kindOf, tableFeatures } from "@/lib/flows";
-import { featureState, type ProFeature } from "@/lib/plans";
+import { NAV_ITEMS, visibleNav } from "@/lib/nav";
+import { featureState } from "@/lib/plans";
 import { formatStamp } from "@/lib/format";
-import { useI18n, type CopyKey } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n";
 import { CREATE_ORDER_ROUTE, KITCHEN_ROUTE, type Focus } from "@/lib/focus";
 import { useSessionRedirect, useShop } from "@/lib/shop-context";
 import { SETTINGS_ROUTE } from "@/lib/settings";
@@ -33,30 +34,17 @@ import { PhoneMenu } from "./phone-menu";
 import { Button, Segment, Segmented, Splash } from "./ui";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
 
-/**
- * `pro`: a Dan Pro feature (DAN-109), with a lock while the shop's plan does not include it.
- * `tables`: only while the shop has table service on.
- * `kitchen`: only while the shop uses kitchen screens (Dan Pro, with a station set up, DAN-133).
- * `icon`: the page's picture in the phone's menu (RK, 12 Dec 2026, DAN-152).
- */
-type NavLink = { href: string; label: CopyKey; gloss: CopyKey; icon: LucideIcon; pro?: ProFeature; tables?: boolean; kitchen?: boolean };
-
-const LINKS: NavLink[] = [
-  { href: "/shop/orders", label: "navOrders", gloss: "navOrdersZh", icon: ReceiptText },
-  // The tables, live (RK, 6 Dec 2026, DAN-81).
-  { href: FLOOR_ROUTE, label: "navFloor", gloss: "navFloorZh", icon: LayoutGrid, tables: true },
-  // Each station's part of every accepted order (RK, 8 Dec 2026, DAN-133).
-  { href: KITCHEN_ROUTE, label: "navKitchen", gloss: "navKitchenZh", icon: ChefHat, kitchen: true },
-  { href: "/shop/bookings", label: "navBookings", gloss: "navBookingsZh", icon: CalendarDays, pro: "BOOKINGS" },
-  { href: "/shop/menu", label: "navMenu", gloss: "navMenuZh", icon: BookOpen },
-  FEATURES.stamps
-    ? { href: "/shop/loyalty", label: "navStamps", gloss: "navStampsZh", icon: Stamp }
-    : { href: "/shop/loyalty", label: "navLoyalty", gloss: "navLoyaltyZh", icon: Gift, pro: "LOYALTY" },
-  { href: "/shop/sales", label: "navSales", gloss: "navSalesZh", icon: ChartColumn },
-  // Last, at the bottom of the menu: setting-up tools.
-  // Every setting, one place (DAN-33).
-  { href: SETTINGS_ROUTE, label: "navSettings", gloss: "navSettingsZh", icon: Settings },
-];
+/** The page's picture in the phone's menu (RK, 12 Dec 2026, DAN-152). */
+const ICONS: Record<string, LucideIcon> = {
+  "/shop/orders": ReceiptText,
+  [FLOOR_ROUTE]: LayoutGrid,
+  [KITCHEN_ROUTE]: ChefHat,
+  "/shop/bookings": CalendarDays,
+  "/shop/menu": BookOpen,
+  "/shop/loyalty": FEATURES.stamps ? Stamp : Gift,
+  "/shop/sales": ChartColumn,
+  [SETTINGS_ROUTE]: Settings,
+};
 
 /**
  * What a demo shop's visitor never opens (DAN-111): taking an order at the
@@ -176,11 +164,11 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   // What a link shows: its name, the name in the other language, and its picture on a phone.
   type Shown = { href: string; name: string; gloss: string; icon: LucideIcon; active: boolean; locked?: boolean };
   const tables = tableFeatures(shop.snapshot?.ordering?.settings ?? { table: false });
-  const links: Shown[] = LINKS.filter((link) => (!visitor || !NOT_FOR_VISITORS.includes(link.href)) && (!link.tables || tables) && (!link.kitchen || Boolean(kitchen?.on))).map((link) => ({
+  const links: Shown[] = visibleNav(NAV_ITEMS, { tables, kitchen: Boolean(kitchen?.on), visitor }, NOT_FOR_VISITORS).map((link) => ({
     href: link.href,
     name: t(link.label),
     gloss: t(link.gloss),
-    icon: link.icon,
+    icon: ICONS[link.href],
     // Orders and Settings stay lit on the pages under them (an order, a setting).
     active: pathname === link.href || ((link.href === "/shop/orders" || link.href === SETTINGS_ROUTE) && pathname.startsWith(`${link.href}/`)),
     locked: link.pro ? featureState(plan, link.pro) === "locked" : false,
