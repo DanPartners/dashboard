@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isDanError } from "./errors";
-import { CALL_WORDS, EMPTY_PLAN, TABLE_CALL_KINDS, addTables, cardsOf, counts, guestName, liveNow, minutesSince, moveTargets, newCalls, openCollection, payingByCard, removeArea, sections, sinceLabel, waitingCalls, type FloorPlan, type TableNow, type TableSessionNow } from "./floor";
+import { CALL_WORDS, EMPTY_PLAN, TABLE_CALL_KINDS, addTables, cardsOf, counts, guestName, liveNow, minutesSince, moveTargets, newCalls, openCollection, payingByCard, removeArea, roomChoices, roomTiles, sections, sinceLabel, waitingCalls, type FloorPlan, type TableNow, type TableSessionNow } from "./floor";
 import { copyFor } from "./i18n";
 import type { Order } from "./types";
 
@@ -74,6 +74,22 @@ describe("the floor plan's sections (DAN-81)", () => {
 
   it("count busy and free tables for the tabs, a table off the plan as busy", () => {
     expect(counts(plan, [busy({ tableId: "t1", name: "1" }), busy({ name: "9" })])).toEqual({ all: 5, busy: 2, free: 3 });
+  });
+});
+
+describe("the rooms the area tabs show", () => {
+  it("lists every area, then tables in no area, then busy tables that are not on the plan", () => {
+    const now = [busy({ tableId: "t2", name: "2" }), busy({ name: "9" })];
+    expect(roomChoices(plan, now).map((room) => room.key)).toEqual(["in", "out", "none", "off-plan"]);
+    expect(roomTiles(plan, now, "in").map((tile) => tile.now.name)).toEqual(["1", "2"]);
+    expect(roomTiles(plan, now, "off-plan").map((tile) => tile.now.name)).toEqual(["9"]);
+    expect(roomTiles(plan, now, "missing")).toEqual([]);
+  });
+
+  it("lists an area that has no tables yet, and skips the spare rooms when nothing is in them", () => {
+    const bare: FloorPlan = { areas: [{ id: "in", name: "Inside" }], tables: [] };
+    expect(roomChoices(bare, []).map((room) => room.key)).toEqual(["in"]);
+    expect(roomChoices({ areas: [], tables: [] }, [])).toEqual([]);
   });
 });
 

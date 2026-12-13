@@ -2,12 +2,12 @@ import { expect, test, type Page } from "@playwright/test";
 import { cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, makeCloudShop, moveTo, openAsOwner, tableOrder, tableService } from "./cloud-shop";
 
 /*
- * The floor plan (DAN-81): a page in the menu while table service is on.
- * The owner lists the tables, in areas; each tile then shows how its table
- * is doing, live. Tapping one greys out the rest and opens its menu: the
- * open orders, a new order for it, Mark paid, Move and Print the bill. The
- * collection orders sit beside the tables and a live bar runs along the
- * bottom. Against the shop's local Dan cloud.
+ * The floor plan (DAN-81): a page in the menu. The link stays when table
+ * service is off, and the page says where to switch it on. With it on:
+ * The owner lists the tables, in areas. Tabs switch areas. Tapping a table
+ * opens a small menu beside it: the open orders, a new order for it, Mark
+ * paid, Move (the other tables are outlined; tap one) and Print the bill.
+ * The collection orders and a live bar stay. Against the shop's local Dan cloud.
  */
 test.skip(!cloudShopOn, cloudShopSkip);
 
@@ -35,9 +35,12 @@ test("the owner lays out the tables; each shows how it is doing live, with its o
   const shop = await makeCloudShop(page.request, "floor");
   await openAsOwner(page, shop);
 
-  // Without table service, there is no floor plan in the menu.
+  // Floor plan stays in the menu. With table service off, the page says where to switch it on.
   const link = page.locator('aside a[href="/shop/floor"]');
-  await expect(link).toHaveCount(0);
+  await expect(link).toHaveText(/Floor plan/);
+  await link.click();
+  await expect(page.getByTestId("floor-need-tables")).toContainText("Switch it on in Settings, Ordering.");
+  await page.getByRole("link", { name: /^Orders/ }).first().click();
   await tableService(page.request, shop);
   await page.reload();
   await expect(link).toHaveText(/Floor plan/);
@@ -140,14 +143,19 @@ test("the owner lays out the tables; each shows how it is doing live, with its o
   // Still busy: nothing is served yet.
   await expect(tile(page, "2")).toHaveAttribute("data-busy", "true");
 
-  // Move: table 5's order goes to table 6, a free table first in the list.
+  // Move: table 5 is Outside. Other tables are outlined; tap table 6. Table 2, Inside, is busy.
+  await page.getByRole("tab", { name: "Outside" }).click();
   await tile(page, "5").click();
   await expect(menu).toHaveAttribute("data-table", "5");
   await menu.getByTestId("floor-move").click();
-  const targets = menu.getByTestId("floor-move-target");
-  await expect(targets.first()).toHaveAttribute("data-busy", "false");
-  await expect(menu.locator('[data-testid="floor-move-target"][data-table="2"]')).toHaveAttribute("data-busy", "true");
-  await menu.locator('[data-testid="floor-move-target"][data-table="6"]').click();
+  await expect(page.getByTestId("floor-tap-move")).toBeVisible();
+  await expect(tile(page, "6")).toHaveAttribute("data-transfer-target", "true");
+  await expect(tile(page, "6")).toHaveAttribute("data-busy", "false");
+  await page.getByRole("tab", { name: "Inside" }).click();
+  await expect(tile(page, "2")).toHaveAttribute("data-transfer-target", "true");
+  await expect(tile(page, "2")).toHaveAttribute("data-busy", "true");
+  await page.getByRole("tab", { name: "Outside" }).click();
+  await tile(page, "6").click();
   await expect(menu.getByTestId("floor-menu-note")).toHaveText("Moved to table 6.");
   await expect(tile(page, "6")).toHaveAttribute("data-busy", "true");
   await expect(tile(page, "6")).toHaveAttribute("data-to-pay", "true");
@@ -177,7 +185,8 @@ test("the owner lays out the tables; each shows how it is doing live, with its o
   await expect(page.getByTestId("floor-editor")).toHaveCount(0);
   await expect(tile(other, "7")).toHaveAttribute("data-busy", "false");
 
-  // A new order for a free table: New order opens for it, to eat in.
+  // A new order for a free table: New order opens for it, to eat in. Table 3 is Inside.
+  await page.getByRole("tab", { name: "Inside" }).click();
   await tile(page, "3").click();
   await expect(menu.getByTestId("floor-menu-now")).toContainText("No open orders. Free.");
   await menu.getByTestId("floor-new-order").click();
