@@ -106,6 +106,7 @@ test("the owner lays out the tables; each shows how it is doing live, with its o
   await expect(tile(page, "1")).toHaveAttribute("data-dim", "true");
   const menu = page.getByTestId("floor-menu");
   await expect(menu).toHaveAttribute("data-table", "2");
+  await menu.getByTestId("floor-details").click();
   await expect(menu.getByTestId("floor-menu-order")).toHaveCount(2);
   await expect(menu.getByTestId("floor-menu-total")).toHaveText(pounds(due.totalPence + paid.totalPence));
   await expect(menu.getByTestId("floor-menu-to-pay")).toHaveText(pounds(due.totalPence));
@@ -188,7 +189,9 @@ test("the owner lays out the tables; each shows how it is doing live, with its o
   // A new order for a free table: New order opens for it, to eat in. Table 3 is Inside.
   await page.getByRole("tab", { name: "Inside" }).click();
   await tile(page, "3").click();
+  await menu.getByTestId("floor-details").click();
   await expect(menu.getByTestId("floor-menu-now")).toContainText("No open orders. Free.");
+  await menu.getByTestId("floor-details-back").click();
   await menu.getByTestId("floor-new-order").click();
   await expect(page).toHaveURL(/\/shop\/orders\/new\?table=3$/);
   await expect(page.getByTestId("order-kind")).toHaveAttribute("data-kind", "eat_in");

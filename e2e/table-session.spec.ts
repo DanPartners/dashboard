@@ -90,8 +90,10 @@ test("a table's card opens the table, phones order there, the bill and Mark paid
   // The table's menu says who opened it and how many phones are at it.
   await tile(page, "1").click();
   const menu = page.getByTestId("floor-menu");
+  await menu.getByTestId("floor-details").click();
   await expect(menu.getByTestId("floor-menu-session")).toHaveAttribute("data-status", "open");
   await expect(menu.getByTestId("floor-menu-session")).toContainText(/Open to phones since \d{2}:\d{2} · 2 phones · opened by a guest's scan/);
+  await menu.getByTestId("floor-details-back").click();
   await expect(menu.getByTestId("floor-open-table")).toHaveCount(0);
   await picture(page, "3-table-menu");
 
@@ -100,7 +102,9 @@ test("a table's card opens the table, phones order there, the bill and Mark paid
   await menu.getByTestId("floor-print-here").click();
   await expect(tile(page, "1")).toHaveAttribute("data-session", "paying");
   await expect(tile(page, "1").getByTestId("floor-table-session")).toHaveText("Paying");
+  await menu.getByTestId("floor-details").click();
   await expect(menu.getByTestId("floor-menu-session")).toHaveText("Paying: phones order nothing new until you let them.");
+  await menu.getByTestId("floor-details-back").click();
   await expect(ben.getByTestId("not-ordering")).toHaveAttribute("data-reason", "table_paying", { timeout: 10_000 });
   await picture(ben, "4-phone-paying");
 
@@ -166,11 +170,14 @@ test("a table's card opens the table, phones order there, the bill and Mark paid
   await page.goto("/shop/floor");
   await expect(tile(page, "2")).toHaveAttribute("data-session", "none");
   await tile(page, "2").click();
+  await menu.getByTestId("floor-details").click();
   await expect(menu.getByTestId("floor-menu-session")).toHaveText("Not open to phones.");
+  await menu.getByTestId("floor-details-back").click();
   await menu.getByTestId("floor-open-table").click();
   await expect(menu.getByTestId("floor-menu-note")).toHaveText("Table 2 is open. Phones that scan its card join.");
   await dana.getByTestId("table-wait-retry").click();
   await expect(dana.getByTestId("ordering-for")).toHaveText(/Eat in · Table 2/, { timeout: 10_000 });
+  await menu.getByTestId("floor-details").click();
   await expect(menu.getByTestId("floor-menu-session")).toContainText(/1 phone · opened by staff/);
   await picture(page, "9-opened-by-staff");
 

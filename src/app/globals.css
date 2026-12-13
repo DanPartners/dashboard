@@ -42,21 +42,6 @@
   --color-bad: #d7372a;
 
   /*
-   * The floor plan's room. Not themed: a dark service plan, the same in every
-   * shop. Light tables are in use, dark tables are empty.
-   */
-  --color-floor: #141416;
-  --color-floor-ink: #f6f3ec;
-  --color-floor-muted: #b7b3ab;
-  --color-floor-empty: #3a3a3e;
-  --color-floor-empty-ink: #f3f0e8;
-  --color-floor-busy: #f4f1ea;
-  --color-floor-busy-ink: #1a1816;
-  --color-floor-menu: #2c2c30;
-  --color-floor-line: #ffffff14;
-  --color-floor-hover: #ffffff14;
-
-  /*
    * Sizes (DAN-85). The same names and values in the dashboard and the
    * ordering site; the wiki's design language page is where they are
    * explained. A page uses these names, not the numbers behind them.
@@ -877,19 +862,7 @@ dialog.sheet:not([open])::backdrop {
   text-transform: uppercase;
 }
 
-/* The tapped table: a bright ring. The other tables, while an order is moving: a green outline. */
-.floor-glow {
-  box-shadow:
-    0 0 0 3px #fffefb,
-    0 0 14px 3px rgb(255 186 110 / 0.9),
-    0 0 28px 8px rgb(176 130 255 / 0.55);
-}
-
+/* Moving an order: the other tables take Dan's success green. */
 .floor-transfer {
   box-shadow: 0 0 0 3px var(--color-ok);
-}
-
-/* The table menu is a dark panel. Quiet lines inside it stay light enough to read. */
-[data-testid="floor-menu"] .text-ink-soft {
-  color: var(--color-floor-muted);
 }

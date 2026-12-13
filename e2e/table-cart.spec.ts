@@ -238,6 +238,7 @@ test("a table's cart paid by card waits for the payment: the other phone sees wh
   await picture(page, "3a-floor-plan-paying-by-card-phone");
   await page.setViewportSize(size);
   await tile(page, "6").click();
+  await page.getByTestId("floor-details").click();
   await expect(page.getByTestId("floor-menu-card-payment")).toHaveText(/^Ana is paying for the table's order by card, since \d{2}:\d{2}\. It goes on the board once paid\.$/);
   await picture(page, "3b-floor-menu-who-is-paying");
   await page.getByTestId("floor-menu-close").click();
