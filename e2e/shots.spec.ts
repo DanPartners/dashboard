@@ -30,7 +30,19 @@ test.skip(!cloudShopOn, cloudShopSkip);
 
 const out = "docs/screenshots";
 
-/** Golden Dragon's tables: Inside, Outside and the bar. */
+/** Where Golden Dragon's inside tables stand, as the owner laid the room out (DAN-155), in units of a 1600 by 1000 room. */
+const INSIDE: Record<string, { x: number; y: number; width: number; length: number; round: boolean }> = {
+  "1": { x: 160, y: 300, width: 160, length: 160, round: false },
+  "2": { x: 440, y: 300, width: 160, length: 160, round: false },
+  "3": { x: 720, y: 300, width: 160, length: 160, round: false },
+  "4": { x: 1000, y: 300, width: 160, length: 160, round: false },
+  "5": { x: 180, y: 620, width: 180, length: 180, round: true },
+  "6": { x: 480, y: 620, width: 180, length: 180, round: true },
+  "7": { x: 820, y: 640, width: 280, length: 140, round: false },
+  "8": { x: 1200, y: 640, width: 280, length: 140, round: false },
+};
+
+/** Golden Dragon's tables: Inside, laid out with its bar, kitchen and door, then Outside and the bar. */
 const FLOOR = {
   areas: [
     { id: "inside", name: "Inside" },
@@ -38,9 +50,14 @@ const FLOOR = {
     { id: "bar", name: "Bar" },
   ],
   tables: [
-    ...["1", "2", "3", "4", "5", "6", "7", "8"].map((name) => ({ id: `t${name}`, name, areaId: "inside" })),
+    ...["1", "2", "3", "4", "5", "6", "7", "8"].map((name) => ({ id: `t${name}`, name, areaId: "inside", place: INSIDE[name] })),
     ...["9", "10", "11", "12"].map((name) => ({ id: `t${name}`, name, areaId: "outside" })),
     ...["B1", "B2", "B3"].map((name) => ({ id: `t${name}`, name, areaId: "bar" })),
+  ],
+  pieces: [
+    { id: "p-bar", areaId: "inside", label: "Bar", x: 40, y: 40, width: 560, length: 120 },
+    { id: "p-kitchen", areaId: "inside", label: "Kitchen", x: 1200, y: 40, width: 360, length: 200 },
+    { id: "p-door", areaId: "inside", label: "Door", x: 700, y: 940, width: 200, length: 60 },
   ],
 };
 
@@ -182,6 +199,13 @@ test("capture the sign-in page, the demo picker and the counter", async ({ page 
   await expect(page.getByTestId("floor-menu")).toBeVisible();
   await shot(page, "floor-plan");
   await page.keyboard.press("Escape");
+  // The layout editor (DAN-155): the inside room, table 7 chosen with its handles and menu.
+  await page.getByTestId("floor-layout").click();
+  await expect(page.getByTestId("floor-layout-editor")).toBeVisible();
+  await page.locator('[data-testid="floor-layout-item"][data-name="7"]').click();
+  await expect(page.getByTestId("floor-layout-name")).toHaveValue("7");
+  await shot(page, "floor-layout");
+  await page.getByTestId("floor-layout-cancel").click();
   // The dashboard is always in Dan's look: there are no themes to capture (DAN-92).
 
   await page.setViewportSize({ width: 390, height: 844 });
