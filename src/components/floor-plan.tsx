@@ -48,7 +48,8 @@ import {
   type Tile,
   type WaitingCall,
 } from "@/lib/floor";
-import { placeBeside, placeTables, tableBrief, type Seat, type TableShape } from "@/lib/floor-layout";
+import { placeBeside, tableBrief } from "@/lib/floor-layout";
+import { percentOf, piecesIn, roomRects, type RoomTable } from "@/lib/floor-room";
 import { tableFeatures } from "@/lib/flows";
 import { CREATE_ORDER_ROUTE } from "@/lib/focus";
 import { formatClock, formatPence, orderLabel, primaryName } from "@/lib/format";
@@ -363,11 +364,28 @@ export function FloorPlanView() {
           <div className="px-2 pb-3">
             {choices.map((choice) => {
               const tiles = roomTiles(shown, now, choice.key);
-              const seats = placeTables(tiles.length);
+              // Tables not on the plan have no place: they take today's derived seats.
+              const pieces = choice.offPlan ? [] : piecesIn(shown, choice.key);
+              const rects = roomRects(
+                tiles.map((tile) => tile.table ?? { id: tileKey(tile), name: tile.now.name, areaId: null }),
+                pieces,
+              );
               const label = roomName(choice);
               return (
                 <section key={choice.key} hidden={choice.key !== currentRoom} data-testid="floor-area" data-area={choice.key} aria-label={label} className="relative mx-auto aspect-[16/10] w-full">
                   {choice.offPlan ? <p className="absolute top-2 left-3 z-10 max-w-sm text-sm text-ink-soft">{t("floorOffPlanHint")}</p> : null}
+                  {pieces.map((piece) => (
+                    <div
+                      key={piece.id}
+                      aria-hidden
+                      style={percentOf(piece)}
+                      className="pointer-events-none absolute flex items-center justify-center overflow-hidden rounded-md border border-rule/70 bg-tint-2/60"
+                      data-testid="floor-piece"
+                      data-label={piece.label ?? ""}
+                    >
+                      {piece.label ? <span className="truncate px-1 type-hint text-ink-soft">{piece.label}</span> : null}
+                    </div>
+                  ))}
                   {tiles.map((tile, index) => {
                     const keep = tab === "all" || (tab === "busy" ? tile.now.busy : !tile.now.busy);
                     const target = Boolean(tile.table && targetIds.has(tile.table.id));
@@ -376,7 +394,7 @@ export function FloorPlanView() {
                       <TableTile
                         key={tileKey(tile)}
                         tile={tile}
-                        seat={seats[index]}
+                        rect={rects[index]}
                         clock={clock}
                         selected={selected === tileKey(tile)}
                         dim={selected !== null && selected !== tileKey(tile) && !transferring}
@@ -414,18 +432,12 @@ export function FloorPlanView() {
   );
 }
 
-const SHAPE: Record<TableShape, string> = {
-  round: "rounded-full",
-  square: "rounded-md",
-  soft: "rounded-2xl",
-};
-
 /**
  * One table in the room. In use, it takes the accent wash. Empty, it is
  * raised paper. The name sits in the middle. A guest paying by card is named
  * on the shape, and the words fit inside it (DAN-146).
  */
-function TableTile({ tile, seat, clock, selected, dim, transfer, onSelect }: { tile: Tile; seat: Seat; clock: number; selected: boolean; dim: boolean; transfer: boolean; onSelect: () => void }) {
+function TableTile({ tile, rect, clock, selected, dim, transfer, onSelect }: { tile: Tile; rect: RoomTable; clock: number; selected: boolean; dim: boolean; transfer: boolean; onSelect: () => void }) {
   const { t } = useI18n();
   const { now } = tile;
   const minutes = minutesSince(now.since, clock);
@@ -438,13 +450,13 @@ function TableTile({ tile, seat, clock, selected, dim, transfer, onSelect }: { t
       data-floor-keep
       onClick={onSelect}
       aria-pressed={selected}
-      style={{ left: `${seat.x}%`, top: `${seat.y}%`, width: `${seat.size}%` }}
-      className={`absolute flex aspect-square min-w-0 -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center justify-center border p-1 text-center transition-[box-shadow,transform] duration-150 ${SHAPE[seat.shape]} ${
+      style={percentOf(rect)}
+      className={`absolute flex min-h-0 min-w-0 cursor-pointer flex-col items-center justify-center border p-1 text-center transition-[box-shadow,transform] duration-150 ${rect.round ? "rounded-full" : "rounded-md"} ${
         now.busy ? "border-accent bg-accent-soft text-accent-ink" : "border-rule bg-paper-raised text-ink shadow-knob"
       } ${selected ? "z-20 shadow-float ring-2 ring-accent" : transfer ? "floor-transfer z-10" : paying ? "z-10 ring-2 ring-accent" : "z-0"}`}
       data-testid="floor-table"
       data-table={now.name}
-      data-shape={seat.shape}
+      data-shape={rect.round ? "round" : "square"}
       data-busy={now.busy ? "true" : "false"}
       data-selected={selected ? "true" : "false"}
       data-dim={dim ? "true" : "false"}
@@ -463,7 +475,7 @@ function TableTile({ tile, seat, clock, selected, dim, transfer, onSelect }: { t
           t(now.busy ? "floorBusy" : "floorFree")
         )}
       </span>
-      <span className="font-display text-[clamp(0.85rem,1.5vw,1.35rem)] leading-none tabular-nums" data-testid="floor-table-name">
+      <span className="max-w-full truncate font-display text-[clamp(0.85rem,1.5vw,1.35rem)] leading-none tabular-nums" data-testid="floor-table-name">
         {now.name}
       </span>
       {card ? (

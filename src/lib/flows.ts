@@ -53,8 +53,8 @@ export function homeRoute(type: ShopType): string {
  * QR codes, a table on a new order, how tables pay. Only with table service
  * on, so a takeaway never sees them (DAN-143). The one check for every table
  * feature, the floor plan page and table sessions (DAN-130) among them. The
- * Floor plan link stays in the menu either way; the page says where to switch
- * table service on.
+ * Floor plan link is in the menu only while it is on (DAN-155); an old link
+ * to the page says where to switch table service on.
  */
 export function tableFeatures(settings: Pick<OrderingSettings, "table">): boolean {
   return settings.table;

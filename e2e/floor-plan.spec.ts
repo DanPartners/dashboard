@@ -2,8 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, makeCloudShop, moveTo, openAsOwner, tableOrder, tableService } from "./cloud-shop";
 
 /*
- * The floor plan (DAN-81): a page in the menu. The link stays when table
- * service is off, and the page says where to switch it on. With it on:
+ * The floor plan (DAN-81): a page in the menu while table service is on
+ * (DAN-155). An old link with it off says where to switch it on. With it on:
  * The owner lists the tables, in areas. Tabs switch areas. Tapping a table
  * opens a small menu beside it: the open orders, a new order for it, Mark
  * paid, Move (the other tables are outlined; tap one) and Print the bill.
@@ -35,10 +35,12 @@ test("the owner lays out the tables; each shows how it is doing live, with its o
   const shop = await makeCloudShop(page.request, "floor");
   await openAsOwner(page, shop);
 
-  // Floor plan stays in the menu. With table service off, the page says where to switch it on.
+  // Floor plan is in the menu only while table service is on (DAN-155). An old
+  // link to the page says where to switch it on.
   const link = page.locator('aside a[href="/shop/floor"]');
-  await expect(link).toHaveText(/Floor plan/);
-  await link.click();
+  await expect(page.locator('aside a[href="/shop/orders"]').filter({ hasText: "Orders" })).toBeVisible();
+  await expect(link).toHaveCount(0);
+  await page.goto("/shop/floor");
   await expect(page.getByTestId("floor-need-tables")).toContainText("Switch it on in Settings, Ordering.");
   await page.getByRole("link", { name: /^Orders/ }).first().click();
   await tableService(page.request, shop);

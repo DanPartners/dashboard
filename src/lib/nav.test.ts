@@ -4,15 +4,16 @@ import { KITCHEN_ROUTE } from "./focus";
 import { NAV_ITEMS, visibleNav } from "./nav";
 
 describe("the dashboard menu", () => {
-  it("keeps Floor plan in the desktop menu and the phone menu when table service is off", () => {
+  it("shows Floor plan only while table service is on (DAN-155)", () => {
     const floor = NAV_ITEMS.find((item) => item.href === FLOOR_ROUTE);
-    expect(floor?.tables).toBeUndefined();
+    expect(floor?.tables).toBe(true);
     expect(NAV_ITEMS.map((item) => item.href).indexOf(FLOOR_ROUTE)).toBe(1);
 
-    const shown = visibleNav(NAV_ITEMS, { tables: false, kitchen: false });
-    expect(shown.map((item) => item.href)).toContain(FLOOR_ROUTE);
-    expect(shown.map((item) => item.href)).not.toContain(KITCHEN_ROUTE);
-    expect(shown.at(-1)?.href).toBe("/shop/settings");
+    const off = visibleNav(NAV_ITEMS, { tables: false, kitchen: false });
+    expect(off.map((item) => item.href)).not.toContain(FLOOR_ROUTE);
+    expect(off.map((item) => item.href)).not.toContain(KITCHEN_ROUTE);
+    expect(off.at(-1)?.href).toBe("/shop/settings");
+    expect(visibleNav(NAV_ITEMS, { tables: true, kitchen: false }).map((item) => item.href)).toContain(FLOOR_ROUTE);
   });
 
   it("still hides the kitchen link until the shop uses kitchen screens", () => {
@@ -21,7 +22,7 @@ describe("the dashboard menu", () => {
   });
 
   it("hides a visitor's links and nothing else", () => {
-    const shown = visibleNav(NAV_ITEMS, { tables: false, kitchen: false, visitor: true }, ["/shop/loyalty"]);
+    const shown = visibleNav(NAV_ITEMS, { tables: true, kitchen: false, visitor: true }, ["/shop/loyalty"]);
     expect(shown.map((item) => item.href)).toContain(FLOOR_ROUTE);
     expect(shown.map((item) => item.href)).not.toContain("/shop/loyalty");
   });

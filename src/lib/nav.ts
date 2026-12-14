@@ -12,8 +12,9 @@ import { SETTINGS_ROUTE } from "./settings";
  * `kitchen`: only while the shop uses kitchen screens.
  * `pro`: a Dan Pro feature, with a lock while the plan does not include it.
  *
- * Floor plan is not gated on table service. The link stays in the menu, and
- * the page says to switch table service on in Settings, Ordering.
+ * Floor plan shows only while table service is on (RK, 14 Dec 2026, DAN-155,
+ * reversing 13 Dec). Opened from an old link with it off, the page says to
+ * switch table service on in Settings, Ordering.
  */
 export type NavItem = {
   href: string;
@@ -26,7 +27,7 @@ export type NavItem = {
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/shop/orders", label: "navOrders", gloss: "navOrdersZh" },
-  { href: FLOOR_ROUTE, label: "navFloor", gloss: "navFloorZh" },
+  { href: FLOOR_ROUTE, label: "navFloor", gloss: "navFloorZh", tables: true },
   { href: KITCHEN_ROUTE, label: "navKitchen", gloss: "navKitchenZh", kitchen: true },
   { href: "/shop/bookings", label: "navBookings", gloss: "navBookingsZh", pro: "BOOKINGS" },
   { href: "/shop/menu", label: "navMenu", gloss: "navMenuZh" },
