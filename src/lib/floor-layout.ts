@@ -1,16 +1,14 @@
 /**
- * Where each table sits on the floor plan.
+ * Where a table sits before the owner lays out its room.
  *
- * The Dan cloud stores a table's name and area only: no position and no
- * shape. The dashboard derives both from the table's place in its area, the
- * same way on every device. A short list is a small cluster. A longer list
- * is a room: round tables in a horseshoe, square tables down the sides,
- * softer squares along the foot, and one larger round table when the room
- * is big enough. The same list always lands in the same seats.
- *
- * A saved position would be a cloud change: each table would carry `x` and
- * `y` (its centre, 0 to 100 across its area) and `shape` (`round`, `square`
- * or `soft`). Until then, this is the room.
+ * The Dan cloud keeps where each table stands once the owner has laid out
+ * the room (RK, 14 Dec 2026, DAN-155; see floor-room). A table with no place
+ * yet takes a seat derived from its place in its area, the same way on every
+ * device. A short list is a small cluster. A longer list is a room: round
+ * tables in a horseshoe, square tables down the sides, more squares along
+ * the foot, and one larger round table when the room is big enough. The
+ * same list always lands in the same seats. floor-room draws each seat as a
+ * square or round table; the "soft" shape here counts as square.
  */
 
 export type TableShape = "round" | "square" | "soft";

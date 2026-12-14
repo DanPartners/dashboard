@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isDanError } from "./errors";
-import { CALL_WORDS, EMPTY_PLAN, TABLE_CALL_KINDS, addTables, cardsOf, counts, guestName, liveNow, minutesSince, moveTargets, newCalls, openCollection, payingByCard, removeArea, roomChoices, roomTiles, sections, sinceLabel, waitingCalls, type FloorPlan, type TableNow, type TableSessionNow } from "./floor";
+import { CALL_WORDS, EMPTY_PLAN, TABLE_CALL_KINDS, addTables, cardsOf, counts, guestName, liveNow, minutesSince, moveTargets, newCalls, openCollection, payingByCard, planInput, removeArea, roomChoices, roomTiles, sections, sinceLabel, waitingCalls, type FloorPlan, type TableNow, type TableSessionNow } from "./floor";
 import { copyFor } from "./i18n";
 import type { Order } from "./types";
 
@@ -15,6 +15,7 @@ const plan: FloorPlan = {
     { id: "t3", name: "3", areaId: "out" },
     { id: "t4", name: "Bar", areaId: null },
   ],
+  pieces: [],
 };
 
 const busy = (over: Partial<TableNow> & Pick<TableNow, "name">): TableNow => ({
@@ -64,11 +65,11 @@ describe("the floor plan's sections (DAN-81)", () => {
     const now = [busy({ tableId: "t2", name: "2" })];
     expect(sections(plan, now, "busy").map((part) => [part.key, part.tiles.map((tile) => tile.now.name)])).toEqual([["in", ["2"]]]);
     expect(sections(plan, now, "free").flatMap((part) => part.tiles.map((tile) => tile.now.name))).toEqual(["1", "3", "Bar"]);
-    expect(sections({ areas: [], tables: [] }, [])).toEqual([]);
+    expect(sections({ areas: [], tables: [], pieces: [] }, [])).toEqual([]);
   });
 
   it("put a table whose area is gone with the tables in no area", () => {
-    const lost: FloorPlan = { areas: [], tables: [{ id: "t1", name: "1", areaId: "gone" }] };
+    const lost: FloorPlan = { areas: [], tables: [{ id: "t1", name: "1", areaId: "gone" }], pieces: [] };
     expect(sections(lost, []).map((part) => part.key)).toEqual(["none"]);
   });
 
@@ -87,9 +88,9 @@ describe("the rooms the area tabs show", () => {
   });
 
   it("lists an area that has no tables yet, and skips the spare rooms when nothing is in them", () => {
-    const bare: FloorPlan = { areas: [{ id: "in", name: "Inside" }], tables: [] };
+    const bare: FloorPlan = { areas: [{ id: "in", name: "Inside" }], tables: [], pieces: [] };
     expect(roomChoices(bare, []).map((room) => room.key)).toEqual(["in"]);
-    expect(roomChoices({ areas: [], tables: [] }, [])).toEqual([]);
+    expect(roomChoices({ areas: [], tables: [], pieces: [] }, [])).toEqual([]);
   });
 });
 
@@ -153,13 +154,13 @@ describe("editing the plan", () => {
     const { plan: next, added, already } = addTables(plan, "1-3, 5, bar", "out");
     expect(added).toEqual(["5"]);
     expect(already).toEqual(["1", "2", "3", "bar"]);
-    expect(next.tables.slice(4)).toEqual([{ id: expect.stringMatching(/^t[a-z0-9]+$/), name: "5", areaId: "out" }]);
+    expect(next.tables.slice(4)).toEqual([{ id: expect.stringMatching(/^t[a-z0-9]+$/), name: "5", areaId: "out", place: null }]);
     // The plan it was given is left as it was.
     expect(plan.tables).toHaveLength(4);
   });
 
   it("refuses more than 200 tables", () => {
-    const full: FloorPlan = { areas: [], tables: Array.from({ length: 199 }, (_, at) => ({ id: `t${at}`, name: `T${at}`, areaId: null })) };
+    const full: FloorPlan = { areas: [], tables: Array.from({ length: 199 }, (_, at) => ({ id: `t${at}`, name: `T${at}`, areaId: null })), pieces: [] };
     expect(addTables(full, "A1", null).added).toEqual(["A1"]);
     let refused: unknown = null;
     try {
@@ -174,6 +175,52 @@ describe("editing the plan", () => {
     const next = removeArea(plan, "in");
     expect(next.areas.map((area) => area.id)).toEqual(["out"]);
     expect(next.tables.filter((table) => table.areaId === null).map((table) => table.name)).toEqual(["1", "2", "Bar"]);
+  });
+
+  it("removing an area drops its pieces and keeps its tables' places (DAN-155)", () => {
+    const place = { x: 100, y: 100, width: 120, length: 120, round: false };
+    const laid: FloorPlan = {
+      ...plan,
+      tables: plan.tables.map((table) => (table.id === "t1" ? { ...table, place } : table)),
+      pieces: [
+        { id: "pbar", areaId: "in", label: "Bar", x: 0, y: 0, width: 320, length: 120 },
+        { id: "pdoor", areaId: "out", label: null, x: 0, y: 0, width: 100, length: 40 },
+      ],
+    };
+    const next = removeArea(laid, "in");
+    expect(next.pieces.map((piece) => piece.id)).toEqual(["pdoor"]);
+    expect(next.tables.find((table) => table.id === "t1")).toEqual({ id: "t1", name: "1", areaId: null, place });
+  });
+
+  it("lists the room for no area when a piece is there, even with every table in an area (DAN-155)", () => {
+    const tidy: FloorPlan = { areas: [{ id: "in", name: "Inside" }], tables: [{ id: "t1", name: "1", areaId: "in" }], pieces: [] };
+    expect(roomChoices(tidy, []).map((room) => room.key)).toEqual(["in"]);
+    const door = { id: "pdoor", areaId: null, label: "Door", x: 0, y: 0, width: 100, length: 40 };
+    expect(roomChoices({ ...tidy, pieces: [door] }, []).map((room) => room.key)).toEqual(["in", "none"]);
+    expect(roomChoices({ ...tidy, pieces: [{ ...door, areaId: "gone" }] }, []).map((room) => room.key)).toEqual(["in", "none"]);
+  });
+
+  it("sends the layout from the layout editor, and none from the tables editor (DAN-155)", () => {
+    const place = { x: 100, y: 200, width: 120, length: 90, round: true };
+    const laid: FloorPlan = {
+      areas: [{ id: "in", name: "Inside" }],
+      tables: [
+        { id: "t1", name: "1", areaId: "in", place },
+        { id: "t2", name: "2", areaId: null },
+      ],
+      pieces: [{ id: "pbar", areaId: "in", label: "Bar", x: 0, y: 0, width: 320, length: 120 }],
+    };
+    expect(planInput(laid, true)).toEqual({
+      areas: [{ id: "in", name: "Inside" }],
+      tables: [
+        { id: "t1", name: "1", areaId: "in", place },
+        { id: "t2", name: "2", areaId: null, place: null },
+      ],
+      pieces: [{ id: "pbar", areaId: "in", label: "Bar", x: 0, y: 0, width: 320, length: 120 }],
+    });
+    const list = planInput(laid, false);
+    expect(list.pieces).toBeNull();
+    list.tables.forEach((table) => expect("place" in table).toBe(false));
   });
 
   it("gives each table on the plan its card, in the plan's order, once its code has come", () => {

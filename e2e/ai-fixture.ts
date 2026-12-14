@@ -74,7 +74,7 @@ export function answerShop(query: string, variables: Record<string, unknown> | u
   // Every device's printing strip asks (DAN-129): no printers here.
   if (query.includes("printing")) return { printing: { printers: [], failed: [] } };
   // The floor plan and its tables (DAN-81): none here.
-  if (query.includes("floorPlan")) return { floorPlan: { areas: [], tables: [] } };
+  if (query.includes("floorPlan")) return { floorPlan: { areas: [], tables: [], pieces: [] } };
   if (query.includes("tablesNow")) return { tablesNow: [] };
   if (query.includes("plan")) {
     // The assistant is one of Dan Pro's features: unlocked on Pro, and built.

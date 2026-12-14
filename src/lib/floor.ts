@@ -7,12 +7,18 @@ import type { Order } from "./types";
 
 /**
  * The floor plan (RK, 6 and 7 Dec 2026, DAN-81): a page of its own. The menu
- * link stays up even when table service is off; the page then says to switch
- * it on in Settings, Ordering. With it on, the page shows the shop's tables
+ * link shows only while table service is on (RK, 14 Dec 2026, DAN-155); a
+ * page opened from an old link says to switch it on in Settings, Ordering.
+ * With it on, the page shows the shop's tables
  * as a room in the area chosen at the top (Inside, Outside, Bar), the
- * collection orders and a live bar along the bottom. The cloud stores no
- * position or shape, so the room is derived from each table's place in its
- * area (see floor-layout). The owner lists the tables and puts each in an area.
+ * collection orders and a live bar along the bottom. The owner lists the
+ * tables and puts each in an area.
+ *
+ * The owner lays out each room too (RK, 14 Dec 2026, DAN-155): each table is
+ * a rectangle, square or round, moved and sized by hand, and the room's
+ * other pieces (a bar, a wall, a door) are rectangles with a label. The
+ * cloud keeps where each one stands (see floor-room). A table not laid out
+ * yet takes its seat from today's derived room (see floor-layout).
  *
  * Tapping a table lights it and opens a small menu beside it: the area and
  * the table, then phones, time and the bill when those exist, then what can
@@ -33,8 +39,13 @@ import type { Order } from "./types";
  */
 
 export type FloorArea = { id: string; name: string };
-export type FloorTable = { id: string; name: string; areaId: string | null };
-export type FloorPlan = { areas: FloorArea[]; tables: FloorTable[] };
+/** Where a table stands in its room, in room units (see floor-room). */
+export type FloorPlace = { x: number; y: number; width: number; length: number; round: boolean };
+/** `place`: where the owner put it; none until the room is laid out. */
+export type FloorTable = { id: string; name: string; areaId: string | null; place?: FloorPlace | null };
+/** A piece of a room that is not a table: a bar, a wall, a door. */
+export type FloorPiece = { id: string; areaId: string | null; label: string | null; x: number; y: number; width: number; length: number };
+export type FloorPlan = { areas: FloorArea[]; tables: FloorTable[]; pieces: FloorPiece[] };
 
 /** How one table is doing now, as the cloud says. */
 export type TableNow = {
@@ -105,16 +116,16 @@ export type TableKeyIssue = { generation: number; tableName: string; issuedAt: s
 /** Who opens a table: the first guest to scan its card, or staff on the floor plan. */
 export type TableOpener = "guest" | "staff";
 
-/** The page, in the menu after Orders. The link stays when table service is off. */
+/** The page, in the menu after Orders while table service is on. */
 export const FLOOR_ROUTE = "/shop/floor";
 
-export const EMPTY_PLAN: FloorPlan = { areas: [], tables: [] };
+export const EMPTY_PLAN: FloorPlan = { areas: [], tables: [], pieces: [] };
 export const MAX_AREAS = 12;
 export const MAX_AREA_CHARS = 24;
 /** The page checks again this often, besides the live channel. */
 export const CHECK_EVERY_MS = 30_000;
 
-const PLAN = "areas { id name } tables { id name areaId }";
+const PLAN = "areas { id name } tables { id name areaId place { x y width length round } } pieces { id areaId label x y width length }";
 const NOW = "tableId name busy orderIds totalPence toPayPence since session { id status openedBy openedAt phones calls { id kind at } cardPayment { by { number name } since until } }";
 const CODE = "tableId code generation issuedAt";
 
@@ -128,13 +139,23 @@ export async function getTablesNow(cloud: Cloud): Promise<TableNow[]> {
   return (await graphql<{ tablesNow: TableNow[] }>(cloud.url, `query { tablesNow { ${NOW} } }`, {}, { token: cloud.token })).tablesNow;
 }
 
-/** Owner only. The whole plan as it should be now. */
-export async function saveFloorPlan(cloud: Cloud, plan: FloorPlan): Promise<FloorPlan> {
-  const input = {
+/**
+ * What Save sends. The layout editor (`layout`) sends each table's place and
+ * the room pieces. The tables editor sends neither, so the cloud keeps the
+ * layout as it was last saved, even if the page is out of date.
+ */
+export function planInput(plan: FloorPlan, layout: boolean) {
+  const place = (table: FloorTable) => (table.place ? { x: table.place.x, y: table.place.y, width: table.place.width, length: table.place.length, round: table.place.round } : null);
+  return {
     areas: plan.areas.map(({ id, name }) => ({ id, name })),
-    tables: plan.tables.map(({ id, name, areaId }) => ({ id, name, areaId })),
+    tables: plan.tables.map((table) => (layout ? { id: table.id, name: table.name, areaId: table.areaId, place: place(table) } : { id: table.id, name: table.name, areaId: table.areaId })),
+    pieces: layout ? plan.pieces.map(({ id, areaId, label, x, y, width, length }) => ({ id, areaId, label, x, y, width, length })) : null,
   };
-  const data = await graphql<{ saveFloorPlan: FloorPlan }>(cloud.url, `mutation($plan: FloorPlanInput!) { saveFloorPlan(plan: $plan) { ${PLAN} } }`, { plan: input }, { token: cloud.token });
+}
+
+/** Owner only. The whole plan as it should be now; `layout` when it comes from the layout editor. */
+export async function saveFloorPlan(cloud: Cloud, plan: FloorPlan, { layout = false }: { layout?: boolean } = {}): Promise<FloorPlan> {
+  const data = await graphql<{ saveFloorPlan: FloorPlan }>(cloud.url, `mutation($plan: FloorPlanInput!) { saveFloorPlan(plan: $plan) { ${PLAN} } }`, { plan: planInput(plan, layout) }, { token: cloud.token });
   return data.saveFloorPlan;
 }
 
@@ -274,13 +295,14 @@ export type RoomChoice = { key: string; area: FloorArea | null; offPlan: boolean
 
 /**
  * The rooms, in the plan's order. An area is listed even while it has no
- * tables. Tables in no area (or in an area that has gone) share a room.
- * Busy tables that are not on the plan are a room of their own.
+ * tables. Tables and room pieces in no area (or in an area that has gone)
+ * share a room. Busy tables that are not on the plan are a room of their own.
  */
 export function roomChoices(plan: FloorPlan, now: TableNow[]): RoomChoice[] {
   const areaIds = new Set(plan.areas.map((area) => area.id));
+  const loose = (areaId: string | null) => !areaId || !areaIds.has(areaId);
   const choices: RoomChoice[] = plan.areas.map((area) => ({ key: area.id, area, offPlan: false }));
-  if (plan.tables.some((table) => !table.areaId || !areaIds.has(table.areaId))) choices.push({ key: "none", area: null, offPlan: false });
+  if (plan.tables.some((table) => loose(table.areaId)) || (plan.pieces ?? []).some((piece) => loose(piece.areaId))) choices.push({ key: "none", area: null, offPlan: false });
   if (now.some((entry) => !entry.tableId && entry.busy)) choices.push({ key: "off-plan", area: null, offPlan: true });
   return choices;
 }
@@ -361,8 +383,8 @@ export function moveTargets(plan: FloorPlan, now: TableNow[], from: string): { t
 
 // ------------------------------------------------------------------ editing
 
-/** A new id for a table or an area: the cloud keeps it for good. */
-export function newId(prefix: "t" | "a"): string {
+/** A new id for a table, an area or a room piece: the cloud keeps it for good. */
+export function newId(prefix: "t" | "a" | "p"): string {
   const random = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID().replace(/-/g, "").slice(0, 16) : Math.random().toString(36).slice(2, 14);
   return `${prefix}${random}`;
 }
@@ -377,12 +399,16 @@ export function addTables(plan: FloorPlan, input: string, areaId: string | null)
   const added = names.filter((name) => !have.has(name.toLowerCase()));
   const already = names.filter((name) => have.has(name.toLowerCase()));
   if (plan.tables.length + added.length > MAX_TABLES) throw new DanError("invalid", `Up to ${MAX_TABLES} tables.`);
-  return { plan: { ...plan, tables: [...plan.tables, ...added.map((name) => ({ id: newId("t"), name, areaId }))] }, added, already };
+  return { plan: { ...plan, tables: [...plan.tables, ...added.map((name) => ({ id: newId("t"), name, areaId, place: null }))] }, added, already };
 }
 
-/** Takes an area off: its tables stay, in no area. */
+/** Takes an area off: its tables stay, in no area, where they stood; its room pieces go with it. */
 export function removeArea(plan: FloorPlan, areaId: string): FloorPlan {
-  return { areas: plan.areas.filter((area) => area.id !== areaId), tables: plan.tables.map((table) => (table.areaId === areaId ? { ...table, areaId: null } : table)) };
+  return {
+    areas: plan.areas.filter((area) => area.id !== areaId),
+    tables: plan.tables.map((table) => (table.areaId === areaId ? { ...table, areaId: null } : table)),
+    pieces: (plan.pieces ?? []).filter((piece) => piece.areaId !== areaId),
+  };
 }
 
 /**
