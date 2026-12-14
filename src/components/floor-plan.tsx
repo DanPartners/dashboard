@@ -61,6 +61,7 @@ import { queueSound } from "@/lib/sound-queue";
 import type { Order } from "@/lib/types";
 import { useSoundAllowed } from "./new-order-sound";
 import { printBill } from "./print-ticket";
+import { FloorLayoutEditor } from "./floor-layout-editor";
 import { useVisitor } from "./visitor-view";
 import { Button, PageTitle, Pill, SelectField, TextField } from "./ui";
 import { useDock } from "@/lib/use-dock";
@@ -92,6 +93,7 @@ export function FloorPlanView() {
   const [roomKey, setRoomKey] = useState<string | null>(null);
   const [transferring, setTransferring] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [layingOut, setLayingOut] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
   const [offered, setOffered] = useState(false);
   const [seeing, setSeeing] = useState<string | null>(null);
@@ -283,6 +285,25 @@ export function FloorPlanView() {
     );
   }
 
+  if (layingOut && plan) {
+    return (
+      <section data-testid="floor-page">
+        {title}
+        <FloorLayoutEditor
+          plan={plan}
+          now={now}
+          cloud={{ url: cloudUrl!, token: cloudToken! }}
+          onSaved={(saved) => {
+            setPlan(saved);
+            setLayingOut(false);
+            void load();
+          }}
+          onCancel={() => setLayingOut(false)}
+        />
+      </section>
+    );
+  }
+
   const empty = plan !== null && plan.tables.length === 0 && allTiles.length === 0;
   return (
     <section data-testid="floor-page">
@@ -355,11 +376,24 @@ export function FloorPlanView() {
                 ))}
               </div>
               {!visitor ? (
-                <Button variant="line" onClick={() => setEditing(true)} data-testid="floor-edit">
-                  {t("floorEdit")}
-                </Button>
+                <div className="flex gap-2">
+                  {/* Laying out a room needs a tablet or a computer (DAN-155). */}
+                  <div className="hidden md:flex">
+                    <Button variant="line" onClick={() => setLayingOut(true)} data-testid="floor-layout">
+                      {t("floorLayout")}
+                    </Button>
+                  </div>
+                  <Button variant="line" onClick={() => setEditing(true)} data-testid="floor-edit">
+                    {t("floorEdit")}
+                  </Button>
+                </div>
               ) : null}
             </div>
+            {!visitor ? (
+              <p className="type-hint text-ink-soft md:hidden" data-testid="floor-layout-wider">
+                {t("floorLayoutWider")}
+              </p>
+            ) : null}
           </div>
           <div className="px-2 pb-3">
             {choices.map((choice) => {
