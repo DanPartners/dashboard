@@ -77,7 +77,9 @@ export function answerShop(query: string, variables: Record<string, unknown> | u
   if (query.includes("floorPlan")) return { floorPlan: { areas: [], tables: [] } };
   if (query.includes("tablesNow")) return { tablesNow: [] };
   if (query.includes("plan")) {
-    return { plan: { plan, bannerLimit: plan === "PRO" ? null : 1, videoBanners: plan === "PRO", features: [] } };
+    // The assistant is one of Dan Pro's features: unlocked on Pro, and built.
+    const features = [{ feature: "SHOP_ASSISTANT", unlocked: plan === "PRO", built: true }];
+    return { plan: { plan, bannerLimit: plan === "PRO" ? null : 1, videoBanners: plan === "PRO", features } };
   }
   if (query.includes("createItem")) {
     const input = (variables?.input ?? {}) as Record<string, unknown>;

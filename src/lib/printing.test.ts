@@ -53,6 +53,13 @@ describe("a printed ticket (DAN-107)", () => {
     expect(printedOrder(order({ payment: null })).paid).toBeNull();
   });
 
+  it("says a cancelled order is cancelled, and no other is", () => {
+    expect(printedOrder(order({ status: "cancelled" })).cancelled).toBe(true);
+    for (const status of ["new", "preparing", "ready", "completed"] as const) {
+      expect(printedOrder(order({ status })).cancelled).toBe(false);
+    }
+  });
+
   it("puts the promo code after the charges, and a free order is paid (DAN-67)", () => {
     const promo = { codeId: "c1", code: "LUNCH10", kind: "fixed" as const, value: 200, amountPence: -200 };
     const printed = printedOrder(order({ promo, totalPence: 1780 }));

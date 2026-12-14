@@ -7,7 +7,9 @@
  * address (RK, 3 Dec 2026, DAN-121), locked on Basic in Settings, Domain.
  * Stock counts (DAN-138) are locked on Basic in the item editor; kitchen
  * screens (DAN-133) in Settings, Kitchen screens, with no Kitchen page;
- * menu languages (DAN-137) in Menu, Languages.
+ * menu languages (DAN-137) in Menu, Languages. The assistant (DAN-140,
+ * DAN-144) is locked on Basic at its chat button, in Settings, AI assistant,
+ * and where Menu, Import a menu reads with AI.
  */
 
 export type Plan = "BASIC" | "PRO";
@@ -23,6 +25,7 @@ export const PRO_FEATURES = [
   "SCHEDULED_ORDERS",
   "FEE_DISCOUNT",
   "OWN_ADDRESS",
+  "SHOP_ASSISTANT",
   "STOCK_COUNTS",
   "TABLE_CALLS",
   "KITCHEN_SCREENS",

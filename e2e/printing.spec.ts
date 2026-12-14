@@ -26,6 +26,8 @@ type Printed = {
   note: string | null;
   total: string | null;
   paid: string | null;
+  /** The mark at the top of a cancelled order's ticket; nothing on any other. */
+  cancelled: string | null;
 };
 
 function recordPrints() {
@@ -46,6 +48,7 @@ function recordPrints() {
       note: text("ticket-note"),
       total: text("ticket-total"),
       paid: text("ticket-paid"),
+      cancelled: text("ticket-cancelled"),
     });
   };
 }
@@ -105,6 +108,7 @@ test("Print on an order prints its ticket alone, with prices, and a phone number
       note: "Note: No spring onion",
       total: "£3.90",
       paid: "Paid by card",
+      cancelled: null,
     },
   ]);
   // Never on screen; out of the page with the next tap.
@@ -125,6 +129,39 @@ test("Print on an order prints its ticket alone, with prices, and a phone number
     total: "£6.40",
     paid: "Paid by card",
   });
+});
+
+test("a cancelled order still prints, for the shop's records: its ticket says Cancelled before anything else, in both languages", async ({ context }) => {
+  test.setTimeout(120_000);
+  const orders = await context.newPage();
+  const shop = await openOrders(orders, "printcancel");
+  const id = await arrive(orders, shop, "Eve");
+  // Turned down while it is new: it leaves the board.
+  await docket(orders, id).getByTestId("docket-reject").click();
+  await docket(orders, id).getByTestId("reject-confirm").getByTestId("reject-yes").click();
+  await expect(docket(orders, id)).toHaveCount(0);
+
+  // Its own page still has Print, and the ticket leads with the mark.
+  await orders.goto(`/shop/orders/${id}`);
+  const screen = orders.getByTestId("order-screen").filter({ visible: true });
+  await expect(screen.getByTestId("docket-cancelled")).toBeVisible();
+  await screen.getByTestId("docket-print").click();
+  const tickets = await printed(orders);
+  expect(tickets).toHaveLength(1);
+  expect(tickets[0]).toMatchObject({
+    order: id,
+    alone: true,
+    cancelled: "Cancelled · 已取消",
+    lines: [expect.stringContaining("Egg fried rice")],
+    total: "£3.90",
+  });
+  // The mark is the first thing on the paper after the shop's name.
+  const first = await orders.evaluate(() => {
+    const ticket = document.querySelector("#print-ticket .ticket");
+    const parts = Array.from(ticket?.children ?? []).filter((part) => !part.classList.contains("ticket-head"));
+    return parts[0]?.getAttribute("data-testid") ?? null;
+  });
+  expect(first).toBe("ticket-cancelled");
 });
 
 test("a device set to print what it accepts prints an order accepted on the board or moved on from its page, and a manual order as it is placed", async ({ context }) => {

@@ -48,6 +48,7 @@ import { ensureSamples, getSamples, getServerSamples, isSample, moveSample, payS
 import { tellFloorPlan } from "./floor";
 import { tellKitchen } from "./kitchen";
 import { tellPrinting } from "./printers";
+import { reloadFor, type ShopEventKind } from "./shop-events";
 
 export type Notice = {
   id: string;
@@ -185,7 +186,7 @@ function endpointFor(session: Session | null | undefined): { url: string; token:
 }
 
 /** What the Dan cloud's live channel sends about the shop. */
-type ShopEvent = { kind: "order" | "catalog" | "customers" | "theme" | "settings" | "printing" | "floor_plan" | "resync"; order: Order | null };
+type ShopEvent = { kind: ShopEventKind; order: Order | null };
 
 /** Asked when the live channel opens, with the order fields the cloud knows. */
 const shopEvents = () => `subscription ShopEvents { shopEvents { kind order { ${orderFields()} } } }`;
@@ -289,7 +290,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
    * The shop's live channel at the Dan cloud. Each (re)connection fetches
    * everything once, so nothing is missed while it was down. After that, an
    * order change arrives in full and is put on the board; a menu, stamp card
-   * or settings notice fetches just that part. Nothing polls.
+   * or settings notice fetches just that part, and a floor plan or table
+   * notice only tells the Floor plan pages (`reloadFor`). Nothing polls.
    */
   const liveMode = session?.mode;
   const liveServer = session?.serverUrl;
@@ -325,7 +327,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         if (code === "unauthorized") signInRefused();
       },
       onData: ({ shopEvents: event }) => {
-        if (event.kind === "order" && event.order) {
+        const what = reloadFor(event.kind);
+        if (what === "order" && event.order) {
           const order = event.order;
           tellOrder(liveOrders, order);
           seeOrder(order, boardNow);
@@ -343,21 +346,21 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             });
           }
           seen.add(order.id);
-        } else if (event.kind === "catalog") {
+        } else if (what === "menu") {
           void client.getMenu().then((menu) => setRemote((current) => (current ? { ...current, ...menu } : current))).catch(() => undefined);
           // Add-ons are told with the menu: every tablet follows the owner's change at once.
           void client
             .getAddons()
             .then((addons) => setRemote((current) => (current ? { ...current, addons } : current)))
             .catch(() => undefined);
-        } else if (event.kind === "customers") {
+        } else if (what === "customers") {
           // Stamp cards are the owner's: a demo's visitor has none (DAN-105).
           if (isVisitor(getSnapshot().session)) return;
           void client
             .getCustomers()
             .then(({ customers }) => setRemote((current) => (current ? { ...current, customers } : current)))
             .catch(() => undefined);
-        } else if (event.kind === "settings") {
+        } else if (what === "settings") {
           // The kitchen's stations or its delay (DAN-133): every kitchen screen and the board's progress load again.
           tellKitchen();
           void client
@@ -376,11 +379,11 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             .getConstraintGroups()
             .then((constraints) => setRemote((current) => (current ? { ...current, constraints } : current)))
             .catch(() => undefined);
-        } else if (event.kind === "printing") {
+        } else if (what === "printing") {
           // A printer came or went, or a ticket printed or did not (DAN-129): the strip and the Printers page load again.
           tellPrinting();
-        } else if (event.kind === "floor_plan") {
-          // The owner changed the floor plan (DAN-81): every Floor plan page loads it again.
+        } else if (what === "floor") {
+          // The floor plan or one of its tables changed (DAN-81, DAN-130): every Floor plan page loads it again, and nothing else.
           tellFloorPlan();
         } else {
           tellFloorPlan();

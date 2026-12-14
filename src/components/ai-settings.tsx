@@ -19,6 +19,7 @@ import {
 import { DanError } from "@/lib/errors";
 import { formatStamp } from "@/lib/format";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
+import { featureState } from "@/lib/plans";
 import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
 import Link from "next/link";
@@ -55,7 +56,7 @@ export function AiSettings() {
   const [note, setNote] = useState<{ tone: "ok" | "problem"; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const pro = plan.plan === "PRO";
+  const pro = featureState(plan, "SHOP_ASSISTANT") === "open";
 
   useEffect(() => {
     if (!cloudUrl || !token) return;
