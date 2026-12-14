@@ -4,7 +4,7 @@ import { Printer, PrinterX } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { formatPence, formatStamp, fulfilmentLabel, orderLabel, paymentLabel, primaryName, secondaryName } from "@/lib/format";
-import { useI18n } from "@/lib/i18n";
+import { copyFor, useI18n } from "@/lib/i18n";
 import { billTotals, onPrintingChange, printedOrder, printingBill, printingOrder, setPrintingBill, setPrintingOrder, type TableBill } from "@/lib/printing";
 import { useShop } from "@/lib/shop-context";
 import { writePersisted } from "@/lib/storage";
@@ -175,6 +175,12 @@ function TicketSlip({ order }: { order: Order }) {
           <p className="ticket-shop">{info.name || info.nameZh}</p>
           {info.name && info.nameZh ? <p>{info.nameZh}</p> : null}
         </header>
+      ) : null}
+      {/* A cancelled order prints for the shop's records: both languages, so nobody makes it. */}
+      {printed.cancelled ? (
+        <p className="ticket-cancelled" data-testid="ticket-cancelled">
+          {copyFor("en", "statusCancelled")} · {copyFor("zh-Hant", "statusCancelled")}
+        </p>
       ) : null}
       <p className="ticket-row ticket-big">
         <span data-testid="ticket-number">{orderLabel(order.number, t("numberWaiting"))}</span>

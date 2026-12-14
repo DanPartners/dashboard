@@ -24,6 +24,7 @@ const WORDS: Record<ProFeature, { title: CopyKey; body: CopyKey }> = {
   SCHEDULED_ORDERS: { title: "proScheduledOrders", body: "proScheduledOrdersBody" },
   FEE_DISCOUNT: { title: "proFeeDiscount", body: "proFeeDiscountBody" },
   OWN_ADDRESS: { title: "proOwnAddress", body: "proOwnAddressBody" },
+  SHOP_ASSISTANT: { title: "settingsAi", body: "settingsAiHint" },
   STOCK_COUNTS: { title: "proStockCounts", body: "proStockCountsBody" },
   TABLE_CALLS: { title: "proTableCalls", body: "proTableCallsBody" },
   KITCHEN_SCREENS: { title: "proKitchenScreens", body: "proKitchenScreensBody" },

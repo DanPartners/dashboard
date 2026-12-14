@@ -24,6 +24,7 @@ import { DanError } from "@/lib/errors";
 import { FEATURES } from "@/lib/features";
 import { CREATE_ORDER_ROUTE } from "@/lib/focus";
 import { messageForError, useI18n } from "@/lib/i18n";
+import { featureState } from "@/lib/plans";
 import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
 import { isVisitor } from "@/lib/visitor";
@@ -124,7 +125,7 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
   const [needKey, setNeedKey] = useState(false);
   const [changes, setChanges] = useState<Record<string, ChangeView>>({});
   const turnCount = useRef(0);
-  const pro = plan.plan === "PRO";
+  const pro = featureState(plan, "SHOP_ASSISTANT") === "open";
   const till = pathname === CREATE_ORDER_ROUTE;
   const ordersHome = pathname === "/shop/orders";
 

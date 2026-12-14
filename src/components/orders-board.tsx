@@ -601,8 +601,8 @@ export function Docket({
                   {t("viewTicket")}
                 </Link>
               ) : null}
-              {/* Every order can be printed through this device's own print dialog (DAN-107). */}
-              {order.status === "cancelled" ? null : <PrintButton order={order} />}
+              {/* Every order can be printed through this device's own print dialog (DAN-107), a cancelled one too: its ticket says Cancelled. */}
+              <PrintButton order={order} />
             </div>
             {/* The order's number is the one big figure; the total is plain to read, not a second headline. */}
             <p className="ml-auto shrink-0 text-right type-amount" data-testid="docket-total">

@@ -404,7 +404,7 @@ const listeners = new Set<Listener>();
 
 /**
  * The owner changed the floor plan, or a table opened, closed or had its key
- * reissued (the live channel's `floor_plan`): every Floor plan page loads again.
+ * reissued (the live channel's `floorplan`): every Floor plan page loads again.
  */
 export function tellFloorPlan() {
   for (const listener of [...listeners]) listener();

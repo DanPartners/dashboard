@@ -4,6 +4,7 @@ import { useState } from "react";
 import { attachmentAllowed, attachmentType, MAX_ATTACHMENT_BYTES } from "@/lib/ai";
 import { importCsv, importWithAi, MAX_CSV_BYTES, noteImportsChanged, type ImportFile } from "@/lib/menu-import";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
+import { featureState } from "@/lib/plans";
 import { useShop } from "@/lib/shop-context";
 import { Button, Dialog, Toggle } from "./ui";
 import { LockIcon, usePlan } from "./pro-feature";
@@ -42,7 +43,7 @@ export function MenuImportDialog({ open, onClose, onSaved }: { open: boolean; on
   const { t } = useI18n();
   const shop = useShop();
   const plan = usePlan();
-  const pro = plan.plan === "PRO";
+  const pro = featureState(plan, "SHOP_ASSISTANT") === "open";
   const session = shop.persisted.session;
   const cloudUrl = session?.serverUrl ?? "";
   const token = session?.token ?? "";

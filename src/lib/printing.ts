@@ -42,6 +42,8 @@ export type PrintedOrder = {
   paid: boolean | null;
   /** Not paid yet, on a delivery: the driver takes cash. */
   cashOnDelivery: boolean;
+  /** A cancelled order: its ticket says so at the top, so nobody makes it. */
+  cancelled: boolean;
 };
 
 /** What goes on an order's printed ticket. */
@@ -66,6 +68,7 @@ export function printedOrder(order: Order): PrintedOrder {
     phone: delivery ? order.phone.trim() : "",
     paid,
     cashOnDelivery: delivery && paid === false,
+    cancelled: order.status === "cancelled",
   };
 }
 
