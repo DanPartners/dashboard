@@ -1,7 +1,7 @@
 "use client";
 
 import type { ShopPlan } from "./plans";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { DanError, isDanError } from "./errors";
 import { formatPence, fulfilmentLabel, orderLabel } from "./format";
@@ -13,8 +13,8 @@ import { shrinkPhoto } from "./photos";
 import { expectMine, noteBoard, seeOrder } from "./arrivals";
 import { backStep, columnOf, DEFAULT_BOARD, nextAfter, statusAfter, waitsToPay, type Board } from "./board";
 import type { BankDetails, Opening, OrderingSettings, OrderingSetup, ShopType } from "./ordering";
-import { live } from "./live";
-import { useCloudLight, type Link } from "./cloud-light";
+import { live, type LiveHandle, type LiveStatus } from "./live";
+import { CHECK_SOON_MS, useCloudPing, useLink, type Link } from "./cloud-light";
 import {
   getServerSnapshot,
   getSnapshot,
@@ -60,8 +60,9 @@ type ShopContextValue = {
   ready: boolean;
   persisted: Persisted;
   snapshot: ShopSnapshot | null;
+  /** The shop's last load failed, with why. The light in the corner counts it as not connected. */
   remoteError: string | null;
-  /** The Dan cloud light (DAN-94): whether the cloud answered its last checks. */
+  /** The Dan cloud light (DAN-94, DAN-154): connected, or for how long it has not been. */
   cloud: Link;
   notice: Notice | null;
   dismissNotice: () => void;
@@ -138,6 +139,7 @@ type ShopContextValue = {
   addStamp: (phone: string) => Promise<Customer>;
   redeemReward: (phone: string) => Promise<Customer>;
   loadSales: (range: SalesRange) => Promise<SalesSummary>;
+  /** Tries the cloud again now: its ping, the live channel and the shop's load. */
   retryRemote: () => Promise<void>;
 };
 
@@ -234,7 +236,19 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const session = ready ? persisted.session : null;
-  const cloud = useCloudLight(session);
+
+  /*
+   * The corner's light (DAN-94, DAN-154): connected while the cloud answers
+   * its ping, the live channel is open and the last load worked. A tap on
+   * Disconnected asks all three again at once.
+   */
+  const [pingAgain, setPingAgain] = useState(0);
+  const ping = useCloudPing(session, pingAgain);
+  const signInKey = session?.mode === "remote" && session.serverUrl && session.token ? `${session.serverUrl} ${session.token}` : null;
+  const [liveNow, setLiveNow] = useState<{ key: string; status: LiveStatus } | null>(null);
+  const liveOpen = signInKey !== null && liveNow?.key === signInKey && liveNow.status === "live";
+  const cloud = useLink(signInKey, ping === true && liveOpen && remoteError === null);
+  const liveChannel = useRef<LiveHandle | null>(null);
 
   /** The cloud refused this device's sign-in (it ended, or the password changed): signed out. */
   const signInRefused = useCallback(() => {
@@ -299,6 +313,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     const serverUrl = liveServer;
     const token = liveToken;
     const client = new GraphQLDanClient(serverUrl, token);
+    const key = `${serverUrl} ${token}`;
     const seen = new Set<string>();
     let first = true;
     const stop = live<{ shopEvents: ShopEvent }>({
@@ -317,10 +332,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           })
           .catch(() => undefined);
       },
-      onStatus: (status) => {
-        if (status === "offline") setRemoteError("offline");
-        if (status === "live") setRemoteError(null);
-      },
+      // Told by the light in the corner, not a notice across the top (RK, 14 Dec 2026, DAN-154).
+      onStatus: (status) => setLiveNow({ key, status }),
       onRefused: (code) => {
         if (code === "unauthorized") signInRefused();
       },
@@ -388,8 +401,19 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         }
       },
     });
-    return stop;
+    liveChannel.current = stop;
+    return () => {
+      stop();
+      if (liveChannel.current === stop) liveChannel.current = null;
+    };
   }, [ready, liveMode, liveServer, liveToken, refreshRemote, signInRefused]);
+
+  // A load that failed while the cloud is otherwise there is tried again every few seconds.
+  useEffect(() => {
+    if (!remoteError || !liveOpen) return;
+    const timer = window.setInterval(() => void refreshRemote().catch(() => undefined), CHECK_SOON_MS);
+    return () => window.clearInterval(timer);
+  }, [remoteError, liveOpen, refreshRemote]);
 
   useEffect(() => {
     if (!notice) return;
@@ -735,6 +759,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return new GraphQLDanClient(end.url, end.token).getSales(range);
       },
       retryRemote() {
+        setPingAgain((n) => n + 1);
+        liveChannel.current?.reconnect();
         return refreshRemote();
       },
     };

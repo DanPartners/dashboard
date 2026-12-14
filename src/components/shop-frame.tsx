@@ -30,6 +30,7 @@ import { DashboardName } from "./brand-header";
 import { DanGlyph } from "./mark";
 import { LockIcon, usePlan } from "./pro-feature";
 import { ClosedBand, OpenSwitch, useLeaveWarning } from "./open-switch";
+import { NoShopYet } from "./no-shop-yet";
 import { PhoneMenu } from "./phone-menu";
 import { Button, Segment, Segmented, Splash } from "./ui";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
@@ -88,7 +89,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
     return () => window.clearInterval(timer);
   }, []);
 
-  if (!ready || !session || (!shop.snapshot && !shop.remoteError)) {
+  // Until the shop loads, the splash; if the cloud has not answered for 10 seconds, the frame says so (DAN-154).
+  if (!ready || !session || (!shop.snapshot && !shop.remoteError && shop.cloud !== "offline")) {
     return (
       <>
         <Splash />
@@ -183,8 +185,11 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
 
   return (
     // --corner: the room the corner tools take, so a page's title does not run under them (DAN-78).
-    // On a phone it is their widest form: the Dan cloud's light with its word.
-    <div className={`min-h-dvh [--corner:9.5rem] md:[--corner:13rem] ${whole ? "" : "md:grid md:grid-cols-[13.75rem_minmax(0,1fr)]"}`} data-whole={whole ? "true" : undefined}>
+    // Wider while the light says Connecting…, Reconnecting… or Disconnected (DAN-154).
+    <div
+      className={`min-h-dvh ${shop.cloud === "connected" ? "[--corner:9.5rem] md:[--corner:13rem]" : "[--corner:15rem] md:[--corner:15.5rem]"} ${whole ? "" : "md:grid md:grid-cols-[13.75rem_minmax(0,1fr)]"}`}
+      data-whole={whole ? "true" : undefined}
+    >
       <aside className={`chrome no-print hidden border-r border-rule bg-paper text-ink ${whole ? "" : "md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-y-auto"}`}>
         {/* The seal: white on vermilion, as on the icon, in every theme. */}
         <Link href={home} className="flex items-center gap-3 bg-seal px-4 py-4 text-on-seal">
@@ -284,22 +289,12 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         {/* While the shop is closed, every screen says so (DAN-88). */}
         <ClosedBand />
 
-        {/* The live channel or a load could not reach the Dan cloud. */}
-        <Collapse open={Boolean(shop.remoteError)} className="no-print">
-          {shop.remoteError ? (
-            <div className="flex items-center justify-between gap-4 border-b border-rule py-2 pr-[calc(var(--corner)+0.75rem)] pl-3 md:pl-8" role="alert">
-              <p>{t("serverDown")}</p>
-              <Button variant="line" onClick={() => void shop.retryRemote()}>
-                {t("retry")}
-              </Button>
-            </div>
-          ) : null}
-        </Collapse>
+        {/* A drop is the corner light's to tell (RK, 14 Dec 2026, DAN-154): no notice across the top. */}
 
         <main id="main" className={`px-3 pt-2.5 pb-[calc(var(--float-top)+1rem)] ${whole ? "md:px-4 md:pt-3 md:pb-4" : "md:px-8 md:pt-5 md:pb-10"}`}>
           {/* A page change crossfades the body, the new page rising 8px (DAN-113); the frame around it simply changes. */}
           <ViewTransition key={pathname} enter="dan-page" exit="dan-page" default="none">
-            {children}
+            {shop.snapshot ? children : <NoShopYet />}
           </ViewTransition>
         </main>
       </div>

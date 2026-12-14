@@ -10,6 +10,7 @@ import { useIsFullscreen } from "@/lib/use-fullscreen";
 import type { Session } from "@/lib/types";
 import { AiAssistant } from "./ai-assistant";
 import { ConnectionStatus } from "./connection-status";
+import { NoShopYet } from "./no-shop-yet";
 import { Button } from "./ui";
 
 /** How long the lock must be held to leave focus mode. */
@@ -65,13 +66,9 @@ export function FocusFrame({ session, focus, children }: { session: Session; foc
           <HoldToUnlock />
         </div>
       </header>
-      {shop.remoteError ? (
-        <p className="no-print border-b border-rule px-4 py-2 md:px-6" role="alert">
-          {t("serverDown")}
-        </p>
-      ) : null}
+      {/* A drop is the corner light's to tell (DAN-154). */}
       <main id="main" className="px-3 py-4 md:px-6 md:py-5">
-        {children}
+        {shop.snapshot ? children : <NoShopYet />}
       </main>
       <AiAssistant />
     </div>

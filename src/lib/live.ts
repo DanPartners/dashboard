@@ -5,7 +5,11 @@
  *
  * It reconnects by itself, waiting a little longer each time (up to 15
  * seconds), and calls `onOpen` on every connection so the page can fetch the
- * full state and miss nothing that happened while it was away.
+ * full state and miss nothing that happened while it was away. `reconnect()`
+ * skips the wait: the owner tapped to try again.
+ *
+ * The cloud pings every open channel every 20 seconds and this answers at
+ * once, which keeps a quiet shop's channel open (DAN-154).
  */
 
 export type LiveStatus = "connecting" | "live" | "offline";
@@ -47,8 +51,11 @@ export function liveUrl(base: string, params?: Record<string, string>): string {
   return `${base.replace(/\/+$/, "").replace(/^http/, "ws")}/graphql/ws${search}`;
 }
 
-/** Starts the channel. Returns a function that stops it for good. */
-export function live<T>(options: LiveOptions<T>): () => void {
+/** Stops the channel for good when called; `reconnect()` tries again now while it is waiting to. */
+export type LiveHandle = (() => void) & { reconnect: () => void };
+
+/** Starts the channel. */
+export function live<T>(options: LiveOptions<T>): LiveHandle {
   const Impl = options.WebSocketImpl ?? WebSocket;
   let socket: WebSocket | null = null;
   let stopped = false;
@@ -127,11 +134,23 @@ export function live<T>(options: LiveOptions<T>): () => void {
       status("offline");
       attempt += 1;
       const wait = Math.min(15_000, 500 * 2 ** Math.min(attempt, 5)) * (0.75 + Math.random() / 2);
-      timer = setTimeout(connect, wait);
+      timer = setTimeout(() => {
+        timer = null;
+        connect();
+      }, wait);
     };
     ws.onerror = () => ws.close();
   };
 
+  // While it waits to try again, try now (and from the start of the waits).
+  const reconnect = () => {
+    if (stopped || !timer) return;
+    clearTimeout(timer);
+    timer = null;
+    attempt = 0;
+    connect();
+  };
+
   connect();
-  return finish;
+  return Object.assign(finish, { reconnect });
 }

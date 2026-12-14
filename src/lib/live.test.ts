@@ -74,6 +74,26 @@ describe("live channel", () => {
     vi.useRealTimers();
   });
 
+  it("tries again at once when asked while it waits, and not while it is open (DAN-154)", () => {
+    vi.useFakeTimers();
+    const { stop, socket } = start();
+    socket().onopen?.();
+    socket().server({ type: "connection_ack" });
+    stop.reconnect();
+    expect(FakeSocket.all).toHaveLength(1);
+    socket().onclose?.({ code: 1006 });
+    stop.reconnect();
+    expect(FakeSocket.all).toHaveLength(2);
+    // The wait it skipped does not open a third.
+    vi.advanceTimersByTime(20_000);
+    expect(FakeSocket.all).toHaveLength(2);
+    stop();
+    socket().onclose?.({ code: 1006 });
+    stop.reconnect();
+    expect(FakeSocket.all).toHaveLength(2);
+    vi.useRealTimers();
+  });
+
   it("stops for good on a refused sign-in, an error or a finished subscription", () => {
     vi.useFakeTimers();
     const refused = start();
