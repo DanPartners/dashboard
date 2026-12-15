@@ -25,9 +25,43 @@ export function detailWords(action: string, detail: string, t: (key: CopyKey) =>
     const found = /^([a-z_]+)([: ])([\s\S]*)$/.exec(detail);
     return found ? `${languageWords(found[1], t)}${found[2]}${found[3]}` : detail;
   }
+  // Table bookings (DAN-157).
+  if (action === "booking_settings") return detail === "online on" ? t("bookingsWordOnlineOn") : detail === "online off" ? t("bookingsWordOnlineOff") : detail;
+  if (action === "seats_changed") {
+    const found = /^([\s\S]*): (\S+) to (\S+)$/.exec(detail);
+    const seats = (value: string) => (value === "none" ? t("bookingsWordSeatsNone") : value);
+    return found ? t("bookingsWordSeatsChange").replace("{table}", found[1]).replace("{was}", seats(found[2])).replace("{now}", seats(found[3])) : detail;
+  }
+  if (action.startsWith("booking_")) return bookingWords(action, detail, t);
   const words = DETAILS[action];
   if (!words) return detail;
   if (words[detail]) return t(words[detail]);
   const parts = detail.split(",");
   return parts.every((part) => words[part]) ? parts.map((part) => t(words[part])).join(", ") : detail;
+}
+
+const BOOKING_WORDS: Record<string, CopyKey> = { phone: "bookingsWordPhone", online: "bookingsWordOnline", walk_in: "bookingsWordWalkIn", "no table": "bookingsWordNoTable" };
+
+/** A booking line: its number, then what happened; names, times and reasons stay as written. */
+function bookingWords(action: string, detail: string, t: (key: CopyKey) => string): string {
+  const found = /^(\d{4}): ([\s\S]*)$/.exec(detail);
+  if (!found) return detail;
+  const [, number, rest] = found;
+  const table = (name: string) => (name === "no table" ? t("bookingsWordNoTable") : name);
+  if (action === "booking_cancelled") {
+    const who = /^(staff|guest)(: [\s\S]*)?$/.exec(rest);
+    return who ? `${number}: ${t(who[1] === "staff" ? "bookingsWordStaff" : "bookingsWordGuest")}${who[2] ?? ""}` : detail;
+  }
+  if (action === "booking_moved") {
+    const move = /^([\s\S]*) to ([\s\S]*)$/.exec(rest);
+    return move ? `${number}: ${t("bookingsWordMove").replace("{from}", table(move[1])).replace("{to}", table(move[2]))}` : detail;
+  }
+  const parts = rest.split(", ").map((part) => {
+    if (BOOKING_WORDS[part]) return t(BOOKING_WORDS[part]);
+    const party = /^party (\d+)$/.exec(part);
+    if (party) return t("bookingsWordParty").replace("{n}", party[1]);
+    const minutes = /^(\d+) min$/.exec(part);
+    return minutes ? t("bookingsWordMinutes").replace("{n}", minutes[1]) : part;
+  });
+  return `${number}: ${parts.join(", ")}`;
 }

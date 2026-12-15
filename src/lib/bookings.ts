@@ -1,0 +1,282 @@
+import { dayKey, formatClock } from "./format";
+import { graphql } from "./graphql-client";
+import type { CopyKey } from "./i18n";
+
+/**
+ * Table bookings (RK, 15 Dec 2026, DAN-157), on Dan Pro with table service
+ * on. Staff add phone bookings and walk-ins; guests book on the ordering
+ * site. Dan picks each booking's table and staff can move it. A booking
+ * holds its table from its start for its length while it is booked or
+ * seated. Times come from the cloud in UTC and are shown, chosen and grouped
+ * by day in London time.
+ *
+ * Not part of DanClient: bookings are the cloud's, like the kitchen.
+ */
+
+export const BOOKINGS_ROUTE = "/shop/bookings";
+/** Up to 3 periods on one weekday. */
+export const MAX_PERIODS = 3;
+export const MAX_CLOSED = 60;
+export const MAX_PARTY = 30;
+
+export type BookingState = "booked" | "seated" | "cancelled" | "no_show";
+export type BookingSource = "online" | "phone" | "walk_in";
+
+export type BookingStep = { by: string; action: string; detail: string; at: string };
+
+export type Booking = {
+  id: string;
+  /** Shown as four digits, "0042". */
+  number: number;
+  name: string;
+  phone: string;
+  email: string | null;
+  party: number;
+  /** RFC 3339, UTC. */
+  start: string;
+  minutes: number;
+  /** None: no table yet (a party larger than every table). */
+  tableId: string | null;
+  note: string | null;
+  source: BookingSource;
+  state: BookingState;
+  cancelledBy: "guest" | "staff" | null;
+  reason: string | null;
+  /** Staff have seen it (online bookings start unseen). */
+  seen: boolean;
+  language: string;
+  /** The guest's last email did not go. */
+  emailFailed: boolean;
+  /** The guest's details were cleared after 90 days. */
+  forgotten: boolean;
+  madeBy: string;
+  madeAt: string;
+  seatedAt: string | null;
+  cancelledAt: string | null;
+  changedAt: string | null;
+  history: BookingStep[];
+};
+
+/** When guests can start a booking on a weekday (1 Monday to 7 Sunday), London time, `to` the last start. */
+export type BookingPeriod = { weekday: number; from: string; to: string };
+
+export type BookingSettings = {
+  online: boolean;
+  hours: BookingPeriod[];
+  /** Closed dates, YYYY-MM-DD. */
+  closed: string[];
+  minutes: number;
+  every: 15 | 30;
+  daysAhead: number;
+  noticeMinutes: number;
+  largestParty: number;
+  /** Guests are offered booking now. */
+  offered: boolean;
+  /** What stops guests booking: table_off, no_hours, no_seats. */
+  problems: string[];
+};
+
+export type BookingSettingsInput = Omit<BookingSettings, "offered" | "problems">;
+
+/** The table Dan would give (none when no table with enough seats is free) and the tables held then. */
+export type BookingPick = { tableId: string | null; held: string[] };
+
+export type BookingInput = {
+  name: string;
+  phone: string;
+  email?: string | null;
+  party: number;
+  /** RFC 3339. */
+  start: string;
+  minutes?: number | null;
+  tableId?: string | null;
+  note?: string | null;
+};
+
+type Cloud = { url: string; token: string };
+
+const BOOKING = "id number name phone email party start minutes tableId note source state cancelledBy reason seen language emailFailed forgotten madeBy madeAt seatedAt cancelledAt changedAt history { by action detail at }";
+const SETTINGS = "online hours { weekday from to } closed minutes every daysAhead noticeMinutes largestParty offered problems";
+
+// ------------------------------------------------------------------ the cloud
+
+/** The bookings starting on `days` London days from `day` (YYYY-MM-DD). */
+export async function getBookings(cloud: Cloud, day: string, days = 1): Promise<Booking[]> {
+  const data = await graphql<{ bookings: Booking[] }>(cloud.url, `query($day: String!, $days: Int!) { bookings(day: $day, days: $days) { ${BOOKING} } }`, { day, days }, { token: cloud.token });
+  return data.bookings;
+}
+
+/** The table Dan would give a party then; `except` leaves out a booking being changed. */
+export async function getBookingPick(cloud: Cloud, party: number, start: string, minutes: number, except?: string): Promise<BookingPick> {
+  const data = await graphql<{ bookingPick: BookingPick }>(
+    cloud.url,
+    "query($party: Int!, $start: String!, $minutes: Int!, $except: ID) { bookingPick(party: $party, start: $start, minutes: $minutes, except: $except) { tableId held } }",
+    { party, start, minutes, except: except ?? null },
+    { token: cloud.token },
+  );
+  return data.bookingPick;
+}
+
+/** Online bookings staff have not seen yet. */
+export async function getBookingsUnseen(cloud: Cloud): Promise<number> {
+  return (await graphql<{ bookingsUnseen: number }>(cloud.url, "{ bookingsUnseen }", {}, { token: cloud.token })).bookingsUnseen;
+}
+
+/** Bookings still to come today and after. */
+export async function getBookingsAhead(cloud: Cloud): Promise<number> {
+  return (await graphql<{ bookingsAhead: number }>(cloud.url, "{ bookingsAhead }", {}, { token: cloud.token })).bookingsAhead;
+}
+
+async function act(cloud: Cloud, field: string, args: string, params: string, variables: Record<string, unknown>): Promise<Booking> {
+  const data = await graphql<Record<string, Booking>>(cloud.url, `mutation(${params}) { ${field}(${args}) { ${BOOKING} } }`, variables, { token: cloud.token });
+  return data[field];
+}
+
+export function makeBooking(cloud: Cloud, input: BookingInput): Promise<Booking> {
+  return act(cloud, "makeBooking", "input: $input", "$input: BookingInput!", { input });
+}
+
+/** Seated now at a free table (Dan's pick, or `tableId`), which opens. */
+export function walkIn(cloud: Cloud, party: number, name?: string | null, tableId?: string | null): Promise<Booking> {
+  return act(cloud, "walkIn", "party: $party, name: $name, tableId: $tableId", "$party: Int!, $name: String, $tableId: ID", { party, name: name ?? null, tableId: tableId ?? null });
+}
+
+export function changeBooking(cloud: Cloud, id: string, input: BookingInput): Promise<Booking> {
+  return act(cloud, "changeBooking", "id: $id, input: $input", "$id: ID!, $input: BookingInput!", { id, input });
+}
+
+export function moveBooking(cloud: Cloud, id: string, tableId: string): Promise<Booking> {
+  return act(cloud, "moveBooking", "id: $id, tableId: $tableId", "$id: ID!, $tableId: ID!", { id, tableId });
+}
+
+export function seatBooking(cloud: Cloud, id: string): Promise<Booking> {
+  return act(cloud, "seatBooking", "id: $id", "$id: ID!", { id });
+}
+
+export function cancelBooking(cloud: Cloud, id: string, reason: string): Promise<Booking> {
+  return act(cloud, "cancelBooking", "id: $id, reason: $reason", "$id: ID!, $reason: String!", { id, reason });
+}
+
+export function noShowBooking(cloud: Cloud, id: string): Promise<Booking> {
+  return act(cloud, "noShowBooking", "id: $id", "$id: ID!", { id });
+}
+
+/** Marks every online booking seen; answers how many were not. */
+export async function markBookingsSeen(cloud: Cloud): Promise<number> {
+  return (await graphql<{ markBookingsSeen: number }>(cloud.url, "mutation { markBookingsSeen }", {}, { token: cloud.token })).markBookingsSeen;
+}
+
+export async function getBookingSettings(cloud: Cloud): Promise<BookingSettings> {
+  return (await graphql<{ bookingSettings: BookingSettings }>(cloud.url, `{ bookingSettings { ${SETTINGS} } }`, {}, { token: cloud.token })).bookingSettings;
+}
+
+/** Owner only. The whole setting, as it should be now. */
+export async function setBookingSettings(cloud: Cloud, input: BookingSettingsInput): Promise<BookingSettings> {
+  const data = await graphql<{ setBookingSettings: BookingSettings }>(
+    cloud.url,
+    `mutation($input: BookingSettingsInput!) { setBookingSettings(input: $input) { ${SETTINGS} } }`,
+    { input },
+    { token: cloud.token },
+  );
+  return data.setBookingSettings;
+}
+
+/** The setting as Save sends it. */
+export function settingsInput(settings: BookingSettings): BookingSettingsInput {
+  const { online, hours, closed, minutes, every, daysAhead, noticeMinutes, largestParty } = settings;
+  return { online, hours: hours.map(({ weekday, from, to }) => ({ weekday, from, to })), closed: [...closed], minutes, every, daysAhead, noticeMinutes, largestParty };
+}
+
+// ------------------------------------------------------------------ days and times
+
+/** The London day of `now`, YYYY-MM-DD. */
+export function londonDay(now: Date): string {
+  return dayKey(now);
+}
+
+/** `day` (YYYY-MM-DD) moved by `n` calendar days. */
+export function addDays(day: string, n: number): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, date + n)).toISOString().slice(0, 10);
+}
+
+/** An RFC 3339 time as a London clock, "19:00". */
+export function londonTime(iso: string): string {
+  return formatClock(new Date(iso));
+}
+
+const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+/** Every start time on the grid, "00:00" to "23:45" (or "23:30"). */
+export function timeChoices(every: 15 | 30): string[] {
+  const choices: string[] = [];
+  for (let minute = 0; minute < 24 * 60; minute += every) choices.push(clock(minute));
+  return choices;
+}
+
+const minutesOf = (time: string) => {
+  const found = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!found) return null;
+  const [hour, minute] = [Number(found[1]), Number(found[2])];
+  return hour < 24 && minute < 60 ? hour * 60 + minute : null;
+};
+
+/** What is wrong with a period's first and last start, as the cloud would say; null when it is fine. */
+export function periodProblem(from: string, to: string, every: 15 | 30): CopyKey | null {
+  const first = minutesOf(from);
+  const last = minutesOf(to);
+  if (first === null || last === null || first % every !== 0 || last % every !== 0) return "bookingPeriodOffGrid";
+  if (last <= first) return "bookingPeriodBackwards";
+  return null;
+}
+
+/**
+ * Hours moved onto a new grid when "Times every" changes, so the setting
+ * still saves: each time rounds down, and a last start that meets its first
+ * moves one step later. A period that still cannot fit shows its problem.
+ */
+export function snapPeriods(hours: BookingPeriod[], every: 15 | 30): BookingPeriod[] {
+  return hours.map((period) => {
+    const first = minutesOf(period.from);
+    const last = minutesOf(period.to);
+    if (first === null || last === null) return period;
+    const from = first - (first % every);
+    let to = last - (last % every);
+    if (to <= from) to = from + every;
+    return { weekday: period.weekday, from: clock(from), to: to < 24 * 60 ? clock(to) : period.to };
+  });
+}
+
+const NEW_PERIODS: [string, string][] = [
+  ["17:00", "21:00"],
+  ["12:00", "14:00"],
+  ["09:00", "11:00"],
+];
+
+/** The hours Add hours puts on a weekday: dinner, then lunch, then the morning, whichever that day lacks. */
+export function newPeriod(hours: BookingPeriod[], weekday: number): BookingPeriod {
+  const used = hours.filter((period) => period.weekday === weekday).map((period) => period.from);
+  const [from, to] = NEW_PERIODS.find(([start]) => !used.includes(start)) ?? NEW_PERIODS[0];
+  return { weekday, from, to };
+}
+
+// ------------------------------------------------------------------ a day's list
+
+const STILL_ON: BookingState[] = ["booked", "seated"];
+
+/** A day's bookings by start; cancelled and no-shows after the rest. */
+export function sortForDay(list: Booking[]): Booking[] {
+  const rank = (booking: Booking) => (STILL_ON.includes(booking.state) ? 0 : 1);
+  return [...list].sort((a, b) => rank(a) - rank(b) || a.start.localeCompare(b.start) || a.number - b.number);
+}
+
+/** Bookings and guests still on (booked or seated). */
+export function dayTotals(list: Booking[]): { bookings: number; guests: number } {
+  const on = list.filter((booking) => STILL_ON.includes(booking.state));
+  return { bookings: on.length, guests: on.reduce((sum, booking) => sum + booking.party, 0) };
+}
+
+/** A booking's number as staff say it: "0042". */
+export function bookingLabel(number: number): string {
+  return String(number).padStart(4, "0");
+}

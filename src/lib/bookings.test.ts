@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import { addDays, dayTotals, londonDay, londonTime, newPeriod, periodProblem, snapPeriods, sortForDay, timeChoices, type Booking } from "./bookings";
+
+const booking = (over: Partial<Booking>): Booking => ({
+  id: "b",
+  number: 1,
+  name: "Ann Lee",
+  phone: "07700 900123",
+  email: null,
+  party: 2,
+  start: "2026-12-18T19:00:00Z",
+  minutes: 90,
+  tableId: "t1",
+  note: null,
+  source: "phone",
+  state: "booked",
+  cancelledBy: null,
+  reason: null,
+  seen: true,
+  language: "en",
+  emailFailed: false,
+  forgotten: false,
+  madeBy: "Mei",
+  madeAt: "2026-12-15T10:00:00Z",
+  seatedAt: null,
+  cancelledAt: null,
+  changedAt: null,
+  history: [],
+  ...over,
+});
+
+describe("bookings (DAN-157)", () => {
+  it("sortForDay puts cancelled and no-shows last", () => {
+    const list = [
+      booking({ id: "late", start: "2026-12-18T20:00:00Z" }),
+      booking({ id: "gone", start: "2026-12-18T18:00:00Z", state: "cancelled" }),
+      booking({ id: "early", start: "2026-12-18T18:30:00Z", state: "seated" }),
+      booking({ id: "missed", start: "2026-12-18T17:00:00Z", state: "no_show" }),
+    ];
+    expect(sortForDay(list).map((entry) => entry.id)).toEqual(["early", "late", "missed", "gone"]);
+  });
+
+  it("dayTotals counts booked and seated only", () => {
+    const list = [booking({ party: 2 }), booking({ party: 4, state: "seated" }), booking({ party: 6, state: "cancelled" }), booking({ party: 3, state: "no_show" })];
+    expect(dayTotals(list)).toEqual({ bookings: 2, guests: 6 });
+    expect(dayTotals([])).toEqual({ bookings: 0, guests: 0 });
+  });
+
+  it("londonDay and londonTime use London time across the clock change", () => {
+    expect(londonTime("2027-03-28T00:30:00Z")).toBe("00:30");
+    expect(londonTime("2027-03-28T01:30:00Z")).toBe("02:30");
+    expect(londonTime("2026-07-04T18:30:00Z")).toBe("19:30");
+    expect(londonDay(new Date("2026-06-30T23:30:00Z"))).toBe("2026-07-01");
+    expect(londonDay(new Date("2026-12-31T23:30:00Z"))).toBe("2026-12-31");
+    expect(addDays("2027-03-27", 1)).toBe("2027-03-28");
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDays("2027-03-01", -1)).toBe("2027-02-28");
+  });
+
+  it("periodProblem refuses a last start before the first and off-grid times", () => {
+    expect(periodProblem("12:00", "14:00", 15)).toBeNull();
+    expect(periodProblem("12:00", "14:30", 30)).toBeNull();
+    expect(periodProblem("12:00", "12:00", 15)).toBe("bookingPeriodBackwards");
+    expect(periodProblem("14:00", "12:00", 15)).toBe("bookingPeriodBackwards");
+    expect(periodProblem("12:15", "14:00", 30)).toBe("bookingPeriodOffGrid");
+    expect(periodProblem("12:00", "14:10", 15)).toBe("bookingPeriodOffGrid");
+    expect(periodProblem("noon", "14:00", 15)).toBe("bookingPeriodOffGrid");
+  });
+
+  it("offers start times on the grid, the last at 23:45 or 23:30", () => {
+    expect(timeChoices(15)).toHaveLength(96);
+    expect(timeChoices(15).at(-1)).toBe("23:45");
+    expect(timeChoices(30)).toHaveLength(48);
+    expect(timeChoices(30).slice(0, 3)).toEqual(["00:00", "00:30", "01:00"]);
+  });
+});
+
+describe("booking hours", () => {
+  it("snapPeriods moves times onto a coarser grid, keeping each period's last start after its first", () => {
+    expect(snapPeriods([{ weekday: 1, from: "17:15", to: "21:45" }], 30)).toEqual([{ weekday: 1, from: "17:00", to: "21:30" }]);
+    expect(snapPeriods([{ weekday: 2, from: "12:00", to: "12:15" }], 30)).toEqual([{ weekday: 2, from: "12:00", to: "12:30" }]);
+    expect(snapPeriods([{ weekday: 3, from: "17:00", to: "21:00" }], 15)).toEqual([{ weekday: 3, from: "17:00", to: "21:00" }]);
+  });
+
+  it("newPeriod offers dinner first, then lunch, then the morning", () => {
+    expect(newPeriod([], 1)).toEqual({ weekday: 1, from: "17:00", to: "21:00" });
+    expect(newPeriod([{ weekday: 1, from: "17:00", to: "21:00" }], 1)).toEqual({ weekday: 1, from: "12:00", to: "14:00" });
+    expect(newPeriod([{ weekday: 1, from: "17:00", to: "21:00" }], 2)).toEqual({ weekday: 2, from: "17:00", to: "21:00" });
+  });
+});

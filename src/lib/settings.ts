@@ -9,7 +9,7 @@ import type { CopyKey } from "./i18n";
  * with Dan. Every section is the owner's: the owner is the only person who
  * signs in (DAN-94).
  */
-export type SettingsSection = "shop" | "domain" | "ordering" | "tables" | "printers" | "kitchen" | "activity" | "integrations" | "ai" | "subscription";
+export type SettingsSection = "shop" | "domain" | "ordering" | "tables" | "bookings" | "printers" | "kitchen" | "activity" | "integrations" | "ai" | "subscription";
 
 export const SETTINGS_ROUTE = "/shop/settings";
 export const settingsRoute = (section: SettingsSection) => `${SETTINGS_ROUTE}/${section}`;
@@ -20,6 +20,8 @@ export const SETTINGS_SECTIONS: { id: SettingsSection; label: CopyKey; gloss: Co
   { id: "domain", label: "settingsDomain", gloss: "settingsDomainZh", hint: "settingsDomainHint" },
   { id: "ordering", label: "settingsOrdering", gloss: "settingsOrderingZh", hint: "settingsOrderingHint" },
   { id: "tables", label: "settingsTables", gloss: "settingsTablesZh", hint: "settingsTablesHint" },
+  // Table bookings, on Dan Pro with table service on (DAN-157).
+  { id: "bookings", label: "settingsBookings", gloss: "settingsBookingsZh", hint: "settingsBookingsHint" },
   // Kitchen printers that print by themselves, through the cloud (DAN-129).
   { id: "printers", label: "settingsPrinters", gloss: "settingsPrintersZh", hint: "settingsPrintersHint" },
   // Kitchen screens by station, on Dan Pro (DAN-133).
