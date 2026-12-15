@@ -1,7 +1,9 @@
 # Table bookings (DAN-157)
 
-Status: design for RK's approval. Linear: DAN-157, under DAN-28, a follow-up to
-DAN-155 (the floor plan layout). Spans the cloud (`cloud/server`, `cloud/src`),
+Status: approved by RK on 15 Dec 2026 ("Approve the design"). Plan:
+`docs/superpowers/plans/2026-12-15-table-bookings.md`.
+
+Linear: DAN-157, under DAN-28, a follow-up to DAN-155 (the floor plan layout). Spans the cloud (`cloud/server`, `cloud/src`),
 the dashboard and the ordering site (`order`).
 
 ## Intent
