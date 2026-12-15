@@ -176,8 +176,8 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
     ];
   }, [draft.plan, room, busyIds]);
   // What is picked and still in this room (an Undo can take one away).
-  const pickedItems = items.filter((item) => picked.some((ref) => sameRef(ref, item.ref)));
-  const pickedRefs = pickedItems.map((item) => item.ref);
+  const pickedItems = useMemo(() => items.filter((item) => picked.some((ref) => sameRef(ref, item.ref))), [items, picked]);
+  const pickedRefs = useMemo(() => pickedItems.map((item) => item.ref), [pickedItems]);
   const isPicked = (ref: PieceRef) => pickedRefs.some((entry) => sameRef(entry, ref));
   const chosenItem = pickedItems.length === 1 ? pickedItems[0] : null;
   const rectOf = (item: Item) => live?.rects[keyOf(item.ref)] ?? item.rect;
@@ -188,6 +188,38 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
     setDraft(undo);
     setMenuOpen(false);
   }, []);
+
+  // Delete takes off what is picked, except tables with open orders, and says how many stayed.
+  const removeAll = useCallback(
+    (refs: PieceRef[]) => {
+      const kept = removeMany(draft.plan, refs, busyIds).kept;
+      setDraft((current) => change(current, removeMany(current.plan, refs, busyIds).plan));
+      setNote(kept > 0 ? t("floorLayoutKept").replace("{n}", String(kept)) : null);
+      setPicked(refs.filter((ref) => ref.kind === "table" && busyIds.has(ref.id)));
+      setMenuOpen(false);
+    },
+    [draft.plan, busyIds, t],
+  );
+
+  // The keys for what is picked: arrows move it (further with Shift), Delete takes it off, Escape lets go.
+  const keyOn = useCallback(
+    (key: string, far: boolean, refs: PieceRef[]): boolean => {
+      if (ARROWS.includes(key)) {
+        const { dx, dy } = arrowStep(key as Arrow, far);
+        apply((next) => moveMany(next, refs, dx, dy));
+        setPicked(refs);
+      } else if (key === "Delete" || key === "Backspace") {
+        removeAll(refs);
+      } else if (key === "Escape") {
+        setPicked([]);
+        setMenuOpen(false);
+      } else {
+        return false;
+      }
+      return true;
+    },
+    [apply, removeAll],
+  );
 
   // Leaving with changes asks first: the browser's own question on reload or close, ours on a link.
   useEffect(() => {
@@ -210,24 +242,29 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
     };
   }, [dirty, t]);
 
-  // Ctrl or Cmd and Z steps back, and with A picks the whole room, unless a field has the keys.
+  // Keys anywhere on the page, unless a field has them: Ctrl or Cmd and Z steps back, with A picks the
+  // whole room; the arrows, Delete and Escape act on what is picked, so a box pick needs no focus.
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       const field = event.target instanceof HTMLElement && event.target.closest("input, textarea");
-      if (field || !(event.ctrlKey || event.metaKey)) return;
-      const letter = event.key.toLowerCase();
-      if (letter === "z") {
+      if (field || event.defaultPrevented) return;
+      if (event.ctrlKey || event.metaKey) {
+        const letter = event.key.toLowerCase();
+        if (letter === "z") {
+          event.preventDefault();
+          stepBack();
+        } else if (letter === "a") {
+          event.preventDefault();
+          setPicked(items.map((item) => item.ref));
+          setMenuOpen(false);
+        }
+      } else if (pickedRefs.length > 0 && keyOn(event.key, event.shiftKey, pickedRefs)) {
         event.preventDefault();
-        stepBack();
-      } else if (letter === "a") {
-        event.preventDefault();
-        setPicked(items.map((item) => item.ref));
-        setMenuOpen(false);
       }
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [stepBack, items]);
+  }, [stepBack, items, pickedRefs, keyOn]);
 
   const begin = (event: React.PointerEvent<HTMLElement>, item: Item, mode: "move" | Handle) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -358,29 +395,11 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
     setBox(null);
   };
 
-  // Delete takes off what is picked, except tables with open orders, and says how many stayed.
-  const removeAll = (refs: PieceRef[]) => {
-    const kept = removeMany(draft.plan, refs, busyIds).kept;
-    setDraft((current) => change(current, removeMany(current.plan, refs, busyIds).plan));
-    setNote(kept > 0 ? t("floorLayoutKept").replace("{n}", String(kept)) : null);
-    setPicked(refs.filter((ref) => ref.kind === "table" && busyIds.has(ref.id)));
-    setMenuOpen(false);
-  };
-
+  // A focused table or piece takes the keys for its group, or for itself when it is not picked.
   const keys = (event: React.KeyboardEvent<HTMLElement>, item: Item) => {
+    if (event.ctrlKey || event.metaKey) return;
     const refs = pickedRefs.length > 1 && isPicked(item.ref) ? pickedRefs : [item.ref];
-    if (ARROWS.includes(event.key)) {
-      event.preventDefault();
-      const { dx, dy } = arrowStep(event.key as Arrow, event.shiftKey);
-      apply((next) => moveMany(next, refs, dx, dy));
-      setPicked(refs);
-    } else if (event.key === "Delete" || event.key === "Backspace") {
-      event.preventDefault();
-      removeAll(refs);
-    } else if (event.key === "Escape") {
-      setPicked([]);
-      setMenuOpen(false);
-    }
+    if (keyOn(event.key, event.shiftKey, refs)) event.preventDefault();
   };
 
   const adding = (result: { plan: FloorPlan; id: string } | null, kind: PieceRef["kind"]) => {

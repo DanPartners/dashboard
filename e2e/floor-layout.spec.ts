@@ -1,13 +1,15 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
-import { cloudGraphql, cloudShopOn, cloudShopSkip, makeCloudShop, openAsOwner, tableService, type CloudShop } from "./cloud-shop";
+import { cloudGraphql, cloudShopOn, cloudShopSkip, makeCloudShop, openAsOwner, tableOrder, tableService, type CloudShop } from "./cloud-shop";
 
 /*
  * The floor plan layout (DAN-155): the owner lays out each room by dragging
  * tables and room pieces, pulling their edges, and tapping them for their
  * name or label, shape, copy and delete. Pieces snap to each other while
  * Snap is on. Saved in the Dan cloud, the live view draws the same room.
- * Tablets and computers lay out; a phone only shows the room. Against the
- * shop's local Dan cloud.
+ * Tablets and computers lay out; a phone only shows the room. Several can be
+ * picked at once (DAN-156): a box on the floor or Shift and a click, then
+ * moved together, lined up, spaced evenly or deleted. Against the shop's
+ * local Dan cloud.
  *
  * DAN_PICTURES=<folder> also saves pictures of each step there.
  */
@@ -221,4 +223,142 @@ test("on a phone the saved room fits the screen, and laying out waits for a tabl
   expect(room.x + room.width).toBeLessThanOrEqual(390);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await picture(page, "floor-layout-phone");
+});
+
+/** Four tables placed apart and a bar, so a box can take some and leave others. */
+const PLACED = {
+  ...PLAN,
+  tables: [
+    { id: "t1", name: "1", areaId: "inside", place: { x: 100, y: 100, width: 160, length: 160, round: false } },
+    { id: "t2", name: "2", areaId: "inside", place: { x: 500, y: 200, width: 160, length: 160, round: false } },
+    { id: "t3", name: "3", areaId: "inside", place: { x: 1000, y: 150, width: 160, length: 160, round: false } },
+    { id: "t4", name: "4", areaId: "inside", place: { x: 300, y: 700, width: 160, length: 160, round: false } },
+    { id: "t5", name: "5", areaId: "outside" },
+  ],
+  pieces: [{ id: "pbar", areaId: "inside", label: "Bar", x: 1200, y: 700, width: 300, length: 120 }],
+};
+
+/** A point in the room, in room units, on the screen. */
+async function spot(page: Page, x: number, y: number) {
+  const room = await box(page.getByTestId("floor-layout-room"));
+  return { x: room.x + (x / 1600) * room.width, y: room.y + (y / 1000) * room.height };
+}
+
+const middle = async (where: Locator) => {
+  const at = await box(where);
+  return { x: at.x + at.width / 2, y: at.y + at.height / 2 };
+};
+
+test("the owner picks several with a box and Shift, moves them together, lines them up, spaces them and deletes them", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const page = await ownerPage(browser, { viewport: { width: 1280, height: 900 } });
+  const shop = await shopWithTables(page, "layout-group", PLACED);
+  // Table 2 has an open order, so it cannot be taken off.
+  await tableOrder(page.request, shop, "2", "later");
+  await expect(page.locator('[data-testid="floor-table"][data-table="2"]')).toHaveAttribute("data-busy", "true");
+
+  await page.getByTestId("floor-layout").click();
+  await expect(page.getByTestId("floor-layout-editor")).toBeVisible();
+  const group = page.getByTestId("floor-layout-group");
+  await expect(group).toHaveCount(0);
+
+  // A box from bare floor round tables 1, 2 and 3 picks those three, not table 4 or the bar.
+  await drag(page, await spot(page, 40, 40), await spot(page, 1250, 420), async () => {
+    await expect(page.getByTestId("floor-layout-box")).toBeVisible();
+    await picture(page, "floor-layout-box");
+  });
+  await expect(page.getByTestId("floor-layout-box")).toHaveCount(0);
+  await expect(group).toHaveAttribute("data-count", "3");
+  await expect(page.getByTestId("floor-layout-picked")).toHaveText("3 picked");
+  for (const name of ["1", "2", "3"]) await expect(item(page, name)).toHaveAttribute("data-picked", "true");
+  await expect(item(page, "4")).toHaveAttribute("data-picked", "false");
+  await expect(page.getByTestId("floor-layout-handle")).toHaveCount(0);
+
+  // Dragging one of them moves all three by the same step.
+  const before = await Promise.all(["1", "2", "3"].map((name) => units(item(page, name))));
+  const grab = await middle(item(page, "2"));
+  await drag(page, grab, { x: grab.x + 60, y: grab.y + 90 });
+  const after = await Promise.all(["1", "2", "3"].map((name) => units(item(page, name))));
+  const step = { dx: after[0].x - before[0].x, dy: after[0].y - before[0].y };
+  expect(step.dx).toBeGreaterThan(0);
+  expect(step.dy).toBeGreaterThan(0);
+  after.forEach((rect, index) => expect({ dx: rect.x - before[index].x, dy: rect.y - before[index].y }).toEqual(step));
+  await expect(group).toHaveAttribute("data-count", "3");
+
+  // Top lines them up with the highest; Space across makes the gaps equal.
+  await page.locator('[data-testid="floor-layout-line-up"][data-side="top"]').click();
+  const top = Math.min(...after.map((rect) => rect.y));
+  for (const name of ["1", "2", "3"]) expect((await units(item(page, name))).y).toBe(top);
+  await page.locator('[data-testid="floor-layout-space"][data-axis="across"]').click();
+  const [one, two, three] = await Promise.all(["1", "2", "3"].map((name) => units(item(page, name))));
+  expect(one.x).toBe(after[0].x);
+  expect(three.x).toBe(after[2].x);
+  expect(Math.abs(two.x - (one.x + one.width) - (three.x - (two.x + two.width)))).toBeLessThanOrEqual(1);
+  await picture(page, "floor-layout-group");
+
+  // Shift and a click adds table 4 and takes table 1 away.
+  await item(page, "4").click({ modifiers: ["Shift"] });
+  await expect(group).toHaveAttribute("data-count", "4");
+  await item(page, "1").click({ modifiers: ["Shift"] });
+  await expect(group).toHaveAttribute("data-count", "3");
+  await expect(item(page, "1")).toHaveAttribute("data-picked", "false");
+
+  // Delete: tables 3 and 4 go, table 2 stays because of its open order.
+  await page.getByTestId("floor-layout-delete-group").click();
+  await expect(item(page, "3")).toHaveCount(0);
+  await expect(item(page, "4")).toHaveCount(0);
+  await expect(item(page, "2")).toHaveAttribute("data-picked", "true");
+  await expect(page.getByTestId("floor-layout-note")).toHaveText("1 table(s) with open orders stayed.");
+  await picture(page, "floor-layout-kept");
+
+  // Undo brings them back.
+  await page.getByTestId("floor-layout-undo").click();
+  await expect(item(page, "3")).toHaveCount(1);
+  await expect(item(page, "4")).toHaveCount(1);
+
+  // Ctrl and A picks the whole room; an arrow key moves it all; Escape lets go, and so does a tap on bare floor.
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect(group).toHaveAttribute("data-count", "5");
+  const bar = await units(pieces(page));
+  await page.keyboard.press("ArrowRight");
+  await expect(pieces(page)).toHaveAttribute("data-x", String(bar.x + 5));
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect(pieces(page)).toHaveAttribute("data-y", String(bar.y + 25));
+  await page.keyboard.press("Escape");
+  await expect(group).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect(group).toHaveAttribute("data-count", "5");
+  const bare = await spot(page, 800, 580);
+  await page.mouse.click(bare.x, bare.y);
+  await expect(group).toHaveCount(0);
+
+  // Saved: the live view draws where they landed.
+  const landed = await units(item(page, "3"));
+  await page.getByTestId("floor-layout-save").click();
+  await expect(page.getByTestId("floor-layout-editor")).toHaveCount(0);
+  const tile = page.locator('[data-testid="floor-table"][data-table="3"]');
+  await expect(tile).toHaveAttribute("style", new RegExp(`left: ${share(landed.x, 1600)}`));
+  expect((await tile.getAttribute("style")) ?? "").toContain(`top: ${share(landed.y, 1000)}`);
+});
+
+test("on a tablet a finger drawn across the floor picks several without scrolling the page", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const page = await ownerPage(browser, { viewport: { width: 834, height: 1112 }, hasTouch: true });
+  await shopWithTables(page, "layout-group-touch", PLACED);
+  await page.getByTestId("floor-layout").click();
+  await expect(page.getByTestId("floor-layout-editor")).toBeVisible();
+
+  const scrolled = await page.evaluate(() => window.scrollY);
+  const from = await spot(page, 40, 40);
+  const to = await spot(page, 1250, 420);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+  for (let step = 1; step <= 10; step++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from.x + ((to.x - from.x) * step) / 10, y: from.y + ((to.y - from.y) * step) / 10 }] });
+  }
+  await expect(page.getByTestId("floor-layout-box")).toBeVisible();
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(page.getByTestId("floor-layout-group")).toHaveAttribute("data-count", "3");
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  await picture(page, "floor-layout-group-tablet");
 });
