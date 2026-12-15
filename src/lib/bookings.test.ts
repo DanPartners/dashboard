@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, dayTotals, londonDay, londonStart, londonTime, newPeriod, periodProblem, restOfToday, snapPeriods, sortForDay, tileBooking, timeChoices, unseenSound, type Booking } from "./bookings";
+import { addDays, dayTotals, floorWindow, londonDay, londonStart, londonTime, newPeriod, periodProblem, restOfToday, snapPeriods, sortForDay, tileBooking, timeChoices, unseenSound, type Booking } from "./bookings";
 
 const booking = (over: Partial<Booking>): Booking => ({
   id: "b",
@@ -150,11 +150,28 @@ describe("bookings on the floor plan", () => {
     expect(restOfToday([after], "t1", at("2026-12-18T21:00:00Z"))).toEqual([]);
   });
 
-  it("unseenSound rings when the count goes up, not on the first answer or when it falls", () => {
-    expect(unseenSound(null, 2)).toBeNull();
-    expect(unseenSound(0, 1)).toBe("bookings-unseen:1");
+  it("unseenSound rings for each new booking by its number, not on the first answer or once all are seen", () => {
+    // The first answer: whatever is waiting when the dashboard opens is silent.
+    expect(unseenSound(undefined, 2)).toBeNull();
+    expect(unseenSound(undefined, null)).toBeNull();
+    expect(unseenSound(null, 1)).toBe("bookings-unseen:1");
     expect(unseenSound(1, 3)).toBe("bookings-unseen:3");
     expect(unseenSound(3, 3)).toBeNull();
-    expect(unseenSound(3, 0)).toBeNull();
+    expect(unseenSound(3, null)).toBeNull();
+    // DAN-157 final review: staff look (none unseen), then a new booking
+    // comes. Keyed on the count it was "bookings-unseen:1" again, which the
+    // sound queue had already played, so it was silent.
+    const first = unseenSound(null, 1);
+    const next = unseenSound(null, 2);
+    expect(next).not.toBeNull();
+    expect(next).not.toBe(first);
+  });
+
+  it("the floor plan loads bookings from yesterday, so one from before midnight still shows after it", () => {
+    // DAN-157 final review: from today only, a booking at 23:50 dropped off its tile at midnight.
+    const now = at("2026-12-19T00:05:00Z");
+    expect(floorWindow(now)).toEqual({ day: "2026-12-18", days: 3 });
+    const late = booking({ id: "late", tableId: "t1", start: "2026-12-18T23:50:00Z" });
+    expect(tileBooking([late], "t1", now)?.late).toBe(true);
   });
 });

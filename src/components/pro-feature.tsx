@@ -11,7 +11,9 @@ import { PageTitle, Pill } from "./ui";
  * Dan Pro's features where they will live (RK, 2 Dec 2026, DAN-109): on Dan
  * Basic each is locked and "Coming soon"; on Dan Pro, "Coming soon" without
  * the lock, until it is built. The plan is the cloud's. The shop's own
- * address is built (DAN-121): Settings, Domain shows it locked on Basic.
+ * address is built (DAN-121): Settings, Domain shows it locked on Basic. A
+ * built feature shown here on Basic (table bookings, DAN-157) says "Dan Pro"
+ * and how to get it, not "Coming soon".
  */
 
 const WORDS: Record<ProFeature, { title: CopyKey; body: CopyKey }> = {
@@ -63,11 +65,12 @@ export function LockIcon({ className = "" }: { className?: string }) {
   return <Lock aria-hidden strokeWidth={2.25} className={`inline-block size-3.5 shrink-0 ${className}`} />;
 }
 
-/** One Pro feature, where it will live: its name, a line on what it does, and "Coming soon". */
+/** One Pro feature, where it will live: its name, a line on what it does, and "Coming soon" (or "Dan Pro" once built). */
 export function ProFeatureCard({ feature, className = "" }: { feature: ProFeature; className?: string }) {
   const { t } = useI18n();
   const plan = usePlan();
   const state = featureState(plan, feature);
+  const built = plan.features.some((entry) => entry.feature === feature && entry.built);
   const [told, setTold] = useState(false);
   const noteId = useId();
   const words = WORDS[feature];
@@ -89,12 +92,12 @@ export function ProFeatureCard({ feature, className = "" }: { feature: ProFeatur
           <span className="mt-1 block type-hint text-ink-soft">{t(words.body)}</span>
         </span>
         <Pill className="shrink-0" data-testid="pro-coming-soon">
-          {t("proComingSoon")}
+          {built ? t("planPro") : t("proComingSoon")}
         </Pill>
       </button>
       {told ? (
         <p id={noteId} className="mt-2 type-hint" data-testid="pro-note">
-          {state === "locked" ? t("proLockedNote") : t("proIncludedNote")}
+          {state === "locked" ? (built ? t("proBuiltNote") : t("proLockedNote")) : t("proIncludedNote")}
         </p>
       ) : null}
     </section>

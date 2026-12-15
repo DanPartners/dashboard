@@ -7,7 +7,7 @@ import { openSettings } from "./settings";
  * shows where it will live: locked on Dan Basic, "Coming soon" either way.
  * The shop's own address is built (DAN-121): locked in Settings, Domain on
  * Basic, switched on there on Pro. So are promo codes (DAN-67), on the Menu
- * page. Dan moves a shop to Dan Pro, and the
+ * page, and table bookings (DAN-157), on the Bookings page. Dan moves a shop to Dan Pro, and the
  * locks go. On shops of their own in a local Dan cloud (e2e/cloud-shop.ts).
  */
 test.skip(!cloudShopOn, cloudShopSkip);
@@ -24,7 +24,17 @@ async function everyFeature(page: Page, state: "locked" | "soon") {
     await expect(item.locator("[data-locked]")).toHaveCount(state === "locked" ? 1 : 0);
   }
   await menu.getByRole("link", { name: /^Bookings/ }).click();
-  await expect(card(page, "BOOKINGS")).toHaveAttribute("data-state", state);
+  // Table bookings are built (DAN-157): locked on Basic, saying so without "Coming soon"; the Bookings page itself on Pro.
+  if (state === "locked") {
+    await expect(card(page, "BOOKINGS")).toHaveAttribute("data-state", "locked");
+    await expect(card(page, "BOOKINGS")).toContainText("Table bookings, beside your orders.");
+    await expect(card(page, "BOOKINGS").getByTestId("pro-coming-soon")).toHaveText("Dan Pro");
+    await card(page, "BOOKINGS").getByRole("button").click();
+    await expect(card(page, "BOOKINGS").getByTestId("pro-note")).toHaveText("Part of Dan Pro. Ask Dan to move your shop to Pro.");
+  } else {
+    await expect(page.getByTestId("bookings-page").filter({ visible: true })).toBeVisible();
+    await expect(card(page, "BOOKINGS")).toHaveCount(0);
+  }
   await menu.getByRole("link", { name: /^Loyalty/ }).click();
   await expect(card(page, "LOYALTY")).toHaveAttribute("data-state", state);
   await menu.getByRole("link", { name: /^Sales/ }).click();

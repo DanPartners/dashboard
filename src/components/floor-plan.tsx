@@ -4,7 +4,7 @@ import { ArrowLeftRight, BellRing, CalendarDays, CreditCard, DoorClosed, DoorOpe
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_BOARD, columnOf } from "@/lib/board";
-import { getBookings, londonDay, londonTime, onBookings, restOfToday, tileBooking, type Booking } from "@/lib/bookings";
+import { floorWindow, getBookings, londonTime, onBookings, restOfToday, tileBooking, type Booking } from "@/lib/bookings";
 import { isDanError } from "@/lib/errors";
 import {
   CALL_WORDS,
@@ -122,7 +122,8 @@ export function FloorPlanView() {
     try {
       const cloud = { url: cloudUrl, token: cloudToken };
       // A booking list the cloud does not give (a shop that never booked on Basic) leaves the tables as they are.
-      const [nextPlan, nextNow, nextBookings] = await Promise.all([getFloorPlan(cloud), getTablesNow(cloud), getBookings(cloud, londonDay(new Date()), 2).catch(() => null)]);
+      const span = floorWindow(new Date());
+      const [nextPlan, nextNow, nextBookings] = await Promise.all([getFloorPlan(cloud), getTablesNow(cloud), getBookings(cloud, span.day, span.days).catch(() => null)]);
       if (ask !== asked.current) return;
       setPlan(nextPlan);
       setNow(nextNow);

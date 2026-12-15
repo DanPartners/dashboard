@@ -10,9 +10,9 @@ import { usePlan } from "./pro-feature";
 /**
  * Online bookings staff have not seen (DAN-157), for the count beside
  * Bookings in the menu. Asked when the live channel says a booking changed
- * and every half minute, on Dan Pro. When it goes up the 叮 plays, once per
- * device, unless this device muted it; the count already there when the
- * dashboard opens makes no sound. Opening the Bookings page marks them seen.
+ * and every half minute, on Dan Pro. When a newer one comes the 叮 plays,
+ * once per device, unless this device muted it; what is already there when
+ * the dashboard opens makes no sound. Opening the Bookings page marks them seen.
  */
 export function useBookingsUnseen(): number {
   const shop = useShop();
@@ -35,15 +35,16 @@ export function useBookingsUnseen(): number {
     let cancelled = false;
     // Answers can cross on a slow line: only the latest one counts.
     let asked = 0;
-    let last: number | null = null;
+    // The newest unseen booking's number at the last answer; undefined before the first.
+    let last: number | null | undefined = undefined;
     const check = () => {
       const ask = ++asked;
       getBookingsUnseen(cloud)
-        .then((count) => {
+        .then(({ count, newest }) => {
           if (cancelled || ask !== asked) return;
-          const sound = unseenSound(last, count);
+          const sound = unseenSound(last, newest);
           if (sound && !mutedRef.current) queueSound(sound, "order");
-          last = count;
+          last = newest;
           setAnswer({ key, count });
         })
         .catch(() => undefined);

@@ -118,8 +118,14 @@ export async function getBookingPick(cloud: Cloud, party: number, start: string,
 }
 
 /** Online bookings staff have not seen yet. */
-export async function getBookingsUnseen(cloud: Cloud): Promise<number> {
-  return (await graphql<{ bookingsUnseen: number }>(cloud.url, "{ bookingsUnseen }", {}, { token: cloud.token })).bookingsUnseen;
+export async function getBookingsUnseen(cloud: Cloud): Promise<{ count: number; newest: number | null }> {
+  const data = await graphql<{ bookingsUnseen: number; bookingsUnseenNewest: number | null }>(
+    cloud.url,
+    "{ bookingsUnseen bookingsUnseenNewest }",
+    {},
+    { token: cloud.token },
+  );
+  return { count: data.bookingsUnseen, newest: data.bookingsUnseenNewest };
 }
 
 /** Bookings still to come today and after. */
@@ -192,6 +198,15 @@ export function settingsInput(settings: BookingSettings): BookingSettingsInput {
 /** The London day of `now`, YYYY-MM-DD. */
 export function londonDay(now: Date): string {
   return dayKey(now);
+}
+
+/**
+ * The days the floor plan loads bookings for: from yesterday, so one that
+ * started before midnight still shows on its tile and in its table's menu,
+ * to tomorrow, so one just after midnight shows from two hours before.
+ */
+export function floorWindow(now: Date): { day: string; days: number } {
+  return { day: addDays(londonDay(now), -1), days: 3 };
 }
 
 /** `day` (YYYY-MM-DD) moved by `n` calendar days. */
@@ -336,9 +351,15 @@ export function restOfToday(list: Booking[], tableId: string, now: Date): Bookin
     .sort((a, b) => startOf(a) - startOf(b) || a.number - b.number);
 }
 
-/** The 叮 for online bookings staff have not seen: when the count goes up, not on the first answer. */
-export function unseenSound(last: number | null, count: number): string | null {
-  return last !== null && count > last ? `bookings-unseen:${count}` : null;
+/**
+ * The 叮 for online bookings staff have not seen, keyed on the newest one's
+ * number (`newest`; null when all are seen): when a newer one comes, not on
+ * the first answer (`last` undefined). Numbers never repeat, so the sound
+ * queue never mistakes a new booking for one it already played.
+ */
+export function unseenSound(last: number | null | undefined, newest: number | null): string | null {
+  if (last === undefined || newest === null) return null;
+  return last === null || newest > last ? `bookings-unseen:${newest}` : null;
 }
 
 /** Every new booking, change or seat is checked again this often as well as when the live channel says. */
