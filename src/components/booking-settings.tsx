@@ -191,7 +191,7 @@ export function BookingSettingsSection() {
             const weekday = index + 1;
             const periods = settings.hours.map((period, at) => ({ period, at })).filter(({ period }) => period.weekday === weekday);
             return (
-              <li key={key} className="space-y-3 px-2 py-3" data-testid="bookings-day" data-weekday={weekday}>
+              <li key={key} className="space-y-3 px-2 py-3" data-testid="bookings-weekday" data-weekday={weekday}>
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="min-w-0 flex-1">
                     <span className="block type-sub leading-tight">{t(key)}</span>
@@ -247,7 +247,7 @@ export function BookingSettingsSection() {
                   onClick={() => void save({ ...settings, closed: settings.closed.filter((other) => other !== day) })}
                   data-testid="bookings-closed-remove"
                 >
-                  {t("printerRemove")}
+                  {t("bookingsRemove")}
                 </Button>
               </li>
             ))}
@@ -401,7 +401,7 @@ function PeriodRow({
           </SelectField>
         </div>
         <Button type="button" variant="ghost" disabled={disabled} aria-label={t("bookingsHoursRemove")} onClick={onRemove} data-testid="bookings-period-remove">
-          {t("printerRemove")}
+          {t("bookingsRemove")}
         </Button>
       </div>
       {problem ? (

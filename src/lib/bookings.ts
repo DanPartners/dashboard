@@ -200,6 +200,23 @@ export function addDays(day: string, n: number): string {
   return new Date(Date.UTC(year, month - 1, date + n)).toISOString().slice(0, 10);
 }
 
+/**
+ * The moment a London day (YYYY-MM-DD) and clock ("19:00") name, as the
+ * cloud takes it. London is an hour ahead of UTC in summer and level in
+ * winter: a time the clocks repeat is the first of the two, and a time they
+ * skip is taken an hour on.
+ */
+export function londonStart(day: string, time: string): string {
+  const [year, month, date] = day.split("-").map(Number);
+  const [hour, minute] = time.split(":").map(Number);
+  const asUtc = Date.UTC(year, month - 1, date, hour, minute);
+  for (const ahead of [60, 0]) {
+    const at = new Date(asUtc - ahead * 60_000);
+    if (dayKey(at) === day && formatClock(at) === time) return at.toISOString();
+  }
+  return new Date(asUtc).toISOString();
+}
+
 /** An RFC 3339 time as a London clock, "19:00". */
 export function londonTime(iso: string): string {
   return formatClock(new Date(iso));
@@ -279,4 +296,24 @@ export function dayTotals(list: Booking[]): { bookings: number; guests: number }
 /** A booking's number as staff say it: "0042". */
 export function bookingLabel(number: number): string {
   return String(number).padStart(4, "0");
+}
+
+/** Every new booking, change or seat is checked again this often as well as when the live channel says. */
+export const CHECK_EVERY_MS = 30_000;
+
+// ------------------------------------------------------------------ the live channel
+
+type Listener = () => void;
+const listeners = new Set<Listener>();
+
+/** A booking was made, changed, seated, cancelled or seen (the live channel's `booking`), or changes may have been missed: every bookings view loads again. */
+export function tellBookings() {
+  for (const listener of [...listeners]) listener();
+}
+
+export function onBookings(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }

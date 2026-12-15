@@ -1,0 +1,349 @@
+"use client";
+
+import { CalendarDays, ChevronLeft, ChevronRight, UserPlus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  addDays,
+  bookingLabel,
+  CHECK_EVERY_MS,
+  dayTotals,
+  getBookings,
+  getBookingsAhead,
+  getBookingSettings,
+  getBookingPick,
+  londonDay,
+  londonTime,
+  markBookingsSeen,
+  MAX_PARTY,
+  onBookings,
+  sortForDay,
+  walkIn,
+  type Booking,
+  type BookingPick,
+} from "@/lib/bookings";
+import { tableFeatures } from "@/lib/flows";
+import { getFloorPlan, onFloorPlan, type FloorTable } from "@/lib/floor";
+import { cloudMessage, useI18n } from "@/lib/i18n";
+import { featureState, type ShopPlan } from "@/lib/plans";
+import { useShop } from "@/lib/shop-context";
+import { BookingForm, tableWords } from "./booking-form";
+import { BookingMenu, SOURCE_WORDS, STATE_WORDS } from "./booking-menu";
+import { LockIcon, ProFeaturePage, usePlan } from "./pro-feature";
+import { Button, Dialog, Hint, IconButton, PageTitle, Pill, SelectField, TextField } from "./ui";
+
+type Cloud = { url: string; token: string };
+
+/**
+ * The Bookings page (RK, 15 Dec 2026, DAN-157): on Dan Pro, the day's
+ * bookings; on Basic, the locked page, unless the shop still has bookings
+ * from its time on Pro, which it can see and wind down.
+ */
+export function BookingsScreen() {
+  const plan = usePlan();
+  const open = featureState(plan, "BOOKINGS") === "open";
+  const session = useShop().persisted.session;
+  const cloudUrl = session?.cloudUrl ?? null;
+  const cloudToken = session?.cloudToken ?? null;
+  const [ahead, setAhead] = useState(0);
+  useEffect(() => {
+    if (open || !cloudUrl || !cloudToken) return;
+    let cancelled = false;
+    void getBookingsAhead({ url: cloudUrl, token: cloudToken })
+      .then((count) => {
+        if (!cancelled) setAhead(count);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [open, cloudUrl, cloudToken]);
+  if (cloudUrl && cloudToken && (open || ahead > 0)) return <BookingsView plan={plan} cloud={{ url: cloudUrl, token: cloudToken }} />;
+  return <ProFeaturePage feature="BOOKINGS" title="navBookings" gloss="navBookingsZh" />;
+}
+
+/**
+ * A day at a time, today first: each booking by its start with its party,
+ * name, table, how it was made, its note and where it stands, cancelled and
+ * no-shows last and greyed, and the day's totals. New booking and Walk-in on
+ * Dan Pro with table service on. Opening the page marks online bookings seen.
+ * Loads again on the live channel and every half minute.
+ */
+export function BookingsView({ plan, cloud: given }: { plan: ShopPlan; cloud: Cloud }) {
+  const { t, locale } = useI18n();
+  const shop = useShop();
+  const cloud = useMemo(() => ({ url: given.url, token: given.token }), [given.url, given.token]);
+  const pro = featureState(plan, "BOOKINGS") === "open";
+  const tableOn = tableFeatures(shop.snapshot?.ordering.settings ?? { table: false });
+  const takes = pro && tableOn;
+  const [day, setDay] = useState(() => londonDay(new Date()));
+  const [shown, setShown] = useState<{ day: string; list: Booking[] } | null>(null);
+  const [tables, setTables] = useState<FloorTable[]>([]);
+  const [minutes, setMinutes] = useState(90);
+  const [error, setError] = useState<string | null>(null);
+  const [form, setForm] = useState(0);
+  const [walking, setWalking] = useState(0);
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const asked = useRef(0);
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
+
+  const load = useCallback(async () => {
+    const ask = ++asked.current;
+    try {
+      const [list, plan] = await Promise.all([getBookings(cloud, day), getFloorPlan(cloud)]);
+      if (ask !== asked.current) return;
+      setShown({ day, list });
+      setTables(plan.tables);
+      setError(null);
+    } catch (caught) {
+      if (ask === asked.current) setError(cloudMessage(caught, tRef.current));
+    }
+  }, [cloud, day]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const tick = () => {
+      if (!cancelled) void load();
+    };
+    tick();
+    const stopBookings = onBookings(tick);
+    const stopFloor = onFloorPlan(tick);
+    const timer = window.setInterval(tick, CHECK_EVERY_MS);
+    return () => {
+      cancelled = true;
+      stopBookings();
+      stopFloor();
+      window.clearInterval(timer);
+    };
+  }, [load]);
+
+  // Opening the page is seeing the online bookings; and a new booking takes the shop's length.
+  useEffect(() => {
+    void markBookingsSeen(cloud).catch(() => undefined);
+    void getBookingSettings(cloud)
+      .then((settings) => setMinutes(settings.minutes))
+      .catch(() => undefined);
+  }, [cloud]);
+
+  const list = shown?.day === day ? sortForDay(shown.list) : null;
+  const totals = dayTotals(list ?? []);
+  const today = londonDay(new Date());
+  const menuBooking = list?.find((booking) => booking.id === menuId) ?? null;
+  const tableName = (id: string | null) => tables.find((table) => table.id === id)?.name ?? t("bookingsNoTable");
+  const dayWords = new Intl.DateTimeFormat(locale === "zh-Hant" ? "zh-HK" : "en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
+  const done = () => {
+    setMenuId(null);
+    void load();
+  };
+
+  return (
+    <div className="max-w-list" data-testid="bookings-page">
+      <PageTitle title={t("navBookings")} gloss={t("navBookingsZh")} />
+      {!pro ? (
+        <p className="mb-6 flex max-w-form items-start gap-2 border-y border-rule py-3 type-hint" data-testid="bookings-pro-line">
+          <LockIcon className="mt-1 text-ink-soft" />
+          <span>{t("bookingsBasicLine")}</span>
+        </p>
+      ) : !tableOn ? (
+        <p className="mb-6 max-w-form notice" role="note" data-testid="bookings-table-off">
+          {t("bookingsTableOffLine")}
+        </p>
+      ) : null}
+      <div className="mb-4 flex flex-wrap items-end gap-3" data-testid="bookings-day" data-day={day}>
+        <IconButton label={t("bookingsPrev")} onClick={() => setDay((current) => addDays(current, -1))} data-testid="bookings-prev">
+          <ChevronLeft className="size-5" aria-hidden />
+        </IconButton>
+        <div className="w-44">
+          <TextField
+            label={t("bookingsDay")}
+            name="bookings-date"
+            type="date"
+            value={day}
+            onChange={(event) => {
+              if (/^\d{4}-\d{2}-\d{2}$/.test(event.target.value)) setDay(event.target.value);
+            }}
+            data-testid="bookings-date"
+          />
+        </div>
+        <IconButton label={t("bookingsNext")} onClick={() => setDay((current) => addDays(current, 1))} data-testid="bookings-next">
+          <ChevronRight className="size-5" aria-hidden />
+        </IconButton>
+        {day === today ? null : (
+          <Button type="button" variant="ghost" onClick={() => setDay(today)} data-testid="bookings-today">
+            {t("bookingsToday")}
+          </Button>
+        )}
+        {takes ? (
+          <span className="ml-auto flex flex-wrap gap-3">
+            <Button type="button" onClick={() => setForm((count) => count + 1)} data-testid="booking-new">
+              <CalendarDays className="size-4" aria-hidden />
+              {t("bookingsNew")}
+            </Button>
+            <Button type="button" variant="line" onClick={() => setWalking((count) => count + 1)} data-testid="booking-walk-in">
+              <UserPlus className="size-4" aria-hidden />
+              {t("bookingsWalkIn")}
+            </Button>
+          </span>
+        ) : null}
+      </div>
+      <p className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <span className="type-sub">{dayWords}</span>
+        <span className="type-hint text-ink-soft" data-testid="bookings-totals">
+          {totals.bookings === 1 ? t("bookingsCountOne") : t("bookingsCountMany").replace("{n}", String(totals.bookings))} ·{" "}
+          {totals.guests === 1 ? t("bookingsGuestsOne") : t("bookingsGuestsMany").replace("{n}", String(totals.guests))}
+        </span>
+      </p>
+      {error ? (
+        <p className="notice mb-4 type-hint text-accent-ink" role="alert" data-testid="bookings-error">
+          {error}
+        </p>
+      ) : null}
+      {!list ? (
+        <p className="text-ink-soft">{t("bookingsLoading")}</p>
+      ) : list.length === 0 ? (
+        <p className="border-y border-rule py-4 text-ink-soft" data-testid="bookings-none">
+          {t("bookingsNone")}
+        </p>
+      ) : (
+        <ul className="divide-y divide-rule border-y border-rule">
+          {list.map((booking) => {
+            const gone = booking.state === "cancelled" || booking.state === "no_show";
+            return (
+              <li key={booking.id} data-testid="booking-row" data-state={booking.state} data-id={booking.id}>
+                <button
+                  type="button"
+                  className={`flex min-h-control w-full cursor-pointer items-start gap-4 rounded-row px-2 py-3 text-left transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2 ${gone ? "opacity-50" : ""}`}
+                  onClick={() => setMenuId(booking.id)}
+                >
+                  <span className="w-14 shrink-0 type-sub tabular-nums">{londonTime(booking.start)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block type-sub leading-tight">{booking.forgotten ? t("bookingsForgotten") : booking.name}</span>
+                    <span className="block type-hint text-ink-soft">
+                      {booking.party === 1 ? t("bookingsPartyOne") : t("bookingsPartyMany").replace("{n}", String(booking.party))} · {tableName(booking.tableId)} · {t(SOURCE_WORDS[booking.source])} ·{" "}
+                      {bookingLabel(booking.number)}
+                    </span>
+                    {booking.note ? <span className="block type-hint">{booking.note}</span> : null}
+                  </span>
+                  <span className="flex shrink-0 flex-col items-end gap-1">
+                    {booking.state === "booked" ? null : <Pill>{t(STATE_WORDS[booking.state])}</Pill>}
+                    {booking.emailFailed ? (
+                      <Pill tone="accent" data-testid="booking-email-failed">
+                        {t("bookingsEmailFailed")}
+                      </Pill>
+                    ) : null}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {form ? (
+        <BookingForm
+          key={form}
+          cloud={cloud}
+          booking={null}
+          day={day >= today ? day : today}
+          minutes={minutes}
+          tables={tables}
+          onSaved={(booking) => {
+            setForm(0);
+            setDay(londonDay(new Date(booking.start)));
+            void load();
+          }}
+          onClose={() => setForm(0)}
+        />
+      ) : null}
+      {walking ? (
+        <WalkInForm
+          key={walking}
+          cloud={cloud}
+          minutes={minutes}
+          tables={tables}
+          onSaved={() => {
+            setWalking(0);
+            setDay(today);
+            void load();
+          }}
+          onClose={() => setWalking(0)}
+        />
+      ) : null}
+      {menuBooking ? <BookingMenu key={menuBooking.id} booking={menuBooking} tables={tables} plan={plan} onDone={done} /> : null}
+    </div>
+  );
+}
+
+/** Walk-in: the party and, if they say, a name. Dan seats them now at a free table and opens it; staff may pick another. */
+function WalkInForm({ cloud, minutes, tables, onSaved, onClose }: { cloud: Cloud; minutes: number; tables: FloorTable[]; onSaved: () => void; onClose: () => void }) {
+  const { t } = useI18n();
+  const [party, setParty] = useState(2);
+  const [name, setName] = useState("");
+  const [tableId, setTableId] = useState("");
+  const [pick, setPick] = useState<BookingPick | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Now, to the minute, when the form opened.
+  const [now] = useState(() => new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString());
+  useEffect(() => {
+    let cancelled = false;
+    void getBookingPick(cloud, party, now, minutes)
+      .then((next) => {
+        if (!cancelled) setPick(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [cloud, party, now, minutes]);
+  const held = new Set(pick?.held ?? []);
+  const chosen = tableId && !held.has(tableId) ? tableId : "";
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await walkIn(cloud, party, name.trim() || null, chosen || null);
+      onSaved();
+    } catch (caught) {
+      setError(cloudMessage(caught, t));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open title={t("bookingsWalkIn")} onClose={onClose}>
+      <form className="space-y-stack" onSubmit={(event) => void save(event)} data-testid="walk-in-form">
+        <SelectField label={t("bookingsParty")} name="walk-in-party" value={String(party)} onChange={(event) => setParty(Number(event.target.value))} data-testid="walk-in-party">
+          {Array.from({ length: MAX_PARTY }, (_, index) => index + 1).map((n) => (
+            <option key={n} value={n}>
+              {n === 1 ? t("bookingsPartyOne") : t("bookingsPartyMany").replace("{n}", String(n))}
+            </option>
+          ))}
+        </SelectField>
+        <TextField label={t("bookingsWalkInName")} name="walk-in-name" value={name} maxLength={60} autoComplete="off" onChange={(event) => setName(event.target.value)} data-testid="walk-in-name" />
+        <div>
+          <SelectField label={t("bookingsTable")} name="walk-in-table" value={chosen} onChange={(event) => setTableId(event.target.value)} data-testid="walk-in-table">
+            <option value="">{t("bookingsTableDan")}</option>
+            {tables.map((table) => (
+              <option key={table.id} value={table.id} disabled={held.has(table.id)}>
+                {tableWords(table, held.has(table.id), t)}
+              </option>
+            ))}
+          </SelectField>
+          <Hint className="mt-2">{t("bookingsWalkInHint")}</Hint>
+        </div>
+        {error ? (
+          <p className="notice type-hint text-accent-ink" role="alert" data-testid="walk-in-error">
+            {error}
+          </p>
+        ) : null}
+        <Button type="submit" disabled={busy} data-testid="walk-in-save">
+          {t("bookingsWalkInSeat")}
+        </Button>
+      </form>
+    </Dialog>
+  );
+}

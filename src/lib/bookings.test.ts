@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, dayTotals, londonDay, londonTime, newPeriod, periodProblem, snapPeriods, sortForDay, timeChoices, type Booking } from "./bookings";
+import { addDays, dayTotals, londonDay, londonStart, londonTime, newPeriod, periodProblem, snapPeriods, sortForDay, timeChoices, type Booking } from "./bookings";
 
 const booking = (over: Partial<Booking>): Booking => ({
   id: "b",
@@ -86,5 +86,20 @@ describe("booking hours", () => {
     expect(newPeriod([], 1)).toEqual({ weekday: 1, from: "17:00", to: "21:00" });
     expect(newPeriod([{ weekday: 1, from: "17:00", to: "21:00" }], 1)).toEqual({ weekday: 1, from: "12:00", to: "14:00" });
     expect(newPeriod([{ weekday: 1, from: "17:00", to: "21:00" }], 2)).toEqual({ weekday: 2, from: "17:00", to: "21:00" });
+  });
+});
+
+describe("londonStart", () => {
+  it("turns a London day and time into the moment, in winter and summer", () => {
+    expect(londonStart("2026-12-17", "19:00")).toBe("2026-12-17T19:00:00.000Z");
+    expect(londonStart("2026-07-04", "19:30")).toBe("2026-07-04T18:30:00.000Z");
+  });
+
+  it("takes the first of a time the clocks repeat, and moves a time they skip an hour on", () => {
+    // 31 October 2027: 01:30 comes twice; the first is still summer time.
+    expect(londonStart("2027-10-31", "01:30")).toBe("2027-10-31T00:30:00.000Z");
+    // 28 March 2027: 01:30 does not happen; it is 02:30 by then.
+    expect(londonTime(londonStart("2027-03-28", "01:30"))).toBe("02:30");
+    expect(londonStart("2027-03-28", "02:30")).toBe("2027-03-28T01:30:00.000Z");
   });
 });

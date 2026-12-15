@@ -45,6 +45,7 @@ import { afterFetch, newLiveOrders, tellOrder } from "./live-orders";
 import { demoSignIn, type CloudSession } from "./cloud";
 import { demoInLink, isVisitor } from "./visitor";
 import { ensureSamples, getSamples, getServerSamples, isSample, moveSample, paySample, subscribeSamples, updateSample, writeSamples } from "./samples";
+import { tellBookings } from "./bookings";
 import { tellFloorPlan } from "./floor";
 import { tellKitchen } from "./kitchen";
 import { tellPrinting } from "./printers";
@@ -326,6 +327,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         // The floor plan and the kitchen's stations may have changed while the channel was closed (DAN-81, DAN-133).
         tellFloorPlan();
         tellKitchen();
+        tellBookings();
         void refreshRemote()
           .then(() => {
             // Orders already on the board when the channel opens are not news.
@@ -400,6 +402,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           tellFloorPlan();
         } else {
           tellFloorPlan();
+          tellBookings();
           void refreshRemote().catch(() => undefined);
         }
       },
