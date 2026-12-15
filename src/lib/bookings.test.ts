@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, dayTotals, londonDay, londonStart, londonTime, newPeriod, periodProblem, snapPeriods, sortForDay, timeChoices, type Booking } from "./bookings";
+import { addDays, dayTotals, londonDay, londonStart, londonTime, newPeriod, periodProblem, restOfToday, snapPeriods, sortForDay, tileBooking, timeChoices, unseenSound, type Booking } from "./bookings";
 
 const booking = (over: Partial<Booking>): Booking => ({
   id: "b",
@@ -101,5 +101,60 @@ describe("londonStart", () => {
     // 28 March 2027: 01:30 does not happen; it is 02:30 by then.
     expect(londonTime(londonStart("2027-03-28", "01:30"))).toBe("02:30");
     expect(londonStart("2027-03-28", "02:30")).toBe("2027-03-28T01:30:00.000Z");
+  });
+});
+
+describe("bookings on the floor plan", () => {
+  const at = (iso: string) => new Date(iso);
+
+  it("tileBooking shows a booking within two hours, late up to thirty minutes, then nothing", () => {
+    const list = [booking({ id: "b1", tableId: "t1", start: "2026-12-18T19:00:00Z" })];
+    expect(tileBooking(list, "t1", at("2026-12-18T16:59:00Z"))).toBeNull();
+    expect(tileBooking(list, "t1", at("2026-12-18T17:00:00Z"))).toEqual({ booking: list[0], late: false });
+    expect(tileBooking(list, "t1", at("2026-12-18T19:00:00Z"))).toEqual({ booking: list[0], late: false });
+    expect(tileBooking(list, "t1", at("2026-12-18T19:10:00Z"))).toEqual({ booking: list[0], late: true });
+    expect(tileBooking(list, "t1", at("2026-12-18T19:30:00Z"))).toEqual({ booking: list[0], late: true });
+    expect(tileBooking(list, "t1", at("2026-12-18T19:31:00Z"))).toBeNull();
+    // Another table's, and one seated, cancelled or a no-show: not on this tile.
+    expect(tileBooking(list, "t2", at("2026-12-18T18:30:00Z"))).toBeNull();
+    for (const state of ["seated", "cancelled", "no_show"] as const) {
+      expect(tileBooking([booking({ tableId: "t1", state })], "t1", at("2026-12-18T18:30:00Z"))).toBeNull();
+    }
+  });
+
+  it("tileBooking takes the earliest: a late booking before the next one", () => {
+    const late = booking({ id: "late", tableId: "t1", start: "2026-12-18T18:00:00Z" });
+    const next = booking({ id: "next", tableId: "t1", start: "2026-12-18T19:30:00Z" });
+    expect(tileBooking([next, late], "t1", at("2026-12-18T18:20:00Z"))).toEqual({ booking: late, late: true });
+  });
+
+  it("tileBooking at 23:15 shows a 00:30 booking from the next day", () => {
+    const list = [booking({ id: "after", tableId: "t1", start: "2026-12-19T00:30:00Z" })];
+    expect(tileBooking(list, "t1", at("2026-12-18T23:15:00Z"))).toEqual({ booking: list[0], late: false });
+  });
+
+  it("restOfToday keeps a seated booking that still holds the table", () => {
+    const now = at("2026-12-18T19:00:00Z");
+    const seated = booking({ id: "seated", tableId: "t1", start: "2026-12-18T18:00:00Z", minutes: 90, state: "seated" });
+    const later = booking({ id: "later", tableId: "t1", start: "2026-12-18T21:00:00Z" });
+    const over = booking({ id: "over", tableId: "t1", start: "2026-12-18T16:00:00Z", minutes: 90, state: "seated" });
+    const cancelled = booking({ id: "cancelled", tableId: "t1", start: "2026-12-18T20:00:00Z", state: "cancelled" });
+    const elsewhere = booking({ id: "elsewhere", tableId: "t2", start: "2026-12-18T20:00:00Z" });
+    const tomorrow = booking({ id: "tomorrow", tableId: "t1", start: "2026-12-19T19:00:00Z" });
+    expect(restOfToday([later, tomorrow, over, cancelled, elsewhere, seated], "t1", now).map((entry) => entry.id)).toEqual(["seated", "later"]);
+  });
+
+  it("restOfToday keeps what the tile shows after midnight", () => {
+    const after = booking({ id: "after", tableId: "t1", start: "2026-12-19T00:30:00Z" });
+    expect(restOfToday([after], "t1", at("2026-12-18T23:15:00Z")).map((entry) => entry.id)).toEqual(["after"]);
+    expect(restOfToday([after], "t1", at("2026-12-18T21:00:00Z"))).toEqual([]);
+  });
+
+  it("unseenSound rings when the count goes up, not on the first answer or when it falls", () => {
+    expect(unseenSound(null, 2)).toBeNull();
+    expect(unseenSound(0, 1)).toBe("bookings-unseen:1");
+    expect(unseenSound(1, 3)).toBe("bookings-unseen:3");
+    expect(unseenSound(3, 3)).toBeNull();
+    expect(unseenSound(3, 0)).toBeNull();
   });
 });

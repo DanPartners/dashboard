@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FLOOR_ROUTE } from "./floor";
 import { KITCHEN_ROUTE } from "./focus";
-import { NAV_ITEMS, visibleNav } from "./nav";
+import { NAV_ITEMS, navCount, visibleNav } from "./nav";
 
 describe("the dashboard menu", () => {
   it("shows Floor plan only while table service is on (DAN-155)", () => {
@@ -25,5 +25,13 @@ describe("the dashboard menu", () => {
     const shown = visibleNav(NAV_ITEMS, { tables: true, kitchen: false, visitor: true }, ["/shop/loyalty"]);
     expect(shown.map((item) => item.href)).toContain(FLOOR_ROUTE);
     expect(shown.map((item) => item.href)).not.toContain("/shop/loyalty");
+  });
+
+  it("the Bookings item shows the unseen count while above 0 (DAN-157)", () => {
+    const bookings = NAV_ITEMS.find((item) => item.href === "/shop/bookings")!;
+    const orders = NAV_ITEMS.find((item) => item.href === "/shop/orders")!;
+    expect(navCount(bookings, { bookings: 3 })).toBe(3);
+    expect(navCount(bookings, { bookings: 0 })).toBeNull();
+    expect(navCount(orders, { bookings: 3 })).toBeNull();
   });
 });

@@ -306,7 +306,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
    * everything once, so nothing is missed while it was down. After that, an
    * order change arrives in full and is put on the board; a menu, stamp card
    * or settings notice fetches just that part, and a floor plan or table
-   * notice only tells the Floor plan pages (`reloadFor`). Nothing polls.
+   * notice only tells the Floor plan pages, and a booking notice what shows
+   * bookings (`reloadFor`). Nothing polls.
    */
   const liveMode = session?.mode;
   const liveServer = session?.serverUrl;
@@ -400,6 +401,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         } else if (what === "floor") {
           // The floor plan or one of its tables changed (DAN-81, DAN-130): every Floor plan page loads it again, and nothing else.
           tellFloorPlan();
+        } else if (what === "bookings") {
+          // A booking was made, changed, seated, cancelled or seen (DAN-157): the Bookings page, the floor plan and the unseen count load again.
+          tellBookings();
         } else {
           tellFloorPlan();
           tellBookings();

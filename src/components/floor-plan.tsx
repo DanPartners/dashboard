@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowLeftRight, BellRing, CreditCard, DoorClosed, DoorOpen, KeyRound, List, Plus, Printer, RotateCcw } from "lucide-react";
+import { ArrowLeftRight, BellRing, CalendarDays, CreditCard, DoorClosed, DoorOpen, KeyRound, List, Plus, Printer, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_BOARD, columnOf } from "@/lib/board";
+import { getBookings, londonDay, londonTime, onBookings, restOfToday, tileBooking, type Booking } from "@/lib/bookings";
 import { isDanError } from "@/lib/errors";
 import {
   CALL_WORDS,
@@ -59,14 +60,17 @@ import { getPrinting, type PrinterStatus } from "@/lib/printers";
 import { useShop } from "@/lib/shop-context";
 import { queueSound } from "@/lib/sound-queue";
 import type { Order } from "@/lib/types";
+import { BookingMenu, STATE_WORDS } from "./booking-menu";
 import { useSoundAllowed } from "./new-order-sound";
 import { printBill } from "./print-ticket";
 import { FloorLayoutEditor } from "./floor-layout-editor";
+import { usePlan } from "./pro-feature";
 import { useVisitor } from "./visitor-view";
 import { Button, PageTitle, Pill, SelectField, TextField } from "./ui";
 import { useDock } from "@/lib/use-dock";
 
 const NO_ORDERS: Order[] = [];
+const NO_BOOKINGS: Booking[] = [];
 
 /**
  * The floor plan (RK, 6 and 7 Dec 2026, DAN-81): the shop's tables as a room
@@ -97,6 +101,10 @@ export function FloorPlanView() {
   const [clock, setClock] = useState(() => Date.now());
   const [offered, setOffered] = useState(false);
   const [seeing, setSeeing] = useState<string | null>(null);
+  // Bookings today and tomorrow (DAN-157): tomorrow's, so one just after midnight shows before it.
+  const [bookings, setBookings] = useState<Booking[]>(NO_BOOKINGS);
+  const [bookingOpen, setBookingOpen] = useState<string | null>(null);
+  const shopPlan = usePlan();
   const muted = shop.persisted.soundMuted;
   const [soundAllowed] = useSoundAllowed(muted);
   // Answers can cross on a slow line: only the latest one counts.
@@ -113,17 +121,19 @@ export function FloorPlanView() {
     const ask = ++asked.current;
     try {
       const cloud = { url: cloudUrl, token: cloudToken };
-      const [nextPlan, nextNow] = await Promise.all([getFloorPlan(cloud), getTablesNow(cloud)]);
+      // A booking list the cloud does not give (a shop that never booked on Basic) leaves the tables as they are.
+      const [nextPlan, nextNow, nextBookings] = await Promise.all([getFloorPlan(cloud), getTablesNow(cloud), getBookings(cloud, londonDay(new Date()), 2).catch(() => null)]);
       if (ask !== asked.current) return;
       setPlan(nextPlan);
       setNow(nextNow);
+      if (nextBookings) setBookings(nextBookings);
       setError(null);
     } catch (caught) {
       if (ask === asked.current) setError(cloudMessage(caught, tRef.current));
     }
   }, [cloudUrl, cloudToken]);
 
-  // Again when the plan changes on any device and every half minute; the effect below loads it first, and whenever an order changes.
+  // Again when the plan or a booking changes on any device and every half minute; the effect below loads it first, and whenever an order changes.
   useEffect(() => {
     if (!live) return;
     let cancelled = false;
@@ -131,10 +141,12 @@ export function FloorPlanView() {
       if (!cancelled) void load();
     };
     const stop = onFloorPlan(tick);
+    const stopBookings = onBookings(tick);
     const timer = window.setInterval(tick, CHECK_EVERY_MS);
     return () => {
       cancelled = true;
       stop();
+      stopBookings();
       window.clearInterval(timer);
     };
   }, [live, load]);
@@ -235,6 +247,8 @@ export function FloorPlanView() {
   const onMenuDone = useCallback(() => {
     void load();
   }, [load]);
+  const clockDate = new Date(clock);
+  const menuBooking = bookingOpen ? (bookings.find((booking) => booking.id === bookingOpen) ?? null) : null;
   const pickTile = (tile: Tile) => {
     if (transferring && chosen) {
       const hit = moveTargets(shown, now, chosen.now.name).find((entry) => entry.table.id === tile.table?.id);
@@ -430,6 +444,7 @@ export function FloorPlanView() {
                         tile={tile}
                         rect={rects[index]}
                         clock={clock}
+                        booking={tile.table ? tileBooking(bookings, tile.table.id, clockDate) : null}
                         selected={selected === tileKey(tile)}
                         dim={selected !== null && selected !== tileKey(tile) && !transferring}
                         transfer={target}
@@ -456,10 +471,28 @@ export function FloorPlanView() {
           orders={orders}
           clock={clock}
           roomKey={currentRoom}
+          bookings={chosen.table ? restOfToday(bookings, chosen.table.id, clockDate) : NO_BOOKINGS}
+          onBooking={(id) => {
+            setSelected(null);
+            setBookingOpen(id);
+          }}
           moveToRef={moveToRef}
           onTransferring={onTransferring}
           onDone={onMenuDone}
           onClose={() => setSelected(null)}
+        />
+      ) : null}
+      {/* A booking opened from its table's menu (DAN-157): Seat opens the table unless it is busy. */}
+      {menuBooking ? (
+        <BookingMenu
+          key={menuBooking.id}
+          booking={menuBooking}
+          tables={shown.tables}
+          plan={shopPlan}
+          onDone={() => {
+            setBookingOpen(null);
+            void load();
+          }}
         />
       ) : null}
     </section>
@@ -469,15 +502,40 @@ export function FloorPlanView() {
 /**
  * One table in the room. In use, it takes the accent wash. Empty, it is
  * raised paper. The name sits in the middle. A guest paying by card is named
- * on the shape, and the words fit inside it (DAN-146).
+ * on the shape, and the words fit inside it (DAN-146). Its next booking
+ * (DAN-157) is a line under the name while it is free, and a calendar badge
+ * with the time while it is busy.
  */
-function TableTile({ tile, rect, clock, selected, dim, transfer, onSelect }: { tile: Tile; rect: RoomTable; clock: number; selected: boolean; dim: boolean; transfer: boolean; onSelect: () => void }) {
+function TableTile({
+  tile,
+  rect,
+  clock,
+  booking,
+  selected,
+  dim,
+  transfer,
+  onSelect,
+}: {
+  tile: Tile;
+  rect: RoomTable;
+  clock: number;
+  booking: { booking: Booking; late: boolean } | null;
+  selected: boolean;
+  dim: boolean;
+  transfer: boolean;
+  onSelect: () => void;
+}) {
   const { t } = useI18n();
   const { now } = tile;
   const minutes = minutesSince(now.since, clock);
   const calling = now.session?.calls?.length ?? 0;
   const card = payingByCard(now.session, clock);
   const paying = now.session?.status === "paying";
+  const booked = booking
+    ? t(booking.late ? "floorBookedLate" : "floorBooked")
+        .replace("{time}", londonTime(booking.booking.start))
+        .replace("{n}", String(booking.booking.party))
+    : null;
   return (
     <button
       type="button"
@@ -499,6 +557,7 @@ function TableTile({ tile, rect, clock, selected, dim, transfer, onSelect }: { t
       data-session={now.session?.status ?? "none"}
       data-calls={calling}
       data-card-payment={card ? "true" : "false"}
+      data-booking={booking ? (booking.late ? "late" : "booked") : "none"}
     >
       <span className="sr-only" data-testid="floor-table-state">
         {now.busy && minutes !== null ? (
@@ -512,6 +571,15 @@ function TableTile({ tile, rect, clock, selected, dim, transfer, onSelect }: { t
       <span className="max-w-full truncate font-display text-[clamp(0.85rem,1.5vw,1.35rem)] leading-none tabular-nums" data-testid="floor-table-name">
         {now.name}
       </span>
+      {booking && booked && !now.busy ? (
+        <span
+          className={`mt-0.5 max-w-full truncate text-[10px] leading-none tabular-nums ${booking.late ? "font-semibold text-accent-ink" : "text-ink-soft"}`}
+          data-testid="floor-table-booking"
+          data-late={booking.late ? "true" : "false"}
+        >
+          {booked}
+        </span>
+      ) : null}
       {card ? (
         // The words wrap inside the shape, so they are never cut on a phone (DAN-146).
         <span className="mt-0.5 block w-full min-w-0 px-0.5 text-center text-[10px] leading-tight break-words" data-testid="floor-table-card-payment">
@@ -529,6 +597,17 @@ function TableTile({ tile, rect, clock, selected, dim, transfer, onSelect }: { t
         </span>
       ) : null}
       {now.toPayPence > 0 ? <span className="sr-only" data-testid="floor-table-to-pay">{t("floorToPay")}</span> : null}
+      {booking && booked && now.busy ? (
+        <span
+          className={`absolute -top-1 -left-1 flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] shadow-knob ${booking.late ? "border-accent bg-accent text-on-accent" : "border-rule bg-paper-raised text-ink"}`}
+          data-testid="floor-table-booking"
+          data-late={booking.late ? "true" : "false"}
+        >
+          <CalendarDays aria-hidden className="size-3" />
+          <span aria-hidden className="tabular-nums">{londonTime(booking.booking.start)}</span>
+          <span className="sr-only">{booked}</span>
+        </span>
+      ) : null}
       {calling > 0 ? (
         <span className="absolute -top-1 -right-1 flex items-center gap-0.5 rounded-full bg-accent px-1.5 py-0.5 text-[10px] text-on-accent" data-testid="floor-table-calls">
           <BellRing aria-hidden className="size-3" />
@@ -614,6 +693,8 @@ function TableMenu({
   orders,
   clock,
   roomKey,
+  bookings,
+  onBooking,
   moveToRef,
   onTransferring,
   onDone,
@@ -625,6 +706,9 @@ function TableMenu({
   orders: Order[];
   clock: number;
   roomKey: string | null;
+  /** Its bookings today (DAN-157); one tapped opens the booking. */
+  bookings: Booking[];
+  onBooking: (id: string) => void;
   moveToRef: { current: (name: string) => void };
   onTransferring: (active: boolean) => void;
   onDone: () => void;
@@ -737,7 +821,7 @@ function TableMenu({
       window.removeEventListener("resize", place);
       document.removeEventListener("scroll", place, true);
     };
-  }, [step.kind, roomKey, table.name, table.orderIds.length, table.totalPence, table.session?.phones, table.session?.status]);
+  }, [step.kind, roomKey, table.name, table.orderIds.length, table.totalPence, table.session?.phones, table.session?.status, bookings.length]);
 
   const chooseKey = async (id: string) => {
     setStep({ kind: "key", log: null });
@@ -882,6 +966,24 @@ function TableMenu({
       {/* What can be done here. Hidden while Details is open, so the menu stays short. */}
       {step.kind === "details" ? null : (
       <section className="px-3 py-2" data-testid="floor-menu-options" aria-label={t("floorOptions")}>
+        {step.kind === "options" && bookings.length > 0 ? (
+          <div className="mt-1 border-b border-rule-faint pb-2" data-testid="floor-menu-bookings">
+            <p className="px-2 type-tag text-ink-soft">{t("floorBookingsToday")}</p>
+            <ul className="mt-1 grid">
+              {bookings.map((booking) => (
+                <li key={booking.id}>
+                  <button type="button" onClick={() => onBooking(booking.id)} className={row} data-testid="floor-menu-booking" data-id={booking.id} data-state={booking.state}>
+                    <CalendarDays aria-hidden className="size-4 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">
+                      <span className="tabular-nums">{londonTime(booking.start)}</span> · {booking.forgotten ? t("bookingsForgotten") : booking.name} · <span className="tabular-nums">{booking.party}</span>
+                    </span>
+                    {booking.state === "seated" ? <Pill tone="quiet">{t(STATE_WORDS.seated)}</Pill> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {step.kind === "options" ? (
           <div className="mt-1 grid">
             {!visitor && tile.table ? (

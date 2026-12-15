@@ -298,6 +298,49 @@ export function bookingLabel(number: number): string {
   return String(number).padStart(4, "0");
 }
 
+// ------------------------------------------------------------------ on the floor plan
+
+const MINUTE = 60_000;
+/** A tile shows a booking from two hours before its start (Review Focus 3: across midnight too)… */
+const AHEAD_MS = 120 * MINUTE;
+/** …until half an hour after it, as late. */
+const LATE_MS = 30 * MINUTE;
+
+const startOf = (booking: Booking) => new Date(booking.start).getTime();
+const holdsAt = (booking: Booking, at: number) => STILL_ON.includes(booking.state) && startOf(booking) <= at && at < startOf(booking) + booking.minutes * MINUTE;
+
+/**
+ * What a table's tile says of its bookings: the earliest `booked` one on it
+ * starting within two hours, or started up to half an hour ago (`late`).
+ */
+export function tileBooking(list: Booking[], tableId: string, now: Date): { booking: Booking; late: boolean } | null {
+  const at = now.getTime();
+  const next = list
+    .filter((booking) => booking.tableId === tableId && booking.state === "booked" && startOf(booking) - at <= AHEAD_MS && at - startOf(booking) <= LATE_MS)
+    .sort((a, b) => startOf(a) - startOf(b) || a.number - b.number)[0];
+  return next ? { booking: next, late: at > startOf(next) } : null;
+}
+
+/**
+ * A table's bookings in its menu: booked and seated ones on it that start
+ * later today, still hold it now, or show on its tile (one just after
+ * midnight), by start.
+ */
+export function restOfToday(list: Booking[], tableId: string, now: Date): Booking[] {
+  const at = now.getTime();
+  const today = londonDay(now);
+  const shown = tileBooking(list, tableId, now)?.booking.id;
+  return list
+    .filter((booking) => booking.tableId === tableId && STILL_ON.includes(booking.state))
+    .filter((booking) => (startOf(booking) > at && londonDay(new Date(booking.start)) === today) || holdsAt(booking, at) || booking.id === shown)
+    .sort((a, b) => startOf(a) - startOf(b) || a.number - b.number);
+}
+
+/** The 叮 for online bookings staff have not seen: when the count goes up, not on the first answer. */
+export function unseenSound(last: number | null, count: number): string | null {
+  return last !== null && count > last ? `bookings-unseen:${count}` : null;
+}
+
 /** Every new booking, change or seat is checked again this often as well as when the live channel says. */
 export const CHECK_EVERY_MS = 30_000;
 

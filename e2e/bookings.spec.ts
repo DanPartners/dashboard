@@ -132,3 +132,43 @@ test("a walk-in is seated and moved, a booking is cancelled with a reason, and t
   await expect(settings.getByTestId("booking-settings-note")).toHaveText("Saved.");
   await picture(page, "settings-bookings");
 });
+
+test("the floor plan shows the next booking and seats it", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const shop = await bookingShop(page, "tile");
+  // On the quarter hour, a quarter to half an hour from now: inside the two hours a tile looks ahead.
+  const quarter = 15 * 60 * 1000;
+  const start = new Date(Math.ceil(Date.now() / quarter) * quarter + quarter);
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(start);
+  const book = (name: string, phone: string, party: number) =>
+    cloudGraphql(page.request, "mutation($i: BookingInput!) { makeBooking(input: $i) { id } }", { i: { name, phone, party, start: start.toISOString() } }, shop.token);
+  // Dan picks T2 for 3 and T3 for 5.
+  await book("Mary Somerville", "07700 900789", 3);
+  await book("Alan Turing", "07700 900321", 5);
+
+  await page.goto("/shop/floor");
+  const tile = (name: string) => page.locator(`[data-testid="floor-table"][data-table="${name}"]`);
+  await expect(tile("T2")).toHaveAttribute("data-busy", "false");
+  await expect(tile("T2").getByTestId("floor-table-booking")).toHaveText(`Booked ${time} · 3`);
+  await expect(tile("T1").getByTestId("floor-table-booking")).toHaveCount(0);
+
+  // A busy table keeps its booking as a badge with the time.
+  await tile("T3").click();
+  await page.getByTestId("floor-menu").getByTestId("floor-open-table").click();
+  await expect(tile("T3")).toHaveAttribute("data-busy", "true");
+  await expect(tile("T3").getByTestId("floor-table-booking")).toContainText(time);
+  await picture(page, "floor-bookings");
+
+  // The table's menu lists its bookings today; one opens the booking, and Seat opens the table.
+  await tile("T2").click();
+  const row = page.getByTestId("floor-menu").getByTestId("floor-menu-booking");
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Mary Somerville");
+  await picture(page, "floor-menu-bookings");
+  await row.click();
+  const menu = page.getByTestId("booking-menu");
+  await menu.getByTestId("booking-seat").click();
+  await expect(menu).toBeHidden();
+  await expect(tile("T2")).toHaveAttribute("data-busy", "true");
+  await expect(tile("T2").getByTestId("floor-table-booking")).toHaveCount(0);
+});

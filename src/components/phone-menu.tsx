@@ -6,8 +6,19 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { LockIcon } from "./pro-feature";
 
-/** A page in the phone's menu: its name, the name in the other language, and its icon. */
-export type PhoneMenuLink = { href: string; name: string; gloss: string; icon: LucideIcon; active: boolean; locked?: boolean };
+/** A page in the phone's menu: its name, the name in the other language, its icon, and a count beside it (online bookings not seen, DAN-157). */
+export type PhoneMenuLink = { href: string; name: string; gloss: string; icon: LucideIcon; active: boolean; locked?: boolean; count?: number | null };
+
+/** The count beside a page's name in the menu: "3", read out as "3 new". */
+export function NavCount({ count }: { count: number }) {
+  const { t } = useI18n();
+  return (
+    <span className="ml-1.5 inline-block min-w-[1.25rem] rounded-full bg-accent px-1.5 py-0.5 text-center align-[1px] text-[11px] leading-none font-semibold text-on-accent tabular-nums" data-testid="nav-count">
+      <span aria-hidden>{count}</span>
+      <span className="sr-only">{t("navUnseen").replace("{n}", String(count))}</span>
+    </span>
+  );
+}
 
 /**
  * A phone's menu (RK, 12 Dec 2026, DAN-152), in place of the bottom bar: a
@@ -86,6 +97,7 @@ export function PhoneMenu({
                 <span className="min-w-0 flex-1 text-base leading-none font-medium" data-locked={link.locked ? "true" : undefined}>
                   {link.name}
                   {link.locked ? <LockIcon className="ml-1.5 align-[-1px]" /> : null}
+                  {link.count ? <NavCount count={link.count} /> : null}
                 </span>
                 <span className="shrink-0 font-zh text-xs">{link.gloss}</span>
               </Link>

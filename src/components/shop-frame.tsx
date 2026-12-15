@@ -7,7 +7,7 @@ import { useEffect, useState, ViewTransition } from "react";
 import { FEATURES } from "@/lib/features";
 import { FLOOR_ROUTE } from "@/lib/floor";
 import { homeRoute, kindOf, tableFeatures } from "@/lib/flows";
-import { NAV_ITEMS, visibleNav } from "@/lib/nav";
+import { NAV_ITEMS, navCount, visibleNav } from "@/lib/nav";
 import { featureState } from "@/lib/plans";
 import { formatStamp } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
@@ -31,7 +31,8 @@ import { DanGlyph } from "./mark";
 import { LockIcon, usePlan } from "./pro-feature";
 import { ClosedBand, OpenSwitch, useLeaveWarning } from "./open-switch";
 import { NoShopYet } from "./no-shop-yet";
-import { PhoneMenu } from "./phone-menu";
+import { useBookingsUnseen } from "./bookings-unseen";
+import { NavCount, PhoneMenu } from "./phone-menu";
 import { Button, Segment, Segmented, Splash } from "./ui";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
 
@@ -60,6 +61,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const shop = useShop();
   // Dan Basic or Dan Pro (DAN-109): a Pro item in the menu has a lock on Basic.
   const plan = usePlan();
+  // Online bookings not seen yet (DAN-157): a count beside Bookings, and the 叮 when it goes up.
+  const unseen = useBookingsUnseen();
   // The Kitchen link shows while the shop uses kitchen screens (DAN-133).
   const kitchen = useKitchen();
   const { ready, session } = useSessionRedirect("home");
@@ -164,7 +167,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   // New order is a till screen, and takes the whole of a tablet or desktop: no side menu (RK, 1 Dec 2026, DAN-82).
   const whole = pathname === CREATE_ORDER_ROUTE;
   // What a link shows: its name, the name in the other language, and its picture on a phone.
-  type Shown = { href: string; name: string; gloss: string; icon: LucideIcon; active: boolean; locked?: boolean };
+  type Shown = { href: string; name: string; gloss: string; icon: LucideIcon; active: boolean; locked?: boolean; count?: number | null };
   const tables = tableFeatures(shop.snapshot?.ordering?.settings ?? { table: false });
   const links: Shown[] = visibleNav(NAV_ITEMS, { tables, kitchen: Boolean(kitchen?.on), visitor }, NOT_FOR_VISITORS).map((link) => ({
     href: link.href,
@@ -174,6 +177,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
     // Orders and Settings stay lit on the pages under them (an order, a setting).
     active: pathname === link.href || ((link.href === "/shop/orders" || link.href === SETTINGS_ROUTE) && pathname.startsWith(`${link.href}/`)),
     locked: link.pro ? featureState(plan, link.pro) === "locked" : false,
+    count: navCount(link, { bookings: unseen }),
   }));
   const lock = (link: Shown) => (link.locked ? <LockIcon className="ml-1.5 align-[-1px]" /> : null);
   // Who is signed in: the owner, Dan support by name, or a demo's visitor.
@@ -229,6 +233,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                 <span className="text-base leading-none font-medium" data-locked={link.locked ? "true" : undefined}>
                   {link.name}
                   {lock(link)}
+                  {link.count ? <NavCount count={link.count} /> : null}
                 </span>
                 <span className="font-zh text-xs">{link.gloss}</span>
               </Link>

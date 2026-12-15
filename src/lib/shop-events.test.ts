@@ -3,7 +3,7 @@ import { reloadFor, SHOP_EVENT_KINDS } from "./shop-events";
 
 describe("the shop's live events", () => {
   it("are named as the cloud sends them", () => {
-    expect([...SHOP_EVENT_KINDS]).toEqual(["order", "catalog", "customers", "theme", "settings", "printing", "floorplan", "resync"]);
+    expect([...SHOP_EVENT_KINDS]).toEqual(["order", "catalog", "customers", "theme", "settings", "printing", "floorplan", "booking", "resync"]);
   });
 
   it("load again only the part that changed", () => {
@@ -17,6 +17,11 @@ describe("the shop's live events", () => {
   it("load only the floor plan for the cloud's `floorplan`, never the whole shop", () => {
     // Sent for every table that opens or closes, each change to a table's cart and each call from a table.
     expect(reloadFor("floorplan")).toBe("floor");
+  });
+
+  it("a booking event reloads bookings (DAN-157)", () => {
+    // Made, changed, seated, cancelled or seen: the Bookings page, the floor plan and the unseen count load again.
+    expect(reloadFor("booking")).toBe("bookings");
   });
 
   it("load everything for a resync, a theme change and a kind from a newer cloud", () => {

@@ -1,0 +1,62 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { CHECK_EVERY_MS, getBookingsUnseen, onBookings, unseenSound } from "@/lib/bookings";
+import { featureState } from "@/lib/plans";
+import { useShop } from "@/lib/shop-context";
+import { queueSound } from "@/lib/sound-queue";
+import { usePlan } from "./pro-feature";
+
+/**
+ * Online bookings staff have not seen (DAN-157), for the count beside
+ * Bookings in the menu. Asked when the live channel says a booking changed
+ * and every half minute, on Dan Pro. When it goes up the 叮 plays, once per
+ * device, unless this device muted it; the count already there when the
+ * dashboard opens makes no sound. Opening the Bookings page marks them seen.
+ */
+export function useBookingsUnseen(): number {
+  const shop = useShop();
+  const plan = usePlan();
+  const session = shop.persisted.session;
+  const cloudUrl = session?.cloudUrl ?? null;
+  const cloudToken = session?.cloudToken ?? null;
+  const open = featureState(plan, "BOOKINGS") === "open";
+  const muted = shop.persisted.soundMuted;
+  const mutedRef = useRef(muted);
+  useEffect(() => {
+    mutedRef.current = muted;
+  }, [muted]);
+  const key = `${cloudUrl} ${cloudToken}`;
+  const [answer, setAnswer] = useState<{ key: string; count: number } | null>(null);
+
+  useEffect(() => {
+    if (!open || !cloudUrl || !cloudToken) return;
+    const cloud = { url: cloudUrl, token: cloudToken };
+    let cancelled = false;
+    // Answers can cross on a slow line: only the latest one counts.
+    let asked = 0;
+    let last: number | null = null;
+    const check = () => {
+      const ask = ++asked;
+      getBookingsUnseen(cloud)
+        .then((count) => {
+          if (cancelled || ask !== asked) return;
+          const sound = unseenSound(last, count);
+          if (sound && !mutedRef.current) queueSound(sound, "order");
+          last = count;
+          setAnswer({ key, count });
+        })
+        .catch(() => undefined);
+    };
+    check();
+    const stop = onBookings(check);
+    const timer = window.setInterval(check, CHECK_EVERY_MS);
+    return () => {
+      cancelled = true;
+      stop();
+      window.clearInterval(timer);
+    };
+  }, [open, cloudUrl, cloudToken, key]);
+
+  return open && answer?.key === key ? answer.count : 0;
+}
