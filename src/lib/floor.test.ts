@@ -213,14 +213,32 @@ describe("editing the plan", () => {
     expect(planInput(laid, true)).toEqual({
       areas: [{ id: "in", name: "Inside" }],
       tables: [
-        { id: "t1", name: "1", areaId: "in", place },
-        { id: "t2", name: "2", areaId: null, place: null },
+        { id: "t1", name: "1", areaId: "in", place, seats: null },
+        { id: "t2", name: "2", areaId: null, place: null, seats: null },
       ],
       pieces: [{ id: "pbar", areaId: "in", label: "Bar", x: 0, y: 0, width: 320, length: 120 }],
+      withSeats: true,
     });
     const list = planInput(laid, false);
     expect(list.pieces).toBeNull();
     list.tables.forEach((table) => expect("place" in table).toBe(false));
+  });
+
+  it("sends seats and withSeats from the layout editor; the tables editor leaves seats as saved (DAN-157)", () => {
+    const seated: FloorPlan = {
+      areas: [],
+      tables: [
+        { id: "t1", name: "1", areaId: null, seats: 4 },
+        { id: "t2", name: "2", areaId: null },
+      ],
+      pieces: [],
+    };
+    const laid = planInput(seated, true);
+    expect(laid.withSeats).toBe(true);
+    expect(laid.tables.map((table) => (table as { seats?: number | null }).seats)).toEqual([4, null]);
+    const list = planInput(seated, false);
+    expect(list.withSeats).toBe(false);
+    list.tables.forEach((table) => expect("seats" in table).toBe(false));
   });
 
   it("gives each table on the plan its card, in the plan's order, once its code has come", () => {

@@ -42,7 +42,8 @@ export type FloorArea = { id: string; name: string };
 /** Where a table stands in its room, in room units (see floor-room). */
 export type FloorPlace = { x: number; y: number; width: number; length: number; round: boolean };
 /** `place`: where the owner put it; none until the room is laid out. */
-export type FloorTable = { id: string; name: string; areaId: string | null; place?: FloorPlace | null };
+/** `seats`: how many it seats, 1 to 30, for bookings (DAN-157); none when not set. */
+export type FloorTable = { id: string; name: string; areaId: string | null; place?: FloorPlace | null; seats?: number | null };
 /** A piece of a room that is not a table: a bar, a wall, a door. */
 export type FloorPiece = { id: string; areaId: string | null; label: string | null; x: number; y: number; width: number; length: number };
 export type FloorPlan = { areas: FloorArea[]; tables: FloorTable[]; pieces: FloorPiece[] };
@@ -125,7 +126,7 @@ export const MAX_AREA_CHARS = 24;
 /** The page checks again this often, besides the live channel. */
 export const CHECK_EVERY_MS = 30_000;
 
-const PLAN = "areas { id name } tables { id name areaId place { x y width length round } } pieces { id areaId label x y width length }";
+const PLAN = "areas { id name } tables { id name areaId seats place { x y width length round } } pieces { id areaId label x y width length }";
 const NOW = "tableId name busy orderIds totalPence toPayPence since session { id status openedBy openedAt phones calls { id kind at } cardPayment { by { number name } since until } }";
 const CODE = "tableId code generation issuedAt";
 
@@ -140,16 +141,20 @@ export async function getTablesNow(cloud: Cloud): Promise<TableNow[]> {
 }
 
 /**
- * What Save sends. The layout editor (`layout`) sends each table's place and
- * the room pieces. The tables editor sends neither, so the cloud keeps the
- * layout as it was last saved, even if the page is out of date.
+ * What Save sends. The layout editor (`layout`) sends each table's place,
+ * seats (DAN-157) and the room pieces. The tables editor sends none of them,
+ * so the cloud keeps the layout and seats as last saved, even if the page is
+ * out of date.
  */
 export function planInput(plan: FloorPlan, layout: boolean) {
   const place = (table: FloorTable) => (table.place ? { x: table.place.x, y: table.place.y, width: table.place.width, length: table.place.length, round: table.place.round } : null);
   return {
     areas: plan.areas.map(({ id, name }) => ({ id, name })),
-    tables: plan.tables.map((table) => (layout ? { id: table.id, name: table.name, areaId: table.areaId, place: place(table) } : { id: table.id, name: table.name, areaId: table.areaId })),
+    tables: plan.tables.map((table) =>
+      layout ? { id: table.id, name: table.name, areaId: table.areaId, place: place(table), seats: table.seats ?? null } : { id: table.id, name: table.name, areaId: table.areaId },
+    ),
     pieces: layout ? plan.pieces.map(({ id, areaId, label, x, y, width, length }) => ({ id, areaId, label, x, y, width, length })) : null,
+    withSeats: layout,
   };
 }
 

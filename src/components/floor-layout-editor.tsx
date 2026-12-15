@@ -36,6 +36,7 @@ import {
   setLabel,
   setRect,
   setRound,
+  setSeats,
   shifted,
   spaceOut,
   startDraft,
@@ -108,7 +109,7 @@ function writeSnap(on: boolean) {
 }
 
 /** A table or piece as the room shows it. */
-type Item = { ref: PieceRef; rect: Rect; round: boolean; name: string | null; label: string | null; busy: boolean };
+type Item = { ref: PieceRef; rect: Rect; round: boolean; name: string | null; label: string | null; busy: boolean; seats: number | null };
 
 /**
  * A press until the finger or mouse lets go: on a table, a piece or a handle
@@ -171,8 +172,8 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
     const pieces = piecesIn(draft.plan, room);
     const rects = roomRects(tables, pieces);
     return [
-      ...pieces.map((piece) => ({ ref: { kind: "piece" as const, id: piece.id }, rect: { x: piece.x, y: piece.y, width: piece.width, length: piece.length }, round: false, name: null, label: piece.label, busy: false })),
-      ...tables.map((table, index) => ({ ref: { kind: "table" as const, id: table.id }, rect: rects[index], round: rects[index].round, name: table.name, label: null, busy: busyIds.has(table.id) })),
+      ...pieces.map((piece) => ({ ref: { kind: "piece" as const, id: piece.id }, rect: { x: piece.x, y: piece.y, width: piece.width, length: piece.length }, round: false, name: null, label: piece.label, busy: false, seats: null })),
+      ...tables.map((table, index) => ({ ref: { kind: "table" as const, id: table.id }, rect: rects[index], round: rects[index].round, name: table.name, label: null, busy: busyIds.has(table.id), seats: table.seats ?? null })),
     ];
   }, [draft.plan, room, busyIds]);
   // What is picked and still in this room (an Undo can take one away).
@@ -605,8 +606,16 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
                 data-y={rect.y}
                 data-width={rect.width}
                 data-length={rect.length}
+                {...(table ? { "data-seats": item.seats ?? "" } : {})}
               >
-                <span className={`max-w-full truncate px-1 leading-none ${table ? "font-display text-[clamp(0.8rem,1.4vw,1.25rem)] tabular-nums" : "type-hint"}`}>{table ? item.name : item.label}</span>
+                <span className="flex max-w-full min-w-0 flex-col items-center gap-0.5">
+                  <span className={`max-w-full truncate px-1 leading-none ${table ? "font-display text-[clamp(0.8rem,1.4vw,1.25rem)] tabular-nums" : "type-hint"}`}>{table ? item.name : item.label}</span>
+                  {table && item.seats ? (
+                    <span className="max-w-full truncate px-1 text-[clamp(0.6rem,0.9vw,0.75rem)] leading-none text-ink-soft tabular-nums" data-testid="floor-layout-seats-shown">
+                      {t("floorLayoutSeatsShort").replace("{n}", String(item.seats))}
+                    </span>
+                  ) : null}
+                </span>
               </button>
             );
           })}
@@ -735,6 +744,7 @@ function ItemMenu({
   const table = item.ref.kind === "table";
   const [text, setText] = useState((table ? item.name : item.label) ?? "");
   const [problem, setProblem] = useState<string | null>(null);
+  const [seats, setSeatsText] = useState(item.seats ? String(item.seats) : "");
   const menu = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 256, height: 220 });
   useLayoutEffect(() => {
@@ -761,6 +771,15 @@ function ItemMenu({
     } else if (text !== (item.label ?? "")) {
       onChange(setLabel(plan, item.ref.id, text));
     }
+  };
+
+  /** Seats for bookings (DAN-157): 1 to 30, empty when not set. */
+  const commitSeats = () => {
+    const next = seats.trim() === "" ? null : Number(seats);
+    const updated = setSeats(plan, item.ref.id, next);
+    const kept = updated.tables.find((entry) => entry.id === item.ref.id)?.seats ?? null;
+    setSeatsText(kept ? String(kept) : "");
+    if (kept !== item.seats) onChange(updated);
   };
 
   return (
@@ -797,6 +816,34 @@ function ItemMenu({
         <p id="floor-layout-text-error" className="mt-1 type-hint text-accent-ink" role="alert" data-testid="floor-layout-name-error">
           {problem}
         </p>
+      ) : null}
+      {table ? (
+        <div className="mt-3">
+          <label className="type-label text-ink-soft" htmlFor="floor-layout-seats">
+            {t("floorLayoutSeats")}
+          </label>
+          <input
+            id="floor-layout-seats"
+            className="field mt-1 w-24"
+            value={seats}
+            inputMode="numeric"
+            maxLength={2}
+            autoComplete="off"
+            onChange={(event) => setSeatsText(event.target.value.replace(/\D/g, ""))}
+            onBlur={commitSeats}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                commitSeats();
+              }
+            }}
+            aria-describedby="floor-layout-seats-hint"
+            data-testid="floor-layout-seats"
+          />
+          <p id="floor-layout-seats-hint" className="mt-1 type-hint text-ink-soft">
+            {t("floorLayoutSeatsHint")}
+          </p>
+        </div>
       ) : null}
       {!table ? (
         <div className="mt-2 flex flex-wrap gap-1">

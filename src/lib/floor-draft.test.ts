@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FloorPlan, FloorTable } from "./floor";
-import { MAX_UNDO, addPiece, addTable, arrowStep, boundsOf, boxOf, change, changed, copyOf, lineUp, moveMany, pickedBy, rectIn, remove, removeMany, rename, setLabel, setRect, setRound, shifted, spaceOut, startDraft, undo, type PieceRef } from "./floor-draft";
+import { MAX_UNDO, addPiece, addTable, arrowStep, boundsOf, boxOf, change, changed, copyOf, lineUp, moveMany, pickedBy, rectIn, remove, removeMany, rename, setLabel, setRect, setRound, setSeats, shifted, spaceOut, startDraft, undo, type PieceRef } from "./floor-draft";
 import { MAX_PIECES, ROOM_LENGTH, ROOM_WIDTH, overlaps, roomRects, type Rect } from "./floor-room";
 
 const table = (id: string, over: Partial<FloorTable> = {}): FloorTable => ({ id, name: id, areaId: "in", ...over });
@@ -57,11 +57,12 @@ describe("the layout draft (DAN-155)", () => {
   });
 
   it("copies a table beside it with the next free name, and a piece with its label", () => {
-    const start = startDraft(plan).plan;
+    const start = setSeats(startDraft(plan).plan, "2", 6);
     const copied = copyOf(start, { kind: "table", id: "2" })!;
     const copy = copied.plan.tables.find((entry) => entry.id === copied.id)!;
     const source = placeOf(start, "2");
     expect(copy.name).toBe("4");
+    expect(copy.seats).toBe(6);
     expect(copy.areaId).toBe("in");
     expect(copy.place).toMatchObject({ width: source.width, length: source.length, round: source.round });
     expect(overlaps(copy.place!, source)).toBe(false);
@@ -95,6 +96,22 @@ describe("the layout draft (DAN-155)", () => {
     const start = startDraft(plan).plan;
     expect(placeOf(setRound(start, "1", true), "1").round).toBe(true);
     expect(placeOf(setRound(start, "1", false), "1").round).toBe(false);
+  });
+
+  it("sets, clamps and clears seats, and undo through change brings the old seats back (DAN-157)", () => {
+    const draft = startDraft(plan);
+    const seatsOf = (at: FloorPlan) => at.tables.find((table) => table.id === "1")?.seats ?? null;
+    const four = change(draft, setSeats(draft.plan, "1", 4));
+    expect(seatsOf(four.plan)).toBe(4);
+    expect(changed(four, plan)).toBe(true);
+    expect(seatsOf(setSeats(four.plan, "1", 0))).toBe(1);
+    expect(seatsOf(setSeats(four.plan, "1", 45))).toBe(30);
+    expect(seatsOf(setSeats(four.plan, "1", 3.6))).toBe(4);
+    expect(seatsOf(setSeats(four.plan, "1", Number.NaN))).toBeNull();
+    const cleared = change(four, setSeats(four.plan, "1", null));
+    expect(seatsOf(cleared.plan)).toBeNull();
+    expect(seatsOf(undo(cleared).plan)).toBe(4);
+    expect(seatsOf(undo(four).plan)).toBeNull();
   });
 
   it("tidies a label and drops an empty one", () => {

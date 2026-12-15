@@ -18,6 +18,8 @@ import { MAX_TABLES } from "./tables";
 export type Draft = { plan: FloorPlan; past: FloorPlan[] };
 /** How many changes Undo goes back. */
 export const MAX_UNDO = 100;
+/** Most seats a table can have, as the cloud allows (DAN-157). */
+export const MAX_SEATS = 30;
 
 /** Which table or piece. */
 export type PieceRef = { kind: "table" | "piece"; id: string };
@@ -34,7 +36,7 @@ const areaOf = (roomKey: string): string | null => (roomKey === "none" ? null : 
 function key(plan: FloorPlan): string {
   return JSON.stringify({
     areas: plan.areas.map(({ id, name }) => [id, name]),
-    tables: plan.tables.map(({ id, name, areaId, place }) => [id, name, areaId, place ? [place.x, place.y, place.width, place.length, place.round] : null]),
+    tables: plan.tables.map(({ id, name, areaId, place, seats }) => [id, name, areaId, place ? [place.x, place.y, place.width, place.length, place.round] : null, seats ?? null]),
     pieces: plan.pieces.map(({ id, areaId, label, x, y, width, length }) => [id, areaId, label, x, y, width, length]),
   });
 }
@@ -117,6 +119,7 @@ export function copyOf(plan: FloorPlan, ref: PieceRef): { plan: FloorPlan; id: s
       name: nextTableName(plan.tables.map((entry) => entry.name), source.name),
       areaId: source.areaId,
       place: { ...beside(plan, room, from), width: from.width, length: from.length, round: from.round },
+      seats: source.seats ?? null,
     };
     return { plan: { ...plan, tables: [...plan.tables, table] }, id: table.id };
   }
@@ -143,6 +146,12 @@ export function rename(plan: FloorPlan, tableId: string, name: string): FloorPla
 
 export function setRound(plan: FloorPlan, tableId: string, round: boolean): FloorPlan {
   return { ...plan, tables: plan.tables.map((table) => (table.id === tableId && table.place ? { ...table, place: { ...table.place, round } } : table)) };
+}
+
+/** A table's seats, 1 to 30, for bookings (DAN-157). `null`, or anything not a number, clears them. */
+export function setSeats(plan: FloorPlan, tableId: string, seats: number | null): FloorPlan {
+  const next = seats === null || !Number.isFinite(seats) ? null : Math.min(MAX_SEATS, Math.max(1, Math.round(seats)));
+  return { ...plan, tables: plan.tables.map((table) => (table.id === tableId ? { ...table, seats: next } : table)) };
 }
 
 /** A piece's label: tidied, up to 24 characters, none when empty. */
