@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FloorPlan, FloorTable } from "./floor";
-import { MAX_UNDO, addPiece, addTable, change, changed, copyOf, nudge, remove, rename, setLabel, setRect, setRound, startDraft, undo } from "./floor-draft";
+import { MAX_UNDO, addPiece, addTable, arrowStep, boundsOf, boxOf, change, changed, copyOf, lineUp, moveMany, pickedBy, rectIn, remove, removeMany, rename, setLabel, setRect, setRound, shifted, spaceOut, startDraft, undo, type PieceRef } from "./floor-draft";
 import { MAX_PIECES, ROOM_LENGTH, ROOM_WIDTH, overlaps, roomRects, type Rect } from "./floor-room";
 
 const table = (id: string, over: Partial<FloorTable> = {}): FloorTable => ({ id, name: id, areaId: "in", ...over });
@@ -111,11 +111,14 @@ describe("the layout draft (DAN-155)", () => {
   });
 
   it("nudges by 5, or 25 with Shift, and stays in the room", () => {
-    const at = { x: 100, y: 100, width: 50, length: 50 };
-    expect(nudge(at, "ArrowRight", false)).toEqual({ ...at, x: 105 });
-    expect(nudge(at, "ArrowUp", true)).toEqual({ ...at, y: 75 });
-    expect(nudge({ ...at, x: 2 }, "ArrowLeft", true)).toEqual({ ...at, x: 0 });
-    expect(nudge({ ...at, y: ROOM_LENGTH - 52 }, "ArrowDown", false)).toEqual({ ...at, y: ROOM_LENGTH - 50 });
+    expect(arrowStep("ArrowRight", false)).toEqual({ dx: 5, dy: 0 });
+    expect(arrowStep("ArrowUp", true)).toEqual({ dx: 0, dy: -25 });
+    const table = { kind: "table" as const, id: "1" };
+    const near = setRect(startDraft(plan).plan, table, { x: 2, y: ROOM_LENGTH - 52, width: 50, length: 50 });
+    const left = arrowStep("ArrowLeft", true);
+    expect(placeOf(moveMany(near, [table], left.dx, left.dy), "1")).toMatchObject({ x: 0, y: ROOM_LENGTH - 52 });
+    const down = arrowStep("ArrowDown", false);
+    expect(placeOf(moveMany(near, [table], down.dx, down.dy), "1")).toMatchObject({ x: 2, y: ROOM_LENGTH - 50 });
   });
 
   it("says when the draft differs from what was saved", () => {
@@ -135,5 +138,95 @@ describe("the layout draft (DAN-155)", () => {
     expect(copyOf(full, { kind: "table", id: "t0" })).toBeNull();
     expect(addPiece(full, "none")).toBeNull();
     expect(copyOf(full, { kind: "piece", id: "p0" })).toBeNull();
+  });
+});
+
+describe("several pieces at once (DAN-156)", () => {
+  const at = (x: number, y: number, width = 100, length = 100) => ({ x, y, width, length, round: false });
+  const room: FloorPlan = {
+    areas: [{ id: "in", name: "Inside" }],
+    tables: [table("1", { place: at(100, 100) }), table("2", { place: at(400, 150, 120, 80) }), table("3", { place: at(900, 120) })],
+    pieces: [{ id: "pbar", areaId: "in", label: "Bar", x: 1200, y: 700, width: 320, length: 120 }],
+  };
+  const t1: PieceRef = { kind: "table", id: "1" };
+  const t2: PieceRef = { kind: "table", id: "2" };
+  const t3: PieceRef = { kind: "table", id: "3" };
+  const bar: PieceRef = { kind: "piece", id: "pbar" };
+  const three = [t1, t2, t3];
+
+  it("reads where a table or piece stands", () => {
+    expect(rectIn(room, t2)).toEqual({ x: 400, y: 150, width: 120, length: 80 });
+    expect(rectIn(room, bar)).toEqual({ x: 1200, y: 700, width: 320, length: 120 });
+    expect(rectIn(room, { kind: "table", id: "gone" })).toBeNull();
+  });
+
+  it("makes a box from two corners dragged either way", () => {
+    expect(boxOf({ x: 500, y: 300 }, { x: 100, y: 50 })).toEqual({ x: 100, y: 50, width: 400, length: 250 });
+  });
+
+  it("picks everything the box touches, and nothing for a box on bare floor", () => {
+    const items = [t1, t2, t3, bar].map((ref) => ({ ref, rect: rectIn(room, ref)! }));
+    expect(pickedBy(boxOf({ x: 150, y: 0 }, { x: 410, y: 160 }), items)).toEqual([t1, t2]);
+    expect(pickedBy(boxOf({ x: 600, y: 500 }, { x: 700, y: 600 }), items)).toEqual([]);
+  });
+
+  it("knows the outline of a group", () => {
+    expect(boundsOf([rectIn(room, t1)!, rectIn(room, t2)!])).toEqual({ x: 100, y: 100, width: 420, length: 130 });
+  });
+
+  it("stops a group at the room's edge as a whole, in whole units", () => {
+    const rects = three.map((ref) => rectIn(room, ref)!);
+    expect(shifted(rects, -500, 10.6)).toEqual({ dx: -100, dy: 11 });
+    expect(shifted(rects, 1000, -1000)).toEqual({ dx: 600, dy: -100 });
+  });
+
+  it("moves a group together, keeping the gaps between them", () => {
+    const moved = moveMany(room, [t1, t2], 50, -20);
+    expect(rectIn(moved, t1)).toEqual({ x: 150, y: 80, width: 100, length: 100 });
+    expect(rectIn(moved, t2)).toEqual({ x: 450, y: 130, width: 120, length: 80 });
+    expect(rectIn(moved, t3)).toEqual(rectIn(room, t3));
+    const stopped = moveMany(room, [t1, t2], -500, 0);
+    expect(rectIn(stopped, t1)!.x).toBe(0);
+    expect(rectIn(stopped, t2)!.x).toBe(300);
+    expect(moved.tables.find((entry) => entry.id === "1")!.place!.round).toBe(false);
+  });
+
+  it("lines a group up with its own outline", () => {
+    const left = lineUp(room, three, "left");
+    expect(three.map((ref) => rectIn(left, ref)!.x)).toEqual([100, 100, 100]);
+    const right = lineUp(room, three, "right");
+    expect(three.map((ref) => rectIn(right, ref)!.x + rectIn(right, ref)!.width)).toEqual([1000, 1000, 1000]);
+    const centre = lineUp(room, three, "centre");
+    expect(three.map((ref) => rectIn(centre, ref)!.x)).toEqual([500, 490, 500]);
+    const top = lineUp(room, three, "top");
+    expect(three.map((ref) => rectIn(top, ref)!.y)).toEqual([100, 100, 100]);
+    const bottom = lineUp(room, three, "bottom");
+    expect(three.map((ref) => rectIn(bottom, ref)!.y + rectIn(bottom, ref)!.length)).toEqual([230, 230, 230]);
+    const middle = lineUp(room, three, "middle");
+    expect(three.map((ref) => rectIn(middle, ref)!.y)).toEqual([115, 125, 115]);
+  });
+
+  it("spaces three or more evenly, the first and last staying put", () => {
+    const across = spaceOut(room, three, "across");
+    expect(rectIn(across, t1)!.x).toBe(100);
+    expect(rectIn(across, t3)!.x).toBe(900);
+    // 900 units from 100 to 1000, 320 of tables: two gaps of 290.
+    expect(rectIn(across, t2)!.x).toBe(490);
+    expect(rectIn(across, t2)!.y).toBe(150);
+    const shuffled = spaceOut(room, [t3, t1, t2], "across");
+    expect(rectIn(shuffled, t2)!.x).toBe(490);
+    expect(spaceOut(room, [t1, t2], "across")).toBe(room);
+    const down = spaceOut(room, three, "down");
+    // In order down: 1 (100..200), 3 (120..220), 2 (150..230): 130 units for 280 of tables, so they overlap by 75.
+    expect(rectIn(down, t1)!.y).toBe(100);
+    expect(rectIn(down, t2)!.y).toBe(150);
+    expect(rectIn(down, t3)!.y).toBe(125);
+  });
+
+  it("deletes a group but keeps tables with open orders, saying how many", () => {
+    const result = removeMany(room, [t1, t2, bar], new Set(["2"]));
+    expect(result.kept).toBe(1);
+    expect(result.plan.tables.map((entry) => entry.id)).toEqual(["2", "3"]);
+    expect(result.plan.pieces).toEqual([]);
   });
 });

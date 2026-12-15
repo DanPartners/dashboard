@@ -12,7 +12,7 @@
  */
 
 import { newId, type FloorPiece, type FloorPlace, type FloorPlan, type FloorTable } from "./floor";
-import { MAX_LABEL_CHARS, MAX_PIECES, MAX_TABLE_CHARS, clampInside, freeSpot, nextTableName, piecesIn, roomKeyOf, roomRects, tablesIn, tidyName, type Rect } from "./floor-room";
+import { MAX_LABEL_CHARS, MAX_PIECES, MAX_TABLE_CHARS, ROOM_LENGTH, ROOM_WIDTH, clampInside, freeSpot, nextTableName, overlaps, piecesIn, roomKeyOf, roomRects, tablesIn, tidyName, type Rect } from "./floor-room";
 import { MAX_TABLES } from "./tables";
 
 export type Draft = { plan: FloorPlan; past: FloorPlan[] };
@@ -155,10 +155,129 @@ export type Arrow = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown";
 export const NUDGE = 5;
 export const NUDGE_FAR = 25;
 
-/** One step of an arrow key: 5 units, or 25 with Shift, staying in the room. */
-export function nudge(rect: Rect, arrow: Arrow, far: boolean): Rect {
+/** How far one press of an arrow key moves: 5 units, or 25 with Shift. `moveMany` keeps it in the room. */
+export function arrowStep(arrow: Arrow, far: boolean): { dx: number; dy: number } {
   const step = far ? NUDGE_FAR : NUDGE;
-  const dx = arrow === "ArrowLeft" ? -step : arrow === "ArrowRight" ? step : 0;
-  const dy = arrow === "ArrowUp" ? -step : arrow === "ArrowDown" ? step : 0;
-  return clampInside({ ...rect, x: rect.x + dx, y: rect.y + dy });
+  return { dx: arrow === "ArrowLeft" ? -step : arrow === "ArrowRight" ? step : 0, dy: arrow === "ArrowUp" ? -step : arrow === "ArrowDown" ? step : 0 };
+}
+
+/*
+ * Several at once (RK, 15 Dec 2026, DAN-156): the owner picks a few tables or
+ * pieces, by a box dragged on the floor or Shift and a click, then moves them
+ * together, lines them up or spaces them evenly. A group stays inside the room
+ * as a whole, so the pieces keep their places relative to each other.
+ */
+
+/** Where a table or piece stands now, or null when it is not on the plan. */
+export function rectIn(plan: FloorPlan, ref: PieceRef): Rect | null {
+  if (ref.kind === "table") {
+    const place = plan.tables.find((table) => table.id === ref.id)?.place;
+    return place ? rectOf(place) : null;
+  }
+  const piece = plan.pieces.find((entry) => entry.id === ref.id);
+  return piece ? rectOf(piece) : null;
+}
+
+/** The box between two corners, whichever way it was dragged. */
+export function boxOf(a: { x: number; y: number }, b: { x: number; y: number }): Rect {
+  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), length: Math.abs(a.y - b.y) };
+}
+
+/** What a box touches, in the order given. */
+export function pickedBy(box: Rect, items: { ref: PieceRef; rect: Rect }[]): PieceRef[] {
+  return items.filter((item) => overlaps(box, item.rect)).map((item) => item.ref);
+}
+
+/** The outline around a group. */
+export function boundsOf(rects: Rect[]): Rect {
+  const x = Math.min(...rects.map((rect) => rect.x));
+  const y = Math.min(...rects.map((rect) => rect.y));
+  const right = Math.max(...rects.map((rect) => rect.x + rect.width));
+  const bottom = Math.max(...rects.map((rect) => rect.y + rect.length));
+  return { x, y, width: right - x, length: bottom - y };
+}
+
+/** How far a group can go: whole units, the whole group still in the room. */
+export function shifted(rects: Rect[], dx: number, dy: number): { dx: number; dy: number } {
+  const bounds = boundsOf(rects);
+  const clamp = (step: number, from: number, size: number, room: number) => Math.min(Math.max(Math.round(step), -from), room - from - size);
+  return { dx: clamp(dx, bounds.x, bounds.width, ROOM_WIDTH), dy: clamp(dy, bounds.y, bounds.length, ROOM_LENGTH) };
+}
+
+/** Each picked one at its new place, in one change. */
+function placeMany(plan: FloorPlan, moves: { ref: PieceRef; rect: Rect }[]): FloorPlan {
+  return moves.reduce((next, move) => setRect(next, move.ref, move.rect), plan);
+}
+
+/** The picked ones that are on the plan, each with where it stands. */
+function standing(plan: FloorPlan, refs: PieceRef[]): { ref: PieceRef; rect: Rect }[] {
+  return refs.flatMap((ref) => {
+    const rect = rectIn(plan, ref);
+    return rect ? [{ ref, rect }] : [];
+  });
+}
+
+/** A group moved together; it stops at the room's edge as a whole. */
+export function moveMany(plan: FloorPlan, refs: PieceRef[], dx: number, dy: number): FloorPlan {
+  const group = standing(plan, refs);
+  if (group.length === 0) return plan;
+  const step = shifted(group.map((entry) => entry.rect), dx, dy);
+  return placeMany(plan, group.map(({ ref, rect }) => ({ ref, rect: { ...rect, x: rect.x + step.dx, y: rect.y + step.dy } })));
+}
+
+export type LineUp = "left" | "centre" | "right" | "top" | "middle" | "bottom";
+
+/** A group lined up with its own outline: Left takes each to the leftmost edge. */
+export function lineUp(plan: FloorPlan, refs: PieceRef[], side: LineUp): FloorPlan {
+  const group = standing(plan, refs);
+  if (group.length < 2) return plan;
+  const bounds = boundsOf(group.map((entry) => entry.rect));
+  const to = (rect: Rect): Rect => {
+    switch (side) {
+      case "left":
+        return { ...rect, x: bounds.x };
+      case "centre":
+        return { ...rect, x: Math.round(bounds.x + bounds.width / 2 - rect.width / 2) };
+      case "right":
+        return { ...rect, x: bounds.x + bounds.width - rect.width };
+      case "top":
+        return { ...rect, y: bounds.y };
+      case "middle":
+        return { ...rect, y: Math.round(bounds.y + bounds.length / 2 - rect.length / 2) };
+      case "bottom":
+        return { ...rect, y: bounds.y + bounds.length - rect.length };
+    }
+  };
+  return placeMany(plan, group.map(({ ref, rect }) => ({ ref, rect: to(rect) })));
+}
+
+/**
+ * Three or more spaced evenly across or down, in the order their middles
+ * stand: the first and the last stay, the others move so every gap is the
+ * same. When they are wider than the space, they overlap by the same amount.
+ */
+export function spaceOut(plan: FloorPlan, refs: PieceRef[], axis: "across" | "down"): FloorPlan {
+  const group = standing(plan, refs);
+  if (group.length < 3) return plan;
+  const start = (rect: Rect) => (axis === "across" ? rect.x : rect.y);
+  const size = (rect: Rect) => (axis === "across" ? rect.width : rect.length);
+  const ordered = [...group].sort((a, b) => start(a.rect) + size(a.rect) / 2 - (start(b.rect) + size(b.rect) / 2));
+  const first = ordered[0].rect;
+  const last = ordered[ordered.length - 1].rect;
+  const span = start(last) + size(last) - start(first);
+  const gap = (span - ordered.reduce((sum, entry) => sum + size(entry.rect), 0)) / (ordered.length - 1);
+  let at = start(first);
+  const moves = ordered.map(({ ref, rect }) => {
+    const here = Math.round(at);
+    at += size(rect) + gap;
+    return { ref, rect: axis === "across" ? { ...rect, x: here } : { ...rect, y: here } };
+  });
+  return placeMany(plan, moves);
+}
+
+/** A group taken off, except tables with open orders: how many of those stayed. */
+export function removeMany(plan: FloorPlan, refs: PieceRef[], busy: Set<string>): { plan: FloorPlan; kept: number } {
+  const kept = refs.filter((ref) => ref.kind === "table" && busy.has(ref.id)).length;
+  const next = refs.filter((ref) => !(ref.kind === "table" && busy.has(ref.id))).reduce(remove, plan);
+  return { plan: next, kept };
 }
