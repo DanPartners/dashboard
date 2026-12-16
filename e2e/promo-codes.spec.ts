@@ -27,7 +27,7 @@ async function picture(page: Page, name: string) {
 /** A customer's order on the ordering site with a code, to pay at the counter, as the site sends it. */
 async function codedOrder(request: APIRequestContext, shop: CloudShop, name: string, code: string, phone: string, lines = [{ number: 81, qty: 2 }]) {
   const placed = await request.post(`${cloud}/graphql?shop=${shop.address}`, {
-    headers: { origin: customerSite || "http://localhost:3001", "x-forwarded-for": caller() },
+    headers: { origin: customerSite || "http://localhost:3001", "do-connecting-ip": caller() },
     data: {
       query: "mutation($i: PlaceOrderInput!) { placeOrder(input: $i) { order { number totalPence promo { code amountPence } payment { method status free } } } }",
       variables: { i: { customerName: name, phone, lines, payWith: "at_shop", allergensConfirmed: true, promoCode: code } },

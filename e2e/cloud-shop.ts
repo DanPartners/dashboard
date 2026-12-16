@@ -49,11 +49,10 @@ export const demoSkip = "Needs a local Dan cloud, which seeds the demo shops as 
 
 /**
  * A made-up caller address for one call the cloud counts by address: joining,
- * signing in, a customer's order. The local cloud takes the caller's address
- * from x-forwarded-for (DAN_CLIENT_IP_HEADER's default), so a full run never
- * meets the limits meant for one person at one address. The live cloud reads
- * do-connecting-ip, which App Platform sets and a caller cannot (cloud
- * DEPLOY.md).
+ * signing in, a customer's order. The cloud takes the caller's address from
+ * do-connecting-ip (DAN_CLIENT_IP_HEADER's default, DAN-158), so a full run
+ * never meets the limits meant for one person at one address. On the live
+ * cloud App Platform sets that header and a caller cannot (cloud DEPLOY.md).
  */
 export function caller(): string {
   const part = () => crypto.randomInt(1, 255);
@@ -117,7 +116,7 @@ export function ensureTerms(): string {
 /** One call to the cloud's one GraphQL address: the cloud's own API, or a shop's with its owner's token. */
 export async function cloudGraphql<T>(request: APIRequestContext, query: string, variables: Record<string, unknown> = {}, token?: string): Promise<T> {
   const answer = await request.post(`${cloud}/graphql`, {
-    headers: { "x-forwarded-for": caller(), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: { "do-connecting-ip": caller(), ...(token ? { authorization: `Bearer ${token}` } : {}) },
     data: { query, variables },
   });
   const body = (await answer.json()) as { data?: T; errors?: { message: string }[] };
@@ -281,7 +280,7 @@ export async function customerOrder(
   order: { name: string; phone?: string; lines?: Line[]; notes?: string; fulfilment?: "collection" | "delivery"; street?: string; postcode?: string },
 ): Promise<number> {
   const placed = await request.post(`${cloud}/graphql?shop=${address}`, {
-    headers: { origin: customerSite || "http://localhost:3001", "x-forwarded-for": caller() },
+    headers: { origin: customerSite || "http://localhost:3001", "do-connecting-ip": caller() },
     data: {
       query: "mutation($i: PlaceOrderInput!) { placeOrder(input: $i) { order { number } } }",
       variables: {
@@ -517,7 +516,7 @@ export async function paidCardOrder(
 ) {
   const delivery = street ? { fulfilment: "delivery", address: street, postcode: postcode ?? "" } : {};
   const placed = await request.post(`${cloud}/graphql?shop=${shop.address}`, {
-    headers: { origin: customerSite, "x-forwarded-for": caller() },
+    headers: { origin: customerSite, "do-connecting-ip": caller() },
     data: {
       query: "mutation($i: PlaceOrderInput!) { placeOrder(input: $i) { order { totalPence clientSecret } } }",
       variables: { i: { customerName: name, phone: phone ?? "07700 900555", lines, payWith: "card", allergensConfirmed: true, ...(notes ? { notes } : {}), ...delivery } },

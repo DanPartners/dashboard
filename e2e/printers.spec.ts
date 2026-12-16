@@ -24,7 +24,7 @@ class StandIn {
   /** Asks for work, saying how it is ("200%20OK", as printers send it). */
   async poll(status = "200%20OK"): Promise<{ jobReady: boolean; jobToken?: string; mediaTypes?: string[] }> {
     const answer = await this.request.post(this.address, {
-      headers: { "x-forwarded-for": caller() },
+      headers: { "do-connecting-ip": caller() },
       data: { status: "23 6 0 0 0 0 0 0 0", printerMAC: "00:11:62:aa:bb:cc", statusCode: status, printingInProgress: false, clientAction: null },
     });
     expect(answer.status()).toBe(200);

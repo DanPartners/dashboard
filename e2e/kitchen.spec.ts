@@ -69,7 +69,7 @@ const pick = (page: Page, id: string) => page.locator(`[data-testid="kitchen-pic
 /** A customer's order on the ordering site, to pay at the shop: its number and the token of its page. */
 async function placeOrder(page: Page, shop: CloudShop, lines: { number: number; qty: number }[]) {
   const placed = await page.request.post(`${cloud}/graphql?shop=${shop.address}`, {
-    headers: { origin: customerSite, "x-forwarded-for": caller() },
+    headers: { origin: customerSite, "do-connecting-ip": caller() },
     data: {
       query: "mutation($i: PlaceOrderInput!) { placeOrder(input: $i) { token order { number } } }",
       variables: { i: { customerName: "Kai", phone: `07700 9${String(Date.now()).slice(-5)}`, lines, payWith: "at_shop", allergensConfirmed: true } },

@@ -90,7 +90,7 @@ test("a visitor marks a sample Paid in their tab; the cloud refuses a visitor's 
 
   // Changing the menu is the owner's: the cloud refuses it before it runs, whatever the screen shows.
   const refused = await page.request.post(`${cloud}/graphql`, {
-    headers: { "x-forwarded-for": caller(), authorization: `Bearer ${token}` },
+    headers: { "do-connecting-ip": caller(), authorization: `Bearer ${token}` },
     data: { query: 'mutation { updateItem(id: "takoyaki-1", patch: { soldOut: true }) { id } }' },
   });
   const answer = (await refused.json()) as { data?: unknown; errors?: { extensions?: { code?: string } }[] };
