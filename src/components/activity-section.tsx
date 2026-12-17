@@ -116,6 +116,9 @@ const ACTIONS: Record<string, CopyKey> = {
   promo_code_changed: "actPromoChanged",
   promo_code_paused: "actPromoPaused",
   promo_code_resumed: "actPromoResumed",
+  timed_menu_added: "actTimedMenuAdded",
+  timed_menu_changed: "actTimedMenuChanged",
+  timed_menu_removed: "actTimedMenuRemoved",
 };
 
 /**

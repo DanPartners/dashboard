@@ -10,6 +10,8 @@
  * menu languages (DAN-137) in Menu, Languages. The assistant (DAN-140,
  * DAN-144) is locked on Basic at its chat button, in Settings, AI assistant,
  * and where Menu, Import a menu reads with AI.
+ * Menus by time of day (DAN-166) are locked on Basic in Menu, Menus by time
+ * of day; a cloud from before them does not offer the tool.
  */
 
 export type Plan = "BASIC" | "PRO";
@@ -30,6 +32,7 @@ export const PRO_FEATURES = [
   "TABLE_CALLS",
   "KITCHEN_SCREENS",
   "MENU_LANGUAGES",
+  "TIMED_MENUS",
 ] as const;
 export type ProFeature = (typeof PRO_FEATURES)[number];
 

@@ -46,6 +46,7 @@ import { demoSignIn, type CloudSession } from "./cloud";
 import { demoInLink, isVisitor } from "./visitor";
 import { ensureSamples, getSamples, getServerSamples, isSample, moveSample, paySample, subscribeSamples, updateSample, writeSamples } from "./samples";
 import { tellBookings } from "./bookings";
+import { tellTimedMenus } from "./timed-menus";
 import { tellFloorPlan } from "./floor";
 import { tellKitchen } from "./kitchen";
 import { tellPrinting } from "./printers";
@@ -363,6 +364,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           }
           seen.add(order.id);
         } else if (what === "menu") {
+          // The menus by time of day are told with the menu (DAN-166): what is served is read again.
+          tellTimedMenus();
           void client.getMenu().then((menu) => setRemote((current) => (current ? { ...current, ...menu } : current))).catch(() => undefined);
           // Add-ons are told with the menu: every tablet follows the owner's change at once.
           void client
@@ -407,6 +410,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         } else {
           tellFloorPlan();
           tellBookings();
+          tellTimedMenus();
           void refreshRemote().catch(() => undefined);
         }
       },

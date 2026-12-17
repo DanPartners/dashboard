@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Image as ImageIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, Clock, Image as ImageIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { countDrafts, publishPatch, withCount } from "@/lib/drafts";
 import { isDanError } from "@/lib/errors";
@@ -23,6 +23,9 @@ import { featureState } from "@/lib/plans";
 import { leftOf, readRemaining } from "@/lib/stock";
 import { LockIcon, usePlan } from "./pro-feature";
 import { PromoCodesSection } from "./promo-codes-section";
+import { menusFor, nextText, type TimedMenus } from "@/lib/timed-menus";
+import { timedMenusBuilt, useTimedMenus } from "@/lib/use-timed-menus";
+import { TimedMenusDialog } from "./timed-menus-dialog";
 import { ReadOnly, useVisitor, VisitorNote } from "./visitor-view";
 
 export function MenuBoard() {
@@ -62,6 +65,12 @@ export function MenuBoard() {
     setLanguages(true);
   };
   const languagesLocked = featureState(plan, "MENU_LANGUAGES") !== "open";
+  // Menus by time of day (DAN-166): Dan Pro's. On Basic the tool opens locked; a cloud from before them has no tool.
+  const timed = useTimedMenus(plan);
+  const [timing, setTiming] = useState(false);
+  const timedOffered = timedMenusBuilt(plan);
+  // In use: what is not served now is marked, for the owner and a demo's visitor alike.
+  const serving = timed.menus?.on ? timed.menus : null;
   // The chosen category, or the first one if it has gone.
   const active = categories.some((category) => category.id === categoryId) ? categoryId : categories[0]?.id;
   const drafts = countDrafts(items);
@@ -90,6 +99,12 @@ export function MenuBoard() {
           <Button type="button" variant="line" onClick={() => setArranging(true)}>
             {categories.length > 0 ? t("menuEditCategories") : t("menuAddCategory")}
           </Button>
+          {timedOffered ? (
+            <Button type="button" variant="line" onClick={() => setTiming(true)} data-testid="timed-menus-open">
+              {timed.state !== "open" ? <LockIcon /> : null}
+              {t("timedTitle")}
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="line"
@@ -119,6 +134,7 @@ export function MenuBoard() {
           }}
         />
       )}
+      {visitor || !timedOffered ? null : <TimedMenusDialog open={timing} onClose={() => setTiming(false)} menus={timed.menus} state={timed.state} onChange={timed.set} />}
       {visitor ? null : (
         <MenuImportDialog
           open={importing}
@@ -147,6 +163,12 @@ export function MenuBoard() {
           </Button>
         </div>
       ) : null}
+      {serving?.nothing ? (
+        <p className="mb-4 max-w-form notice type-hint text-accent-ink" role="status" data-testid="timed-nothing">
+          {t("timedNothing")}
+          {serving.next ? ` ${nextText(serving.next, t, locale)}` : ""}
+        </p>
+      ) : null}
       {categories.length === 0 ? (
         <div className="border-y border-rule py-10 text-center" data-testid="menu-empty">
           <p className="type-section">{t("menuEmptyTitle")}</p>
@@ -160,9 +182,16 @@ export function MenuBoard() {
               <Toggle key={category.id} pressed={category.id === active} className="shrink-0" onClick={() => setCategoryId(category.id)}>
                 <span>{primaryName(category.nameEn, category.nameZh, locale)}</span>
                 <span className="ml-2 font-zh text-sm">{secondaryName(category.nameEn, category.nameZh, locale)}</span>
+                {serving?.notServed.includes(category.id) ? (
+                  <>
+                    <Clock aria-hidden className="ml-2 inline-block size-4 align-[-0.15em] text-ink-soft" data-testid="category-not-served" />
+                    <span className="sr-only">{t("timedNotNow")}</span>
+                  </>
+                ) : null}
               </Toggle>
             ))}
           </div>
+          {serving && active ? <CategoryServed categoryId={active} serving={serving} /> : null}
           {visible.length === 0 ? (
             <p className="border-y border-rule py-8 text-center text-ink-soft" data-testid="category-empty">
               {t("menuCategoryEmpty")}
@@ -290,6 +319,23 @@ export function MenuBoard() {
         <PromoCodesSection />
       </ReadOnly>
     </div>
+  );
+}
+
+/** When the chosen category is served (DAN-166): the menus it is on, or all day; and whether guests can order it now. */
+function CategoryServed({ categoryId, serving }: { categoryId: string; serving: TimedMenus }) {
+  const { t, locale } = useI18n();
+  const on = menusFor(categoryId, serving.menus);
+  const notNow = serving.notServed.includes(categoryId);
+  return (
+    <p className="-mt-2 mb-4 flex flex-wrap items-center gap-2 type-hint text-ink-soft" data-testid="category-served" data-served={!notNow}>
+      <span>{on.length > 0 ? t("timedMenusOf").replace("{menus}", on.map((menu) => primaryName(menu.nameEn, menu.nameZh, locale)).join(" · ")) : t("timedAllDay")}</span>
+      {notNow ? (
+        <Pill tone="accent" data-testid="category-not-now">
+          {t("timedNotNow")}
+        </Pill>
+      ) : null}
+    </p>
   );
 }
 
