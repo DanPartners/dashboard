@@ -66,7 +66,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-async function openShop(page: Page, options: { plan: FixturePlan; preset: "saved" | "empty" }) {
+async function openShop(page: Page, options: { plan: FixturePlan; preset: "saved" | "empty"; chat?: boolean }) {
   plan = options.plan;
   await page.addInitScript(
     (value) => {
@@ -80,7 +80,8 @@ async function openShop(page: Page, options: { plan: FixturePlan; preset: "saved
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/shop/orders");
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible({ timeout: 45_000 });
-  await expect(page.getByTestId("ai-open")).toBeVisible();
+  // The button shows only on Dan Pro with the shop's own key saved (DAN-164).
+  if (options.chat ?? true) await expect(page.getByTestId("ai-open")).toBeVisible();
 }
 
 async function shot(page: Page, name: string, fullPage = false) {
@@ -162,33 +163,48 @@ test("chat with a key, and an imported draft to review", async ({ page }) => {
   await expect(held.getByTestId("ai-confirm")).toHaveCount(0);
 });
 
-test("chat with no key, on a phone and a desktop", async ({ page }) => {
+test("no chat button without the shop's own key: saving one shows it, removing it hides it (DAN-164)", async ({ page }) => {
   test.setTimeout(90_000);
-  await openShop(page, { plan: "PRO", preset: "empty" });
+  await openShop(page, { plan: "PRO", preset: "empty", chat: false });
+  await page.goto("/shop/settings/ai");
+  await expect(page.getByTestId("ai-key-form")).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByTestId("ai-open")).toHaveCount(0);
+  await page.getByTestId("ai-provider").selectOption("openai");
+  await page.getByTestId("ai-key").fill("sk-test-key-0000wxyz");
+  await page.getByTestId("ai-model").fill("model-from-your-provider");
+  await page.getByTestId("ai-save").click();
+  await expect(page.getByTestId("ai-key-last4")).toHaveText("Key ending wxyz");
+  // Saved: the button is there at once, with no reload, and the chat is ready.
+  await expect(page.getByTestId("ai-open")).toBeVisible();
   await page.getByTestId("ai-open").click();
-  await expect(page.getByTestId("ai-nokey")).toBeVisible();
-  await expect(page.getByTestId("ai-settings-link")).toHaveAttribute("href", "/shop/settings/ai");
-  await expect(page.getByTestId("ai-panel")).not.toContainText("£");
-  await shot(page, "ai-chat-no-key-desktop");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await shot(page, "ai-chat-no-key-mobile");
+  await expect(page.getByTestId("ai-transcript")).toBeVisible();
+  await expect(page.getByTestId("ai-nokey")).toHaveCount(0);
+  await page.getByTestId("ai-close").click();
+  // Removed: the button goes at once.
+  await page.getByTestId("ai-remove").click();
+  await expect(page.getByTestId("ai-key-last4")).toHaveCount(0);
+  await expect(page.getByTestId("ai-open")).toHaveCount(0);
+  // And stays away on another page.
+  await page.goto("/shop/orders");
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByTestId("ai-open")).toHaveCount(0);
 });
 
-test("chat on Dan Basic offers Pro, with no price", async ({ page }) => {
+test("no chat button on Dan Basic, even with a key saved (DAN-164)", async ({ page }) => {
   test.setTimeout(90_000);
-  await openShop(page, { plan: "BASIC", preset: "saved" });
-  await page.getByTestId("ai-open").click();
-  await expect(page.getByTestId("ai-pro")).toBeVisible();
-  await expect(page.getByTestId("ai-pro-link")).toHaveAttribute("href", "/shop/settings/account");
-  await expect(page.getByTestId("ai-panel")).not.toContainText("£");
-  await shot(page, "ai-chat-basic-desktop");
+  await openShop(page, { plan: "BASIC", preset: "saved", chat: false });
+  // The plan is known once Settings, AI assistant offers Pro.
+  await page.goto("/shop/settings/ai");
+  await expect(page.getByTestId("ai-pro")).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByTestId("ai-open")).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
-  await shot(page, "ai-chat-basic-mobile");
+  await expect(page.getByTestId("ai-open")).toHaveCount(0);
 });
 
 test("settings: the model is the owner's to type, and Google warns about its free tier", async ({ page }) => {
   test.setTimeout(90_000);
-  await openShop(page, { plan: "PRO", preset: "empty" });
+  // No key yet, so no chat button (DAN-164).
+  await openShop(page, { plan: "PRO", preset: "empty", chat: false });
   await page.goto("/shop/settings/ai");
   await expect(page.getByTestId("ai-key-form")).toBeVisible();
   // Dan names no model: the field starts empty, and saving without one is refused.

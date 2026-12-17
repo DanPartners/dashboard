@@ -8,10 +8,12 @@ import {
   attachmentAllowed,
   attachmentType,
   cancelAiChange,
+  chatButtonShown,
   confirmAiChange,
   IMPORT_TOOL,
   MAX_ATTACHMENT_BYTES,
   needsSetup,
+  onAiSettings,
   probeAi,
   readAiSettings,
   streamChat,
@@ -74,7 +76,7 @@ export function useAiMode(): "pending" | AiMode {
   return mode;
 }
 
-/** The chat button on every dashboard page, and the panel it opens. */
+/** The chat button on every dashboard page, on Dan Pro with the shop's own key saved (DAN-164), and the panel it opens. */
 export function AiAssistant() {
   const mode = useAiMode();
   const shop = useShop();
@@ -115,7 +117,6 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === pathname;
   const [settings, setSettings] = useState<AiSettings | null>(null);
-  const [settingsError, setSettingsError] = useState<string | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -131,23 +132,33 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
 
   useEffect(() => () => stopRef.current?.(), []);
 
+  // On Dan Pro, whether the shop's own key is saved decides the button (RK, 17 Dec 2026, DAN-164).
+  // Read once; a read that failed is tried again on the next page. Basic asks nothing.
+  const known = settings !== null;
   useEffect(() => {
-    if (!open || !pro) return;
+    if (!pro || known) return;
     let current = true;
     readAiSettings(cloudUrl, token)
       .then((next) => {
         if (!current) return;
         setSettings(next);
         setNeedKey(!next.configured);
-        setSettingsError(null);
       })
-      .catch((error: unknown) => {
-        if (current) setSettingsError(error instanceof DanError ? error.code : "invalid");
-      });
+      .catch(() => undefined);
     return () => {
       current = false;
     };
-  }, [open, pro, cloudUrl, token]);
+  }, [pro, known, cloudUrl, token, pathname]);
+
+  // Saved or removed in Settings, AI assistant: the button shows or goes at once.
+  useEffect(
+    () =>
+      onAiSettings((next) => {
+        setSettings(next);
+        setNeedKey(!next.configured);
+      }),
+    [],
+  );
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
@@ -274,6 +285,8 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
   };
 
   const configured = settings?.configured === true && !needKey;
+  // No Pro, no button and no panel. A key removed while the panel is open leaves the panel to say so.
+  if (!pro || (!open && !chatButtonShown(pro, settings))) return null;
   const bottom = till
     ? "bottom-[var(--float-bottom)] md:bottom-40"
     : "bottom-[var(--float-bottom)] md:bottom-6";
@@ -311,22 +324,7 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
               <X className="size-5" aria-hidden />
             </IconButton>
           </header>
-          {!pro ? (
-            <Gate
-              testId="ai-pro"
-              title={t("aiProTitle")}
-              body={t("aiProBody")}
-              href={settingsRoute("account")}
-              action={t("aiProAction")}
-              linkTestId="ai-pro-link"
-            />
-          ) : settingsError ? (
-            <p className="px-4 py-6 text-accent-ink" role="alert">
-              {messageForError(settingsError, t)}
-            </p>
-          ) : settings == null ? (
-            <p className="px-4 py-6 text-ink-soft">{t("aiChecking")}</p>
-          ) : !configured ? (
+          {!configured ? (
             <Gate
               testId="ai-nokey"
               title={t("aiNoKeyTitle")}

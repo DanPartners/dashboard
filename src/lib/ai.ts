@@ -340,6 +340,32 @@ export async function readAiSettings(base: string, token: string, fetchImpl: typ
   return readSettings(data.aiSettings);
 }
 
+/**
+ * The chat button shows only on Dan Pro with the shop's own key saved
+ * (RK, 17 Dec 2026, DAN-164). Settings not read yet: no button.
+ */
+export function chatButtonShown(pro: boolean, settings: AiSettings | null): boolean {
+  return pro && settings?.configured === true;
+}
+
+const listeners = new Set<(settings: AiSettings) => void>();
+
+/**
+ * Told when the shop's own key is saved or removed, so the chat button shows
+ * or hides at once (DAN-164). Returns the way to stop listening.
+ */
+export function onAiSettings(listener: (settings: AiSettings) => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function announce(settings: AiSettings): AiSettings {
+  for (const listener of [...listeners]) listener({ ...settings });
+  return settings;
+}
+
 export type KeyInput = { provider: AiProviderId; apiKey: string; model: string };
 
 /** Saves the key with its model. Both are required: Dan has no default model. */
@@ -349,20 +375,20 @@ export async function saveAiKey(base: string, token: string, input: KeyInput, fe
   if (aiMockOn()) {
     const next = readSettings({ provider: input.provider, model, last4: keyLast4(apiKey), configured: apiKey.length > 0 && model.length > 0 });
     browserMemory().settings = next;
-    return { ...next };
+    return announce({ ...next });
   }
   const data = await graphql<{ setAiKey: unknown }>(base, SET_KEY, { provider: input.provider, apiKey, model }, { token, fetchImpl });
-  return readSettings(data.setAiKey);
+  return announce(readSettings(data.setAiKey));
 }
 
 export async function clearAiKey(base: string, token: string, fetchImpl: typeof fetch = fetch): Promise<AiSettings> {
   const empty = readSettings({});
   if (aiMockOn()) {
     browserMemory().settings = empty;
-    return { ...empty };
+    return announce({ ...empty });
   }
   await graphql<{ clearAiKey: unknown }>(base, CLEAR_KEY, {}, { token, fetchImpl });
-  return empty;
+  return announce(empty);
 }
 
 /**

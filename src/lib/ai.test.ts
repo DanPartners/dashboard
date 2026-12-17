@@ -4,6 +4,8 @@ import {
   attachmentAllowed,
   attachmentType,
   cancelAiChange,
+  chatButtonShown,
+  clearAiKey,
   confirmAiChange,
   createAiMemory,
   IMPORT_TOOL,
@@ -14,6 +16,7 @@ import {
   mcpShopUrl,
   missingPrice,
   needsSetup,
+  onAiSettings,
   plannedReply,
   probeAi,
   readImport,
@@ -84,6 +87,39 @@ describe("the assistant's address and key", () => {
     expect(cloud.sent[0]?.variables).toEqual({ provider: "openai", apiKey: "typed-key-0000", model: "m" });
     await testAiKey("https://cloud.test", "token", null, cloud.fetchImpl);
     expect(cloud.sent[1]?.variables).toEqual({});
+  });
+
+  it("shows the chat button only on Dan Pro with the shop's own key saved (DAN-164)", () => {
+    const saved = readSettings({ provider: "openai", model: "a-model", last4: "WXYZ", configured: true });
+    const none = readSettings({});
+    expect(chatButtonShown(true, saved)).toBe(true);
+    expect(chatButtonShown(true, none)).toBe(false);
+    expect(chatButtonShown(false, saved)).toBe(false);
+    // Not read yet: no button until the settings say there is a key.
+    expect(chatButtonShown(true, null)).toBe(false);
+  });
+
+  it("tells the chat button when the key is saved or removed (DAN-164)", async () => {
+    const heard: boolean[] = [];
+    const stop = onAiSettings((settings) => heard.push(settings.configured));
+    const saving = cloudAnswering({ setAiKey: { provider: "openai", model: "a-model", last4: "WXYZ", configured: true } });
+    await saveAiKey("https://cloud.test", "token", { provider: "openai", apiKey: "key-WXYZ", model: "a-model" }, saving.fetchImpl);
+    const clearing = cloudAnswering({ clearAiKey: true });
+    await clearAiKey("https://cloud.test", "token", clearing.fetchImpl);
+    expect(heard).toEqual([true, false]);
+    // Stopped listening: nothing more is heard.
+    stop();
+    await clearAiKey("https://cloud.test", "token", clearing.fetchImpl);
+    expect(heard).toEqual([true, false]);
+  });
+
+  it("tells nobody when the cloud refuses the key (DAN-164)", async () => {
+    const heard: boolean[] = [];
+    const stop = onAiSettings((settings) => heard.push(settings.configured));
+    const refusing = vi.fn(async () => new Response(JSON.stringify({ errors: [{ message: "no", extensions: { code: "invalid" } }] }), { status: 200, headers: { "content-type": "application/json" } }));
+    await expect(saveAiKey("https://cloud.test", "token", { provider: "openai", apiKey: "key-WXYZ", model: "a-model" }, refusing)).rejects.toBeTruthy();
+    expect(heard).toEqual([]);
+    stop();
   });
 
   it("knows the chat needs setup for a missing key or model", () => {
