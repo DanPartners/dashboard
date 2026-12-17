@@ -126,7 +126,9 @@ test("the owner finds every setting under Settings, a page per section", async (
   // Account (DAN-161): the password, Dan Plan (Dan charges nothing else) and Sign out, which the menu no longer has.
   await openSettings(page, "account");
   const account = page.getByTestId("account").filter({ visible: true });
-  await expect(account.locator("h2")).toHaveText([/^Password密碼/, /^Dan PlanDan 計劃/, /^Sign out登出/]);
+  // The three sections' own titles: Dan Plan's deal and terms headings arrive later from the cloud.
+  await expect(account.locator(":scope > section > h2")).toHaveText([/^Password密碼/, /^Dan PlanDan 計劃/, /^Sign out登出/]);
+  await expect(account.getByTestId("deal")).toBeVisible();
   await expect(account.getByTestId("account-password-form")).toBeVisible();
   await expect(account.getByTestId("nothing-else")).toHaveText("Dan charges nothing else today.");
   await expect(account.getByTestId("sign-out")).toHaveText("Sign out");
