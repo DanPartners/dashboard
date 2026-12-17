@@ -36,9 +36,9 @@ describe("the shop's own address (DAN-121)", () => {
 });
 
 describe("the assistant (DAN-140, DAN-144)", () => {
-  it("is one of Dan Pro's fourteen features, by the cloud's name", () => {
+  it("is one of Dan Pro's fifteen features, by the cloud's name", () => {
     expect(PRO_FEATURES).toContain("SHOP_ASSISTANT");
-    expect(PRO_FEATURES).toHaveLength(14);
+    expect(PRO_FEATURES).toHaveLength(15);
   });
 
   it("is open on Dan Pro and locked on Basic", () => {
@@ -51,5 +51,23 @@ describe("the assistant (DAN-140, DAN-144)", () => {
   it("follows the feature, not the plan's name: switched off for one Pro shop, it is locked there", () => {
     const off = readPlan({ plan: "PRO", features: [{ feature: "SHOP_ASSISTANT", unlocked: false, built: true }] });
     expect(featureState(off, "SHOP_ASSISTANT")).toBe("locked");
+  });
+});
+
+describe("menus by time of day (DAN-166)", () => {
+  it("is one of Dan Pro's features, by the cloud's name", () => {
+    expect(PRO_FEATURES).toContain("TIMED_MENUS");
+  });
+
+  it("is open on Dan Pro and locked on Basic", () => {
+    const pro = readPlan({ plan: "PRO", features: [{ feature: "TIMED_MENUS", unlocked: true, built: true }] });
+    expect(featureState(pro, "TIMED_MENUS")).toBe("open");
+    const basic = readPlan({ plan: "BASIC", features: [{ feature: "TIMED_MENUS", unlocked: false, built: true }] });
+    expect(featureState(basic, "TIMED_MENUS")).toBe("locked");
+  });
+
+  it("is not built on a cloud from before it, which says nothing of it", () => {
+    const before = readPlan({ plan: "PRO", features: [{ feature: "STOCK_COUNTS", unlocked: true, built: true }] });
+    expect(before.features.find((entry) => entry.feature === "TIMED_MENUS")).toEqual({ feature: "TIMED_MENUS", unlocked: false, built: false });
   });
 });

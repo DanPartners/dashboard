@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Minus, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, Clock, Minus, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -16,6 +16,7 @@ import { lineTotal, offered } from "@/lib/pricing";
 import { useShop } from "@/lib/shop-context";
 import { stepAfter, stepBefore, stepPlace, useSteps } from "@/lib/steps";
 import { useDock } from "@/lib/use-dock";
+import { useTimedMenus } from "@/lib/use-timed-menus";
 import { useWide } from "@/lib/use-wide";
 import { lineDetails } from "@/lib/ticket";
 import type { MenuItem, OrderPayment } from "@/lib/types";
@@ -595,6 +596,12 @@ function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { 
   const [search, setSearch] = useState("");
   const shown = useMemo(() => dishesFor(items, categories, categoryId, search), [items, categories, categoryId, search]);
   const searching = search.trim() !== "";
+  // Menus by time of day (DAN-166): what guests cannot order now is marked. Staff are not held to the hours, so it can still be added.
+  const timed = useTimedMenus(usePlan()).menus;
+  const notServed = useMemo(() => new Set(timed?.on ? timed.notServed : []), [timed]);
+  // With one category chosen, a line above its items says so; among everything, each item does.
+  const chosenNotServed = !searching && categoryId !== null && notServed.has(categoryId);
+  const notNow = (item: MenuItem) => !chosenNotServed && notServed.has(item.categoryId);
 
   return (
     <section className="min-w-0" data-testid="menu-picker" data-shape={grid ? "grid" : "list"}>
@@ -625,9 +632,16 @@ function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { 
               }}
               name={primaryName(category.nameEn, category.nameZh, locale)}
               gloss={secondaryName(category.nameEn, category.nameZh, locale)}
+              notNow={notServed.has(category.id) ? t("timedNotNow") : null}
             />
           ))}
         </div>
+      ) : null}
+      {chosenNotServed ? (
+        <p className="mt-3 flex items-center gap-2 type-hint text-ink-soft" role="status" data-testid="menu-picker-not-served">
+          <Clock aria-hidden className="size-4 shrink-0" />
+          {t("timedNotNowStaff")}
+        </p>
       ) : null}
       {items.length === 0 ? <p className="mt-4 text-ink-soft">{t("createNoItems")}</p> : shown.length === 0 ? <p className="mt-4 text-ink-soft">{t("createNoDishes")}</p> : null}
       {grid ? (
@@ -635,7 +649,7 @@ function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { 
         <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2" data-testid="menu-picker-tiles">
           {shown.map((item) => (
             <li key={item.id} className="flex">
-              <DishTile item={item} inSlip={lines.filter((line) => line.number === item.number).reduce((sum, line) => sum + line.qty, 0)} onPick={onPick} left={leftOf(item, counting)} />
+              <DishTile item={item} inSlip={lines.filter((line) => line.number === item.number).reduce((sum, line) => sum + line.qty, 0)} onPick={onPick} left={leftOf(item, counting)} notNow={notNow(item)} />
             </li>
           ))}
         </ul>
@@ -664,6 +678,11 @@ function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { 
                     ×{inSlip}
                   </span>
                 ) : null}
+                {notNow(item) ? (
+                  <span className="shrink-0 type-hint text-ink-soft" data-testid="dish-not-served">
+                    {t("timedNotNow")}
+                  </span>
+                ) : null}
                 {!item.soldOut && leftOf(item, counting) !== null ? (
                   <span className="shrink-0 type-hint text-ink-soft" data-testid="dish-left">
                     {t("menuLeft").replace("{count}", String(leftOf(item, counting)))}
@@ -685,7 +704,7 @@ function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { 
  * languages, its price, its photo when it has one, and how many are on the
  * order. A tap adds one.
  */
-function DishTile({ item, inSlip, onPick, left }: { item: MenuItem; inSlip: number; onPick: (item: MenuItem) => void; left: number | null }) {
+function DishTile({ item, inSlip, onPick, left, notNow = false }: { item: MenuItem; inSlip: number; onPick: (item: MenuItem) => void; left: number | null; notNow?: boolean }) {
   const { t, locale } = useI18n();
   return (
     <button
@@ -707,6 +726,11 @@ function DishTile({ item, inSlip, onPick, left }: { item: MenuItem; inSlip: numb
       </span>
       <span className="line-clamp-2 leading-tight">{primaryName(item.nameEn, item.nameZh, locale)}</span>
       <span className="line-clamp-1 font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
+      {notNow ? (
+        <span className="type-hint text-ink-soft" data-testid="tile-not-served">
+          {t("timedNotNow")}
+        </span>
+      ) : null}
       <span className="mt-auto flex items-baseline justify-between gap-2 pt-1">
         <span className="font-display">{item.soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
         {!item.soldOut && left !== null ? (
@@ -724,11 +748,18 @@ function DishTile({ item, inSlip, onPick, left }: { item: MenuItem; inSlip: numb
   );
 }
 
-function CategoryChip({ pressed, onClick, name, gloss }: { pressed: boolean; onClick: () => void; name: string; gloss: string }) {
+/** A category to pick from. `notNow` is said when guests cannot order it now (DAN-166): staff still can. */
+function CategoryChip({ pressed, onClick, name, gloss, notNow = null }: { pressed: boolean; onClick: () => void; name: string; gloss: string; notNow?: string | null }) {
   return (
-    <Toggle pressed={pressed} onClick={onClick} className="shrink-0">
+    <Toggle pressed={pressed} onClick={onClick} className="shrink-0" data-not-served={notNow ? true : undefined}>
       {name}
       {gloss ? <span className="ml-1.5 font-zh text-sm">{gloss}</span> : null}
+      {notNow ? (
+        <>
+          <Clock aria-hidden className="ml-1.5 inline-block size-4 align-[-0.15em] text-ink-soft" />
+          <span className="sr-only">{notNow}</span>
+        </>
+      ) : null}
     </Toggle>
   );
 }

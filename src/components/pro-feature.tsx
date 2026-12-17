@@ -31,6 +31,7 @@ const WORDS: Record<ProFeature, { title: CopyKey; body: CopyKey }> = {
   TABLE_CALLS: { title: "proTableCalls", body: "proTableCallsBody" },
   KITCHEN_SCREENS: { title: "proKitchenScreens", body: "proKitchenScreensBody" },
   MENU_LANGUAGES: { title: "proMenuLanguages", body: "proMenuLanguagesBody" },
+  TIMED_MENUS: { title: "proTimedMenus", body: "proTimedMenusBody" },
 };
 
 /** The last plan read, per sign-in, so a page does not flash its locks each time it opens. */
