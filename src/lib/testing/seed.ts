@@ -5,7 +5,6 @@
  */
 import type { AskWhen, ConstraintGroup } from "../constraints";
 import type { OrderEdit } from "../order-edit";
-import type { Board } from "../board";
 import type { Opening, OrderingSetup } from "../ordering";
 import type {
   ActivityEntry,
@@ -629,8 +628,6 @@ export type DemoState = {
   opening?: Opening;
   /** Whether customers see the estimated wait (DAN-58). Kept in this browser; off when missing. */
   showWait?: boolean;
-  /** The demo shop's board columns. Kept in this browser; the four defaults when missing. */
-  board?: Board;
   /** The record of the owner's changes to orders. Kept in this browser. */
   orderEdits?: OrderEdit[];
   /** The demo shop's add-ons. Kept in this browser; none when missing. */

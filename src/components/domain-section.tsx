@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { getAddresses, followMainAddress, isValidMain, mainAfterSubdomain, mainChoices, saveAddresses, type ShopAddresses } from "@/lib/domain";
+import { getAddresses, followMainAddress, isValidMain, mainAfterSubdomain, mainChoices, ownAddressUnlocked, saveAddresses, type ShopAddresses } from "@/lib/domain";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { getSnapshot, writePersisted } from "@/lib/storage";
+import { OwnDomains } from "./own-domains";
+import { LockIcon } from "./pro-feature";
 import { Button, Switch } from "./ui";
 
 /** Makes the signed-in session (and the Tables page's address) follow the cloud's main address. */
@@ -14,9 +16,11 @@ function adoptMain(addresses: ShopAddresses) {
 }
 
 /**
- * Settings, Domain (with the Dan cloud): the shop's always-on
- * address, the free subdomain, the shop's own domains (Dan adds those), and
- * which address is the main one. QR codes and links use the main address.
+ * Settings, Domain (with the Dan cloud): the shop's always-on address, its
+ * own <shop>.dan.partners, which address is the main one, and the shop's own
+ * domains, which the owner adds and Dan connects (DAN-123). QR codes and links use the main address.
+ * Own addresses are part of Dan Pro (RK, 3 Dec 2026, DAN-121): on Basic only
+ * the always-on address shows, with the rest locked and nothing to save.
  */
 export function DomainSettings() {
   const { t } = useI18n();
@@ -90,6 +94,7 @@ export function DomainSettings() {
   }
 
   const choices = mainChoices(addresses, subdomain);
+  const unlocked = ownAddressUnlocked(addresses);
 
   function toggleSubdomain() {
     if (!addresses) return;
@@ -112,6 +117,17 @@ export function DomainSettings() {
     copyTimer.current = setTimeout(() => setCopied(null), 3000);
   }
 
+  /**
+   * After the owner adds, checks or removes an own domain: the cloud's
+   * addresses, keeping what the owner changed but has not saved. A main
+   * address that is no longer there (a removed domain) is the cloud's again.
+   */
+  function ownDomainsChanged(next: ShopAddresses) {
+    setAddresses(next);
+    setMain((current) => (isValidMain(current, mainChoices(next, subdomain)) ? current : isValidMain(next.main, mainChoices(next, subdomain)) ? next.main : "order"));
+    adoptMain(next);
+  }
+
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (!cloudUrl || !cloudToken || !addresses) return;
@@ -132,28 +148,60 @@ export function DomainSettings() {
     }
   }
 
+  const always = (
+    <section aria-labelledby="domain-always" className="space-y-2">
+      <h2 id="domain-always" className="type-section">
+        {t("domainAlwaysTitle")}
+      </h2>
+      <div className="flex flex-wrap items-center gap-3">
+        <code className="min-w-0 break-all text-lg" data-testid="domain-path">
+          {addresses.pathAddress}
+        </code>
+        <Button type="button" variant="line" onClick={() => void copyPath()} disabled={busy} data-testid="domain-copy">
+          {t("domainCopy")}
+        </Button>
+        {copied ? (
+          <span className="type-hint text-ink-soft" role="status" data-testid="domain-copied">
+            {copied === "yes" ? t("domainCopied") : t("domainCopyFailed")}
+          </span>
+        ) : null}
+      </div>
+    </section>
+  );
+
+  if (!unlocked) {
+    // Dan Basic: the always-on address, and the shop's own address locked. QR codes and links use the always-on one.
+    const kept = addresses.subdomain || addresses.domains.length > 0;
+    return (
+      <div className="max-w-read space-y-section" data-testid="domain-settings" data-unlocked="false">
+        <p className="max-w-form text-ink-soft">{t("domainLede")}</p>
+        {always}
+        <section aria-labelledby="domain-pro-title" className="space-y-2 rounded-panel border border-dashed border-rule bg-paper-raised p-4" data-testid="domain-pro" data-state="locked">
+          <h2 id="domain-pro-title" className="flex items-center gap-2 type-sub">
+            <LockIcon className="text-ink-soft" />
+            {t("proOwnAddress")}
+            <span className="sr-only">{t("proLocked")}</span>
+          </h2>
+          <p className="type-hint text-ink-soft">{t("proOwnAddressBody").replace("{address}", addresses.subdomainAddress)}</p>
+          <p className="type-hint" data-testid="domain-pro-note">
+            {t("domainProNote")}
+          </p>
+          {kept ? (
+            <p className="type-hint text-ink-soft" data-testid="domain-pro-kept">
+              {t("domainProKept")}
+            </p>
+          ) : null}
+        </section>
+      </div>
+    );
+  }
+
   return (
-    <form onSubmit={save} className="max-w-read space-y-section" data-testid="domain-settings" aria-busy={busy}>
+    <div className="max-w-read space-y-section" data-testid="domain-settings" data-unlocked="true">
+    <form onSubmit={save} className="space-y-section" aria-busy={busy}>
       <p className="max-w-form text-ink-soft">{t("domainLede")}</p>
 
-      <section aria-labelledby="domain-always" className="space-y-2">
-        <h2 id="domain-always" className="type-section">
-          {t("domainAlwaysTitle")}
-        </h2>
-        <div className="flex flex-wrap items-center gap-3">
-          <code className="min-w-0 break-all text-lg" data-testid="domain-path">
-            {addresses.pathAddress}
-          </code>
-          <Button type="button" variant="line" onClick={() => void copyPath()} disabled={busy} data-testid="domain-copy">
-            {t("domainCopy")}
-          </Button>
-          {copied ? (
-            <span className="type-hint text-ink-soft" role="status" data-testid="domain-copied">
-              {copied === "yes" ? t("domainCopied") : t("domainCopyFailed")}
-            </span>
-          ) : null}
-        </div>
-      </section>
+      {always}
 
       <section className="flex items-center gap-4">
         <div className="min-w-0 flex-1">
@@ -170,22 +218,6 @@ export function DomainSettings() {
           onClick={toggleSubdomain}
         />
       </section>
-
-      {addresses.domains.length > 0 ? (
-        <section aria-labelledby="domain-own" className="space-y-2">
-          <h2 id="domain-own" className="type-section">
-            {t("domainOwnTitle")}
-          </h2>
-          <p className="text-ink-soft">{t("domainOwnLede")}</p>
-          <ul className="divide-y divide-rule border-y border-rule" data-testid="domain-own-list">
-            {addresses.domains.map((domain) => (
-              <li key={domain} className="py-3 break-all">
-                {domain}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
 
       <fieldset disabled={busy} className="m-0 min-w-0 space-y-2 border-0 p-0" data-testid="domain-main">
         <legend className="type-section">{t("domainMainTitle")}</legend>
@@ -229,5 +261,7 @@ export function DomainSettings() {
         </p>
       ) : null}
     </form>
+    <OwnDomains addresses={addresses} cloudUrl={cloudUrl!} cloudToken={cloudToken!} onChange={ownDomainsChanged} />
+    </div>
   );
 }

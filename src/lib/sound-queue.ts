@@ -1,5 +1,5 @@
 import { isNewOrder, type Arrival } from "./arrivals";
-import { audioUnlocked, playSound } from "./sounds";
+import { audioUnlocked, playCallSound, playSound } from "./sounds";
 
 /*
  * One sound per new order, at least 400 ms apart so a rush does not smear
@@ -66,13 +66,13 @@ function record(played: Played) {
   (w.__danSounds ??= []).push(played);
 }
 
-/** Queues the 叮 for an order event (the arrival's key). */
-export function queueSound(key: string) {
+/** Queues the 叮 for an order event (the arrival's key), or the call sound for a call from a table (DAN-132). */
+export function queueSound(key: string, sound: "order" | "call" = "order") {
   chain = chain.then(async () => {
     if (!audioUnlocked() || !(await claim(key))) return;
     const wait = lastAt + MIN_GAP_MS - Date.now();
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-    if (playSound()) {
+    if ((sound === "call" ? playCallSound : playSound)()) {
       lastAt = Date.now();
       record({ key, at: lastAt });
     }

@@ -291,6 +291,7 @@ export function OrderScreen({ id }: { id: string }) {
           {cancelled ? (
             // Where its money stands is on the docket beside this.
             <p className="notice" data-testid="order-cancelled-note">
+              {order.rejected ? `${t("orderRejectedNote")} ` : ""}
               {t("orderCancelledNote")}
             </p>
           ) : null}
@@ -413,6 +414,8 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
     ...allAddons.filter((addon) => addon.level === "bill" && !onBill.some((sold) => sold.id === addon.id)).map((addon) => ({ ...addon, sold: false })),
   ];
   const billNow = preview.applied?.order.addons ?? onBill;
+  // The promo code typed at checkout (DAN-67) stays on the order, worked out again on the bill as it would be.
+  const promoNow = preview.applied?.order.promo ?? order.promo ?? null;
 
   const save = () => {
     if (preview.problem) return setMessage({ text: preview.problem, failed: true });
@@ -566,6 +569,16 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
       ) : null}
 
       </div>
+
+      {promoNow ? (
+        <p className={`mt-6 flex items-baseline justify-between gap-3 border-y border-rule py-2 ${part === "items" ? "" : "hidden"}`} data-testid="edit-promo">
+          <span className="min-w-0">
+            {t("promoCode")} {promoNow.code}
+            <span className="ml-2 text-sm text-ink-soft">{t("editPromoNote")}</span>
+          </span>
+          <span className="w-20 shrink-0 text-right font-display">{signedPence(promoNow.amountPence)}</span>
+        </p>
+      ) : null}
 
       <div className={`mt-5 flex items-baseline justify-between border-t border-rule pt-3 ${part === "items" ? "" : "hidden"}`}>
         <span className="type-label text-ink-soft">{t("editBill")}</span>
@@ -723,6 +736,8 @@ function CancelOrder({ order, onCancelled }: { order: Order; onCancelled: (order
           )}
         </li>
         {courierBooked(order) ? <li>{t("cancelCallsOffCourier")}</li> : null}
+        {/* Still new: a cancel turns it down (DAN-131). */}
+        {order.status === "new" ? <li data-testid="cancel-rejects">{t("rejectNewNote")}</li> : null}
       </ul>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         {asking ? (
@@ -798,14 +813,14 @@ function Record({ orderId, recordKey, now }: { orderId: string; recordKey: strin
               <ul className="mt-1 space-y-0.5">
                 {edit.changes.map((change) => (
                   <li key={change.field}>
-                    {edit.kind === "cancel" ? (
+                    {edit.kind === "cancel" || edit.kind === "reject" ? (
                       change.field === "refund" ? (
                         <>
                           {t("recordRefund")}: {formatPence(Number(change.after) || 0)}
                         </>
                       ) : (
                         <>
-                          {t("recordCancelled")}
+                          {t(edit.kind === "reject" ? "statusRejected" : "recordCancelled")}
                           {change.before ? ` (${t("recordWasIn")} ${change.before})` : ""}
                         </>
                       )

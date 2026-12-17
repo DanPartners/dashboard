@@ -1,0 +1,414 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import {
+  getBookingSettings,
+  londonDay,
+  MAX_CLOSED,
+  MAX_PARTY,
+  MAX_PERIODS,
+  newPeriod,
+  periodProblem,
+  setBookingSettings,
+  settingsInput,
+  snapPeriods,
+  timeChoices,
+  type BookingPeriod,
+  type BookingSettings as Settings,
+} from "@/lib/bookings";
+import { tableFeatures } from "@/lib/flows";
+import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
+import { featureState } from "@/lib/plans";
+import { settingsRoute } from "@/lib/settings";
+import { useShop } from "@/lib/shop-context";
+import { LockIcon, usePlan } from "./pro-feature";
+import { Button, Hint, Label, Segment, Segmented, SelectField, Switch, TextField } from "./ui";
+
+const WEEKDAYS: CopyKey[] = ["bookingsMonday", "bookingsTuesday", "bookingsWednesday", "bookingsThursday", "bookingsFriday", "bookingsSaturday", "bookingsSunday"];
+const LENGTHS = Array.from({ length: 19 }, (_, index) => 30 + index * 15);
+const DAYS_AHEAD = [1, 2, 3, 7, 14, 21, 30, 45, 60, 90];
+const NOTICE = [0, 15, 30, 60, 120, 180, 240, 360, 720, 1440];
+const PARTIES = Array.from({ length: MAX_PARTY }, (_, index) => index + 1);
+
+/** A list of choices that always holds the value saved, in order. */
+const withCurrent = (choices: number[], current: number) => (choices.includes(current) ? choices : [...choices, current].sort((a, b) => a - b));
+
+/**
+ * Settings, Bookings (RK, 15 Dec 2026, DAN-157), on Dan Pro with table
+ * service on: whether guests book on the ordering site, when bookings may
+ * start, closed dates, how long a booking holds its table and the limits on
+ * online bookings. Staff bookings ignore all but the length. Each change
+ * saves at once. Owner only: a demo's visitor is told it is the owner's.
+ * On Basic the setting is kept, locked, and online booking stops.
+ */
+export function BookingSettingsSection() {
+  const { t } = useI18n();
+  const shop = useShop();
+  const session = shop.persisted.session;
+  const cloudUrl = session?.cloudUrl ?? null;
+  const cloudToken = session?.cloudToken ?? null;
+  const state = featureState(usePlan(), "BOOKINGS");
+  const tableOn = tableFeatures(shop.snapshot?.ordering.settings ?? { table: false });
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [closedDay, setClosedDay] = useState("");
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
+
+  useEffect(() => {
+    if (!cloudUrl || !cloudToken) return;
+    let cancelled = false;
+    void getBookingSettings({ url: cloudUrl, token: cloudToken })
+      .then((next) => {
+        if (!cancelled) setSettings(next);
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) setError(cloudMessage(caught, tRef.current));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cloudUrl, cloudToken]);
+
+  if (!cloudUrl || !cloudToken) {
+    return (
+      <div className="max-w-read" data-testid="booking-settings">
+        <p className="text-ink-soft">{t("bookingsNeedCloud")}</p>
+      </div>
+    );
+  }
+  if (!settings) {
+    return (
+      <div className="max-w-read" data-testid="booking-settings">
+        {error ? (
+          <p className="notice type-hint text-accent-ink" role="alert" data-testid="booking-settings-error">
+            {error}
+          </p>
+        ) : (
+          <p className="text-ink-soft">{t("bookingsChecking")}</p>
+        )}
+      </div>
+    );
+  }
+
+  const cloud = { url: cloudUrl, token: cloudToken };
+  const locked = state !== "open";
+  const off = locked || !tableOn || busy;
+  const today = londonDay(new Date());
+
+  /** Shows the change and saves it; a period with a problem holds the save until it is fixed. */
+  const save = async (next: Settings) => {
+    const before = settings;
+    setSettings(next);
+    setNote(null);
+    if (next.hours.some((period) => periodProblem(period.from, period.to, next.every))) {
+      setError(t("bookingsFixHours"));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      setSettings(await setBookingSettings(cloud, settingsInput(next)));
+      setNote(t("bookingsSaved"));
+    } catch (caught) {
+      setSettings(before);
+      setError(cloudMessage(caught, t));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const setPeriod = (index: number, change: Partial<BookingPeriod>) => void save({ ...settings, hours: settings.hours.map((period, at) => (at === index ? { ...period, ...change } : period)) });
+  const addClosed = () => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(closedDay) || closedDay < today || settings.closed.includes(closedDay)) return;
+    setClosedDay("");
+    void save({ ...settings, closed: [...settings.closed, closedDay].sort() });
+  };
+  const problems = settings.online ? settings.problems.filter((problem) => problem === "no_hours" || problem === "no_seats") : [];
+  const minutes = (n: number) => t("bookingsMinutes").replace("{n}", String(n));
+  const notice = (n: number) =>
+    n === 0 ? t("bookingsNoticeNone") : n < 60 || n % 60 !== 0 ? t("bookingsNoticeMinutes").replace("{n}", String(n)) : n === 60 ? t("bookingsNoticeHour") : t("bookingsNoticeHours").replace("{n}", String(n / 60));
+
+  return (
+    <div className="max-w-read space-y-section" data-testid="booking-settings" data-state={state} data-table={tableOn ? "on" : "off"}>
+      <p className="max-w-form text-ink-soft">{t("bookingsSettingsLede")}</p>
+      {locked ? (
+        <p className="flex max-w-form items-start gap-2 border-y border-rule py-3 type-hint" data-testid="booking-settings-locked">
+          <LockIcon className="mt-1 text-ink-soft" />
+          <span>
+            {t("bookingsProLocked")}
+            <span className="sr-only"> {t("proLocked")}</span>
+          </span>
+        </p>
+      ) : null}
+      {!tableOn ? (
+        <p className="max-w-form notice" role="note" data-testid="booking-settings-table-off">
+          {t("bookingsTableOff")}{" "}
+          <Link href={settingsRoute("ordering")} className="underline underline-offset-4">
+            {t("bookingsOpenOrdering")}
+          </Link>
+        </p>
+      ) : null}
+      {error ? (
+        <p className="notice type-hint text-accent-ink" role="alert" data-testid="booking-settings-error">
+          {error}
+        </p>
+      ) : null}
+      {note ? (
+        <p className="type-hint" role="status" data-testid="booking-settings-note">
+          {note}
+        </p>
+      ) : null}
+      <section className="max-w-form space-y-2">
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p id="bookings-online-label" className="type-sub">
+              {t("bookingsOnline")}
+            </p>
+            <Hint>{t("bookingsOnlineHint")}</Hint>
+          </div>
+          <Switch on={settings.online} aria-labelledby="bookings-online-label" disabled={off} onClick={() => void save({ ...settings, online: !settings.online })} data-testid="bookings-online" />
+        </div>
+        {problems.map((problem) => (
+          <p key={problem} className="notice type-hint text-accent-ink" role="note" data-testid="booking-settings-problem" data-problem={problem}>
+            {t(problem === "no_hours" ? "bookingsNoHours" : "bookingsNoSeats")}
+          </p>
+        ))}
+      </section>
+      <section aria-labelledby="bookings-hours-title" className="space-y-3">
+        <div>
+          <h2 id="bookings-hours-title" className="type-section">
+            {t("bookingsHours")}
+          </h2>
+          <Hint className="mt-1">{t("bookingsHoursHint")}</Hint>
+        </div>
+        <ul className="divide-y divide-rule border-y border-rule">
+          {WEEKDAYS.map((key, index) => {
+            const weekday = index + 1;
+            const periods = settings.hours.map((period, at) => ({ period, at })).filter(({ period }) => period.weekday === weekday);
+            return (
+              <li key={key} className="space-y-3 px-2 py-3" data-testid="bookings-weekday" data-weekday={weekday}>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block type-sub leading-tight">{t(key)}</span>
+                    {periods.length === 0 ? <span className="block type-hint text-ink-soft">{t("bookingsHoursNone")}</span> : null}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="line"
+                    disabled={off || periods.length >= MAX_PERIODS}
+                    onClick={() => void save({ ...settings, hours: [...settings.hours, newPeriod(settings.hours, weekday)] })}
+                    data-testid="bookings-hours-add"
+                  >
+                    {t("bookingsHoursAdd")}
+                  </Button>
+                </div>
+                {periods.map(({ period, at }) => (
+                  <PeriodRow
+                    key={at}
+                    index={at}
+                    period={period}
+                    every={settings.every}
+                    disabled={off}
+                    onChange={(change) => setPeriod(at, change)}
+                    onRemove={() => void save({ ...settings, hours: settings.hours.filter((_, other) => other !== at) })}
+                  />
+                ))}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+      <section aria-labelledby="bookings-closed-title" className="max-w-form space-y-3">
+        <div>
+          <h2 id="bookings-closed-title" className="type-section">
+            {t("bookingsClosed")}
+          </h2>
+          <Hint className="mt-1">{t("bookingsClosedHint")}</Hint>
+        </div>
+        {settings.closed.length === 0 ? (
+          <p className="text-ink-soft" data-testid="bookings-closed-none">
+            {t("bookingsClosedNone")}
+          </p>
+        ) : (
+          <ul className="divide-y divide-rule border-y border-rule">
+            {settings.closed.map((day) => (
+              <li key={day} className="flex items-center gap-3 px-2 py-2" data-testid="bookings-closed-day" data-day={day}>
+                <span className="min-w-0 flex-1 tabular-nums">{day}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={off}
+                  aria-label={t("bookingsClosedRemove").replace("{date}", day)}
+                  onClick={() => void save({ ...settings, closed: settings.closed.filter((other) => other !== day) })}
+                  data-testid="bookings-closed-remove"
+                >
+                  {t("bookingsRemove")}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {settings.closed.length >= MAX_CLOSED ? (
+          <Hint>{t("bookingsClosedFull")}</Hint>
+        ) : (
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-0 flex-1">
+              <TextField
+                label={t("bookingsClosedDate")}
+                name="bookings-closed-date"
+                type="date"
+                min={today}
+                value={closedDay}
+                disabled={off}
+                onChange={(event) => setClosedDay(event.target.value)}
+                data-testid="bookings-closed-date"
+              />
+            </div>
+            <Button type="button" variant="line" disabled={off || !closedDay || closedDay < today} onClick={addClosed} data-testid="bookings-closed-add">
+              {t("bookingsClosedAdd")}
+            </Button>
+          </div>
+        )}
+      </section>
+      <section className="max-w-form space-y-stack">
+        <SelectField
+          label={t("bookingsLength")}
+          name="bookings-length"
+          hint={t("bookingsLengthHint")}
+          value={String(settings.minutes)}
+          disabled={off}
+          onChange={(event) => void save({ ...settings, minutes: Number(event.target.value) })}
+          data-testid="bookings-length"
+        >
+          {withCurrent(LENGTHS, settings.minutes).map((n) => (
+            <option key={n} value={n}>
+              {minutes(n)}
+            </option>
+          ))}
+        </SelectField>
+        <div>
+          <Label>{t("bookingsEvery")}</Label>
+          <Segmented label={t("bookingsEvery")} className="mt-2">
+            {([15, 30] as const).map((every) => (
+              <Segment
+                key={every}
+                pressed={settings.every === every}
+                disabled={off}
+                onClick={() => (settings.every === every ? undefined : void save({ ...settings, every, hours: snapPeriods(settings.hours, every) }))}
+                data-testid="bookings-every"
+                data-every={every}
+              >
+                {minutes(every)}
+              </Segment>
+            ))}
+          </Segmented>
+          <Hint className="mt-2">{t("bookingsEveryHint")}</Hint>
+        </div>
+        <SelectField
+          label={t("bookingsDaysAhead")}
+          name="bookings-days-ahead"
+          hint={t("bookingsDaysAheadHint")}
+          value={String(settings.daysAhead)}
+          disabled={off}
+          onChange={(event) => void save({ ...settings, daysAhead: Number(event.target.value) })}
+          data-testid="bookings-days-ahead"
+        >
+          {withCurrent(DAYS_AHEAD, settings.daysAhead).map((n) => (
+            <option key={n} value={n}>
+              {n === 1 ? t("bookingsDayAheadOne") : t("bookingsDaysAheadMany").replace("{n}", String(n))}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label={t("bookingsNotice")}
+          name="bookings-notice"
+          hint={t("bookingsNoticeHint")}
+          value={String(settings.noticeMinutes)}
+          disabled={off}
+          onChange={(event) => void save({ ...settings, noticeMinutes: Number(event.target.value) })}
+          data-testid="bookings-notice"
+        >
+          {withCurrent(NOTICE, settings.noticeMinutes).map((n) => (
+            <option key={n} value={n}>
+              {notice(n)}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label={t("bookingsLargestParty")}
+          name="bookings-largest-party"
+          hint={t("bookingsLargestPartyHint")}
+          value={String(settings.largestParty)}
+          disabled={off}
+          onChange={(event) => void save({ ...settings, largestParty: Number(event.target.value) })}
+          data-testid="bookings-largest-party"
+        >
+          {PARTIES.map((n) => (
+            <option key={n} value={n}>
+              {n === 1 ? t("bookingsPartyOne") : t("bookingsPartyMany").replace("{n}", String(n))}
+            </option>
+          ))}
+        </SelectField>
+      </section>
+    </div>
+  );
+}
+
+/** One period of a weekday's booking hours: its first and last start, on the grid. */
+function PeriodRow({
+  index,
+  period,
+  every,
+  disabled,
+  onChange,
+  onRemove,
+}: {
+  index: number;
+  period: BookingPeriod;
+  every: 15 | 30;
+  disabled: boolean;
+  onChange: (change: Partial<BookingPeriod>) => void;
+  onRemove: () => void;
+}) {
+  const { t } = useI18n();
+  const choices = timeChoices(every);
+  const problem = periodProblem(period.from, period.to, every);
+  const options = (value: string) => (choices.includes(value) ? choices : [...choices, value].sort());
+  return (
+    <div className="space-y-2" data-testid="bookings-period" data-from={period.from} data-to={period.to}>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-32 flex-1">
+          <SelectField label={t("bookingsFrom")} id={`bookings-from-${index}`} value={period.from} disabled={disabled} onChange={(event) => onChange({ from: event.target.value })} data-testid="bookings-from">
+            {options(period.from).map((time) => (
+              <option key={time} value={time}>
+                {time}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+        <div className="min-w-32 flex-1">
+          <SelectField label={t("bookingsTo")} id={`bookings-to-${index}`} value={period.to} disabled={disabled} onChange={(event) => onChange({ to: event.target.value })} data-testid="bookings-to">
+            {options(period.to).map((time) => (
+              <option key={time} value={time}>
+                {time}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+        <Button type="button" variant="ghost" disabled={disabled} aria-label={t("bookingsHoursRemove")} onClick={onRemove} data-testid="bookings-period-remove">
+          {t("bookingsRemove")}
+        </Button>
+      </div>
+      {problem ? (
+        <p className="type-hint text-accent-ink" role="alert" data-testid="bookings-period-problem">
+          {t(problem)}
+        </p>
+      ) : null}
+    </div>
+  );
+}

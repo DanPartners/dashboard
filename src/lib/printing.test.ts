@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_BOARD } from "./board";
-import { isAccepting, onPrintingChange, printedOrder, printingOrder, setPrintingOrder } from "./printing";
+import { billTotals, isAccepting, onPrintingChange, printedOrder, printingBill, printingOrder, setPrintingBill, setPrintingOrder } from "./printing";
 import type { Order } from "./types";
 
 const order = (over: Partial<Order> = {}): Order => ({
@@ -53,6 +53,23 @@ describe("a printed ticket (DAN-107)", () => {
     expect(printedOrder(order({ payment: null })).paid).toBeNull();
   });
 
+  it("says a cancelled order is cancelled, and no other is", () => {
+    expect(printedOrder(order({ status: "cancelled" })).cancelled).toBe(true);
+    for (const status of ["new", "preparing", "ready", "completed"] as const) {
+      expect(printedOrder(order({ status })).cancelled).toBe(false);
+    }
+  });
+
+  it("puts the promo code after the charges, and a free order is paid (DAN-67)", () => {
+    const promo = { codeId: "c1", code: "LUNCH10", kind: "fixed" as const, value: 200, amountPence: -200 };
+    const printed = printedOrder(order({ promo, totalPence: 1780 }));
+    expect(printed.charges.map((charge) => [charge.nameEn, charge.amount])).toEqual([
+      ["Service", "£1.80"],
+      ["Code LUNCH10", "-£2.00"],
+    ]);
+    expect(printedOrder(order({ promo, totalPence: 0, payment: { method: "at_shop", status: "paid", free: true } })).paid).toBe(true);
+  });
+
   it("puts no phone number or address on paper unless it is a delivery", () => {
     const collection = printedOrder(order({ address: "1 High St" }));
     expect(collection.phone).toBe("");
@@ -99,5 +116,33 @@ describe("the order being printed", () => {
     setPrintingOrder(order({ id: "c" }));
     expect(seen).toEqual(["a", "b", null]);
     setPrintingOrder(null);
+  });
+});
+
+describe("a table's bill (DAN-81)", () => {
+  it("adds up every open order at the table, what was paid and what is still to pay", () => {
+    const bill = {
+      table: "5",
+      orders: [
+        order({ id: "a", fulfilment: "eat_in", totalPence: 1200, payment: { method: "at_shop", status: "due" } }),
+        order({ id: "b", fulfilment: "eat_in", totalPence: 800, payment: { method: "card", status: "paid" } }),
+        order({ id: "c", fulfilment: "eat_in", totalPence: 450, payment: { method: "at_shop", status: "due" } }),
+      ],
+    };
+    expect(billTotals(bill)).toEqual({ totalPence: 2450, paidPence: 800, toPayPence: 1650 });
+    expect(billTotals({ table: "5", orders: [] })).toEqual({ totalPence: 0, paidPence: 0, toPayPence: 0 });
+  });
+
+  it("is printed instead of an order, and an order instead of it", () => {
+    setPrintingBill({ table: "5", orders: [order({ id: "a" })] });
+    expect(printingBill()?.table).toBe("5");
+    expect(printingOrder()).toBeNull();
+    setPrintingOrder(order({ id: "b" }));
+    expect(printingBill()).toBeNull();
+    expect(printingOrder()?.id).toBe("b");
+    setPrintingBill({ table: "7", orders: [] });
+    expect(printingOrder()).toBeNull();
+    setPrintingBill(null);
+    expect(printingBill()).toBeNull();
   });
 });

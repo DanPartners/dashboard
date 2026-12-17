@@ -3,7 +3,7 @@ import { amountLabel, billCharges, categoryExtras, checkAddons, checkOptions, ch
 import { draftKey, mergeDraft, priceSlip } from "./create-order";
 import { MockDanServer } from "./testing/mock-server";
 import { applyEdit, lineChanges } from "./order-edit";
-import { lineDetail, lineSignature, lineTotal, price, share, type Channel } from "./pricing";
+import { lineDetail, lineSignature, lineTotal, price, promoAgain, promoOff, share, type Channel } from "./pricing";
 import { createSeedState } from "./testing/seed";
 import { billLines, lineDetails } from "./ticket";
 import type { Addon, CreateOrderLine, MenuItem, OptionGroup } from "./types";
@@ -435,5 +435,29 @@ describe("the demo shop, with options and add-ons", () => {
     // An order from before options has no detail, and is still told apart by its dish.
     const old = { ...plain, options: undefined, addons: undefined };
     expect(applyEdit({ id: "o", number: 1, createdAt: "", source: "counter", fulfilment: "collection", status: "new", customerName: "", phone: "", address: "", notes: "", lines: [old], totalPence: 390 }, { lines: [{ number: 81, qty: 2 }] }, menu(), [], false).order.totalPence).toBe(780);
+  });
+});
+
+describe("a promo code on the bill (DAN-67)", () => {
+  const promo = { codeId: "c1", code: "LUNCH10", kind: "percent" as const, value: 1000, amountPence: -78 };
+  it("takes its share or its amount, never more than the bill, rounded as the cloud rounds", () => {
+    expect(promoOff(promo, 780)).toBe(78);
+    expect(promoOff(promo, 785)).toBe(79);
+    expect(promoOff({ kind: "fixed", value: 500 }, 300)).toBe(300);
+    expect(promoOff({ kind: "fixed", value: 500 }, 0)).toBe(0);
+    expect(promoAgain(promo, 1560)).toEqual({ ...promo, amountPence: -156 });
+    expect(promoAgain(promo, 0).amountPence).toBe(0);
+  });
+
+  it("is a line after the add-ons, named Code with the code, and with its rate when it is a percentage", () => {
+    const addons = [{ id: "service", nameEn: "Service charge", nameZh: "服務費", kind: "percent" as const, value: 1000, amountPence: 78 }];
+    expect(billLines({ addons, promo })).toEqual([
+      { id: "service", nameEn: "Service charge", nameZh: "服務費", rate: "10%", amount: "£0.78" },
+      { id: "code:LUNCH10", nameEn: "Code LUNCH10", nameZh: "優惠碼 LUNCH10", rate: "10%", amount: "-£0.78" },
+    ]);
+    expect(billLines({ promo: { ...promo, kind: "fixed", value: 200, amountPence: -200 } })).toEqual([
+      { id: "code:LUNCH10", nameEn: "Code LUNCH10", nameZh: "優惠碼 LUNCH10", rate: "", amount: "-£2.00" },
+    ]);
+    expect(billLines({ addons, promo: null })).toHaveLength(1);
   });
 });

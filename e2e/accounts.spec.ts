@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { openSettings } from "./settings";
 import { expect, test, type Page } from "@playwright/test";
 import { addDish, backToOrders, openTill, placeOrder } from "./create-order";
-import { chooseServiceAndSkipSetup, finishJoining } from "./cloud-join";
+import { chooseKindAndSkipSetup, finishJoining } from "./cloud-join";
 
 /**
  * Accounts in the Dan cloud, end to end: the waiting list, an invite link made
@@ -49,8 +49,10 @@ async function ready(page: Page) {
   await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
 }
 
+/** Sign out is under Settings, Account (RK, 17 Dec 2026, DAN-161). */
 async function signOut(page: Page) {
-  await page.getByTestId("sign-out").click();
+  await openSettings(page, "account");
+  await page.getByTestId("sign-out").filter({ visible: true }).click();
   await expect(page.getByTestId("sign-in")).toBeVisible();
 }
 
@@ -121,8 +123,8 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await expect(page.getByLabel("Shop name")).toHaveValue(shopName);
   await finishJoining(page);
 
-  // A new shop opens on the guided setup, in the cloud. Its first step asks how the shop serves.
-  await chooseServiceAndSkipSetup(page, "table_service");
+  // A new shop opens on the guided setup, in the cloud. Its first step asks the kind of shop.
+  await chooseKindAndSkipSetup(page, "restaurant");
   // Every shop starts the same (DAN-93): no business type, and an empty menu.
   await page.getByRole("link", { name: /^Menu/ }).first().click();
   await expect(page.getByRole("heading", { name: "Menu" })).toBeVisible({ timeout: 20_000 });
@@ -243,7 +245,7 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   const log = page.getByTestId("activity").filter({ visible: true });
   await expect(log.locator('[data-testid="activity-entry"][data-action="signed_in"]')).not.toHaveCount(0);
   await expect(log.locator('[data-testid="activity-entry"][data-action="signed_in"]').first().getByTestId("activity-who")).toHaveText("Mei Chan");
-  await expect(log.locator('[data-testid="activity-entry"][data-action="order_taken"]').first()).toContainText("#1");
+  await expect(log.locator('[data-testid="activity-entry"][data-action="order_taken"]').first()).toContainText("#0001");
   // Who: the owner, or online customers. This shop has had no online order yet.
   await expect(log.getByTestId("activity-by").locator("option")).toHaveText(["Everyone", "Owner", "Online customer"]);
   await log.getByTestId("activity-by").selectOption({ label: "Owner" });
@@ -287,6 +289,44 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   expect(((await old.json()) as { errors?: { extensions?: { code?: string } }[] }).errors?.[0]?.extensions?.code).toBe("unauthorized");
   await stranger.goto(reset);
   await expect(stranger.getByTestId("link-invalid")).toBeVisible();
+
+  // The owner changes their own password under Settings, Account (DAN-161). Another sign-in ends; this one stays.
+  const signInAs = async (p: string) =>
+    (await (
+      await request.post(`${cloud}/graphql`, {
+        headers: { origin: "http://localhost:3000" },
+        data: { query: "mutation($e: String!, $p: String!) { signIn(email: $e, password: $p) { token } }", variables: { e: email, p } },
+      })
+    ).json()) as { data?: { signIn: { token: string } }; errors?: { extensions?: { code?: string } }[] };
+  const elsewhere = (await signInAs("four brand new words")).data!.signIn.token;
+  await stranger.goto("/shop/orders");
+  await expect(stranger.getByRole("heading", { name: "Orders" })).toBeVisible({ timeout: 20_000 });
+  await openSettings(stranger, "account");
+  const change = stranger.getByTestId("account-password-form").filter({ visible: true });
+  await change.getByLabel("Current password").fill("not my password at all");
+  await change.getByLabel("New password", { exact: true }).fill("five quite new words");
+  await change.getByLabel("Type it again").fill("five quite new words");
+  await change.getByRole("button", { name: "Change password" }).click();
+  await expect(change.getByTestId("account-password-error")).toContainText("not your current password");
+  await change.getByLabel("Current password").fill("four brand new words");
+  await change.getByLabel("Type it again").fill("five quite new wordz");
+  await change.getByRole("button", { name: "Change password" }).click();
+  await expect(change.getByTestId("account-password-error")).toContainText("do not match");
+  await change.getByLabel("Type it again").fill("five quite new words");
+  await change.getByRole("button", { name: "Change password" }).click();
+  await expect(change.getByTestId("account-password-changed")).toContainText("Password changed");
+  await expect(change.getByLabel("Current password")).toHaveValue("");
+  const ended = await request.post(`${cloud}/graphql`, {
+    headers: { origin: "http://localhost:3000", authorization: `Bearer ${elsewhere}` },
+    data: { query: "{ me { name } }" },
+  });
+  expect(((await ended.json()) as { errors?: { extensions?: { code?: string } }[] }).errors?.[0]?.extensions?.code).toBe("unauthorized");
+  expect((await signInAs("four brand new words")).errors?.[0]?.extensions?.code).toBe("unauthorized");
+  expect((await signInAs("five quite new words")).data?.signIn.token).toBeTruthy();
+  // This sign-in carries on.
+  await stranger.getByRole("link", { name: /^Orders/ }).first().click();
+  await expect(stranger.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await expect(stranger.getByTestId("signed-in-as").first()).toContainText("Owner");
 
   // Dan's list of shops has it, with its owner. There is no shop server to list (DAN-94).
   const shops = danCloud("shop", "list");

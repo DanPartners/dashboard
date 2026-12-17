@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { demoInLink, isVisitor } from "./visitor";
+import { demoInLink, isVisitor, VISITOR_SECTIONS } from "./visitor";
 import type { Session } from "./types";
 
 describe("a demo shop's visitor (DAN-111)", () => {
@@ -19,5 +19,9 @@ describe("a demo shop's visitor (DAN-111)", () => {
     expect(demoInLink("?demo=")).toBeNull();
     expect(demoInLink("?demo=../admin")).toBeNull();
     expect(demoInLink("?demo=-x")).toBeNull();
+  });
+
+  it("may open Account, where Leave the demo is, besides the settings to look at (DAN-161)", () => {
+    expect(VISITOR_SECTIONS).toEqual(["shop", "ordering", "tables", "account"]);
   });
 });

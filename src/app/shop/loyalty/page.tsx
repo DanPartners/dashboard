@@ -8,9 +8,10 @@ export const metadata: Metadata = { title: "Loyalty" };
 /**
  * Loyalty and stamp cards are part of Dan Pro (DAN-109). The stamp book is
  * built but switched off (FEATURES.stamps): until it comes back, the page
- * says Coming soon, locked on Dan Basic.
+ * says "Part of Dan Pro. Coming soon." on every plan (RK, 17 Dec 2026,
+ * DAN-162), locked on Dan Basic.
  */
 export default function LoyaltyPage() {
-  if (!FEATURES.stamps) return <ProFeaturePage feature="LOYALTY" title="navLoyalty" gloss="navLoyaltyZh" />;
+  if (!FEATURES.stamps) return <ProFeaturePage feature="LOYALTY" title="navLoyalty" gloss="navLoyaltyZh" lede="proLockedNote" />;
   return <LoyaltyBook />;
 }

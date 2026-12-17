@@ -63,6 +63,17 @@ export type Opening = {
   since: string | null;
 };
 
+/**
+ * The kinds of shop (RK, 6 Dec 2026, DAN-143; the stall, RK, 16 and 17 Dec
+ * 2026), as the Dan cloud names them. What each means is in `flows`.
+ */
+export const SHOP_TYPES = ["stall", "takeaway", "cafe", "restaurant"] as const;
+export type ShopType = (typeof SHOP_TYPES)[number];
+
+export function isShopType(value: unknown): value is ShopType {
+  return typeof value === "string" && (SHOP_TYPES as readonly string[]).includes(value);
+}
+
 export type OrderingSetup = {
   settings: OrderingSettings;
   bank: BankDetails | null;
@@ -76,6 +87,12 @@ export type OrderingSetup = {
    * such switch.
    */
   showWait?: boolean;
+  /**
+   * The kind of shop (DAN-143). Null: the owner has not picked yet.
+   * Undefined: a cloud from before the kind. Either way `kindOf` counts it
+   * by what the shop offers.
+   */
+  shopType?: ShopType | null;
 };
 
 /** A new shop and the Golden Dragon demo: what v0.1 has always offered. */
@@ -115,9 +132,10 @@ export function takesAny(way: WayPayments): boolean {
 
 /** The payments of each way: as saved, or what the shop-wide switches say for every way (settings from before DAN-63). */
 export function byWay(settings: OrderingSettings): PaymentsByWay {
-  if (settings.payments) return settings.payments;
   const all: WayPayments = { inPerson: settings.payInPerson, card: settings.stripe, bankTransfer: settings.bankTransfer };
-  return { table: { ...all }, collection: { ...all }, delivery: { ...all } };
+  const ways = settings.payments ?? { table: { ...all }, collection: { ...all }, delivery: { ...all } };
+  // A delivery is paid online: cash on delivery is off (RK, 3 Dec 2026, DAN-118), as the cloud reads it.
+  return { ...ways, delivery: { ...ways.delivery, inPerson: false } };
 }
 
 /**
@@ -198,9 +216,9 @@ export function composeOrdering(
 
 /** The server's checks on a whole set of settings, with its codes. */
 export function checkOrdering(settings: OrderingSettings, bank: BankDetails | null, uberReady: boolean) {
-  if (!(settings.till || online(settings))) throw new DanError("no_order_method", "Keep at least one way to order switched on.");
-  // One way of service: table service or collection (RK, 1 Dec 2026, DAN-89).
-  if (settings.table === settings.collection) throw new DanError("one_service", "Choose table service or collection: a shop offers one of them.");
+  // Collection, table service and delivery are switches of their own, on alone or together (RK, 6 Dec 2026, DAN-143,
+  // in place of one of table service or collection, DAN-89). One of them stays on: the till alone is not enough.
+  if (!online(settings)) throw new DanError("no_order_method", "Keep at least one way to order switched on: collection, delivery or table service.");
   // Each way a customer orders takes at least one payment (DAN-63).
   const payments = byWay(settings);
   const names: Record<Way, string> = { table: "table orders", collection: "collection", delivery: "delivery" };

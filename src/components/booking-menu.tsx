@@ -1,0 +1,266 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  bookingLabel,
+  cancelBooking,
+  getBookingPick,
+  londonDay,
+  londonTime,
+  moveBooking,
+  noShowBooking,
+  seatBooking,
+  type Booking,
+  type BookingPick,
+} from "@/lib/bookings";
+import type { FloorTable } from "@/lib/floor";
+import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
+import { featureState, type ShopPlan } from "@/lib/plans";
+import { useShop } from "@/lib/shop-context";
+import { BookingForm } from "./booking-form";
+import { Button, Dialog, Hint, TextField } from "./ui";
+
+const STEPS: Record<string, CopyKey> = {
+  made: "bookingsStepMade",
+  changed: "bookingsStepChanged",
+  moved: "bookingsStepMoved",
+  seated: "bookingsStepSeated",
+  cancelled: "bookingsStepCancelled",
+  no_show: "bookingsStepNoShow",
+  email_failed: "bookingsStepEmailFailed",
+};
+
+export const SOURCE_WORDS: Record<Booking["source"], CopyKey> = { phone: "bookingsSourcePhone", online: "bookingsSourceOnline", walk_in: "bookingsSourceWalkIn" };
+export const STATE_WORDS: Record<Booking["state"], CopyKey> = { booked: "bookingsStateBooked", seated: "bookingsStateSeated", cancelled: "bookingsStateCancelled", no_show: "bookingsStateNoShow" };
+
+/** A moment as staff read it: the London day and clock. */
+const when = (iso: string) => `${londonDay(new Date(iso))} ${londonTime(iso)}`;
+
+/**
+ * One booking's menu (RK, 15 Dec 2026, DAN-157), from the Bookings page and
+ * the floor plan: Seat, Move to another table, Change, Cancel (with a
+ * reason), No-show (from its start) and Details. On Basic a shop that moved
+ * down from Pro can still seat, move, cancel and mark no-shows, to wind down;
+ * Change needs Dan Pro. `onDone` closes it, after an action or without one.
+ */
+export function BookingMenu({ booking, tables, plan, onDone }: { booking: Booking; tables: FloorTable[]; plan: ShopPlan; onDone: () => void }) {
+  const { t } = useI18n();
+  const session = useShop().persisted.session;
+  const cloudUrl = session?.cloudUrl ?? "";
+  const cloudToken = session?.cloudToken ?? "";
+  const cloud = useMemo(() => ({ url: cloudUrl, token: cloudToken }), [cloudUrl, cloudToken]);
+  const pro = featureState(plan, "BOOKINGS") === "open";
+  const [view, setView] = useState<"main" | "move" | "cancel" | "details" | "change">("main");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const booked = booking.state === "booked";
+  const holds = booked || booking.state === "seated";
+  // No-show is offered from the start, as the menu opened.
+  const [opened] = useState(() => Date.now());
+  const started = opened >= new Date(booking.start).getTime();
+  const tableName = tables.find((table) => table.id === booking.tableId)?.name ?? t("bookingsNoTable");
+  const title = `${t("bookingsNumber").replace("{n}", bookingLabel(booking.number))} · ${booking.forgotten ? t("bookingsForgotten") : booking.name}`;
+
+  async function run(work: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await work();
+      onDone();
+    } catch (caught) {
+      setError(cloudMessage(caught, t));
+      setBusy(false);
+    }
+  }
+
+  if (view === "change") {
+    return <BookingForm cloud={cloud} booking={booking} day={londonDay(new Date(booking.start))} minutes={booking.minutes} tables={tables} onSaved={() => onDone()} onClose={() => setView("main")} />;
+  }
+
+  const back = (
+    <Button type="button" variant="ghost" disabled={busy} onClick={() => setView("main")} data-testid="booking-menu-back">
+      {t("bookingsBack")}
+    </Button>
+  );
+
+  return (
+    <Dialog open title={title} onClose={onDone}>
+      <div className="space-y-stack" data-testid="booking-menu" data-id={booking.id} data-state={booking.state}>
+        <p className="type-hint text-ink-soft">
+          {when(booking.start)} · {booking.party === 1 ? t("bookingsPartyOne") : t("bookingsPartyMany").replace("{n}", String(booking.party))} · {tableName} · {t(SOURCE_WORDS[booking.source])} ·{" "}
+          {t(STATE_WORDS[booking.state])}
+        </p>
+        {error ? (
+          <p className="notice type-hint text-accent-ink" role="alert" data-testid="booking-menu-error">
+            {error}
+          </p>
+        ) : null}
+        {view === "main" ? (
+          <>
+            {booking.forgotten ? null : (
+              <p className="space-y-1">
+                <span className="block">{booking.phone}</span>
+                {booking.email ? <span className="block break-all">{booking.email}</span> : null}
+                {booking.note ? <span className="block text-ink-soft">{booking.note}</span> : null}
+              </p>
+            )}
+            {booking.emailFailed ? <p className="notice type-hint text-accent-ink">{t("bookingsEmailFailed")}</p> : null}
+            <div className="flex flex-wrap gap-3">
+              {booked ? (
+                <Button type="button" disabled={busy} onClick={() => void run(() => seatBooking(cloud, booking.id))} data-testid="booking-seat">
+                  {t("bookingsSeat")}
+                </Button>
+              ) : null}
+              {holds ? (
+                <Button type="button" variant="line" disabled={busy} onClick={() => setView("move")} data-testid="booking-move">
+                  {t("bookingsMove")}
+                </Button>
+              ) : null}
+              {booked && pro ? (
+                <Button type="button" variant="line" disabled={busy} onClick={() => setView("change")} data-testid="booking-change">
+                  {t("bookingsChange")}
+                </Button>
+              ) : null}
+              {booked && started ? (
+                <Button type="button" variant="line" disabled={busy} onClick={() => void run(() => noShowBooking(cloud, booking.id))} data-testid="booking-no-show">
+                  {t("bookingsNoShow")}
+                </Button>
+              ) : null}
+              {holds ? (
+                <Button type="button" variant="ghost" disabled={busy} onClick={() => setView("cancel")} data-testid="booking-cancel">
+                  {t("bookingsCancel")}
+                </Button>
+              ) : null}
+              <Button type="button" variant="ghost" disabled={busy} onClick={() => setView("details")} data-testid="booking-details">
+                {t("bookingsDetails")}
+              </Button>
+            </div>
+          </>
+        ) : null}
+        {view === "move" ? <MoveList cloud={cloud} booking={booking} tables={tables} busy={busy} onMove={(tableId) => void run(() => moveBooking(cloud, booking.id, tableId))} back={back} /> : null}
+        {view === "cancel" ? (
+          <form
+            className="space-y-stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (reason.trim()) void run(() => cancelBooking(cloud, booking.id, reason.trim()));
+            }}
+          >
+            <TextField
+              label={t("bookingsCancelReason")}
+              name="booking-cancel-reason"
+              value={reason}
+              maxLength={200}
+              required
+              hint={booking.email ? t("bookingsCancelReasonHint") : undefined}
+              autoComplete="off"
+              onChange={(event) => setReason(event.target.value)}
+              data-testid="booking-cancel-reason"
+            />
+            <div className="flex flex-wrap gap-3">
+              <Button type="submit" disabled={busy || !reason.trim()} data-testid="booking-cancel-confirm">
+                {t("bookingsCancelConfirm")}
+              </Button>
+              {back}
+            </div>
+          </form>
+        ) : null}
+        {view === "details" ? (
+          <div className="space-y-stack" data-testid="booking-history">
+            <p className="type-hint">{t("bookingsMadeBy").replace("{by}", booking.madeBy).replace("{at}", when(booking.madeAt))}</p>
+            <ul className="divide-y divide-rule border-y border-rule">
+              {booking.history.map((step, index) => (
+                <li key={index} className="px-2 py-2 type-hint">
+                  <span className="tabular-nums text-ink-soft">{when(step.at)}</span> · {STEPS[step.action] ? t(STEPS[step.action]) : step.action}
+                  {step.detail ? <span className="text-ink-soft"> · {step.detail}</span> : null} · {step.by}
+                </li>
+              ))}
+            </ul>
+            {back}
+          </div>
+        ) : null}
+      </div>
+    </Dialog>
+  );
+}
+
+/** Move to another table: the free tables with enough seats first, then the free small ones, then those held then, refused. */
+function MoveList({
+  cloud,
+  booking,
+  tables,
+  busy,
+  onMove,
+  back,
+}: {
+  cloud: { url: string; token: string };
+  booking: Booking;
+  tables: FloorTable[];
+  busy: boolean;
+  onMove: (tableId: string) => void;
+  back: React.ReactNode;
+}) {
+  const { t } = useI18n();
+  const [pick, setPick] = useState<BookingPick | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
+  useEffect(() => {
+    let cancelled = false;
+    void getBookingPick(cloud, booking.party, booking.start, booking.minutes, booking.id)
+      .then((next) => {
+        if (!cancelled) setPick(next);
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) setError(cloudMessage(caught, tRef.current));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cloud, booking.party, booking.start, booking.minutes, booking.id]);
+
+  if (error) {
+    return (
+      <p className="notice type-hint text-accent-ink" role="alert">
+        {error}
+      </p>
+    );
+  }
+  if (!pick) return <p className="text-ink-soft">{t("bookingsPicking")}</p>;
+  const held = new Set(pick.held);
+  const fits = (table: FloorTable) => !table.seats || table.seats >= booking.party;
+  const rank = (table: FloorTable) => (held.has(table.id) ? 2 : fits(table) ? 0 : 1);
+  const others = tables.filter((table) => table.id !== booking.tableId).sort((a, b) => rank(a) - rank(b));
+  return (
+    <div className="space-y-stack">
+      <Hint>{t("bookingsMoveHint")}</Hint>
+      <ul className="divide-y divide-rule border-y border-rule" data-testid="booking-move-list">
+        {others.map((table) => {
+          const taken = held.has(table.id);
+          return (
+            <li key={table.id}>
+              <button
+                type="button"
+                disabled={busy || taken}
+                onClick={() => onMove(table.id)}
+                className="flex min-h-control w-full cursor-pointer items-center gap-3 px-2 py-2 text-left hover:bg-tint-1 disabled:cursor-not-allowed disabled:opacity-50"
+                data-testid="booking-move-table"
+                data-table={table.id}
+                data-held={taken ? "true" : "false"}
+              >
+                <span className="min-w-0 flex-1 type-sub">{table.name}</span>
+                <span className="type-hint text-ink-soft">
+                  {taken ? t("bookingsHeld") : table.seats ? t("bookingsTooSmall").replace("{n}", String(table.seats)) : ""}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {back}
+    </div>
+  );
+}

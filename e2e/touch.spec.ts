@@ -40,6 +40,8 @@ async function lockTo(page: Page, position: "board" | "till") {
 
 /** Every visible control on the screen is at least 44 by 44 pixels. */
 async function controlsBigEnough(page: Page) {
+  // Measured once nothing is moving: a card still easing in reads a hair under its size.
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
   for (const control of await page.locator("main button, header button").all()) {
     if (!(await control.isVisible())) continue;
     const box = await control.boundingBox();

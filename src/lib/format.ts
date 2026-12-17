@@ -6,12 +6,14 @@ const gbp = new Intl.NumberFormat("en-GB", {
 });
 
 /**
- * An order's number as the shop sees it. 0 means not numbered yet: an order
- * kept from before DAN-94, when a shop server numbered it. The Dan cloud now
+ * An order's number as the shop sees it, always at least four digits:
+ * #0001, #0023, #9999, then #10000 (DAN-149). The cloud keeps the plain
+ * number; only the screen pads it. 0 means not numbered yet: an order kept
+ * from before DAN-94, when a shop server numbered it. The Dan cloud now
  * numbers every order as it is placed.
  */
 export function orderLabel(number: number, waiting = "…"): string {
-  return number > 0 ? `#${number}` : waiting;
+  return number > 0 ? `#${String(number).padStart(4, "0")}` : waiting;
 }
 
 type FulfilmentKey = "fulfilCollection" | "fulfilDelivery" | "fulfilEatIn" | "table" | "deliveryShop" | "deliveryUber";
@@ -30,17 +32,19 @@ export function fulfilmentLabel(
   return t("fulfilCollection");
 }
 
-type PaymentKey = "paymentPaidCard" | "paymentPaidBank" | "paymentDueShop" | "paymentCashOnDelivery" | "paidShort";
+type PaymentKey = "paymentPaidCard" | "paymentPaidBank" | "paymentDueShop" | "paymentCashOnDelivery" | "paidShort" | "paymentFree";
 
 /**
  * How an order is paid, as the docket says it: paid by card or by bank
  * transfer, or the amount still to take (at the shop, or cash on delivery).
+ * A promo code that took the bill to £0 makes a free order (DAN-67).
  */
 export function paymentLabel(
-  order: { payment?: { method: string; status: string; paidWith?: string | null } | null; fulfilment: string; totalPence: number },
+  order: { payment?: { method: string; status: string; paidWith?: string | null; free?: boolean } | null; fulfilment: string; totalPence: number },
   t: (key: PaymentKey) => string,
 ): { text: string; paid: boolean } | null {
   if (!order.payment) return null;
+  if (order.payment.free) return { text: t("paymentFree"), paid: true };
   if (order.payment.status === "paid") {
     // Paid in person is Paid, however it was paid; old orders marked cash or card machine too (DAN-91).
     const key = order.payment.method === "bank_transfer" ? "paymentPaidBank" : order.payment.method === "card" ? "paymentPaidCard" : "paidShort";

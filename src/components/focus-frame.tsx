@@ -7,15 +7,17 @@ import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { writePersisted } from "@/lib/storage";
 import type { Session } from "@/lib/types";
+import { AiAssistant } from "./ai-assistant";
 import { ConnectionStatus } from "./connection-status";
+import { NoShopYet } from "./no-shop-yet";
 
 /** How long the lock must be held to leave focus mode. */
 export const HOLD_MS = 3000;
 
 /**
- * The screen of a tablet locked to one place (New order or the orders
- * board): no menu, one job, a line at the top saying so, and a lock in the
- * corner held for 3 seconds to leave.
+ * The screen of a tablet locked to one place (New order, the orders board
+ * or the kitchen screen): no menu, one job, a line at the top saying so,
+ * and a lock in the corner held for 3 seconds to leave.
  */
 export function FocusFrame({ session, focus, children }: { session: Session; focus: Focus; children: React.ReactNode }) {
   const { t } = useI18n();
@@ -23,9 +25,9 @@ export function FocusFrame({ session, focus, children }: { session: Session; foc
   const pathname = usePathname();
   const router = useRouter();
   const route = focusRoute(focus);
-  // What the page is locked to, for the touch rules in globals.css and for tests: till or board.
+  // What the page is locked to, for the touch rules in globals.css and for tests: till, board or stations.
   const position = focus.position;
-  const name = t(position === "till" ? "navTill" : "focusBoard");
+  const name = t(position === "till" ? "navTill" : position === "stations" ? "navKitchen" : "focusBoard");
 
   // Marks the page as locked, for the touch rules in globals.css.
   useEffect(() => {
@@ -53,14 +55,11 @@ export function FocusFrame({ session, focus, children }: { session: Session; foc
           <HoldToUnlock />
         </div>
       </header>
-      {shop.remoteError ? (
-        <p className="no-print border-b border-rule px-4 py-2 md:px-6" role="alert">
-          {t("serverDown")}
-        </p>
-      ) : null}
+      {/* A drop is the corner light's to tell (DAN-154). */}
       <main id="main" className="px-3 py-4 md:px-6 md:py-5">
-        {children}
+        {shop.snapshot ? children : <NoShopYet />}
       </main>
+      <AiAssistant />
     </div>
   );
 }

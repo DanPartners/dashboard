@@ -6,7 +6,7 @@ import { openSettings } from "./settings";
  * Settings (DAN-33): every setting in one place, a page per section. As the
  * owner (the only person who signs in) of a shop of the test's own in a local
  * Dan cloud (e2e/cloud-shop.ts): the eight sections (Activity its own since
- * DAN-94), each page, Integrations, Subscription, and the old pages
+ * DAN-94), each page, Integrations, Account (DAN-161), and the old pages
  * forwarding. A demo shop's visitor's Settings are in e2e/visitor.spec.ts.
  */
 test.skip(!cloudShopOn, cloudShopSkip);
@@ -51,17 +51,26 @@ test("the owner finds every setting under Settings, a page per section", async (
     /^Shop店舖Name, address, colour and logo/,
     /^Domain網址/,
     /^Ordering點餐/,
-    /^Order columns訂單欄目/,
     /^QR codes二維碼/,
+    // No Table bookings: this shop has no table service (DAN-162).
+    /^Printers打印機/,
+    /^Kitchen screens廚房螢幕/,
     /^Activity活動記錄Everything done in the shop/,
     /^Integrations整合服務/,
-    /^Subscription訂閱/,
+    /^AI assistantAI 助手/,
+    /^Account帳戶Your password, your Dan Plan, and signing out/,
   ]);
-  // The menu says where you are, inside a section too.
-  await openSettings(page, "flow");
+  // The language is the first row of Settings, and nowhere in the menu (RK, 17 Dec 2026, DAN-161).
+  await expect(nav.getByTestId("language-toggle")).toHaveCount(0);
+  const language = page.getByTestId("settings-language").filter({ visible: true });
+  await language.getByRole("button", { name: "繁體中文" }).click();
+  await expect(page.getByRole("heading", { name: /^設定/ }).filter({ visible: true })).toBeVisible();
+  await language.getByRole("button", { name: "English" }).click();
+  await expect(page.getByRole("heading", { name: /^Settings/ }).filter({ visible: true })).toBeVisible();
+  // No Order columns: every shop has the same board (DAN-118). The menu says where you are, inside a section too.
+  await openSettings(page, "ordering");
   await expect(nav.getByRole("link", { name: /^Settings/ })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByTestId("board-presets").filter({ visible: true })).toHaveAttribute("data-preset", "standard");
-  // The column preset only: no views, sounds or stations (DAN-93).
+  // No views, sounds or stations (DAN-93).
   await expect(page.getByTestId("views-section")).toHaveCount(0);
   await expect(page.getByTestId("sounds-section")).toHaveCount(0);
   await expect(page.getByTestId("stations-section")).toHaveCount(0);
@@ -99,9 +108,11 @@ test("the owner finds every setting under Settings, a page per section", async (
   await expect(page.getByRole("heading", { name: "QR codes", exact: true })).toBeVisible();
   await expect(page.getByTestId("printers")).toHaveCount(0);
 
-  // Ordering: one way of service, and no Uber (parked, DAN-89).
+  // Ordering: the kind of shop, a shop from before counted by what it offers (DAN-143), three switches of their own, and no Uber (parked, DAN-89).
   await openSettings(page, "ordering");
-  await expect(page.getByTestId("service-choice").filter({ visible: true })).toHaveAttribute("data-service", "collection");
+  await expect(page.getByTestId("shop-type").filter({ visible: true })).toHaveAttribute("data-type", "takeaway");
+  await expect(page.getByTestId("switch-collection").filter({ visible: true })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("switch-table").filter({ visible: true })).toHaveAttribute("aria-checked", "false");
   await expect(page.getByTestId("connect-uberDirect")).toHaveCount(0);
 
   // Integrations: Stripe, connected through the stand-in (e2e/cloud-shop.ts).
@@ -112,9 +123,17 @@ test("the owner finds every setting under Settings, a page per section", async (
   await expect(rows.nth(0)).toHaveAttribute("data-integration", "stripe");
   await expect(rows.nth(0)).toHaveAttribute("data-state", "connected", { timeout: 15_000 });
 
-  // Subscription: Dan charges nothing else.
-  await openSettings(page, "subscription");
-  await expect(page.getByTestId("nothing-else").filter({ visible: true })).toHaveText("Dan charges nothing else today.");
+  // Account (DAN-161): the password, Dan Plan (Dan charges nothing else) and Sign out, which the menu no longer has.
+  await openSettings(page, "account");
+  const account = page.getByTestId("account").filter({ visible: true });
+  await expect(account.locator("h2")).toHaveText([/^Password密碼/, /^Dan PlanDan 計劃/, /^Sign out登出/]);
+  await expect(account.getByTestId("account-password-form")).toBeVisible();
+  await expect(account.getByTestId("nothing-else")).toHaveText("Dan charges nothing else today.");
+  await expect(account.getByTestId("sign-out")).toHaveText("Sign out");
+  await expect(nav.getByTestId("sign-out")).toHaveCount(0);
+  // The old address forwards here.
+  await page.goto("/shop/settings/subscription");
+  await expect(page).toHaveURL(/\/shop\/settings\/account$/);
 });
 
 test("Activity is a page of its own: what was done, by the owner or by online customers (DAN-94)", async ({ page }) => {
@@ -149,7 +168,6 @@ test("the old pages forward to their place in Settings, the address's details wi
   await openShop(page, "forwards");
   for (const [from, to] of [
     ["/shop/ordering", "/shop/settings/ordering"],
-    ["/shop/board", "/shop/settings/flow"],
     ["/shop/tools", "/shop/settings/tables"],
     ["/shop/settings/integrations/uber", "/shop/settings/integrations"],
     ["/shop/payments?from=stripe", "/shop/settings/integrations/stripe?from=stripe"],
@@ -158,27 +176,36 @@ test("the old pages forward to their place in Settings, the address's details wi
     await expect(page).toHaveURL(new RegExp(`${to.replace("?", "\\?")}$`));
     await expect(page.getByTestId("settings-page").filter({ visible: true })).toBeVisible();
   }
+  // The board's old page and Order columns go to the Orders board itself: one board for every shop (DAN-118).
+  for (const from of ["/shop/board", "/shop/settings/flow"]) {
+    await page.goto(from);
+    await expect(page).toHaveURL(/\/shop\/orders$/);
+  }
 });
 
-test("the Ticket page opens its order's own page; the kitchen, the pass and the views go to the Orders board (DAN-93)", async ({ page }) => {
+test("the Ticket page opens its order's own page; the pass and the views go to the Orders board (DAN-93)", async ({ page }) => {
   await openShop(page, "ticket", { order: true });
   const id = (await page.locator("article[data-order-id]").first().getAttribute("data-order-id"))!;
   // The query string goes with the forward.
   await page.goto(`/shop/ticket?order=${id}`);
   await expect(page).toHaveURL(new RegExp(`/shop/orders/${id}\\?order=${id}$`));
   await expect(page.getByTestId("order-screen")).toHaveAttribute("data-order", id);
-  for (const from of ["/shop/ticket", "/shop/kitchen", "/shop/pass", "/shop/view/packing"]) {
+  for (const from of ["/shop/ticket", "/shop/pass", "/shop/view/packing"]) {
     await page.goto(from);
     await expect(page).toHaveURL(/\/shop\/orders$/);
     await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
   }
+  // The kitchen's address is the kitchen screen by station again (DAN-133): with no stations, it says where to set them up.
+  await page.goto("/shop/kitchen");
+  await expect(page).toHaveURL(/\/shop\/kitchen$/);
+  await expect(page.getByTestId("kitchen-no-stations")).toContainText("No kitchen stations yet.");
 });
 
-test("on a phone, Settings is under More", async ({ page }) => {
+test("on a phone, Settings is in the menu behind the round button", async ({ page }) => {
   await openShop(page, "phonesettings", { width: 390 });
-  await page.getByRole("button", { name: /^More/ }).click();
-  await page.getByRole("link", { name: /^Settings/ }).filter({ visible: true }).click();
-  await expect(page.getByTestId("settings-section").filter({ visible: true })).toHaveCount(8);
+  await page.getByTestId("phone-menu-button").click();
+  await page.getByTestId("phone-menu").getByRole("link", { name: /^Settings/ }).click();
+  await expect(page.getByTestId("settings-section").filter({ visible: true })).toHaveCount(10);
 });
 
 test("Integrations says when Stripe holds the shop's payouts, and points the owner to Stripe", async ({ page, request }) => {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Kanban, List, Plus } from "lucide-react";
+import { ArrowLeft, Check, Kanban, List, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { isToPay } from "@/lib/paying";
@@ -13,9 +13,9 @@ import { useTapGuard, type TapGuard } from "@/lib/tap-guard";
 import { useBoardColour } from "@/lib/use-board-colour";
 import { useBoardTravel } from "@/lib/use-board-travel";
 import { Roll } from "@/stageshow/kit/motion/Roll";
-import { backStep, columnGloss, columnName, columnOf, DEFAULT_BOARD, nextStep, type Board, type NextStep } from "@/lib/board";
+import { backStep, columnGloss, columnName, columnOf, DEFAULT_BOARD, nextStep, type Board, type BoardColumn, type NextStep } from "@/lib/board";
 import type { Order } from "@/lib/types";
-import { billLines, lineDetails } from "@/lib/ticket";
+import { billLines, lineDetails, PROMO_LINE } from "@/lib/ticket";
 import { lineSignature } from "@/lib/pricing";
 import { LineDetails, SetParts } from "./line-details";
 import { Button, PageTitle, Pill, Segment, Segmented } from "./ui";
@@ -26,11 +26,14 @@ import { WhereStrip } from "./where-strip";
 import { OrdersList } from "./orders-list";
 import { PaidDifference } from "./paid-difference";
 import { RefundFailures, RefundNote } from "./refund-note";
+import { canReject, cancelPlan, courierBooked } from "@/lib/order-edit";
 import { CREATE_ORDER_ROUTE } from "@/lib/focus";
 import { writePersisted } from "@/lib/storage";
 import { crossfade } from "@/lib/crossfade";
 import { isSample } from "@/lib/samples";
 import { isVisitor } from "@/lib/visitor";
+import type { KitchenPart } from "@/lib/kitchen";
+import { useKitchen, useKitchenProgress } from "@/lib/use-kitchen";
 
 /**
  * The Orders page: every order, as the board or as a list (kept per device),
@@ -39,7 +42,8 @@ import { isVisitor } from "@/lib/visitor";
  *
  * On a phone the top is one thin row (RK, 1 Dec 2026, DAN-80): Board and
  * List as two icons, then the board's columns, one line of text high. Create
- * order floats at the bottom right, above the bottom bar.
+ * order floats at the bottom right, level with the menu button at the
+ * bottom left (DAN-152).
  *
  * The new-order sound plays here and nowhere else (DAN-93). Its mute is in
  * the top row: beside Create order, or in the phone's one row.
@@ -147,13 +151,13 @@ export function OrdersScreen() {
           />
         )}
       </div>
-      {/* On a phone, Create order floats in the thumb's corner, above the bottom bar. */}
+      {/* On a phone, Create order floats in the thumb's corner, level with the menu button (DAN-152). */}
       {!locked && !visitor ? (
         <Link
           href={CREATE_ORDER_ROUTE}
           aria-label={t("createOrder")}
           title={t("createOrder")}
-          className="no-print fixed right-3 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 grid size-14 place-items-center rounded-full bg-accent text-on-accent shadow-float transition-[background-color,transform] duration-150 hover:bg-accent-deep active:scale-[0.94] md:hidden"
+          className="no-print fixed right-3 bottom-[var(--float-bottom)] z-20 grid size-14 place-items-center rounded-full bg-accent text-on-accent shadow-float transition-[background-color,transform] duration-150 hover:bg-accent-deep active:scale-[0.94] md:hidden"
           data-testid="create-order-fab"
         >
           <Plus className="size-6" strokeWidth={2.5} aria-hidden />
@@ -177,6 +181,9 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
   // Tickets travel between columns, arrive and leave: nothing pops (DAN-57).
   const columnsRef = useRef<HTMLDivElement>(null);
   useBoardTravel(columnsRef);
+  // Which kitchen stations are done with each order, while the shop uses kitchen screens (DAN-133).
+  const kitchen = useKitchen();
+  const progress = useKitchenProgress(Boolean(kitchen?.on));
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -225,15 +232,42 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
         </Segmented>
       </div>
 
+      {/*
+        A track per column. From 1536px wide, New takes two, To pay and Paid side by side (RK, 3 Dec
+        2026, DAN-118); below that, on a tablet or a small laptop beside the sidebar, To pay sits above
+        Paid in one track, so every docket keeps room to be read. Closer gaps below a wide screen.
+        Never narrower than a docket can be read: it scrolls sideways instead.
+      */}
       <div
         ref={columnsRef}
-        className="relative gap-6 md:grid md:overflow-x-auto"
-        style={{ gridTemplateColumns: `repeat(${board.columns.length}, minmax(${board.columns.length > 4 ? "12.5rem" : "0"}, 1fr))` }}
+        className="relative gap-6 md:grid md:grid-cols-[repeat(var(--columns),minmax(8rem,1fr))] md:gap-4 md:overflow-x-auto xl:gap-6 2xl:grid-cols-[repeat(var(--columns-wide),minmax(8rem,1fr))]"
+        style={{ "--columns": board.columns.length, "--columns-wide": board.columns.length + (board.columns.some(isIncoming) ? 1 : 0) } as React.CSSProperties}
+        data-testid="board-columns"
       >
         {board.columns.map((column) => {
           const list = inColumn(column.id).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+          const docket = (order: Order) => (
+            <Docket
+              key={order.id}
+              order={order}
+              board={board}
+              colour={shown(column.colour)}
+              now={now}
+              rewardReady={customers.some((customer) => customer.id === phoneDigits(order.phone) && customer.stamps >= 10)}
+              locked={locked}
+              guard={guard}
+              onError={setCardError}
+              stations={progress.get(order.id)}
+            />
+          );
+          const split = isIncoming(column);
           return (
-            <section key={column.id} className={focus === column.id ? "" : "hidden md:block"} aria-label={columnName(column, locale)} data-column={column.id}>
+            <section
+              key={column.id}
+              className={`${focus === column.id ? "" : "hidden md:block"} ${split ? "2xl:col-span-2" : ""}`}
+              aria-label={columnName(column, locale)}
+              data-column={column.id}
+            >
               {/* Not on a phone: the tab above says the column and its count. A quiet rule: the colour is the tickets' (DAN-113). */}
               <div className="mb-3 hidden items-baseline justify-between border-b border-rule px-0.5 pb-2 md:flex">
                 <h2 className="type-sub leading-none">
@@ -244,22 +278,35 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
                   <Roll>{String(list.length)}</Roll>
                 </span>
               </div>
-              <div className="space-y-3">
-                {list.length === 0 ? <p className="arrive-late type-hint text-ink-soft">{t("emptyColumn")}</p> : null}
-                {list.map((order) => (
-                  <Docket
-                    key={order.id}
-                    order={order}
-                    board={board}
-                    colour={shown(column.colour)}
-                    now={now}
-                    rewardReady={customers.some((customer) => customer.id === phoneDigits(order.phone) && customer.stamps >= 10)}
-                    locked={locked}
-                    guard={guard}
-                    onError={setCardError}
-                  />
-                ))}
-              </div>
+              {split ? (
+                // To pay, then Paid: stacked below 1536px wide, side by side from there.
+                <div className="grid gap-6 2xl:grid-cols-2">
+                  {(["to_pay", "paid"] as const).map((part) => {
+                    const here = list.filter((order) => isToPay(order) === (part === "to_pay"));
+                    return (
+                      <div key={part} data-column={`${column.id}-${part}`} data-split={part} aria-label={t(part === "to_pay" ? "toPay" : "paidShort")} role="group">
+                        <div className="mb-3 flex items-baseline justify-between px-0.5">
+                          <h3 className="type-label text-ink-soft" data-testid="split-title">
+                            {t(part === "to_pay" ? "toPay" : "paidShort")}
+                          </h3>
+                          <span className="text-sm font-medium tabular-nums text-ink-soft" data-testid="split-count">
+                            <Roll>{String(here.length)}</Roll>
+                          </span>
+                        </div>
+                        <div className="space-y-3">
+                          {here.length === 0 ? <p className="arrive-late type-hint text-ink-soft">{t("emptyColumn")}</p> : null}
+                          {here.map(docket)}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {list.length === 0 ? <p className="arrive-late type-hint text-ink-soft">{t("emptyColumn")}</p> : null}
+                  {list.map(docket)}
+                </div>
+              )}
             </section>
           );
         })}
@@ -267,6 +314,9 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
     </div>
   );
 }
+
+/** The first column, split into To pay and Paid (DAN-118). */
+const isIncoming = (column: BoardColumn) => column.role === "incoming";
 
 /** One order as a docket: on the board, and under its row in the list. */
 export function Docket({
@@ -281,6 +331,7 @@ export function Docket({
   ticketLink = true,
   editLink = true,
   bill = false,
+  stations,
 }: {
   order: Order;
   board: Board;
@@ -298,15 +349,21 @@ export function Docket({
   editLink?: boolean;
   /** The bill's charges and discounts above the total: on the order's own page. */
   bill?: boolean;
+  /** The kitchen stations with something on the order, and which are done (DAN-133): on the board while it is in the kitchen. */
+  stations?: KitchenPart[];
 }) {
   const { t, locale } = useI18n();
   const shop = useShop();
   // A demo's visitor opens an order to look at it, not to change it (DAN-111).
   const visitor = isVisitor(shop.persisted.session);
   const [busy, setBusy] = useState(false);
+  // Reject on a new ticket (DAN-131): asks once, saying what happens to the money.
+  const [rejecting, setRejecting] = useState(false);
+  const rejectable = canReject(order, shop.persisted.session);
   const step = nextStep(board, order);
   const next = step ? { label: stepLabel(step, order, t, locale) } : null;
-  const back = backStep(board, order);
+  // Moving an order back is the owner's: the cloud refuses a visitor's (DAN-105).
+  const back = visitor ? null : backStep(board, order);
   const problem = Boolean(order.courier?.problem);
   // Still news (in the first column): "Paid by card" is ink. Once the shop has it in hand, a quiet tint (the hero demo).
   const news = order.status !== "cancelled" && columnOf(board, order)?.role === "incoming";
@@ -330,7 +387,7 @@ export function Docket({
             {/* The owner changed it after it was placed: everyone can see that it was. */}
             {order.status === "cancelled" ? (
               <Pill tone="strong" className="ml-2 align-middle" data-testid="docket-cancelled">
-                {t("statusCancelled")}
+                {t(order.rejected ? "statusRejected" : "statusCancelled")}
               </Pill>
             ) : order.editCount ? (
               <Pill className="ml-2 align-middle" data-testid="docket-changed">
@@ -378,6 +435,22 @@ export function Docket({
             </li>
           ))}
         </ul>
+        {stations && stations.length > 0 ? (
+          <p className="mt-2 flex flex-wrap gap-1.5" data-testid="docket-stations">
+            {stations.map((part) => (
+              <span
+                key={part.stationId}
+                className={`inline-flex items-center gap-1 rounded-stamp px-1.5 py-0.5 text-sm leading-tight ${part.done ? "bg-tint-2 font-medium text-ink" : "border border-rule text-ink-soft"}`}
+                data-testid="docket-station"
+                data-done={part.done ? "true" : "false"}
+              >
+                {part.done ? <Check className="size-3.5" aria-hidden /> : null}
+                {part.name}
+                {part.done ? <span className="sr-only"> {t("kitchenStationDone")}</span> : null}
+              </span>
+            ))}
+          </p>
+        ) : null}
         {order.customerName || order.phone ? (
           <p className="mt-3 text-sm">
             {order.customerName}
@@ -386,11 +459,11 @@ export function Docket({
         ) : null}
         {order.address ? <p className="type-hint text-ink-soft">{order.address}</p> : null}
         {order.notes ? <p className="mt-1 type-hint italic text-ink-soft">{order.notes}</p> : null}
-        {/* The bill's charges and discounts, each with what it came to, above the total. */}
-        {bill && order.addons?.length ? (
+        {/* The bill's charges and discounts, then the promo code (DAN-67), each with what it came to, above the total. */}
+        {bill && (order.addons?.length || order.promo) ? (
           <ul className="mt-3 space-y-0.5 text-sm" data-testid="docket-bill">
             {billLines(order).map((line) => (
-              <li key={line.id} className="flex justify-between gap-3" data-testid="docket-addon">
+              <li key={line.id} className="flex justify-between gap-3" data-testid={line.id.startsWith(PROMO_LINE) ? "docket-promo" : "docket-addon"}>
                 <span className="min-w-0">
                   {primaryName(line.nameEn, line.nameZh, locale)}
                   {line.rate ? <span className="text-ink-soft"> {line.rate}</span> : null}
@@ -400,115 +473,187 @@ export function Docket({
             ))}
           </ul>
         ) : null}
-        {/* The order's number is the one big figure; the total is plain to read, not a second headline. */}
-        <p className="mt-3 type-amount" data-testid="docket-total">
-          {formatPence(order.totalPence)}
-          {order.deliveryFeePence ? (
-            <span className="ml-2 font-body text-sm text-ink-soft">
-              {t("deliveryFeeShort")} {formatPence(order.deliveryFeePence)}
-            </span>
-          ) : null}
-        </p>
         <PaidDifference order={order} className="mt-2" />
         <RefundNote order={order} className="mt-2" />
-        {/* What the shop does to the order, then the quiet ways to look at it: two rows, so nothing wraps by chance. */}
-        <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
-          {next ? (
-            <Button
-              variant="accent"
-              disabled={busy}
-              onClick={() => {
-                const done = guard.run(() => shop.advanceOrder(order));
-                if (!done) return;
-                setBusy(true);
-                onError(null);
-                // Accepted on a device set to print what it accepts: its ticket prints (DAN-107).
-                const printing = step?.kind === "accept" && shop.persisted.printOnAccept;
-                void done
-                  .then(() => {
-                    if (printing) printOrder(order);
-                  })
-                  .catch((error: unknown) => {
-                    onError(isDanError(error) ? error.message : t("errGeneric"));
-                  })
-                  .finally(() => setBusy(false));
-              }}
-            >
-              {next.label}
-            </Button>
-          ) : null}
-          {back ? (
-            <Button
-              variant="line"
-              disabled={busy}
-              aria-label={`${t("sendBackTo")} ${columnName(back, locale)}`}
-              onClick={() => {
-                const done = guard.run(() => shop.sendBack(order));
-                if (!done) return;
-                setBusy(true);
-                onError(null);
-                void done.catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric"))).finally(() => setBusy(false));
-              }}
-            >
-              <ArrowLeft className="size-4 shrink-0" aria-hidden />
-              {columnName(back, locale)}
-            </Button>
-          ) : null}
-          {/* Still to pay in person: Paid, with one tap, on the card itself (DAN-91). */}
-          {isToPay(order) ? (
-            <Button
-              variant="line"
-              disabled={busy}
-              data-testid="docket-paid"
-              onClick={() => {
-                setBusy(true);
-                onError(null);
-                void shop
-                  .markOrderPaid(order.id)
-                  .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric")))
-                  .finally(() => setBusy(false));
-              }}
-            >
-              {t("markPaid")}
-            </Button>
-          ) : null}
-          {FEATURES.stamps && order.phone ? (
-            rewardReady ? (
-              <Link href="/shop/loyalty" className="inline-flex min-h-control items-center px-2 font-display text-accent-ink">
-                {t("rewardWaiting")}
-              </Link>
-            ) : (
-              <Button
-                variant="line"
-                disabled={busy}
-                onClick={() => {
-                  setBusy(true);
-                  onError(null);
-                  void shop.addStamp(order.phone).catch((error: unknown) => {
-                    onError(isDanError(error) ? error.message : t("errGeneric"));
-                  }).finally(() => setBusy(false));
-                }}
-              >
-                {t("stampThis")}
-              </Button>
-            )
-          ) : null}
-        </div>
-        <div className="-mb-1 -ml-2 flex flex-wrap items-center empty:hidden">
-          {/* One way to the order's own page (DAN-113): Edit, or for a cancelled order, View ticket. */}
-          {locked ? null : editLink && !visitor && order.status !== "cancelled" ? (
-            <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-control items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline" data-testid="docket-edit">
-              {t("editLink")}
-            </Link>
-          ) : ticketLink || (visitor && editLink) ? (
-            <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-control items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline" data-testid="docket-view">
-              {t("viewTicket")}
-            </Link>
-          ) : null}
-          {/* Every order can be printed through this device's own print dialog (DAN-107). */}
-          {order.status === "cancelled" ? null : <PrintButton order={order} />}
+        {rejecting && rejectable ? (
+          <RejectConfirm
+            order={order}
+            busy={busy}
+            onKeep={() => setRejecting(false)}
+            onReject={() => {
+              const done = guard.run(() => shop.rejectOrder(order.id));
+              if (!done) return;
+              setBusy(true);
+              onError(null);
+              void done
+                .then(() => setRejecting(false))
+                .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric")))
+                .finally(() => setBusy(false));
+            }}
+          />
+        ) : null}
+        {/*
+          One row (RK, 12 Dec 2026, DAN-152): what the shop does to the order,
+          then the quiet ways to look at it, then the total at the right. On a
+          narrow column the ways to look and the total go down a line together,
+          so the total is never on a line of its own.
+        */}
+        <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="docket-foot">
+          {rejecting && rejectable ? null : (
+            <>
+              {next ? (
+                <Button
+                  variant="accent"
+                  disabled={busy}
+                  onClick={() => {
+                    const done = guard.run(() => shop.advanceOrder(order));
+                    if (!done) return;
+                    setBusy(true);
+                    onError(null);
+                    // Accepted on a device set to print what it accepts: its ticket prints (DAN-107).
+                    const printing = step?.kind === "accept" && shop.persisted.printOnAccept;
+                    void done
+                      .then(() => {
+                        if (printing) printOrder(order);
+                      })
+                      .catch((error: unknown) => {
+                        onError(isDanError(error) ? error.message : t("errGeneric"));
+                      })
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  {next.label}
+                </Button>
+              ) : null}
+              {back ? (
+                <Button
+                  variant="line"
+                  disabled={busy}
+                  aria-label={`${t("sendBackTo")} ${columnName(back, locale)}`}
+                  onClick={() => {
+                    const done = guard.run(() => shop.sendBack(order));
+                    if (!done) return;
+                    setBusy(true);
+                    onError(null);
+                    void done.catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric"))).finally(() => setBusy(false));
+                  }}
+                >
+                  <ArrowLeft className="size-4 shrink-0" aria-hidden />
+                  {columnName(back, locale)}
+                </Button>
+              ) : null}
+              {/* Still to pay in person: Paid, with one tap, on the card itself (DAN-91). */}
+              {isToPay(order) ? (
+                <Button
+                  variant="line"
+                  disabled={busy}
+                  data-testid="docket-paid"
+                  onClick={() => {
+                    setBusy(true);
+                    onError(null);
+                    void shop
+                      .markOrderPaid(order.id)
+                      .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric")))
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  {t("markPaid")}
+                </Button>
+              ) : null}
+              {/* Turned down, last: the step forward comes first (DAN-131). */}
+              {rejectable ? (
+                <Button variant="line" disabled={busy} onClick={() => setRejecting(true)} data-testid="docket-reject">
+                  {t("rejectOrder")}
+                </Button>
+              ) : null}
+              {FEATURES.stamps && order.phone ? (
+                rewardReady ? (
+                  <Link href="/shop/loyalty" className="inline-flex min-h-control items-center px-2 font-display text-accent-ink">
+                    {t("rewardWaiting")}
+                  </Link>
+                ) : (
+                  <Button
+                    variant="line"
+                    disabled={busy}
+                    onClick={() => {
+                      setBusy(true);
+                      onError(null);
+                      void shop.addStamp(order.phone).catch((error: unknown) => {
+                        onError(isDanError(error) ? error.message : t("errGeneric"));
+                      }).finally(() => setBusy(false));
+                    }}
+                  >
+                    {t("stampThis")}
+                  </Button>
+                )
+              ) : null}
+            </>
+          )}
+          <div className="flex flex-1 items-center justify-between gap-2 first:-ml-2">
+            <div className="flex items-center empty:hidden">
+              {/* One way to the order's own page (DAN-113): Edit, or for a cancelled order, View ticket. */}
+              {locked ? null : editLink && !visitor && order.status !== "cancelled" ? (
+                <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-control items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline" data-testid="docket-edit">
+                  {t("editLink")}
+                </Link>
+              ) : ticketLink || (visitor && editLink) ? (
+                <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-control items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline" data-testid="docket-view">
+                  {t("viewTicket")}
+                </Link>
+              ) : null}
+              {/* Every order can be printed through this device's own print dialog (DAN-107), a cancelled one too: its ticket says Cancelled. */}
+              <PrintButton order={order} />
+            </div>
+            {/* The order's number is the one big figure; the total is plain to read, not a second headline. */}
+            <p className="ml-auto shrink-0 text-right type-amount" data-testid="docket-total">
+              {formatPence(order.totalPence)}
+              {order.deliveryFeePence ? (
+                <span className="ml-2 font-body text-sm whitespace-nowrap text-ink-soft">
+                  {t("deliveryFeeShort")} {formatPence(order.deliveryFeePence)}
+                </span>
+              ) : null}
+            </p>
+          </div>
         </div>
       </article>
+    </div>
+  );
+}
+
+/**
+ * Reject's one question (RK, 7 Dec 2026, DAN-131): what happens to money paid
+ * online, that the customer is told, then Yes with the order and the refund
+ * named, or Keep.
+ */
+function RejectConfirm({ order, busy, onReject, onKeep }: { order: Order; busy: boolean; onReject: () => void; onKeep: () => void }) {
+  const { t } = useI18n();
+  const plan = cancelPlan(order);
+  return (
+    <div className="mt-3 notice border-rule px-2 py-2 text-sm leading-snug" role="group" aria-label={t("rejectOrder")} data-testid="reject-confirm" data-refund={plan.kind}>
+      <p>
+        {plan.kind === "card" ? (
+          <>
+            <strong className="font-display">{formatPence(plan.pence)}</strong> {t("cancelCard")}
+          </>
+        ) : plan.kind === "bank" ? (
+          <>
+            {t("cancelBank")} <strong className="font-display">{formatPence(plan.pence)}</strong>.
+          </>
+        ) : (
+          t("cancelNone")
+        )}
+      </p>
+      {courierBooked(order) ? <p>{t("cancelCallsOffCourier")}</p> : null}
+      <p className="text-ink-soft">{t("rejectTold")}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Button variant="accent" disabled={busy} onClick={onReject} data-testid="reject-yes">
+          {t("rejectYes")} {orderLabel(order.number, t("numberWaiting"))}
+          {plan.kind === "card" ? ` ${t("cancelAndRefund")} ${formatPence(plan.pence)}` : ""}
+        </Button>
+        <Button variant="line" disabled={busy} onClick={onKeep} data-testid="reject-keep">
+          {t("cancelKeep")}
+        </Button>
+      </div>
     </div>
   );
 }

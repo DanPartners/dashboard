@@ -23,6 +23,8 @@ describe("cloudMessage (DAN-51)", () => {
   it("uses the dashboard's own words for a code it knows", () => {
     expect(cloudMessage(new DanError("forbidden", "Only the owner can do that."), t)).toBe("[errForbidden]");
     expect(cloudMessage(new DanError("bad_response", "The server answered in a way Dan could not read."), t)).toBe("[errBadResponse]");
+    // A menu too long for one read (DAN-144) is said in the owner's language.
+    expect(cloudMessage(new DanError("import_too_long", "That menu is too long to read in one go."), t)).toBe("[importTooLong]");
   });
 
   it("never blames the connection for something that is not a cloud error", () => {

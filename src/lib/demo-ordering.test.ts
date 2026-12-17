@@ -26,10 +26,13 @@ describe("the demo shop's order and payment methods", () => {
     await server.updateOrderingSettings({ ...DEFAULT_ORDERING, till: false });
     expect((await server.getOrderingSettings()).settings.till).toBe(true);
     expect((await server.createOrder(counterOrder)).source).toBe("counter");
-    // Table service: an online collection order is not taken (DAN-89, one way of service).
+    // Table service alone: an online collection order is not taken.
     await server.updateOrderingSettings({ ...DEFAULT_ORDERING, table: true, collection: false });
     await expect(server.createOrder({ ...counterOrder, source: "online" })).rejects.toMatchObject({ code: "method_off" });
-    await expect(server.updateOrderingSettings({ ...DEFAULT_ORDERING, table: true })).rejects.toMatchObject({ code: "one_service" });
+    // Table service and collection together (DAN-143): both are taken.
+    await server.updateOrderingSettings({ ...DEFAULT_ORDERING, table: true });
+    expect((await server.createOrder({ ...counterOrder, source: "online" })).source).toBe("online");
+    await expect(server.updateOrderingSettings({ ...DEFAULT_ORDERING, table: false, collection: false })).rejects.toMatchObject({ code: "no_order_method" });
     await server.updateOrderingSettings({ ...DEFAULT_ORDERING, stripe: false });
     const online = await server.createOrder({ ...counterOrder, source: "online" });
     expect(online.payment?.method).toBe("at_shop");

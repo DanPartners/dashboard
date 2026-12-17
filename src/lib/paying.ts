@@ -44,7 +44,7 @@ export function isToPay(order: Pick<Order, "status" | "payment">): boolean {
   return order.status !== "cancelled" && order.payment?.method === "at_shop" && order.payment.status === "due";
 }
 
-/** Paid in person, so the owner can say it was not paid after all. */
+/** Paid in person, so the owner can say it was not paid after all. Not a free order (DAN-67): nothing was paid. */
 export function isPaidInPerson(order: Pick<Order, "status" | "payment">): boolean {
-  return order.payment?.method === "at_shop" && order.payment.status === "paid";
+  return order.payment?.method === "at_shop" && order.payment.status === "paid" && !order.payment.free;
 }

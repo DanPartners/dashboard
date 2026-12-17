@@ -52,7 +52,7 @@ test("the owner adds an item photo through the cloud; the menu, New order and th
   const src = await thumb.getAttribute("src");
   // On the cloud's one address, under the shop (DAN-45).
   expect(src).toMatch(new RegExp(`^http://(localhost|127\\.0\\.0\\.1):2290/shops/${shop.address}/images/[0-9a-f]{64}/thumb\\.jpg$`));
-  expect(await thumb.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect.poll(() => thumb.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Cancel" }).click();
 
   // Still there after a reload, which fetches the menu from the cloud again.

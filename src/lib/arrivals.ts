@@ -6,8 +6,9 @@ import type { Order } from "./types";
  * new-order sound is made of (DAN-26, DAN-93).
  *
  * What the tablet loads (opening the page, a refresh, a reconnect) is only
- * noted, never told, so nothing is replayed. A ticket moved by a change of
- * the board's preset (`columnRemap`) is noted, not told. A move this tablet
+ * noted, never told, so nothing is replayed. A ticket the cloud remapped to
+ * another column (`columnRemap`, kept from the column presets, which DAN-118
+ * removed) is noted, not told. A move this tablet
  * made itself is not news to it. An unpaid order is not on the board, so it
  * first appears, and is told, when it is paid.
  */

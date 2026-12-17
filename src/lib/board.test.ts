@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backStep, boardFor, columnName, columnOf, DEFAULT_BOARD, nextStep, normalizeBoard, planMoves, presetOf, shownColour, startFor, type Board } from "./board";
+import { backStep, columnName, columnOf, DEFAULT_BOARD, nextStep, shownColour, startFor, waitsToPay, type Board } from "./board";
 import type { Order } from "./types";
 
 const packing: Board = {
@@ -41,32 +41,28 @@ describe("the orders board", () => {
     expect(columnName(DEFAULT_BOARD.columns[0], "zh-Hant")).toBe("新單");
   });
 
-  it("has two presets, and reads any other board as the first, like the shop's rules (DAN-90)", () => {
-    const names = (board: Board) => board.columns.map((column) => column.nameEn);
-    expect(names(DEFAULT_BOARD)).toEqual(["New", "Preparing", "Ready", "Served"]);
-    expect(names(boardFor("own_till"))).toEqual(["New", "Imported", "Ready", "Collected"]);
-    expect(presetOf(boardFor("own_till"))).toBe("own_till");
-    // A cloud from before presets sends the columns alone.
-    expect(presetOf({ columns: boardFor("own_till").columns })).toBe("own_till");
-    // An owner's own board from before, or anything broken, is the first preset.
-    expect(normalizeBoard(packing)).toEqual(DEFAULT_BOARD);
-    expect(normalizeBoard(null)).toEqual(DEFAULT_BOARD);
-    // A counter order starts in the second column of either.
-    expect(startFor(boardFor("own_till"), "counter").id).toBe("imported");
+  it("is the same four columns for every shop (DAN-118)", () => {
+    expect(DEFAULT_BOARD.columns.map((column) => [column.id, column.nameEn, column.role])).toEqual([
+      ["new", "New", "incoming"],
+      ["preparing", "Preparing", "in_progress"],
+      ["ready", "Ready", "ready"],
+      ["completed", "Served", "completed"],
+    ]);
+    expect(startFor(DEFAULT_BOARD, "counter").id).toBe("preparing");
   });
 
-  it("moves the second column's tickets when the preset changes, and no others", () => {
-    const { moves, stuck } = planMoves(DEFAULT_BOARD, boardFor("own_till"), [order("a", "preparing", "preparing"), order("b", "new", "new"), order("c", "ready")]);
-    expect(moves).toEqual([{ orderId: "a", from: "preparing", to: "imported" }]);
-    expect(stuck).toBe(0);
-  });
-
-  it("moves tickets from a removed column one to the left, never back a step", () => {
-    const { moves, stuck } = planMoves(packing, DEFAULT_BOARD, [order("a", "preparing", "packing"), order("b", "preparing", "preparing")]);
-    expect(moves).toEqual([{ orderId: "a", from: "packing", to: "preparing" }]);
-    expect(stuck).toBe(0);
-    const bare = { columns: DEFAULT_BOARD.columns.filter((column) => column.id !== "preparing") };
-    expect(planMoves(DEFAULT_BOARD, bare, [order("c", "preparing")]).stuck).toBe(1);
+  it("keeps an order to pay at the counter in New until it is paid, as the cloud does (DAN-118)", () => {
+    const toPay = { ...order("a", "new"), source: "online", payment: { method: "at_shop", status: "due" } } as Order;
+    expect(waitsToPay(DEFAULT_BOARD, toPay)).toBe(true);
+    expect(nextStep(DEFAULT_BOARD, toPay)).toBeNull();
+    const paid = { ...toPay, payment: { method: "at_shop", status: "paid" } } as Order;
+    expect(waitsToPay(DEFAULT_BOARD, paid)).toBe(false);
+    expect(nextStep(DEFAULT_BOARD, paid)).toMatchObject({ kind: "accept", column: { id: "preparing" } });
+    // Paid by card, or an order the shop took Not paid yet, which starts in Preparing: not held.
+    expect(waitsToPay(DEFAULT_BOARD, { ...toPay, payment: { method: "card", status: "paid" } } as Order)).toBe(false);
+    const counter = { ...toPay, source: "counter", status: "preparing", column: "preparing" } as Order;
+    expect(waitsToPay(DEFAULT_BOARD, counter)).toBe(false);
+    expect(nextStep(DEFAULT_BOARD, counter)).toMatchObject({ kind: "ready" });
   });
 
   it("sends a ticket back only within its stage", () => {

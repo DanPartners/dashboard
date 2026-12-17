@@ -1,6 +1,6 @@
 import { isOn, type AddonOn } from "./addons";
 import { DanError } from "./errors";
-import type { Addon, AppliedAddon, ChosenOption, CreateOrderLine, MenuItem, OrderLine, TicketComponent } from "./types";
+import type { Addon, AppliedAddon, AppliedPromo, ChosenOption, CreateOrderLine, MenuItem, OrderLine, TicketComponent } from "./types";
 
 /**
  * What an order comes to. The shop's rules in the Dan cloud decide
@@ -19,6 +19,9 @@ import type { Addon, AppliedAddon, ChosenOption, CreateOrderLine, MenuItem, Orde
  * 4. A percentage is rounded to the nearest penny, half a penny away from zero.
  * 5. Add-ons apply in the owner's order, and none takes a line or a bill
  *    below nothing.
+ * 6. A promo code (DAN-67) comes off the bill after its add-ons, never off
+ *    the delivery fee, and never below nothing. An order keeps its code when
+ *    the shop changes it: the amount is worked out again (`promoAgain`).
  */
 
 export const MAX_LINES = 200;
@@ -33,6 +36,17 @@ export type Priced = { lines: OrderLine[]; addons: AppliedAddon[]; totalPence: n
 export function share(base: number, percent: number): number {
   const exact = base * percent;
   return Math.trunc((exact + (exact >= 0 ? 5_000 : -5_000)) / 10_000) || 0;
+}
+
+/** What a promo code takes off a bill that comes to `base` before it: its amount, or its share, but never more than the bill. */
+export function promoOff(promo: Pick<AppliedPromo, "kind" | "value">, base: number): number {
+  const wanted = promo.kind === "fixed" ? promo.value : share(base, promo.value);
+  return Math.min(Math.max(wanted, 0), Math.max(base, 0));
+}
+
+/** An order's code worked out again on its bill as it is now (`base`, add-ons included). The cloud's `promo::again`. */
+export function promoAgain(promo: AppliedPromo, base: number): AppliedPromo {
+  return { ...promo, amountPence: -promoOff(promo, base) || 0 };
 }
 
 /** Works add-ons out on a base amount, in order. `times`: how many of an item a fixed amount is charged for (1 for a bill). */

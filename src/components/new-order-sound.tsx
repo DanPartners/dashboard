@@ -27,14 +27,57 @@ export type NewOrderSound = {
  * the Orders page: the sound plays nowhere else.
  */
 export function useNewOrderSound(): NewOrderSound {
-  const shop = useShop();
-  const muted = shop.persisted.soundMuted;
-  const [unlocked, setUnlocked] = useState<boolean | null>(null);
-  const latestMuted = useRef(muted);
+  const sound = useSoundSetting();
+  const latestMuted = useRef(sound.muted);
 
   useEffect(() => {
-    latestMuted.current = muted;
-  }, [muted]);
+    latestMuted.current = sound.muted;
+  }, [sound.muted]);
+
+  useEffect(
+    () =>
+      onArrival((arrival) => {
+        soundForArrival(arrival, latestMuted.current);
+      }),
+    [],
+  );
+
+  return sound;
+}
+
+/**
+ * The device's sound, muted or not, with its toggle, and no order sound of
+ * its own: for a page that plays the 叮 for something else, as the kitchen
+ * screen does for a new ticket (DAN-133). The same mute as the Orders page.
+ */
+export function useSoundSetting(): NewOrderSound {
+  const shop = useShop();
+  const muted = shop.persisted.soundMuted;
+  const [unlocked, setUnlocked] = useSoundAllowed(muted);
+
+  const toggle = () => {
+    if (!muted) {
+      writePersisted({ soundMuted: true });
+      return;
+    }
+    writePersisted({ soundMuted: false });
+    void unlockAudio().then((ok) => {
+      setUnlocked(ok);
+      // A quiet sample, so the shop knows it works.
+      if (ok) playSound();
+    });
+  };
+
+  return { muted, unlocked, toggle };
+}
+
+/**
+ * Whether the browser lets this page play sound: null until first checked.
+ * While the sound is on and not allowed yet, the first tap anywhere allows
+ * it. The new-order sound and the call sound (DAN-132) share it.
+ */
+export function useSoundAllowed(muted: boolean): [boolean | null, (allowed: boolean) => void] {
+  const [unlocked, setUnlocked] = useState<boolean | null>(null);
 
   // Sound already allowed on this page (an earlier tap): no need to ask.
   useEffect(() => {
@@ -59,28 +102,7 @@ export function useNewOrderSound(): NewOrderSound {
     };
   }, [muted, unlocked]);
 
-  useEffect(
-    () =>
-      onArrival((arrival) => {
-        soundForArrival(arrival, latestMuted.current);
-      }),
-    [],
-  );
-
-  const toggle = () => {
-    if (!muted) {
-      writePersisted({ soundMuted: true });
-      return;
-    }
-    writePersisted({ soundMuted: false });
-    void unlockAudio().then((ok) => {
-      setUnlocked(ok);
-      // A quiet sample, so the shop knows it works.
-      if (ok) playSound();
-    });
-  };
-
-  return { muted, unlocked, toggle };
+  return [unlocked, setUnlocked];
 }
 
 /** One line, only while the sound is on and the browser has not allowed it yet. It opens and folds its own space (DAN-113). */

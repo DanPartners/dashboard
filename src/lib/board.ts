@@ -1,12 +1,15 @@
+import { isToPay } from "./paying";
 import { CONTRAST, ensureContrast } from "./theme";
 import type { Order, OrderSource, OrderStatus } from "./types";
 
 /**
- * The orders board: the shop's columns, left to right, from one of two
- * presets (RK, 1 Dec 2026, DAN-90): New, Preparing, Ready, Served; or, for a
- * shop working alongside its own till, New, Imported, Ready, Collected.
- * There is no column editor. The shop's rules hold the preset; this mirrors
- * them for the demo.
+ * The orders board: the same four columns for every shop, left to right
+ * (RK, 3 Dec 2026, DAN-118): New, Preparing, Ready, Served. There are no
+ * presets and no column editor; the cloud's `board` says the same.
+ *
+ * New is split in two on screen: To pay (an order to pay at the counter,
+ * not yet marked Paid) and Paid. An order to pay leaves New only once it is
+ * Paid: paid first, the cloud's rule (`payment_due`).
  *
  * An order's status is the role of the furthest column it has reached; its
  * `column` is where it sits. One without a column sits in the first column
@@ -15,7 +18,7 @@ import type { Order, OrderSource, OrderStatus } from "./types";
 export type ColumnRole = "incoming" | "in_progress" | "ready" | "completed";
 
 export type BoardColumn = {
-  /** Stable: tickets point at it, so renaming changes nothing. */
+  /** Stable: tickets point at it. */
   id: string;
   nameEn: string;
   nameZh: string;
@@ -24,39 +27,17 @@ export type BoardColumn = {
   colour: string;
 };
 
-/** `standard`: New, Preparing, Ready, Served. `own_till`: New, Imported, Ready, Collected. */
-export type BoardPreset = "standard" | "own_till";
+export type Board = { columns: BoardColumn[] };
 
-/** `preset` is left out by a Dan cloud from before presets. */
-export type Board = { columns: BoardColumn[]; preset?: BoardPreset };
-
-export const PRESETS: BoardPreset[] = ["standard", "own_till"];
-
-/** A preset's columns, as the shop's rules have them. Only the second column's id differs, so tickets keep their place. */
-export function boardFor(preset: BoardPreset): Board {
-  const ownTill = preset === "own_till";
-  return {
-    preset,
-    columns: [
-      { id: "new", nameEn: "New", nameZh: "新單", role: "incoming", colour: "#1f9d55" },
-      ownTill
-        ? { id: "imported", nameEn: "Imported", nameZh: "已入單", role: "in_progress", colour: "#2f6fdb" }
-        : { id: "preparing", nameEn: "Preparing", nameZh: "製作中", role: "in_progress", colour: "#2f6fdb" },
-      { id: "ready", nameEn: "Ready", nameZh: "可取", role: "ready", colour: "#c8402f" },
-      ownTill
-        ? { id: "completed", nameEn: "Collected", nameZh: "已取", role: "completed", colour: "#8a8a8a" }
-        : { id: "completed", nameEn: "Served", nameZh: "已出餐", role: "completed", colour: "#8a8a8a" },
-    ],
-  };
-}
-
-/** Which preset a board is: the second only with its Imported column. */
-export function presetOf(board: Board): BoardPreset {
-  return board.preset ?? (board.columns.some((column) => column.id === "imported") ? "own_till" : "standard");
-}
-
-/** The first preset: every shop starts with it. */
-export const DEFAULT_BOARD: Board = boardFor("standard");
+/** Every shop's board, as the cloud has it. */
+export const DEFAULT_BOARD: Board = {
+  columns: [
+    { id: "new", nameEn: "New", nameZh: "新單", role: "incoming", colour: "#1f9d55" },
+    { id: "preparing", nameEn: "Preparing", nameZh: "製作中", role: "in_progress", colour: "#2f6fdb" },
+    { id: "ready", nameEn: "Ready", nameZh: "可取", role: "ready", colour: "#c8402f" },
+    { id: "completed", nameEn: "Served", nameZh: "已出餐", role: "completed", colour: "#8a8a8a" },
+  ],
+};
 
 const RANK: Record<ColumnRole, number> = { incoming: 0, in_progress: 1, ready: 2, completed: 3 };
 
@@ -127,42 +108,6 @@ export function columnGloss(column: BoardColumn, locale: string): string {
   return locale === "zh-Hant" ? en : zh;
 }
 
-/** Reads a saved board as the shop's rules do: always one of the presets, an owner's own board from before being the first. */
-export function normalizeBoard(value: unknown): Board {
-  const board = value as Board | null;
-  if (!board || !Array.isArray(board.columns)) return DEFAULT_BOARD;
-  return boardFor(presetOf(board));
-}
-
-export type PlannedMove = { orderId: string; from: string; to: string };
-
-/**
- * For each open ticket in a removed column: the nearest remaining column to
- * its left with the same role (never back a step), else the first of its
- * role. Those with nowhere to go are counted as stuck. The server's rule.
- */
-export function planMoves(old: Board, next: Board, orders: Order[]): { moves: PlannedMove[]; stuck: number } {
-  const moves: PlannedMove[] = [];
-  let stuck = 0;
-  for (const order of orders) {
-    if (!["new", "preparing", "ready"].includes(order.status) || order.number <= 0) continue;
-    const at = columnOf(old, order);
-    const role = roleOf(order.status);
-    if (!at || !role || next.columns.some((column) => column.id === at.id)) continue;
-    const position = old.columns.findIndex((column) => column.id === at.id);
-    const left = old.columns
-      .slice(0, position)
-      .reverse()
-      .filter((column) => column.role === role)
-      .map((column) => next.columns.find((kept) => kept.id === column.id))
-      .find(Boolean);
-    const target = left ?? next.columns.find((column) => column.role === role);
-    if (target) moves.push({ orderId: order.id, from: at.id, to: target.id });
-    else stuck++;
-  }
-  return { moves, stuck };
-}
-
 /**
  * The next step for a ticket: the column it moves to and what the button
  * says. Accept from incoming; Mark ready into a ready column; Collected,
@@ -173,12 +118,24 @@ export type NextStep = { column: BoardColumn; kind: "accept" | "ready" | "done" 
 export function nextStep(board: Board, order: Order): NextStep | null {
   const here = columnOf(board, order);
   if (!here || order.status === "completed" || order.status === "cancelled") return null;
+  // To pay: Paid first, then it moves on (DAN-118).
+  if (waitsToPay(board, order)) return null;
   const next = nextAfter(board, here.id);
   if (!next) return null;
   if (here.role === "incoming") return { column: next, kind: "accept" };
   if (next.role === "completed") return { column: next, kind: "done" };
   if (next.role === "ready" && here.role !== "ready") return { column: next, kind: "ready" };
   return { column: next, kind: "move" };
+}
+
+/**
+ * Paid first (RK, 3 Dec 2026, DAN-118): an order to pay at the counter waits
+ * in New, under To pay, until the shop marks it Paid. The cloud refuses to
+ * move it on before then (`payment_due`). An order the shop took itself
+ * starts in Preparing and is not held.
+ */
+export function waitsToPay(board: Board, order: Pick<Order, "status" | "column" | "payment">): boolean {
+  return isToPay(order) && columnOf(board, order)?.role === "incoming";
 }
 
 /** The column a ticket may be sent back to: the one before, when it is the same stage. */

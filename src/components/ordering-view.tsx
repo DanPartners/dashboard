@@ -1,10 +1,12 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { isDanError } from "@/lib/errors";
+import { CALL_WORDS, getTableCalls, getTableOpening, setTableCalls, setTableOpening, TABLE_CALL_KINDS, type TableCallKind, type TableCallSettings, type TableOpener } from "@/lib/floor";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
-import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings } from "@/lib/ordering";
+import { kindOf, TYPE_CARDS } from "@/lib/flows";
+import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings, type ShopType } from "@/lib/ordering";
 import { useShop } from "@/lib/shop-context";
 import Link from "next/link";
 import { settingsRoute } from "@/lib/settings";
@@ -12,54 +14,86 @@ import { Button, Switch, TextField } from "./ui";
 import { OpenSwitch } from "./open-switch";
 import { usePaymentsStatus } from "./payments-view";
 import { WayPaymentsFields } from "./way-payments";
-import { ProFeatureCard } from "./pro-feature";
+import { featureState } from "@/lib/plans";
+import { LockIcon, ProFeatureCard, usePlan } from "./pro-feature";
 
 export type Flag = Exclude<keyof OrderingSettings, "deliveryFeePence" | "deliveryMinimumPence" | "payments">;
 
 /**
- * The switch beside the way of service: delivery by the shop's own driver.
- * Uber Direct is parked (DAN-89): Dan books no couriers. The till switch is
- * gone: New order is always there (DAN-91).
+ * How customers get their order: collection, table service and delivery by
+ * the shop's own driver, each a switch of its own, on alone or together
+ * (RK, 6 Dec 2026, DAN-143, in place of one of collection or table service,
+ * DAN-89). Uber Direct is parked (DAN-89): Dan books no couriers. The till
+ * switch is gone: New order is always there (DAN-91).
  */
 export const ORDER_ROWS: { key: Flag; label: CopyKey; hint: CopyKey }[] = [
+  { key: "collection", label: "serviceCollection", hint: "serviceCollectionHint" },
+  { key: "table", label: "serviceTable", hint: "serviceTableHint" },
   { key: "delivery", label: "methodDelivery", hint: "methodDeliveryHint" },
 ];
 
 /**
- * How customers get their order: collection or table service, one of them
- * (RK, 1 Dec 2026, DAN-89). Delivery is its own switch beside it.
+ * The kind of shop (DAN-143): a stall, a takeaway, a cafe or a restaurant. Saved at
+ * once, like open and closed. It sets where Dan opens and what New order
+ * offers, and nothing else: the switches below stay as they are (RK, 6 Dec
+ * 2026). A cloud from before the kind has none, so none is shown.
  */
-function ServiceChoice({ settings, onChange, idPrefix }: { settings: OrderingSettings; onChange: (service: "collection" | "table") => void; idPrefix: string }) {
+function KindOfShop() {
   const { t } = useI18n();
-  const options = [
-    { id: "collection" as const, label: t("serviceCollection"), hint: t("serviceCollectionHint"), on: settings.collection && !settings.table },
-    { id: "table" as const, label: t("serviceTable"), hint: t("serviceTableHint"), on: settings.table },
-  ];
+  const shop = useShop();
+  const ordering = shop.snapshot?.ordering;
+  const [busy, setBusy] = useState(false);
+  // The kind just picked, shown at once while it saves; back to the saved one if the save fails.
+  const [picked, setPicked] = useState<ShopType | null>(null);
+  const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
+  if (!ordering || ordering.shopType === undefined) return null;
+  const current = picked ?? kindOf(ordering.shopType, ordering.settings);
+  const pick = (type: ShopType) => {
+    if (type === ordering.shopType) return;
+    setPicked(type);
+    setBusy(true);
+    setMessage(null);
+    void shop
+      .setShopType(type)
+      .then(() => setMessage({ text: t("shopTypeSaved"), failed: false }))
+      .catch((error: unknown) => setMessage({ text: messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined), failed: true }))
+      .finally(() => {
+        setPicked(null);
+        setBusy(false);
+      });
+  };
   return (
-    <fieldset className="grid gap-3 sm:grid-cols-2" data-testid="service-choice" data-service={settings.table ? "table" : "collection"}>
-      <legend className="sr-only">{t("serviceTitle")}</legend>
-      {options.map((option) => (
-        <label
-          key={option.id}
-          className={`flex cursor-pointer flex-col rounded-panel border bg-paper-raised p-4 transition-[border-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${option.on ? "border-ink ring-1 ring-ink" : "border-rule hover:border-ink-soft"}`}
-          data-testid={`service-${option.id}`}
-        >
-          <span className="flex items-center gap-3 type-sub leading-tight">
-            <input type="radio" name={`${idPrefix}-service`} value={option.id} checked={option.on} onChange={() => onChange(option.id)} className="size-5 shrink-0" />
-            {option.label}
-          </span>
-          <span className="mt-2 block type-hint text-ink-soft">{option.hint}</span>
-        </label>
-      ))}
-    </fieldset>
+    <section aria-labelledby="ordering-type" className="mb-section" data-testid="shop-type" data-type={current}>
+      <h2 id="ordering-type" className="type-section">
+        {t("shopTypeTitle")}
+      </h2>
+      <p className="mt-1 mb-3 type-hint text-ink-soft">{t("shopTypeHint")}</p>
+      <div role="radiogroup" aria-labelledby="ordering-type" className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        {TYPE_CARDS.map((option) => {
+          const on = current === option.type;
+          return (
+            <label
+              key={option.type}
+              className={`flex cursor-pointer flex-col rounded-panel border bg-paper-raised p-4 transition-[border-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${on ? "border-ink ring-1 ring-ink" : "border-rule hover:border-ink-soft"} ${busy ? "opacity-60" : ""}`}
+              data-testid={`shop-type-${option.type}`}
+            >
+              <span className="flex items-center gap-3 type-sub leading-tight">
+                <input type="radio" name="shop-type" value={option.type} checked={on} disabled={busy} onChange={() => pick(option.type)} className="size-5 shrink-0" />
+                {t(option.label)}
+              </span>
+              <span className="mt-2 block type-hint text-ink-soft">{t(option.hint)}</span>
+            </label>
+          );
+        })}
+      </div>
+      {message ? (
+        <p className={`mt-2 notice ${message.failed ? "text-accent-ink" : "border-ok"}`} role={message.failed ? "alert" : "status"} data-testid="shop-type-message">
+          {message.text}
+        </p>
+      ) : null}
+    </section>
   );
 }
-
-/** The settings with one way of service on and the other off. */
-function withService(settings: OrderingSettings, service: "collection" | "table"): OrderingSettings {
-  return normalised({ ...settings, payments: byWay(settings), table: service === "table", collection: service === "collection" });
-}
-
 
 /** The delivery fee and the minimum order, as pounds typed in two fields. */
 export function DeliveryFields({ fee, minimum, onFee, onMinimum }: { fee: string; minimum: string; onFee: (value: string) => void; onMinimum: (value: string) => void }) {
@@ -134,6 +168,156 @@ function WaitSwitch() {
   );
 }
 
+/**
+ * Who opens a table (RK, 8 Dec 2026, DAN-130): the first guest to scan its
+ * card (the rest of the party join), or staff on the floor plan, while the
+ * guest's phone waits. Saved at once, like open and closed. Shown while table
+ * service is on; a cloud from before has no such setting, so none is shown.
+ */
+function TableOpeningSwitch() {
+  const { t } = useI18n();
+  const shop = useShop();
+  const session = shop.persisted.session;
+  const cloudUrl = session?.cloudUrl ?? null;
+  const cloudToken = session?.cloudToken ?? null;
+  const tables = shop.snapshot?.ordering.settings.table ?? false;
+  const [by, setBy] = useState<TableOpener | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!cloudUrl || !cloudToken || !tables) return;
+    let cancelled = false;
+    getTableOpening({ url: cloudUrl, token: cloudToken })
+      .then((saved) => {
+        if (!cancelled) setBy(saved);
+      })
+      .catch(() => {
+        if (!cancelled) setBy(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cloudUrl, cloudToken, tables]);
+  if (!cloudUrl || !cloudToken || !tables || by === null) return null;
+  const flip = () => {
+    setBusy(true);
+    setFailed(null);
+    void setTableOpening({ url: cloudUrl, token: cloudToken }, by === "staff" ? "guest" : "staff")
+      .then(setBy)
+      .catch((error: unknown) => setFailed(messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <section aria-labelledby="ordering-table-opening" className="mb-section" data-testid="table-opening" data-by={by}>
+      <h2 id="ordering-table-opening" className="type-section">
+        {t("tableOpeningTitle")}
+      </h2>
+      <div className="mt-2 flex items-center justify-between gap-4 border-y border-rule py-3">
+        <div className="min-w-0">
+          <p className="type-sub">{t("tableOpeningStaff")}</p>
+          <p className="type-hint text-ink-soft">{t("tableOpeningStaffHint")}</p>
+        </div>
+        <Switch on={by === "staff"} aria-label={t("tableOpeningStaff")} disabled={busy} data-testid="switch-staff-open" onClick={flip} />
+      </div>
+      {failed ? (
+        <p className="mt-2 notice text-accent-ink" role="alert">
+          {failed}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * Calls from tables (RK, 8 Dec 2026, DAN-132): on Dan Pro, guests at a table
+ * call staff from their phone. On for every eat-in Pro shop; the owner turns
+ * it off, or turns off what guests can ask for, one by one. Saved at once.
+ * Shown while table service is on; on Basic it shows locked.
+ */
+function TableCallsSection() {
+  const { t } = useI18n();
+  const shop = useShop();
+  const session = shop.persisted.session;
+  const cloudUrl = session?.cloudUrl ?? null;
+  const cloudToken = session?.cloudToken ?? null;
+  const tables = shop.snapshot?.ordering.settings.table ?? false;
+  const state = featureState(usePlan(), "TABLE_CALLS");
+  const [saved, setSaved] = useState<TableCallSettings | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!cloudUrl || !cloudToken || !tables) return;
+    let cancelled = false;
+    getTableCalls({ url: cloudUrl, token: cloudToken })
+      .then((next) => {
+        if (!cancelled) setSaved(next);
+      })
+      .catch(() => {
+        if (!cancelled) setSaved(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cloudUrl, cloudToken, tables, state]);
+  if (!cloudUrl || !cloudToken || !tables || saved === null) return null;
+  const locked = state !== "open";
+  const save = (on: boolean, kinds: TableCallKind[]) => {
+    setBusy(true);
+    setFailed(null);
+    void setTableCalls({ url: cloudUrl, token: cloudToken }, on, kinds)
+      .then(setSaved)
+      .catch((error: unknown) => setFailed(messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined)))
+      .finally(() => setBusy(false));
+  };
+  const flipKind = (kind: TableCallKind) =>
+    save(
+      saved.on,
+      TABLE_CALL_KINDS.filter((each) => (each === kind ? !saved.kinds.includes(each) : saved.kinds.includes(each))),
+    );
+  return (
+    <section aria-labelledby="ordering-table-calls" className="mb-section" data-testid="table-calls" data-on={!locked && saved.on ? "true" : "false"} data-state={state}>
+      <h2 id="ordering-table-calls" className="flex items-center gap-2 type-section">
+        {locked ? <LockIcon className="text-ink-soft" /> : null}
+        {t("tableCallsTitle")}
+        {locked ? <span className="sr-only">{t("proLocked")}</span> : null}
+      </h2>
+      {locked ? (
+        <p className="mt-2 border-y border-rule py-3 type-hint text-ink-soft" data-testid="table-calls-locked">
+          {t("tableCallsPro")}
+        </p>
+      ) : (
+        <>
+          <div className="mt-2 flex items-center justify-between gap-4 border-y border-rule py-3">
+            <div className="min-w-0">
+              <p className="type-sub">{t("tableCallsOn")}</p>
+              <p className="type-hint text-ink-soft">{t("tableCallsOnHint")}</p>
+            </div>
+            <Switch on={saved.on} aria-label={t("tableCallsOn")} disabled={busy} data-testid="switch-table-calls" onClick={() => save(!saved.on, saved.kinds)} />
+          </div>
+          {saved.on ? (
+            <div className="mt-3">
+              <p className="type-label text-ink-soft">{t("tableCallsKinds")}</p>
+              <ul className="divide-y divide-rule border-b border-rule">
+                {TABLE_CALL_KINDS.map((kind) => (
+                  <li key={kind} className="flex items-center justify-between gap-4 py-3">
+                    <p className="type-sub">{t(CALL_WORDS[kind])}</p>
+                    <Switch on={saved.kinds.includes(kind)} aria-label={t(CALL_WORDS[kind])} disabled={busy} data-testid={`switch-call-${kind}`} onClick={() => flipKind(kind)} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </>
+      )}
+      {failed ? (
+        <p className="mt-2 notice text-accent-ink" role="alert">
+          {failed}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
 /** The owner chooses how the shop takes orders and payment. */
 export function OrderingView() {
   const { t } = useI18n();
@@ -192,6 +376,9 @@ export function OrderingView() {
     <div className="max-w-list">
       <p className="mb-6 text-ink-soft">{t("orderingLede")}</p>
 
+      {/* The kind of shop (DAN-143): saved at once, and it changes the kind only. */}
+      <KindOfShop />
+
       {/* Open or closed: the same switch as under the shop's name (DAN-88). */}
       <div className="mb-section border-y border-rule py-3">
         <OpenSwitch place="settings" />
@@ -200,14 +387,20 @@ export function OrderingView() {
       {/* The estimated wait customers see (DAN-58): saved at once too. */}
       <WaitSwitch />
 
+      {/* Who opens a table (DAN-130): saved at once too. */}
+      <TableOpeningSwitch />
+
+      {/* Calls from tables (DAN-132): Dan Pro, saved at once too. */}
+      <TableCallsSection />
+
       <section aria-labelledby="ordering-methods">
         <h2 id="ordering-methods" className="type-section">
           {t("serviceTitle")}
         </h2>
-        <div className="mt-2">
-          <ServiceChoice idPrefix="ordering" settings={settings} onChange={(service) => setSettings((current) => withService(current, service))} />
-        </div>
-        <ul className="mt-stack divide-y divide-rule border-y border-rule">{rows(ORDER_ROWS)}</ul>
+        <p className="mt-1 type-hint text-ink-soft">{t("serviceLede")}</p>
+        <ul className="mt-2 divide-y divide-rule border-y border-rule" data-testid="service-switches">
+          {rows(ORDER_ROWS)}
+        </ul>
         {delivering ? (
           <div className="mt-4">
             <DeliveryFields fee={fee} minimum={minimum} onFee={setFee} onMinimum={setMinimum} />

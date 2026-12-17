@@ -23,11 +23,11 @@ function useOpening() {
 }
 
 /**
- * The switch: under the shop's name in the side menu, at the top of More on
- * a phone, and in Settings, Ordering. Not for a demo shop's visitor
+ * The switch: under the shop's name in the side menu, at the top of a
+ * phone's menu (DAN-152), and in Settings, Ordering. Not for a demo shop's visitor
  * (DAN-111): opening and closing is the owner's.
  */
-export function OpenSwitch({ place }: { place: "menu" | "more" | "settings" }) {
+export function OpenSwitch({ place }: { place: "menu" | "phone" | "settings" }) {
   const { t } = useI18n();
   const shop = useShop();
   const opening = useOpening();

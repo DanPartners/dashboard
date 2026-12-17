@@ -10,7 +10,10 @@ import { PageTitle, Pill } from "./ui";
 /**
  * Dan Pro's features where they will live (RK, 2 Dec 2026, DAN-109): on Dan
  * Basic each is locked and "Coming soon"; on Dan Pro, "Coming soon" without
- * the lock, until it is built. None is built yet. The plan is the cloud's.
+ * the lock, until it is built. The plan is the cloud's. The shop's own
+ * address is built (DAN-121): Settings, Domain shows it locked on Basic. A
+ * built feature shown here on Basic (table bookings, DAN-157) says "Dan Pro"
+ * and how to get it, not "Coming soon".
  */
 
 const WORDS: Record<ProFeature, { title: CopyKey; body: CopyKey }> = {
@@ -22,6 +25,12 @@ const WORDS: Record<ProFeature, { title: CopyKey; body: CopyKey }> = {
   PROMO_CODES: { title: "proPromoCodes", body: "proPromoCodesBody" },
   SCHEDULED_ORDERS: { title: "proScheduledOrders", body: "proScheduledOrdersBody" },
   FEE_DISCOUNT: { title: "proFeeDiscount", body: "proFeeDiscountBody" },
+  OWN_ADDRESS: { title: "proOwnAddress", body: "proOwnAddressBody" },
+  SHOP_ASSISTANT: { title: "settingsAi", body: "settingsAiHint" },
+  STOCK_COUNTS: { title: "proStockCounts", body: "proStockCountsBody" },
+  TABLE_CALLS: { title: "proTableCalls", body: "proTableCallsBody" },
+  KITCHEN_SCREENS: { title: "proKitchenScreens", body: "proKitchenScreensBody" },
+  MENU_LANGUAGES: { title: "proMenuLanguages", body: "proMenuLanguagesBody" },
 };
 
 /** The last plan read, per sign-in, so a page does not flash its locks each time it opens. */
@@ -56,11 +65,12 @@ export function LockIcon({ className = "" }: { className?: string }) {
   return <Lock aria-hidden strokeWidth={2.25} className={`inline-block size-3.5 shrink-0 ${className}`} />;
 }
 
-/** One Pro feature, where it will live: its name, a line on what it does, and "Coming soon". */
+/** One Pro feature, where it will live: its name, a line on what it does, and "Coming soon" (or "Dan Pro" once built). */
 export function ProFeatureCard({ feature, className = "" }: { feature: ProFeature; className?: string }) {
   const { t } = useI18n();
   const plan = usePlan();
   const state = featureState(plan, feature);
+  const built = plan.features.some((entry) => entry.feature === feature && entry.built);
   const [told, setTold] = useState(false);
   const noteId = useId();
   const words = WORDS[feature];
@@ -82,30 +92,35 @@ export function ProFeatureCard({ feature, className = "" }: { feature: ProFeatur
           <span className="mt-1 block type-hint text-ink-soft">{t(words.body)}</span>
         </span>
         <Pill className="shrink-0" data-testid="pro-coming-soon">
-          {t("proComingSoon")}
+          {built ? t("planPro") : t("proComingSoon")}
         </Pill>
       </button>
       {told ? (
         <p id={noteId} className="mt-2 type-hint" data-testid="pro-note">
-          {state === "locked" ? t("proLockedNote") : t("proIncludedNote")}
+          {state === "locked" ? (built ? t("proBuiltNote") : t("proLockedNote")) : t("proIncludedNote")}
         </p>
       ) : null}
     </section>
   );
 }
 
-/** A page that is only a Pro feature for now (Bookings, Loyalty). */
-export function ProFeaturePage({ feature, title, gloss }: { feature: ProFeature; title: CopyKey; gloss: CopyKey }) {
+/** A page that is only a Pro feature for now (Bookings, Loyalty), with a line under its title when given (Loyalty, DAN-162). */
+export function ProFeaturePage({ feature, title, gloss, lede }: { feature: ProFeature; title: CopyKey; gloss: CopyKey; lede?: CopyKey }) {
   const { t } = useI18n();
   return (
     <div>
       <PageTitle title={t(title)} gloss={t(gloss)} />
+      {lede ? (
+        <p className="-mt-2 mb-6 max-w-form type-lede text-ink-soft" data-testid="pro-page-lede">
+          {t(lede)}
+        </p>
+      ) : null}
       <ProFeatureCard feature={feature} className="max-w-form" />
     </div>
   );
 }
 
-/** Settings, Subscription: the shop's plan, in a line (DAN-109). No price: Pro's is undecided. */
+/** Settings, Account, Dan Plan: the shop's plan, in a line (DAN-109). No price: Pro's is undecided. */
 export function PlanSection() {
   const { t } = useI18n();
   const plan = usePlan();

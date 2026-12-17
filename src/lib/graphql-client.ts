@@ -27,8 +27,8 @@ import type {
   ShopPatch,
 } from "./types";
 import { DAN_PRODUCT } from "./types";
-import { DEFAULT_SETUP, normalised, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup } from "./ordering";
-import { DEFAULT_BOARD, type Board, type BoardPreset } from "./board";
+import { DEFAULT_SETUP, isShopType, normalised, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup, type ShopType } from "./ordering";
+import { DEFAULT_BOARD, type Board } from "./board";
 import { HISTORY_PAGE, historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
 import { orderEditFields, type OrderEdit, type OrderEditInput } from "./order-edit";
 import { DEFAULT_UBER, UBER_FIELDS, type UberKeys, type UberOptions, type UberOptionsInput } from "./uber";
@@ -55,8 +55,10 @@ const MENU_ITEM_OPTIONS = `${MENU_ITEM_PHOTO} options { id nameEn nameZh kind ch
 const MENU_ITEM = `${MENU_ITEM_OPTIONS} draft`;
 /** With what the item and each choice carry from the shop's groups of constraints (DAN-69). */
 const MENU_ITEM_CONSTRAINTS = MENU_ITEM.replace("allergens soldOut", "allergens constraints soldOut").replace("pricePence allergens }", "pricePence allergens constraints }");
+/** With how many are left (DAN-138). */
+const MENU_ITEM_STOCK = `${MENU_ITEM_CONSTRAINTS} remaining`;
 /** What the server may know of an item, newest first: asked in turn until one is read. */
-const MENU_ITEM_LEVELS = [MENU_ITEM_CONSTRAINTS, MENU_ITEM, MENU_ITEM_OPTIONS, MENU_ITEM_PHOTO, MENU_ITEM_BASE];
+const MENU_ITEM_LEVELS = [MENU_ITEM_STOCK, MENU_ITEM_CONSTRAINTS, MENU_ITEM, MENU_ITEM_OPTIONS, MENU_ITEM_PHOTO, MENU_ITEM_BASE];
 const CONSTRAINT_GROUP = "id nameEn nameZh entries { id nameEn nameZh } confirmEn confirmZh ask on locked";
 
 /**
@@ -119,15 +121,21 @@ const ORDER_FIELDS_PRICED = `${ORDER_HEAD}
   lines { ${LINE_FIELDS} options { groupId choiceId groupEn groupZh nameEn nameZh pricePence } addons { ${APPLIED_ADDON} } } addons { ${APPLIED_ADDON} }`;
 const BOARD_COLUMN = "id nameEn nameZh role colour";
 const COURIER = "courier { deliveryId status trackingUrl feePence pickupEta dropoffEta courierName problem } refund";
+/** Turned down while it was still new (DAN-131). */
+const REJECTED = "rejected";
+/** The promo code typed at checkout, and whether a code made it free (DAN-67). The same `payment` again: GraphQL merges the two. */
+const PROMO = "promo { codeId code kind value amountPence } payment { free }";
 /**
- * What the server knows: 6 with who took it (DAN-44), 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31),
+ * What the server knows: 7 with promo codes (DAN-67), 6 with who took it (DAN-44), 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31),
  * 3 with board columns (DAN-25), 2 with couriers (DAN-23), 1 with delivery fees, 0 before them. How an order was paid in person
  * (`paidWith`, DAN-75) is no longer asked: an order is Paid or Not paid yet (DAN-91).
  */
-let orderLevel = 6;
+let orderLevel = 7;
 /** The order fields the dashboard uses, for queries and the live channel alike. */
 export function orderFields(): string {
-  if (orderLevel >= 6) return `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence takenBy { id name }`;
+  const taken = `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence takenBy { id name } ${REJECTED}`;
+  if (orderLevel >= 7) return `${taken} ${PROMO}`;
+  if (orderLevel === 6) return taken;
   if (orderLevel === 5) return `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence`;
   if (orderLevel === 4) return `${ORDER_FIELDS_BASE} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence`;
   if (orderLevel === 3) return `${ORDER_FIELDS_BASE} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap`;
@@ -390,15 +398,25 @@ export class GraphQLDanClient implements DanClient {
 
   async updateMenuItem(id: string, patch: MenuItemPatch): Promise<MenuItem> {
     const update = (fields: string) => `mutation UpdateItem($id: ID!, $patch: ItemPatch!) { updateItem(id: $id, patch: $patch) { ${fields} } }`;
-    try {
-      return withDraft((await this.run<{ updateItem: MenuItem }>(update(MENU_ITEM_CONSTRAINTS), { id, patch: withConstraints(patch) })).updateItem);
-    } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
-    }
     // A query the server cannot read is refused before it runs: asking again saves once.
+    for (const fields of [MENU_ITEM_STOCK, MENU_ITEM_CONSTRAINTS]) {
+      try {
+        return withDraft((await this.run<{ updateItem: MenuItem }>(update(fields), { id, patch: withConstraints(patch) })).updateItem);
+      } catch (error) {
+        if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      }
+    }
     // A shop server from before constraints takes the allergens alone.
-    const data = await this.withPhotos<{ updateItem: MenuItem }>(update, { id, patch: beforeConstraints(patch) }, 1);
+    const data = await this.withPhotos<{ updateItem: MenuItem }>(update, { id, patch: beforeConstraints(patch) }, 2);
     return withDraft(data.updateItem);
+  }
+
+  async setItemRemaining(id: string, remaining: number | null): Promise<MenuItem> {
+    const data = await this.run<{ setItemRemaining: MenuItem }>(
+      `mutation SetItemRemaining($id: ID!, $remaining: Int) { setItemRemaining(id: $id, remaining: $remaining) { ${MENU_ITEM_STOCK} } }`,
+      { id, remaining },
+    );
+    return withDraft(data.setItemRemaining);
   }
 
   async getOrders(): Promise<{ orders: Order[] }> {
@@ -436,6 +454,12 @@ export class GraphQLDanClient implements DanClient {
     return this.courierAction("cancelOrder", id);
   }
 
+  /** Owner only (DAN-131). Final: refused (`order_moved_on`) once the order has left New. */
+  async rejectOrder(id: string): Promise<Order> {
+    const data = await this.run<{ result: Order }>(`mutation Reject($id: ID!) { result: rejectOrder(id: $id) { ${orderFields()} } }`, { id });
+    return data.result;
+  }
+
   /** Owner only. */
   async getOrderEdits(orderId: string): Promise<OrderEdit[]> {
     const ask = (detail: boolean) => this.run<{ orderEdits: OrderEdit[] }>(`query OrderEdits($id: ID!) { orderEdits(orderId: $id) { ${orderEditFields(detail)} } }`, { id: orderId });
@@ -467,7 +491,14 @@ export class GraphQLDanClient implements DanClient {
 
   /** How the shop takes orders and payment. A shop server from before them: v0.1's defaults. */
   async getOrderingSettings(): Promise<OrderingSetup> {
-    // With whether customers see the estimated wait (DAN-58), and whether the shop is open (DAN-88).
+    // With the kind of shop (DAN-143), whether customers see the estimated wait (DAN-58), and whether the shop is open (DAN-88).
+    try {
+      const data = await this.run<{ orderingSettings: OrderingSetup; opening: Opening; shopType: string | null }>(`query Ordering { orderingSettings { ${ORDERING} showWait } opening { ${OPENING} } shopType }`);
+      return { ...withWays(data.orderingSettings), opening: data.opening, shopType: isShopType(data.shopType) ? data.shopType : null };
+    } catch (error) {
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+    }
+    // A cloud from before the kind of shop: it is counted by what the shop offers.
     try {
       const data = await this.run<{ orderingSettings: OrderingSetup; opening: Opening }>(`query Ordering { orderingSettings { ${ORDERING} showWait } opening { ${OPENING} } }`);
       return { ...withWays(data.orderingSettings), opening: data.opening };
@@ -510,6 +541,13 @@ export class GraphQLDanClient implements DanClient {
   }
 
   /** Owner only. `bank` replaces the bank details (all empty clears them); left out, they stay. */
+  /** Owner only. The kind of shop, and nothing else (RK, 6 Dec 2026, DAN-143): what the shop offers stays as it is. */
+  async setShopType(type: ShopType): Promise<ShopType> {
+    const data = await this.run<{ setShopType: string }>(`mutation SetShopType($t: ShopType!) { setShopType(type: $t) }`, { t: type });
+    if (!isShopType(data.setShopType)) throw new DanError("bad_response", "The cloud answered with a kind of shop this dashboard does not know.");
+    return data.setShopType;
+  }
+
   async updateOrderingSettings(settings: OrderingSettings, bank?: BankDetails | null): Promise<OrderingSetup> {
     const save = (fields: string, sent: OrderingSettings) =>
       this.run<{ updateOrderingSettings: OrderingSetup }>(
@@ -528,16 +566,10 @@ export class GraphQLDanClient implements DanClient {
   }
 
   /**
-   * The shop's board: its column preset and the preset's columns (DAN-90).
-   * A cloud from before presets: the columns alone; from before columns: the defaults.
+   * The shop's board: the same four columns for every shop (DAN-118). The
+   * preset is no longer asked for. A cloud from before columns: the defaults.
    */
   async getBoard(): Promise<Board> {
-    try {
-      const data = await this.run<{ board: Board }>(`query Board { board { preset columns { ${BOARD_COLUMN} } } }`);
-      return data.board;
-    } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
-    }
     try {
       const data = await this.run<{ board: Board }>(`query Board { board { columns { ${BOARD_COLUMN} } } }`);
       return data.board;
@@ -545,12 +577,6 @@ export class GraphQLDanClient implements DanClient {
       if (error instanceof DanError && error.code === "bad_response") return DEFAULT_BOARD;
       throw error;
     }
-  }
-
-  /** Owner only. Picks the board's column preset; tickets in the second column move to the new one's (DAN-90). */
-  async setBoardPreset(preset: BoardPreset): Promise<Board> {
-    const data = await this.run<{ setBoardPreset: Board }>(`mutation SetBoardPreset($preset: BoardPreset!) { setBoardPreset(preset: $preset) { preset columns { ${BOARD_COLUMN} } } }`, { preset });
-    return data.setBoardPreset;
   }
 
   /** Moves a ticket to the next column. A shop server from before columns: by status. */

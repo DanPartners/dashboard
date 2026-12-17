@@ -33,9 +33,9 @@ test("the owner switches methods on and off, with the cloud's rules, kept by the
   await openSettings(page, "ordering");
   await expect(page.getByRole("heading", { name: "Ordering", exact: true })).toBeVisible();
 
-  // A shop offers one way of service (DAN-89): this one takes collection orders. No Uber: it is parked.
-  const service = page.getByTestId("service-choice").filter({ visible: true });
-  await expect(service).toHaveAttribute("data-service", "collection");
+  // Collection, table service and delivery are switches of their own (DAN-143): this shop takes collection. No Uber: it is parked.
+  await expect(sw(page, "collection")).toHaveAttribute("aria-checked", "true");
+  await expect(sw(page, "table")).toHaveAttribute("aria-checked", "false");
   await expect(sw(page, "delivery")).toHaveAttribute("aria-checked", "false");
   await expect(page.getByTestId("switch-till")).toHaveCount(0);
   await expect(page.getByTestId("switch-uberDirect")).toHaveCount(0);
@@ -47,13 +47,18 @@ test("the owner switches methods on and off, with the cloud's rules, kept by the
   await expect(page.getByTestId("ordering-way-table")).toHaveCount(0);
   await expect(page.getByTestId("ordering-way-delivery")).toHaveCount(0);
 
-  // Table service instead: collection goes, and table service has its own payments.
-  await page.getByTestId("service-table").filter({ visible: true }).click();
-  await expect(service).toHaveAttribute("data-service", "table");
-  await expect(page.getByTestId("ordering-way-collection")).toHaveCount(0);
+  // Table service beside collection: both on, each with its own payments.
+  await sw(page, "table").click();
+  await expect(sw(page, "collection")).toHaveAttribute("aria-checked", "true");
   await expect(pay(page, "table", "inPerson")).toBeChecked();
-  await page.getByTestId("service-collection").filter({ visible: true }).click();
-  await expect(service).toHaveAttribute("data-service", "collection");
+  await expect(pay(page, "collection", "card")).toBeChecked();
+  // Collection off leaves table service alone; with that off too, nothing is left to order with: refused, in plain words.
+  await sw(page, "collection").click();
+  await expect(page.getByTestId("ordering-way-collection")).toHaveCount(0);
+  await sw(page, "table").click();
+  await expect(await save(page)).toHaveText("Keep at least one way to order switched on: collection, delivery or table service.");
+  await sw(page, "collection").click();
+  await expect(page.getByTestId("ordering-way-table")).toHaveCount(0);
 
   // A way with nothing to pay with is refused, in plain words (DAN-63).
   await pay(page, "collection", "inPerson").uncheck();
@@ -101,15 +106,75 @@ test("the owner switches methods on and off, with the cloud's rules, kept by the
   await expect(page.getByTestId("menu-picker")).toBeVisible();
 });
 
+test("the kind of shop changes the kind only: what New order offers changes, the switches stay (DAN-143)", async ({ page }) => {
+  test.setTimeout(120_000);
+  await ownerShop(page, "kind");
+  const kindOfShop = page.getByTestId("shop-type").filter({ visible: true });
+  const newOrderKinds = async (expected: string[]) => {
+    await page.goto("/shop/orders/new");
+    const kind = page.getByTestId("order-kind").filter({ visible: true });
+    await expect(kind.getByRole("button")).toHaveText(expected);
+    return kind;
+  };
+  // New order takes the whole screen, with no menu: back to Settings by its address.
+  const toOrdering = async () => {
+    await page.goto("/shop/settings/ordering");
+    await expect(page.locator('[data-testid="settings-page"][data-section="ordering"]').filter({ visible: true })).toBeVisible();
+  };
+
+  // A shop from before is counted by what it offers: collection, so a takeaway, and New order takes collection.
+  await openSettings(page, "ordering");
+  await expect(kindOfShop).toHaveAttribute("data-type", "takeaway");
+  await expect(page.getByTestId("shop-type-takeaway").getByRole("radio")).toBeChecked();
+  await newOrderKinds(["Collection"]);
+
+  // A stall: saved at once, and New order still takes collection, as a takeaway's does.
+  await toOrdering();
+  await page.getByTestId("shop-type-stall").getByRole("radio").check();
+  await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
+  await page.reload();
+  await expect(kindOfShop).toHaveAttribute("data-type", "stall");
+  await expect(sw(page, "collection")).toHaveAttribute("aria-checked", "true");
+  await newOrderKinds(["Collection"]);
+
+  // A cafe: saved at once, and the switches stay as they were.
+  await toOrdering();
+  await page.getByTestId("shop-type-cafe").getByRole("radio").check();
+  await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
+  await expect(sw(page, "collection")).toHaveAttribute("aria-checked", "true");
+  await expect(sw(page, "table")).toHaveAttribute("aria-checked", "false");
+  await page.reload();
+  await expect(kindOfShop).toHaveAttribute("data-type", "cafe");
+  await expect(sw(page, "table")).toHaveAttribute("aria-checked", "false");
+  // A cafe eats in at the counter: Eat in or Takeaway, with no table to type.
+  const kind = await newOrderKinds(["Eat in", "Takeaway"]);
+  await expect(kind).toHaveAttribute("data-kind", "eat_in");
+  await expect(page.getByTestId("order-table")).toHaveCount(0);
+
+  // A restaurant: still the kind only. Table service stays off until the owner switches it on, and only then is a table asked.
+  await toOrdering();
+  await page.getByTestId("shop-type-restaurant").getByRole("radio").check();
+  await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
+  await expect(sw(page, "table")).toHaveAttribute("aria-checked", "false");
+  await newOrderKinds(["Eat in", "Takeaway"]);
+  await expect(page.getByTestId("order-table")).toHaveCount(0);
+  await toOrdering();
+  await sw(page, "table").click();
+  await expect(await save(page)).toContainText("Saved.");
+  await newOrderKinds(["Eat in", "Takeaway"]);
+  await expect(page.getByTestId("order-table").filter({ visible: true })).toBeVisible();
+});
+
 test("a customer's delivery paid by bank transfer waits until the owner marks it paid; a table link falls back to collection", async ({ page, browser, request }) => {
   test.setTimeout(150_000);
   const shop = await makeCloudShop(request, "ordering");
   const who = `Grace ${String(Date.now()).slice(-6)}`;
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInOwner(page, shop);
-  // The shop takes collection (one way of service, DAN-89); delivery by its own driver is added, with its fee and minimum.
+  // The shop takes collection, with table service off; delivery by its own driver is added, with its fee and minimum.
   await openSettings(page, "ordering");
-  await expect(page.getByTestId("service-choice").filter({ visible: true })).toHaveAttribute("data-service", "collection");
+  await expect(sw(page, "collection")).toHaveAttribute("aria-checked", "true");
+  await expect(sw(page, "table")).toHaveAttribute("aria-checked", "false");
   await turn(page, "delivery", true);
   await page.getByLabel("Delivery fee (£)").fill("2.50");
   await page.getByLabel("Minimum order for delivery (£)").fill("10");
@@ -177,11 +242,12 @@ test("a customer's delivery paid by bank transfer waits until the owner marks it
   await expect(customer.getByTestId("bank-transfer")).toHaveCount(0, { timeout: 20_000 });
   await expect(customer.getByTestId("order-payment")).toHaveText("Paid by bank transfer");
 
-  // The shop takes no table orders (it serves collection): a table's link offers collection instead.
+  // An old table card's link (`?table=5`, from before DAN-130) orders nothing at a table: it says to scan the new code, and offers collection.
   await customer.goto(`${orderingSite(shop)}?table=5`);
-  await expect(customer.getByTestId("table-off")).toBeVisible();
-  await expect(customer.getByRole("button", { name: "Add: 81 Egg fried rice", exact: true })).toHaveCount(0);
-  await customer.getByTestId("table-off").getByRole("button", { name: "Order for collection" }).click();
+  await expect(customer.getByTestId("table-notice")).toHaveAttribute("data-notice", "old_link");
+  await expect(customer.getByTestId("table-notice")).toContainText("Scan the new code on your table.");
+  await customer.getByTestId("table-notice").getByRole("button", { name: "Order for collection" }).click();
+  await expect(customer.getByTestId("table-notice")).toHaveCount(0);
   // Delivery is on too, so the header offers both.
   await expect(customer.getByTestId("ordering-for")).toHaveText("Collection or delivery");
   await expect(customer.getByRole("button", { name: "Add: 81 Egg fried rice", exact: true })).toBeVisible();

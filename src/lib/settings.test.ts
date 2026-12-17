@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { MOVED_PAGES } from "./old-addresses";
-import { SETTINGS_SECTIONS, settingsRoute, stripeState } from "./settings";
+import { SETTINGS_SECTIONS, settingsRoute, shownSections, stripeState } from "./settings";
 
 describe("Settings", () => {
-  it("lists eight sections, in the owner's order of need", () => {
-    // As the wiki's Settings table has them: Activity between QR codes and Integrations (DAN-94).
-    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(["shop", "domain", "ordering", "flow", "tables", "activity", "integrations", "subscription"]);
+  it("lists the sections, in the owner's order of need", () => {
+    // As the wiki's Settings table has them: Activity between QR codes and Integrations (DAN-94). No Order columns: one board for every shop (DAN-118). Printers after QR codes (DAN-129).
+    // AI assistant sits with the outside services, before the owner's Account: password, Dan Plan and signing out (DAN-161).
+    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(["shop", "domain", "ordering", "tables", "bookings", "printers", "kitchen", "activity", "integrations", "ai", "account"]);
   });
 
   it("forwards every page that moved into Settings to a section that exists", () => {
@@ -15,14 +16,27 @@ describe("Settings", () => {
       expect(sections.some((route) => to === route || to.startsWith(`${route}/`)), `${from} → ${to}`).toBe(true);
     }
     expect(intoSettings.map((page) => page.from).sort()).toEqual([
-      "/shop/board",
       "/shop/ordering",
       "/shop/payments",
       "/shop/settings/integrations/uber",
       "/shop/settings/staff",
       "/shop/settings/staff/activity",
+      "/shop/settings/subscription",
       "/shop/tools",
     ]);
+  });
+
+  it("forwards Subscription to Account, where the plan now is (DAN-161)", () => {
+    expect(MOVED_PAGES).toContainEqual({ from: "/shop/settings/subscription", to: "/shop/settings/account" });
+  });
+
+  it("shows Table bookings only with table service on, and AI assistant only with the assistant (DAN-162)", () => {
+    const ids = (shop: { ai: boolean; tables: boolean }) => shownSections(shop).map((section) => section.id);
+    expect(ids({ ai: true, tables: true })).toEqual(SETTINGS_SECTIONS.map((section) => section.id));
+    expect(ids({ ai: true, tables: false })).not.toContain("bookings");
+    expect(ids({ ai: true, tables: false })).toContain("tables");
+    expect(ids({ ai: false, tables: true })).not.toContain("ai");
+    expect(ids({ ai: false, tables: true })).toContain("bookings");
   });
 
   it("says how Stripe stands, and that a payout hold needs the owner", () => {

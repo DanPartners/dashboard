@@ -36,11 +36,11 @@ test("the owner closes the shop, every screen says so, and the band opens it aga
   await page.reload();
   await expect(page.getByTestId("closed-band")).toBeVisible();
 
-  // On a phone, the switch is at the top of More.
+  // On a phone, the switch is at the top of the menu behind the round button (DAN-152).
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/shop/orders");
-  await page.getByRole("button", { name: /^More/ }).click();
-  await expect(page.getByTestId("open-switch-more")).toHaveAttribute("data-open", "false");
+  await page.getByTestId("phone-menu-button").click();
+  await expect(page.getByTestId("open-switch-phone")).toHaveAttribute("data-open", "false");
   await page.keyboard.press("Escape");
 
   // The band opens it again.

@@ -2,8 +2,14 @@
  * Dan's plans for shops (RK, 2 Dec 2026, DAN-109): Dan Basic, which every
  * shop is on today, and Dan Pro, a subscription that unlocks every Pro
  * feature at once. The Dan cloud keeps a shop's plan; Dan sets it. Pro has
- * no price yet and none of its features is built: each shows where it will
- * live, locked on Basic, and "Coming soon" either way until it is built.
+ * no price yet. A feature not built yet shows where it will live, locked on
+ * Basic, and "Coming soon" either way. The first built is the shop's own
+ * address (RK, 3 Dec 2026, DAN-121), locked on Basic in Settings, Domain.
+ * Stock counts (DAN-138) are locked on Basic in the item editor; kitchen
+ * screens (DAN-133) in Settings, Kitchen screens, with no Kitchen page;
+ * menu languages (DAN-137) in Menu, Languages. The assistant (DAN-140,
+ * DAN-144) is locked on Basic at its chat button, in Settings, AI assistant,
+ * and where Menu, Import a menu reads with AI.
  */
 
 export type Plan = "BASIC" | "PRO";
@@ -18,6 +24,12 @@ export const PRO_FEATURES = [
   "PROMO_CODES",
   "SCHEDULED_ORDERS",
   "FEE_DISCOUNT",
+  "OWN_ADDRESS",
+  "SHOP_ASSISTANT",
+  "STOCK_COUNTS",
+  "TABLE_CALLS",
+  "KITCHEN_SCREENS",
+  "MENU_LANGUAGES",
 ] as const;
 export type ProFeature = (typeof PRO_FEATURES)[number];
 

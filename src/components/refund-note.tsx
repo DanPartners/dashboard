@@ -1,14 +1,15 @@
 "use client";
 
-import { formatPence } from "@/lib/format";
+import { formatPence, orderLabel } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { refundState } from "@/lib/order-edit";
 import type { Order } from "@/lib/types";
 
 /**
  * For a cancelled order that was paid online: the card refunded, the refund
- * on its way, the refund failed (the owner does it in Stripe), or a bank
- * transfer the owner sends back themselves.
+ * on its way, held at Stripe (DAN-131: often a Stripe balance too low; Dan
+ * follows it until Stripe makes it or it fails), the refund failed (the
+ * owner does it in Stripe), or a bank transfer the owner sends back themselves.
  */
 export function RefundNote({ order, className = "" }: { order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "refund">; className?: string }) {
   const { t } = useI18n();
@@ -27,9 +28,9 @@ export function RefundNote({ order, className = "" }: { order: Pick<Order, "stat
         <>
           <strong className="font-display">{amount}</strong> {t("refundDone")}
         </>
-      ) : refund.state === "pending" ? (
+      ) : refund.state === "pending" || refund.state === "held" ? (
         <>
-          <strong className="font-display">{amount}</strong> {t("refundPending")}
+          <strong className="font-display">{amount}</strong> {t(refund.state === "held" ? "refundHeld" : "refundPending")}
         </>
       ) : (
         <>
@@ -47,7 +48,7 @@ export function RefundFailures({ orders }: { orders: Order[] }) {
   if (failed.length === 0) return null;
   return (
     <p className="mb-4 notice text-sm" role="alert" data-testid="refund-failed">
-      {t("refundFailedFor")} {failed.map((order) => (order.number > 0 ? `#${order.number}` : order.customerName)).join(", ")}
+      {t("refundFailedFor")} {failed.map((order) => orderLabel(order.number, order.customerName)).join(", ")}
     </p>
   );
 }

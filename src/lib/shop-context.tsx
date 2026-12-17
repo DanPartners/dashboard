@@ -1,7 +1,7 @@
 "use client";
 
 import type { ShopPlan } from "./plans";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { DanError, isDanError } from "./errors";
 import { formatPence, fulfilmentLabel, orderLabel } from "./format";
@@ -11,10 +11,10 @@ import type { OrderEdit, OrderEditInput } from "./order-edit";
 import { GraphQLDanClient, orderFields, uploadLogo, uploadMenuPhoto, type CourierAction } from "./graphql-client";
 import { shrinkPhoto } from "./photos";
 import { expectMine, noteBoard, seeOrder } from "./arrivals";
-import { backStep, columnOf, DEFAULT_BOARD, nextAfter, statusAfter, type Board, type BoardPreset } from "./board";
-import type { BankDetails, Opening, OrderingSettings, OrderingSetup } from "./ordering";
-import { live } from "./live";
-import { useCloudLight, type Link } from "./cloud-light";
+import { backStep, columnOf, DEFAULT_BOARD, nextAfter, statusAfter, waitsToPay, type Board } from "./board";
+import type { BankDetails, Opening, OrderingSettings, OrderingSetup, ShopType } from "./ordering";
+import { live, type LiveHandle, type LiveStatus } from "./live";
+import { CHECK_SOON_MS, useCloudPing, useLink, type Link } from "./cloud-light";
 import {
   getServerSnapshot,
   getSnapshot,
@@ -45,6 +45,11 @@ import { afterFetch, newLiveOrders, tellOrder } from "./live-orders";
 import { demoSignIn, type CloudSession } from "./cloud";
 import { demoInLink, isVisitor } from "./visitor";
 import { ensureSamples, getSamples, getServerSamples, isSample, moveSample, paySample, subscribeSamples, updateSample, writeSamples } from "./samples";
+import { tellBookings } from "./bookings";
+import { tellFloorPlan } from "./floor";
+import { tellKitchen } from "./kitchen";
+import { tellPrinting } from "./printers";
+import { reloadFor, type ShopEventKind } from "./shop-events";
 
 export type Notice = {
   id: string;
@@ -57,8 +62,9 @@ type ShopContextValue = {
   ready: boolean;
   persisted: Persisted;
   snapshot: ShopSnapshot | null;
+  /** The shop's last load failed, with why. The light in the corner counts it as not connected. */
   remoteError: string | null;
-  /** The Dan cloud light (DAN-94): whether the cloud answered its last checks. */
+  /** The Dan cloud light (DAN-94, DAN-154): connected, or for how long it has not been. */
   cloud: Link;
   notice: Notice | null;
   dismissNotice: () => void;
@@ -81,6 +87,8 @@ type ShopContextValue = {
   /** Signs out; for a demo's visitor, leaves the demo. */
   logout: () => void;
   updateItem: (id: string, patch: MenuItemPatch) => Promise<void>;
+  /** Owner only, Dan Pro (DAN-138): how many of an item are left. Null takes the count off. */
+  setItemRemaining: (id: string, remaining: number | null) => Promise<void>;
   /** Owner only, through the Dan cloud. */
   addItemPhoto: (id: string, file: Blob) => Promise<void>;
   /** The shop's colour and logo for its ordering site (DAN-92). Null: a cloud from before them. */
@@ -95,6 +103,8 @@ type ShopContextValue = {
   removeLogo: () => Promise<Brand>;
   /** Owner only: how the shop takes orders and payment (and its bank details). */
   saveOrdering: (settings: OrderingSettings, bank?: BankDetails | null) => Promise<OrderingSetup>;
+  /** Owner only. The kind of shop, and nothing else (DAN-143). */
+  setShopType: (type: ShopType) => Promise<ShopType>;
   /** Owner only: opens or closes the shop (DAN-88). */
   setOpen: (open: boolean) => Promise<Opening>;
   /** Owner only: whether customers see the estimated wait on their order's page (DAN-58). Saved at once. */
@@ -111,6 +121,8 @@ type ShopContextValue = {
   loadOrderEdits: (orderId: string) => Promise<OrderEdit[]>;
   /** Owner only: calls an order off for good. A card payment is refunded in full by the Dan cloud. */
   cancelOrder: (id: string) => Promise<Order>;
+  /** Owner only (DAN-131): turns a new order down, a card payment refunded in full. */
+  rejectOrder: (id: string) => Promise<Order>;
   /** The customer paid in person, by cash or on the shop's own card machine (DAN-75). */
   /** Paid, with one tap: nothing asks how (DAN-91). */
   markOrderPaid: (id: string) => Promise<Order>;
@@ -123,14 +135,13 @@ type ShopContextValue = {
   advanceOrder: (order: Order) => Promise<void>;
   /** Sends a ticket back one column, within the same stage. */
   sendBack: (order: Order) => Promise<void>;
-  /** Owner only: the board's column preset (DAN-90). */
-  setBoardPreset: (preset: BoardPreset) => Promise<Board>;
   /** Courier requests and changes to a delivery; cancelling an order. */
   courierAction: (action: CourierAction, id: string) => Promise<void>;
   createCustomer: (input: { phone: string; name: string }) => Promise<Customer>;
   addStamp: (phone: string) => Promise<Customer>;
   redeemReward: (phone: string) => Promise<Customer>;
   loadSales: (range: SalesRange) => Promise<SalesSummary>;
+  /** Tries the cloud again now: its ping, the live channel and the shop's load. */
   retryRemote: () => Promise<void>;
 };
 
@@ -178,7 +189,7 @@ function endpointFor(session: Session | null | undefined): { url: string; token:
 }
 
 /** What the Dan cloud's live channel sends about the shop. */
-type ShopEvent = { kind: "order" | "catalog" | "customers" | "theme" | "settings" | "resync"; order: Order | null };
+type ShopEvent = { kind: ShopEventKind; order: Order | null };
 
 /** Asked when the live channel opens, with the order fields the cloud knows. */
 const shopEvents = () => `subscription ShopEvents { shopEvents { kind order { ${orderFields()} } } }`;
@@ -227,7 +238,19 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const session = ready ? persisted.session : null;
-  const cloud = useCloudLight(session);
+
+  /*
+   * The corner's light (DAN-94, DAN-154): connected while the cloud answers
+   * its ping, the live channel is open and the last load worked. A tap on
+   * Disconnected asks all three again at once.
+   */
+  const [pingAgain, setPingAgain] = useState(0);
+  const ping = useCloudPing(session, pingAgain);
+  const signInKey = session?.mode === "remote" && session.serverUrl && session.token ? `${session.serverUrl} ${session.token}` : null;
+  const [liveNow, setLiveNow] = useState<{ key: string; status: LiveStatus } | null>(null);
+  const liveOpen = signInKey !== null && liveNow?.key === signInKey && liveNow.status === "live";
+  const cloud = useLink(signInKey, ping === true && liveOpen && remoteError === null);
+  const liveChannel = useRef<LiveHandle | null>(null);
 
   /** The cloud refused this device's sign-in (it ended, or the password changed): signed out. */
   const signInRefused = useCallback(() => {
@@ -282,7 +305,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
    * The shop's live channel at the Dan cloud. Each (re)connection fetches
    * everything once, so nothing is missed while it was down. After that, an
    * order change arrives in full and is put on the board; a menu, stamp card
-   * or settings notice fetches just that part. Nothing polls.
+   * or settings notice fetches just that part, and a floor plan or table
+   * notice only tells the Floor plan pages, and a booking notice what shows
+   * bookings (`reloadFor`). Nothing polls.
    */
   const liveMode = session?.mode;
   const liveServer = session?.serverUrl;
@@ -292,6 +317,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     const serverUrl = liveServer;
     const token = liveToken;
     const client = new GraphQLDanClient(serverUrl, token);
+    const key = `${serverUrl} ${token}`;
     const seen = new Set<string>();
     let first = true;
     const stop = live<{ shopEvents: ShopEvent }>({
@@ -299,6 +325,10 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       payload: { token },
       query: shopEvents(),
       onOpen: () => {
+        // The floor plan and the kitchen's stations may have changed while the channel was closed (DAN-81, DAN-133).
+        tellFloorPlan();
+        tellKitchen();
+        tellBookings();
         void refreshRemote()
           .then(() => {
             // Orders already on the board when the channel opens are not news.
@@ -307,15 +337,14 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           })
           .catch(() => undefined);
       },
-      onStatus: (status) => {
-        if (status === "offline") setRemoteError("offline");
-        if (status === "live") setRemoteError(null);
-      },
+      // Told by the light in the corner, not a notice across the top (RK, 14 Dec 2026, DAN-154).
+      onStatus: (status) => setLiveNow({ key, status }),
       onRefused: (code) => {
         if (code === "unauthorized") signInRefused();
       },
       onData: ({ shopEvents: event }) => {
-        if (event.kind === "order" && event.order) {
+        const what = reloadFor(event.kind);
+        if (what === "order" && event.order) {
           const order = event.order;
           tellOrder(liveOrders, order);
           seeOrder(order, boardNow);
@@ -333,21 +362,23 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             });
           }
           seen.add(order.id);
-        } else if (event.kind === "catalog") {
+        } else if (what === "menu") {
           void client.getMenu().then((menu) => setRemote((current) => (current ? { ...current, ...menu } : current))).catch(() => undefined);
           // Add-ons are told with the menu: every tablet follows the owner's change at once.
           void client
             .getAddons()
             .then((addons) => setRemote((current) => (current ? { ...current, addons } : current)))
             .catch(() => undefined);
-        } else if (event.kind === "customers") {
+        } else if (what === "customers") {
           // Stamp cards are the owner's: a demo's visitor has none (DAN-105).
           if (isVisitor(getSnapshot().session)) return;
           void client
             .getCustomers()
             .then(({ customers }) => setRemote((current) => (current ? { ...current, customers } : current)))
             .catch(() => undefined);
-        } else if (event.kind === "settings") {
+        } else if (what === "settings") {
+          // The kitchen's stations or its delay (DAN-133): every kitchen screen and the board's progress load again.
+          tellKitchen();
           void client
             .getOrderingSettings()
             .then((ordering) => setRemote((current) => (current ? { ...current, ordering } : current)))
@@ -364,13 +395,35 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             .getConstraintGroups()
             .then((constraints) => setRemote((current) => (current ? { ...current, constraints } : current)))
             .catch(() => undefined);
+        } else if (what === "printing") {
+          // A printer came or went, or a ticket printed or did not (DAN-129): the strip and the Printers page load again.
+          tellPrinting();
+        } else if (what === "floor") {
+          // The floor plan or one of its tables changed (DAN-81, DAN-130): every Floor plan page loads it again, and nothing else.
+          tellFloorPlan();
+        } else if (what === "bookings") {
+          // A booking was made, changed, seated, cancelled or seen (DAN-157): the Bookings page, the floor plan and the unseen count load again.
+          tellBookings();
         } else {
+          tellFloorPlan();
+          tellBookings();
           void refreshRemote().catch(() => undefined);
         }
       },
     });
-    return stop;
+    liveChannel.current = stop;
+    return () => {
+      stop();
+      if (liveChannel.current === stop) liveChannel.current = null;
+    };
   }, [ready, liveMode, liveServer, liveToken, refreshRemote, signInRefused]);
+
+  // A load that failed while the cloud is otherwise there is tried again every few seconds.
+  useEffect(() => {
+    if (!remoteError || !liveOpen) return;
+    const timer = window.setInterval(() => void refreshRemote().catch(() => undefined), CHECK_SOON_MS);
+    return () => window.clearInterval(timer);
+  }, [remoteError, liveOpen, refreshRemote]);
 
   useEffect(() => {
     if (!notice) return;
@@ -481,13 +534,26 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         await new GraphQLDanClient(end.url, end.token).updateMenuItem(id, patch);
         await refreshRemote();
       },
+      async setItemRemaining(id, remaining) {
+        const end = endpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        await new GraphQLDanClient(end.url, end.token).setItemRemaining(id, remaining);
+        await refreshRemote();
+      },
       async saveOrdering(settings, bank) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const saved = await new GraphQLDanClient(end.url, end.token).updateOrderingSettings(settings, bank);
-        // Saving the settings says nothing about open or closed, or the wait: keep what is known.
-        setRemote((current) => (current ? { ...current, ordering: { ...saved, opening: current.ordering.opening, showWait: current.ordering.showWait } } : current));
+        // Saving the settings says nothing about open or closed, the wait or the kind of shop: keep what is known.
+        setRemote((current) => (current ? { ...current, ordering: { ...saved, opening: current.ordering.opening, showWait: current.ordering.showWait, shopType: current.ordering.shopType } } : current));
         return saved;
+      },
+      async setShopType(type) {
+        const end = endpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        const shopType = await new GraphQLDanClient(end.url, end.token).setShopType(type);
+        setRemote((current) => (current ? { ...current, ordering: { ...current.ordering, shopType } } : current));
+        return shopType;
       },
       async setOpen(open) {
         const end = endpointFor(getSnapshot().session);
@@ -586,6 +652,13 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         await refreshRemote();
         return cancelled;
       },
+      async rejectOrder(id) {
+        const end = endpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        const rejected = await new GraphQLDanClient(end.url, end.token).rejectOrder(id);
+        await refreshRemote();
+        return rejected;
+      },
       async markOrderPaid(id) {
         if (isSample(id)) {
           const found = getSamples()?.orders.find((entry) => entry.id === id);
@@ -635,6 +708,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const here = columnOf(board, order);
         const next = here ? nextAfter(board, here.id) : null;
         if (!next) return;
+        // Paid first (DAN-118): the cloud refuses it too, and a sample follows the same rule.
+        if (waitsToPay(board, order)) throw new DanError("payment_due", "Mark this order Paid before moving it on.");
         const status = statusAfter(order, next);
         // This tablet's own move is not news to it.
         expectMine(order.id, next.id);
@@ -660,13 +735,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         if (!end) return;
         await new GraphQLDanClient(end.url, end.token).moveOrder(order.id, back.id, order.status);
         await refreshRemote();
-      },
-      async setBoardPreset(preset) {
-        const end = endpointFor(getSnapshot().session);
-        if (!end) throw new Error("Sign in first.");
-        const saved = await new GraphQLDanClient(end.url, end.token).setBoardPreset(preset);
-        await refreshRemote();
-        return saved;
       },
       async courierAction(action, id) {
         const end = endpointFor(getSnapshot().session);
@@ -701,6 +769,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return new GraphQLDanClient(end.url, end.token).getSales(range);
       },
       retryRemote() {
+        setPingAgain((n) => n + 1);
+        liveChannel.current?.reconnect();
         return refreshRemote();
       },
     };

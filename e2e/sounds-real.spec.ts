@@ -47,14 +47,15 @@ test("a held bank transfer stays quiet, dings once on the Orders page when paid,
   const waiting = counter.getByTestId("awaiting-transfer").filter({ hasText: reference });
   await expect(waiting).toBeVisible({ timeout: 20_000 });
   await board.waitForTimeout(2000);
-  expect(await played(board)).toEqual([]);
+  expect([...(await played(board)), ...(await played(counter))]).toEqual([]);
 
-  // Marked paid: it lands in New on the board, and one 叮 plays for it.
+  // Marked paid: it lands in New on the board, and one 叮 plays for it on this device. Both tabs are on the
+  // Orders page, so whichever sees it first plays it, never both.
   await waiting.getByRole("button", { name: "Paid" }).click();
   const ticket = board.locator("section[data-column='new'] article[data-order-id]", { hasText: who });
   await expect(ticket).toBeVisible({ timeout: 20_000 });
   const id = (await ticket.getAttribute("data-order-id"))!;
-  const forIt = async () => (await played(board)).filter((entry) => entry.key.startsWith(`${id}|`));
+  const forIt = async () => [...(await played(board)), ...(await played(counter))].filter((entry) => entry.key.startsWith(`${id}|`));
   await expect(async () => expect(await forIt()).toHaveLength(1)).toPass({ timeout: 20_000 });
   await board.waitForTimeout(3000);
   expect(await forIt()).toHaveLength(1);

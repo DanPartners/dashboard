@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { isDanError } from "@/lib/errors";
-import { formatClock } from "@/lib/format";
+import { detailWords } from "@/lib/activity-details";
+import { formatClock, orderLabel } from "@/lib/format";
 import { type CopyKey, messageForError, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import type { ActivityEntry } from "@/lib/types";
@@ -52,6 +53,17 @@ const ACTIONS: Record<string, CopyKey> = {
   order_cancelled: "actOrderCancelled",
   sold_out_on: "actSoldOutOn",
   sold_out_off: "actSoldOutOff",
+  stock_set: "actStockSet",
+  stock_off: "actStockOff",
+  // Table bookings (DAN-157).
+  booking_made: "actBookingMade",
+  booking_changed: "actBookingChanged",
+  booking_moved: "actBookingMoved",
+  booking_seated: "actBookingSeated",
+  booking_cancelled: "actBookingCancelled",
+  booking_no_show: "actBookingNoShow",
+  booking_settings: "actBookingSettings",
+  seats_changed: "actSeatsChanged",
   dish_changed: "actDishChanged",
   courier_booked: "actCourierBooked",
   courier_called_off: "actCourierCalledOff",
@@ -61,6 +73,10 @@ const ACTIONS: Record<string, CopyKey> = {
   order_paid: "actOrderPaid",
   order_unpaid: "actOrderUnpaid",
   rejectBankTransfer: "actBankRejected",
+  order_rejected: "actOrderRejected",
+  card_refunded: "actCardRefunded",
+  card_refund_pending: "actCardRefundPending",
+  card_refund_failed: "actCardRefundFailed",
   addStaff: "actStaffAdded",
   renameStaff: "actStaffRenamed",
   setStaffPin: "actStaffPin",
@@ -75,6 +91,29 @@ const ACTIONS: Record<string, CopyKey> = {
   shop_opened: "actShopOpened",
   shop_closed: "actShopClosed",
   shop_closed_unwatched: "actShopClosedUnwatched",
+  own_domain_added: "actOwnDomainAdded",
+  own_domain_removed: "actOwnDomainRemoved",
+  table_opened: "actTableOpened",
+  table_closed: "actTableClosed",
+  table_key_reissued: "actTableKey",
+  table_opening: "actTableOpening",
+  table_paying: "actTablePaying",
+  table_reopened: "actTableReopened",
+  table_calls: "actTableCalls",
+  kitchen_station_added: "actKitchenStationAdded",
+  kitchen_station_changed: "actKitchenStationChanged",
+  kitchen_station_removed: "actKitchenStationRemoved",
+  kitchen_delay: "actKitchenDelay",
+  menu_languages: "actMenuLanguages",
+  menu_names_translated: "actMenuNamesTranslated",
+  menu_names_filled: "actMenuNamesFilled",
+  menu_name_changed: "actMenuNameChanged",
+  menu_names_published: "actMenuNamesPublished",
+  menu_names_discarded: "actMenuNamesDiscarded",
+  promo_code_added: "actPromoAdded",
+  promo_code_changed: "actPromoChanged",
+  promo_code_paused: "actPromoPaused",
+  promo_code_resumed: "actPromoResumed",
 };
 
 /**
@@ -210,11 +249,11 @@ export function ActivityView() {
                   <>
                     {" "}
                     <Link href={`/shop/orders/${entry.orderId}`} className="underline">
-                      #{entry.orderNumber}
+                      {orderLabel(entry.orderNumber)}
                     </Link>
                   </>
                 ) : null}
-                {entry.detail ? <span className="text-ink-soft"> · {entry.detail}</span> : null}
+                {entry.detail ? <span className="text-ink-soft"> · {detailWords(entry.action, entry.detail, t, locale)}</span> : null}
               </span>
             </li>
           ))}

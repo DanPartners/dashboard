@@ -2,7 +2,7 @@
 """Rebuild the Traditional Chinese font subsets in public/fonts/.
 
 The app ships only the Chinese characters its own copy and demo menu use, so
-the fonts stay around 200 KB each instead of 12 to 17 MB. Characters a shop
+the fonts stay around 300 KB each instead of 12 to 17 MB. Characters a shop
 types that are outside the subset fall back to the device's own Chinese font.
 Run this again after adding Chinese copy to src/.
 

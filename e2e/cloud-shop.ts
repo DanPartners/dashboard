@@ -49,11 +49,10 @@ export const demoSkip = "Needs a local Dan cloud, which seeds the demo shops as 
 
 /**
  * A made-up caller address for one call the cloud counts by address: joining,
- * signing in, a customer's order. The local cloud takes the caller's address
- * from x-forwarded-for (DAN_CLIENT_IP_HEADER's default), so a full run never
- * meets the limits meant for one person at one address. The live cloud reads
- * do-connecting-ip, which App Platform sets and a caller cannot (cloud
- * DEPLOY.md).
+ * signing in, a customer's order. The cloud takes the caller's address from
+ * do-connecting-ip (DAN_CLIENT_IP_HEADER's default, DAN-158), so a full run
+ * never meets the limits meant for one person at one address. On the live
+ * cloud App Platform sets that header and a caller cannot (cloud DEPLOY.md).
  */
 export function caller(): string {
   const part = () => crypto.randomInt(1, 255);
@@ -117,7 +116,7 @@ export function ensureTerms(): string {
 /** One call to the cloud's one GraphQL address: the cloud's own API, or a shop's with its owner's token. */
 export async function cloudGraphql<T>(request: APIRequestContext, query: string, variables: Record<string, unknown> = {}, token?: string): Promise<T> {
   const answer = await request.post(`${cloud}/graphql`, {
-    headers: { "x-forwarded-for": caller(), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: { "do-connecting-ip": caller(), ...(token ? { authorization: `Bearer ${token}` } : {}) },
     data: { query, variables },
   });
   const body = (await answer.json()) as { data?: T; errors?: { message: string }[] };
@@ -254,7 +253,7 @@ export async function ownerShop(page: Page, label: string, options?: { acceptDea
 
 /**
  * A demo shop's visitor (DAN-111), signed in on its Orders page, with this
- * tab's three sample orders on the board. Takoyaki Party unless another demo
+ * tab's four sample orders on the board. Takoyaki Party unless another demo
  * is named. Several specs share a demo, so a spec moves the samples, not the
  * demo's own orders. The visitor's token, to ask the cloud as them.
  */
@@ -265,14 +264,15 @@ export async function openAsVisitor(page: Page, address = "demo"): Promise<strin
   return answer.demoSignIn.token;
 }
 
-/** A sample order on a visitor's board: sample-1 in New, sample-2 in Preparing (to pay at the shop), sample-3 in Ready. */
-export const sample = (page: Page, n: 1 | 2 | 3) => page.locator(`article[data-order-id="sample-${n}"]`).filter({ visible: true });
+/** A sample order on a visitor's board: sample-1 in New to pay at the counter, sample-2 in New paid, sample-3 in Preparing, sample-4 in Ready (DAN-118). */
+export const sample = (page: Page, n: 1 | 2 | 3 | 4) => page.locator(`article[data-order-id="sample-${n}"]`).filter({ visible: true });
 
 type Line = { number: number; qty: number };
 
 /**
- * A customer's order on the shop's ordering site, to pay at the shop, as the
- * ordering site sends it: it reaches the board live, in New. Its number.
+ * A customer's order on the shop's ordering site, to pay at the counter, as the
+ * ordering site sends it: it reaches the board live, in New under To pay, and
+ * waits there until it is marked Paid (DAN-118). Its number.
  */
 export async function customerOrder(
   request: APIRequestContext,
@@ -280,7 +280,7 @@ export async function customerOrder(
   order: { name: string; phone?: string; lines?: Line[]; notes?: string; fulfilment?: "collection" | "delivery"; street?: string; postcode?: string },
 ): Promise<number> {
   const placed = await request.post(`${cloud}/graphql?shop=${address}`, {
-    headers: { origin: customerSite || "http://localhost:3001", "x-forwarded-for": caller() },
+    headers: { origin: customerSite || "http://localhost:3001", "do-connecting-ip": caller() },
     data: {
       query: "mutation($i: PlaceOrderInput!) { placeOrder(input: $i) { order { number } } }",
       variables: {
@@ -327,13 +327,39 @@ export async function counterOrder(
   return made.createOrder;
 }
 
+/** Table service on, beside collection, each paid in person or by card (DAN-143). */
+export async function tableService(request: APIRequestContext, shop: CloudShop) {
+  await cloudGraphql(
+    request,
+    "mutation($s: OrderingSettingsInput!) { updateOrderingSettings(settings: $s) { __typename } }",
+    {
+      s: {
+        till: true, table: true, collection: true, delivery: false, uberDirect: false, payInPerson: true, stripe: true, bankTransfer: false,
+        payments: { table: EVERY_WAY(true, true), collection: EVERY_WAY(true, true), delivery: EVERY_WAY(false, true) },
+      },
+    },
+    shop.token,
+  );
+}
+
+/** An order to eat in at a table, taken in the dashboard: paid, or to pay at the end. Its id, number and total. */
+export async function tableOrder(request: APIRequestContext, shop: CloudShop, table: string, pay: "paid" | "later", lines: Line[] = [{ number: 81, qty: 1 }]) {
+  const made = await cloudGraphql<{ createOrder: { id: string; number: number; totalPence: number } }>(
+    request,
+    "mutation($i: CreateOrderInput!) { createOrder(input: $i) { id number totalPence } }",
+    { i: { source: "counter", fulfilment: "eat_in", table, customerName: "", phone: "", lines, pay } },
+    shop.token,
+  );
+  return made.createOrder;
+}
+
 /** The shop's orders on its board, as the owner sees them: id, number, customer and column. */
 export async function boardOrders(request: APIRequestContext, shop: CloudShop) {
   const found = await cloudGraphql<{ orders: { id: string; number: number; customerName: string; column: string }[] }>(request, "{ orders { id number customerName column } }", {}, shop.token);
   return found.orders;
 }
 
-/** Delivery by the shop's own driver beside collection: a £2.50 fee, no minimum, paid in person or by card. */
+/** Delivery by the shop's own driver beside collection: a £2.50 fee, no minimum, paid by card (no cash on delivery, DAN-118). */
 export async function deliveryToo(request: APIRequestContext, shop: CloudShop) {
   await cloudGraphql(
     request,
@@ -342,7 +368,7 @@ export async function deliveryToo(request: APIRequestContext, shop: CloudShop) {
       s: {
         till: true, table: false, collection: true, delivery: true, uberDirect: false, payInPerson: true, stripe: true, bankTransfer: false,
         deliveryFeePence: 250, deliveryMinimumPence: 0,
-        payments: { table: EVERY_WAY(true, true), collection: EVERY_WAY(true, true), delivery: EVERY_WAY(true, true) },
+        payments: { table: EVERY_WAY(true, true), collection: EVERY_WAY(true, true), delivery: EVERY_WAY(false, true) },
       },
     },
     shop.token,
@@ -438,7 +464,9 @@ export const orderingSite = (shop: CloudShop) => `${customerSite}/${shop.address
 
 type StripeState = {
   intents: { id: string; account: string | null; amount: string; fee: string | null; pending: string | null }[];
-  refunds: { paymentIntent: string | null; account: string | null; feeRefunded: boolean; amount: number; status: string }[];
+  refunds: { id: string; paymentIntent: string | null; account: string | null; feeRefunded: boolean; amount: number; status: string }[];
+  /** The payments the cloud cancelled (DAN-145). */
+  cancelled: string[];
 };
 /** What the stand-in Stripe was asked. */
 export const stripeAsked = async () => (await (await fetch(`${fakeStripe}/__state`)).json()) as StripeState;
@@ -460,19 +488,38 @@ export async function cardPaid(request: APIRequestContext, intentId: string, tot
   expect(noticed.status()).toBe(200);
 }
 
-/** A customer's card order, placed on the shop's customer API and then paid: it reaches the board. */
+/**
+ * Stripe makes (or fails) a refund it held as pending (DAN-131): the stand-in
+ * agrees, and the cloud gets Stripe's own notice, signed as Stripe signs it.
+ */
+export async function refundSettled(request: APIRequestContext, paymentIntent: string, status: "succeeded" | "failed") {
+  const refund = (await stripeAsked()).refunds.find((entry) => entry.paymentIntent === paymentIntent)!;
+  await fetch(`${fakeStripe}/__refunds/settle?id=${refund.id}&status=${status}`, { method: "POST" });
+  const body = JSON.stringify({
+    type: "refund.updated",
+    account: refund.account,
+    data: { object: { id: refund.id, status, amount: refund.amount, payment_intent: paymentIntent } },
+  });
+  const at = Math.floor(Date.now() / 1000);
+  const signature = crypto.createHmac("sha256", webhookSecret).update(`${at}.${body}`).digest("hex");
+  const noticed = await request.post(`${cloud}/webhooks/stripe`, { headers: { "stripe-signature": `t=${at},v1=${signature}`, "content-type": "application/json" }, data: body });
+  expect(noticed.status()).toBe(200);
+}
+
+/** A customer's card order, placed on the shop's customer API and then paid: it reaches the board. A delivery when given a street. */
 export async function paidCardOrder(
   request: APIRequestContext,
   shop: CloudShop,
   name: string,
   lines: { number: number; qty: number }[] = [{ number: 81, qty: 2 }],
-  { notes }: { notes?: string } = {},
+  { notes, phone, street, postcode }: { notes?: string; phone?: string; street?: string; postcode?: string } = {},
 ) {
+  const delivery = street ? { fulfilment: "delivery", address: street, postcode: postcode ?? "" } : {};
   const placed = await request.post(`${cloud}/graphql?shop=${shop.address}`, {
-    headers: { origin: customerSite, "x-forwarded-for": caller() },
+    headers: { origin: customerSite, "do-connecting-ip": caller() },
     data: {
       query: "mutation($i: PlaceOrderInput!) { placeOrder(input: $i) { order { totalPence clientSecret } } }",
-      variables: { i: { customerName: name, phone: "07700 900555", lines, payWith: "card", allergensConfirmed: true, ...(notes ? { notes } : {}) } },
+      variables: { i: { customerName: name, phone: phone ?? "07700 900555", lines, payWith: "card", allergensConfirmed: true, ...(notes ? { notes } : {}), ...delivery } },
     },
   });
   const answer = (await placed.json()) as { data?: { placeOrder: { order: { totalPence: number; clientSecret: string } } }; errors?: { message: string }[] };

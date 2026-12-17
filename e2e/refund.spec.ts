@@ -9,16 +9,12 @@ import { cloudShopOn, cloudShopSkip, fakeStripe, makeCloudShop, paidCardOrder, s
  * "payment succeeded" notice, signed with the webhook secret the cloud was
  * given.
  */
-const refundsFail = (fail: boolean) => fetch(`${fakeStripe}/__refunds/${fail ? "fail" : "ok"}`, { method: "POST" });
-
-test.afterAll(async () => {
-  if (cloudShopOn) await refundsFail(false);
-});
+/** How the stand-in answers this shop's refunds: other specs' shops are not affected. */
+const refundsFail = (account: string, fail: boolean) => fetch(`${fakeStripe}/__refunds/${fail ? "fail" : "ok"}?account=${account}`, { method: "POST" });
 
 test("the owner cancels a card order: the cloud refunds the card through Stripe, once; a refund Stripe cannot make is shown", async ({ page, request }) => {
   test.skip(!cloudShopOn, cloudShopSkip);
   test.setTimeout(180_000);
-  await refundsFail(false);
   const shop = await makeCloudShop(request, "refund");
   const stamp = Date.now().toString(36);
   const name = `Refund ${stamp}`;
@@ -69,7 +65,7 @@ test("the owner cancels a card order: the cloud refunds the card through Stripe,
   expect(refunds[0]).toMatchObject({ status: "succeeded", amount: 780, feeRefunded: true, account: shop.account });
 
   // A refund Stripe cannot make: the order says so, and so does the Orders page.
-  await refundsFail(true);
+  await refundsFail(shop.account, true);
   const second = `Refund fails ${stamp}`;
   await paidCardOrder(request, shop, second);
   await screen.getByRole("link", { name: "Back to orders" }).click();

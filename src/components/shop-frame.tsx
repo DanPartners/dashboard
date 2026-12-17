@@ -1,19 +1,26 @@
 "use client";
 
 import Link from "next/link";
+import { BookOpen, CalendarDays, ChartColumn, ChefHat, Gift, LayoutGrid, ReceiptText, Settings, Stamp, type LucideIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, ViewTransition } from "react";
 import { FEATURES } from "@/lib/features";
-import { featureState, type ProFeature } from "@/lib/plans";
+import { FLOOR_ROUTE } from "@/lib/floor";
+import { homeRoute, kindOf, tableFeatures } from "@/lib/flows";
+import { NAV_ITEMS, navCount, navTag, visibleNav } from "@/lib/nav";
+import { featureState } from "@/lib/plans";
 import { formatStamp } from "@/lib/format";
-import { useI18n, type CopyKey } from "@/lib/i18n";
-import { CREATE_ORDER_ROUTE, type Focus } from "@/lib/focus";
+import { useI18n } from "@/lib/i18n";
+import { CREATE_ORDER_ROUTE, KITCHEN_ROUTE, type Focus } from "@/lib/focus";
 import { useSessionRedirect, useShop } from "@/lib/shop-context";
 import { SETTINGS_ROUTE } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
 import { useSetupGate } from "@/lib/use-setup";
 import { useTermsGate } from "@/lib/use-terms-gate";
+import { useKitchen } from "@/lib/use-kitchen";
 import { isVisitor } from "@/lib/visitor";
+import { AiAssistant } from "./ai-assistant";
+import { PrintingStrip } from "./printing-strip";
 import { SupportBanner } from "./support-banner";
 import { TermsGateScreen } from "./terms-gate";
 import { CornerTools } from "./corner-tools";
@@ -23,40 +30,44 @@ import { DashboardName } from "./brand-header";
 import { DanGlyph } from "./mark";
 import { LockIcon, usePlan } from "./pro-feature";
 import { ClosedBand, OpenSwitch, useLeaveWarning } from "./open-switch";
-import { Button, Dialog, Segment, Segmented, Splash } from "./ui";
+import { NoShopYet } from "./no-shop-yet";
+import { useBookingsUnseen } from "./bookings-unseen";
+import { NavCount, PhoneMenu, ProTag } from "./phone-menu";
+import { LanguageToggle } from "./language-toggle";
+import { Button, Splash } from "./ui";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
 
-/** `pro`: a Dan Pro feature (DAN-109), with a lock while the shop's plan does not include it. */
-type NavLink = { href: string; label: CopyKey; gloss: CopyKey; pro?: ProFeature };
-
-const LINKS: NavLink[] = [
-  { href: "/shop/orders", label: "navOrders", gloss: "navOrdersZh" },
-  { href: "/shop/bookings", label: "navBookings", gloss: "navBookingsZh", pro: "BOOKINGS" },
-  { href: "/shop/menu", label: "navMenu", gloss: "navMenuZh" },
-  FEATURES.stamps
-    ? { href: "/shop/loyalty", label: "navStamps", gloss: "navStampsZh" }
-    : { href: "/shop/loyalty", label: "navLoyalty", gloss: "navLoyaltyZh", pro: "LOYALTY" },
-  { href: "/shop/sales", label: "navSales", gloss: "navSalesZh" },
-  // Last, at the bottom of the menu: setting-up tools.
-  // Every setting, one place (DAN-33).
-  { href: SETTINGS_ROUTE, label: "navSettings", gloss: "navSettingsZh" },
-];
+/** The page's picture in the phone's menu (RK, 12 Dec 2026, DAN-152). */
+const ICONS: Record<string, LucideIcon> = {
+  "/shop/orders": ReceiptText,
+  [FLOOR_ROUTE]: LayoutGrid,
+  [KITCHEN_ROUTE]: ChefHat,
+  "/shop/bookings": CalendarDays,
+  "/shop/menu": BookOpen,
+  "/shop/loyalty": FEATURES.stamps ? Stamp : Gift,
+  "/shop/sales": ChartColumn,
+  [SETTINGS_ROUTE]: Settings,
+};
 
 /**
  * What a demo shop's visitor never opens (DAN-111): taking an order at the
- * till, and the stamp cards (customers are the owner's). The cloud refuses
- * them anyway; a link to one goes to the board.
+ * till, the stamp cards (customers are the owner's) and the kitchen screen
+ * (DAN-133: the demo is the board). The cloud refuses them anyway; a link to
+ * one goes to the board.
  */
-const NOT_FOR_VISITORS = [CREATE_ORDER_ROUTE, "/shop/till", "/shop/loyalty"];
+const NOT_FOR_VISITORS = [CREATE_ORDER_ROUTE, "/shop/till", "/shop/loyalty", KITCHEN_ROUTE];
 
 export function ShopFrame({ children }: { children: React.ReactNode }) {
-  const { t, locale, setLocale } = useI18n();
+  const { t } = useI18n();
   const shop = useShop();
   // Dan Basic or Dan Pro (DAN-109): a Pro item in the menu has a lock on Basic.
   const plan = usePlan();
+  // Online bookings not seen yet (DAN-157): a count beside Bookings, and the 叮 when it goes up.
+  const unseen = useBookingsUnseen();
+  // The Kitchen link shows while the shop uses kitchen screens (DAN-133).
+  const kitchen = useKitchen();
   const { ready, session } = useSessionRedirect("home");
   const pathname = usePathname();
-  const [more, setMore] = useState(false);
   const [focusOpen, setFocusOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const router = useRouter();
@@ -82,7 +93,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
     return () => window.clearInterval(timer);
   }, []);
 
-  if (!ready || !session || (!shop.snapshot && !shop.remoteError)) {
+  // Until the shop loads, the splash; if the cloud has not answered for 10 seconds, the frame says so (DAN-154).
+  if (!ready || !session || (!shop.snapshot && !shop.remoteError && shop.cloud !== "offline")) {
     return (
       <>
         <Splash />
@@ -101,7 +113,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           shopName={shop.snapshot?.shop.name ?? session.shop.name}
           onAccepted={terms.accepted}
           onSignOut={() => shop.logout()}
-          languageToggle={<LanguageToggle locale={locale} setLocale={setLocale} labelEn={t("langEn")} labelZh={t("langZh")} />}
+          languageToggle={<LanguageToggle />}
         />
         <div hidden>{children}</div>
       </>
@@ -129,7 +141,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <div className="w-36">
-              <LanguageToggle locale={locale} setLocale={setLocale} labelEn={t("langEn")} labelZh={t("langZh")} />
+              <LanguageToggle />
             </div>
             <Button variant="line" onClick={() => shop.logout()} data-testid="sign-out">
               {t("signOut")}
@@ -137,13 +149,14 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <main className="mx-auto w-full max-w-list px-4 py-8 sm:px-6 sm:py-12">{children}</main>
+        <AiAssistant />
       </div>
     );
   }
 
-  // A visitor's tablet locks to the board only: New order is the owner's (DAN-111).
+  // A visitor's tablet locks to the board only: New order is the owner's (DAN-111), and the demo has no kitchen (DAN-133).
   const saved = shop.persisted.focus;
-  const focus: Focus | null = saved && visitor && saved.position === "till" ? { position: "board" } : saved;
+  const focus: Focus | null = saved && visitor && saved.position !== "board" ? { position: "board" } : saved;
   if (focus) {
     return (
       <FocusFrame session={session} focus={focus}>
@@ -154,29 +167,39 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
 
   // New order is a till screen, and takes the whole of a tablet or desktop: no side menu (RK, 1 Dec 2026, DAN-82).
   const whole = pathname === CREATE_ORDER_ROUTE;
-  // What a link shows: its name, and the name in the other language.
-  type Shown = { href: string; name: string; gloss: string; locked?: boolean };
-  const links: Shown[] = LINKS.filter((link) => !visitor || !NOT_FOR_VISITORS.includes(link.href)).map((link) => ({
+  // What a link shows: its name, the name in the other language, and its picture on a phone.
+  type Shown = { href: string; name: string; gloss: string; icon: LucideIcon; active: boolean; locked?: boolean; pro?: boolean; count?: number | null };
+  const tables = tableFeatures(shop.snapshot?.ordering?.settings ?? { table: false });
+  const links: Shown[] = visibleNav(NAV_ITEMS, { tables, kitchen: Boolean(kitchen?.on), visitor }, NOT_FOR_VISITORS).map((link) => ({
     href: link.href,
     name: t(link.label),
     gloss: t(link.gloss),
+    icon: ICONS[link.href],
+    // Orders and Settings stay lit on the pages under them (an order, a setting).
+    active: pathname === link.href || ((link.href === "/shop/orders" || link.href === SETTINGS_ROUTE) && pathname.startsWith(`${link.href}/`)),
     locked: link.pro ? featureState(plan, link.pro) === "locked" : false,
+    // The Pro tag on every plan; the lock too on Dan Basic (DAN-162).
+    pro: navTag(link) === "pro",
+    count: navCount(link, { bookings: unseen }),
   }));
   const lock = (link: Shown) => (link.locked ? <LockIcon className="ml-1.5 align-[-1px]" /> : null);
-  // On a phone, creating an order is one tap from anywhere: it sits in the bar where the till was.
-  // Not for a demo's visitor (DAN-111).
-  const newOrder: Shown[] = visitor ? [] : [{ href: CREATE_ORDER_ROUTE, name: t("navNewOrder"), gloss: t("navNewOrderZh") }];
-  // The bar holds what a counter uses all day; Dan Pro's items, coming soon, are under More (DAN-109).
-  const mobile = [...links.filter((link) => link.href === "/shop/orders"), ...newOrder, ...links.filter((link) => link.href === "/shop/menu" || (FEATURES.stamps && link.href === "/shop/loyalty"))];
-  const inMore = (href: string) => ["/shop/bookings", "/shop/sales", SETTINGS_ROUTE].includes(href) || (!FEATURES.stamps && href === "/shop/loyalty");
+  // Who is signed in: the owner, Dan support by name, or a demo's visitor.
+  const who = session.support ? session.staff.name : visitor ? t("roleVisitor") : t("roleOwner");
+
+  // Where Dan opens for this kind of shop (DAN-143): the orders board for now, for every kind.
+  const ordering = shop.snapshot?.ordering;
+  const home = homeRoute(kindOf(ordering?.shopType, ordering?.settings ?? { table: false }));
 
   return (
     // --corner: the room the corner tools take, so a page's title does not run under them (DAN-78).
-    // On a phone it is their widest form: the Dan cloud's light with its word.
-    <div className={`min-h-dvh [--corner:7rem] md:[--corner:9.5rem] ${whole ? "" : "md:grid md:grid-cols-[13.75rem_minmax(0,1fr)]"}`} data-whole={whole ? "true" : undefined}>
+    // Wider while the light says Connecting…, Reconnecting… or Disconnected (DAN-154).
+    <div
+      className={`min-h-dvh ${shop.cloud === "connected" ? "[--corner:7rem] md:[--corner:9.5rem]" : "[--corner:12.5rem] md:[--corner:12rem]"} ${whole ? "" : "md:grid md:grid-cols-[13.75rem_minmax(0,1fr)]"}`}
+      data-whole={whole ? "true" : undefined}
+    >
       <aside className={`chrome no-print hidden border-r border-rule bg-paper text-ink ${whole ? "" : "md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-y-auto"}`}>
         {/* The seal: white on vermilion, as on the icon, in every theme. */}
-        <Link href="/shop/orders" className="flex items-center gap-3 bg-seal px-4 py-4 text-on-seal">
+        <Link href={home} className="flex items-center gap-3 bg-seal px-4 py-4 text-on-seal">
           <DanGlyph height={44} />
           <span>
             {/* The dashboard's name over the wordmark (DAN-97). */}
@@ -193,16 +216,16 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           <p className="mt-2 type-hint text-ink-soft" data-testid="signed-in-as">
             {t("signedInAs")}{" "}
             {/* The owner as the owner; a support session as Dan support; a demo's visitor as a visitor. */}
-            <span className="font-display text-ink">{session.support ? session.staff.name : visitor ? t("roleVisitor") : t("roleOwner")}</span>
+            <span className="font-display text-ink">{who}</span>
           </p>
           {/* The clock, where the header had it: a screen that is full has no other. */}
           <p className="mt-2 type-tag text-ink-soft">{formatStamp(now)}</p>
           {/* Open or closed, under the shop's name (DAN-88). */}
           <OpenSwitch place="menu" />
         </div>
-        <nav className="flex flex-col gap-0.5 px-3 pt-3" aria-label="Dan">
+        <nav className="flex flex-col gap-0.5 px-3 pt-3 pb-5" aria-label="Dan">
           {links.map((link) => {
-            const active = pathname === link.href || ((link.href === "/shop/orders" || link.href === SETTINGS_ROUTE) && pathname.startsWith(`${link.href}/`));
+            const active = link.active;
             return (
               <Link
                 key={link.href}
@@ -212,32 +235,29 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
               >
                 <span className="text-base leading-none font-medium" data-locked={link.locked ? "true" : undefined}>
                   {link.name}
+                  {link.pro ? <ProTag /> : null}
                   {lock(link)}
+                  {link.count ? <NavCount count={link.count} /> : null}
                 </span>
                 <span className="font-zh text-xs">{link.gloss}</span>
               </Link>
             );
           })}
         </nav>
-        <div className="mt-auto space-y-2 px-4 pt-8 pb-5">
-          <LanguageToggle locale={locale} setLocale={setLocale} labelEn={t("langEn")} labelZh={t("langZh")} />
-          {/* A demo's visitor leaves the demo: the same as signing out (DAN-111). */}
-          <Button variant="line" className="w-full" onClick={() => shop.logout()} data-testid="sign-out">
-            {visitor ? t("leaveDemo") : t("signOut")}
-          </Button>
-        </div>
+        {/* The language is at the top of Settings, and Sign out (Leave the demo) under Settings, Account (RK, 17 Dec 2026, DAN-161). */}
       </aside>
 
       <div className="min-w-0">
         {/*
           No header (RK, 1 Dec 2026, DAN-78): a phone taking orders needs the
-          row. What it held is in the corner (connection, focus mode, full
-          screen), in the side menu (the shop, the clock) and under More on a
-          phone. The support band (DAN-62) still stays at the top, and the
+          row. What it held is in the corner (connection, focus mode), in the side
+          menu (the shop, the clock) and in the menu behind the round button at a phone's bottom left (DAN-152). The support band (DAN-62) still stays at the top, and the
           corner hangs beneath it.
         */}
         <div className="no-print sticky top-0 z-20">
           <SupportBanner session={session} />
+          {/* Kitchen printers that need someone, and tickets they gave up on (DAN-129). */}
+          <PrintingStrip session={session} />
           <div className="relative h-0">
             <div className="absolute top-1.5 right-1.5 md:top-3 md:right-4">
               <CornerTools session={session} onFocus={() => setFocusOpen(true)} />
@@ -271,125 +291,38 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         {/* While the shop is closed, every screen says so (DAN-88). */}
         <ClosedBand />
 
-        {/* The live channel or a load could not reach the Dan cloud. */}
-        <Collapse open={Boolean(shop.remoteError)} className="no-print">
-          {shop.remoteError ? (
-            <div className="flex items-center justify-between gap-4 border-b border-rule py-2 pr-[calc(var(--corner)+0.75rem)] pl-3 md:pl-8" role="alert">
-              <p>{t("serverDown")}</p>
-              <Button variant="line" onClick={() => void shop.retryRemote()}>
-                {t("retry")}
-              </Button>
-            </div>
-          ) : null}
-        </Collapse>
+        {/* A drop is the corner light's to tell (RK, 14 Dec 2026, DAN-154): no notice across the top. */}
 
-        <main id="main" className={`px-3 pt-2.5 pb-24 ${whole ? "md:px-4 md:pt-3 md:pb-4" : "md:px-8 md:pt-5 md:pb-10"}`}>
+        <main id="main" className={`px-3 pt-2.5 pb-[calc(var(--float-top)+1rem)] ${whole ? "md:px-4 md:pt-3 md:pb-4" : "md:px-8 md:pt-5 md:pb-10"}`}>
           {/* A page change crossfades the body, the new page rising 8px (DAN-113); the frame around it simply changes. */}
           <ViewTransition key={pathname} enter="dan-page" exit="dan-page" default="none">
-            {children}
+            {shop.snapshot ? children : <NoShopYet />}
           </ViewTransition>
         </main>
-
-        <nav
-          className="no-print fixed inset-x-0 bottom-0 z-20 grid border-t border-rule bg-bar px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden"
-          style={{ gridTemplateColumns: `repeat(${mobile.length + 1}, minmax(0, 1fr))` }}
-          aria-label="Dan"
-        >
-          {mobile.map((link) => {
-            const active = pathname === link.href;
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                aria-current={active ? "page" : undefined}
-                className="group flex min-h-12 flex-col items-center justify-center"
-              >
-                <span className={`flex flex-col items-center rounded-full px-3 py-1 transition-colors duration-150 ${active ? "bg-tint-2 text-ink" : "text-ink-soft group-active:bg-tint-1"}`}>
-                  <span className="text-sm leading-none font-semibold">
-                    {link.name}
-                    {lock(link)}
-                  </span>
-                  <span className="font-zh text-[10px]">{link.gloss}</span>
-                </span>
-              </Link>
-            );
-          })}
-          <button
-            type="button"
-            className="group flex min-h-12 cursor-pointer flex-col items-center justify-center text-ink-soft"
-            onClick={() => setMore(true)}
-          >
-            <span className="flex flex-col items-center rounded-full px-3 py-1 transition-colors duration-150 group-active:bg-tint-1">
-              <span className="text-sm leading-none font-semibold">{t("navMore")}</span>
-              <span className="font-zh text-[10px]">{locale === "zh-Hant" ? "More" : "更多"}</span>
-            </span>
-          </button>
-        </nav>
       </div>
 
-      <Dialog open={more} title={t("moreTitle")} onClose={() => setMore(false)}>
-        <div className="flex flex-col">
-          {/* Whose shop this is: on a phone the side menu that says so is not there. */}
-          <p className="border-b border-rule pb-3" data-testid="more-shop">
-            <span className="block type-sub leading-tight">{session.shop.name}</span>
-            {session.shop.nameZh ? <span className="block font-zh text-accent-ink">{session.shop.nameZh}</span> : null}
-            <span className="mt-1 block type-hint text-ink-soft">
-              {t("signedInAs")} {session.support ? session.staff.name : visitor ? t("roleVisitor") : t("roleOwner")}
-            </span>
-          </p>
-          <div className="border-b border-rule pb-3">
-            <OpenSwitch place="more" />
+      {/*
+        A phone's menu (RK, 12 Dec 2026, DAN-152): a round button at the
+        bottom left in place of the bar along the bottom, opening every page
+        with its picture. New order is not in it: on Orders it has its own
+        button, at the bottom right.
+      */}
+      <PhoneMenu
+        links={links}
+        top={
+          <div data-testid="phone-menu-shop">
+            <p className="type-sub leading-tight">{session.shop.name}</p>
+            {session.shop.nameZh ? <p className="font-zh text-accent-ink">{session.shop.nameZh}</p> : null}
+            <p className="mt-1 type-hint text-ink-soft">
+              {t("signedInAs")} {who}
+            </p>
+            <OpenSwitch place="phone" />
           </div>
-          {links.filter((link) => inMore(link.href)).map((link) => (
-            <Link key={link.href} href={link.href} className="flex min-h-control items-center justify-between border-b border-rule" onClick={() => setMore(false)}>
-              <span className="type-sub" data-locked={link.locked ? "true" : undefined}>
-                {link.name}
-                {lock(link)}
-              </span>
-              <span className="font-zh text-accent-ink">{link.gloss}</span>
-            </Link>
-          ))}
-          <div className="mt-4">
-            <LanguageToggle locale={locale} setLocale={setLocale} labelEn={t("langEn")} labelZh={t("langZh")} />
-          </div>
-          <Button
-            variant="line"
-            className="mt-3 w-full"
-            onClick={() => {
-              setMore(false);
-              shop.logout();
-            }}
-            data-testid="more-sign-out"
-          >
-            {visitor ? t("leaveDemo") : t("signOut")}
-          </Button>
-        </div>
-      </Dialog>
+        }
+      />
 
-      <FocusDialog open={focusOpen} onClose={() => setFocusOpen(false)} />
+      <FocusDialog open={focusOpen} kitchen={Boolean(kitchen?.on)} onClose={() => setFocusOpen(false)} />
+      <AiAssistant />
     </div>
-  );
-}
-
-function LanguageToggle({
-  locale,
-  setLocale,
-  labelEn,
-  labelZh,
-}: {
-  locale: "en" | "zh-Hant";
-  setLocale: (locale: "en" | "zh-Hant") => void;
-  labelEn: string;
-  labelZh: string;
-}) {
-  return (
-    <Segmented label="Language" className="grid w-full grid-cols-2">
-      <Segment pressed={locale === "en"} className="text-sm" onClick={() => setLocale("en")}>
-        {labelEn}
-      </Segment>
-      <Segment pressed={locale === "zh-Hant"} className="font-zh text-sm" onClick={() => setLocale("zh-Hant")}>
-        {labelZh}
-      </Segment>
-    </Segmented>
   );
 }

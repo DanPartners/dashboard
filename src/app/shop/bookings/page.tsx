@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { ProFeaturePage } from "@/components/pro-feature";
+import { BookingsScreen } from "@/components/bookings-view";
 
 export const metadata: Metadata = { title: "Bookings" };
 
-/** Bookings are part of Dan Pro, and not built yet (DAN-109). */
+/** Table bookings (DAN-157): the day's bookings on Dan Pro; on Basic, locked unless bookings are still to come. */
 export default function BookingsPage() {
-  return <ProFeaturePage feature="BOOKINGS" title="navBookings" gloss="navBookingsZh" />;
+  return <BookingsScreen />;
 }

@@ -2,23 +2,28 @@
 
 import { ArrowLeft, ArrowRight, Minus, Plus } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { amountLabel, signedPence } from "@/lib/addons";
 import { isDanError } from "@/lib/errors";
 import { formatPence, orderLabel, paymentLabel, primaryName, secondaryName } from "@/lib/format";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { dishesFor, draftKey, mergeDraft, orderKinds, priceSlip, type Draft, type OrderStep } from "@/lib/create-order";
+import { eatsIn, kindOf, tableFeatures } from "@/lib/flows";
 import { DEFAULT_ORDERING } from "@/lib/ordering";
 import { mayPayLater, type StaffPay } from "@/lib/paying";
 import { lineTotal, offered } from "@/lib/pricing";
 import { useShop } from "@/lib/shop-context";
 import { stepAfter, stepBefore, stepPlace, useSteps } from "@/lib/steps";
+import { useDock } from "@/lib/use-dock";
 import { useWide } from "@/lib/use-wide";
 import { lineDetails } from "@/lib/ticket";
 import type { MenuItem, OrderPayment } from "@/lib/types";
 import { defaultChoice, DishChooser, type DishChoice } from "./dish-chooser";
 import { sellable } from "@/lib/drafts";
+import { featureState } from "@/lib/plans";
+import { leftOf, shortOf } from "@/lib/stock";
+import { usePlan } from "./pro-feature";
 import { DishPhoto } from "./dish-photo";
 import { LineDetails } from "./line-details";
 import { StepFrame } from "./step-frame";
@@ -55,9 +60,13 @@ export function CreateOrder() {
   const { t, locale } = useI18n();
   const shop = useShop();
   const router = useRouter();
+  // The order bar along a phone's foot: the floating buttons ride above it (DAN-152).
+  const dock = useDock<HTMLDivElement>();
   // Drafts are not for sale: the server refuses them, so the till never offers one.
   const items = useMemo(() => sellable(shop.snapshot?.items ?? []), [shop.snapshot?.items]);
   const [lines, setLines] = useState<Draft[]>([]);
+  // How many are left (DAN-138, Dan Pro): the slip takes no more than that. The cloud still decides.
+  const counting = featureState(usePlan(), "STOCK_COUNTS") === "open";
   // The bill add-ons ticked. Null: nobody has touched them, so the ones ticked by default.
   const [billTicked, setBillTicked] = useState<string[] | null>(null);
   const [choosing, setChoosing] = useState<Choosing | null>(null);
@@ -66,11 +75,13 @@ export function CreateOrder() {
   const extrasFor = (item: MenuItem) => offered(allAddons, item, "local");
   const choosingExtras = useMemo(() => (choosing ? offered(allAddons, choosing.item, "local") : []), [allAddons, choosing]);
   const billAddons = useMemo(() => offered(allAddons, "bill", "local"), [allAddons]);
+  // From a table on the floor plan (DAN-81): an order to eat in at that table.
+  const forTable = (useSearchParams()?.get("table") ?? "").trim().slice(0, 10);
   // Null: nobody has chosen, so the kind a new order starts on.
-  const [pickedKind, setFulfilment] = useState<"collection" | "eat_in" | null>(null);
+  const [pickedKind, setFulfilment] = useState<"collection" | "eat_in" | null>(forTable ? "eat_in" : null);
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
-  const [table, setTable] = useState("");
+  const [table, setTable] = useState(forTable);
   const [notes, setNotes] = useState("");
   // The note, name and number on the bill: out of the way until wanted.
   const [extraOpen, setExtraOpen] = useState(false);
@@ -79,9 +90,11 @@ export function CreateOrder() {
   const [busy, setBusy] = useState(false);
   const locked = shop.persisted.focus?.position === "till";
   const ordering = shop.snapshot?.ordering.settings ?? DEFAULT_ORDERING;
-  // The shop's way of service sets the kinds of order (DAN-91): Eat in or Takeaway for table service, Collection otherwise.
-  const tables = ordering.table;
-  const kinds = orderKinds(tables);
+  // The kind of shop sets the kinds of order (DAN-143): Eat in or Takeaway for a cafe, a restaurant or table service, Collection otherwise.
+  const eating = eatsIn(kindOf(shop.snapshot?.ordering.shopType, ordering), ordering);
+  // A table to type in only with table service on: a cafe eats in at the counter, with no table codes.
+  const tables = tableFeatures(ordering);
+  const kinds = orderKinds(eating);
   const fulfilment = pickedKind && kinds.includes(pickedKind) ? pickedKind : kinds[0];
   const steps: OrderStep[] = ["items", "pay"];
   const [step, go] = useSteps<OrderStep>(steps);
@@ -125,8 +138,19 @@ export function CreateOrder() {
       return;
     }
     const taken = choice ?? defaultChoice(item, extrasFor(item));
-    setLines((current) => mergeDraft(current, { number: item.number, qty, options: taken.options, addons: taken.addons }));
+    const draft = { number: item.number, qty, options: taken.options, addons: taken.addons };
+    if (tooMany(mergeDraft(lines, draft))) return;
+    setLines((current) => mergeDraft(current, draft));
     setSent(null);
+  }
+
+  /** Says so when the slip would take more of a counted item than is left (DAN-138). */
+  function tooMany(next: Draft[]): boolean {
+    const short = shortOf(next, items, counting);
+    if (!short) return false;
+    const name = `${short.item.number} ${primaryName(short.item.nameEn, short.item.nameZh, locale)}`;
+    setError(short.left === 0 ? `${name} · ${t("tillSoldOut")}` : t("tillOnlyLeft").replace("{count}", String(short.left)).replace("{name}", name));
+    return true;
   }
 
   /**
@@ -150,6 +174,7 @@ export function CreateOrder() {
     setChoosing(null);
     if (editing === null) return add(item, choice.qty, choice);
     // A line changed on the slip: taken off as it was, put back as it is now.
+    if (tooMany(mergeDraft(lines.filter((line) => draftKey(line) !== editing), { number: item.number, qty: choice.qty, options: choice.options, addons: choice.addons }))) return;
     setLines((current) => mergeDraft(current.filter((line) => draftKey(line) !== editing), { number: item.number, qty: choice.qty, options: choice.options, addons: choice.addons }));
   }
 
@@ -224,11 +249,11 @@ export function CreateOrder() {
       <Segmented label={t("newOrderKind")}>
         {kinds.map((kind) => (
           <Segment key={kind} pressed={fulfilment === kind} onClick={() => setFulfilment(kind)} data-testid={`kind-${kind}`}>
-            {t(kindLabel(kind, tables))}
+            {t(kindLabel(kind, eating))}
           </Segment>
         ))}
       </Segmented>
-      {fulfilment === "eat_in" ? (
+      {fulfilment === "eat_in" && tables ? (
         <label className="flex min-w-0 flex-1 items-center gap-2">
           <span className="shrink-0 type-label text-ink-soft">{t("newOrderTable")}</span>
           <input
@@ -250,7 +275,7 @@ export function CreateOrder() {
     <>
       {/* On the till screen a problem is said beside the buttons that place the order. */}
       {wide ? null : problem}
-      <MenuPicker items={items} lines={lines} onPick={(item) => pick(item, 1)} grid={wide} />
+      <MenuPicker items={items} lines={lines} onPick={(item) => pick(item, 1)} grid={wide} counting={counting} />
     </>
   );
 
@@ -508,8 +533,15 @@ export function CreateOrder() {
         >
           {kindRow}
           <div className="mt-3">{menuArea}</div>
-          {/* What is on the order so far, and the way on: always in reach, above the menu bar on a phone. */}
-          <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 mt-4 bg-paper md:bottom-3" data-testid="order-bar">
+          {/*
+            What is on the order so far, and the way on: always in reach.
+            Along a phone's foot, with the floating buttons above it (DAN-152).
+          */}
+          <div
+            ref={dock}
+            className="fixed inset-x-0 bottom-0 z-20 bg-paper px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:sticky md:inset-x-auto md:bottom-3 md:z-10 md:mt-4 md:p-0"
+            data-testid="order-bar"
+          >
             <Button className="flex min-h-control w-full items-center justify-between gap-3 px-3" disabled={lines.length === 0} onClick={() => next && go(next)} data-testid="step-next">
               <span>
                 {t("newOrderBar")} · ×{count}
@@ -541,6 +573,8 @@ export function CreateOrder() {
 
   /** One fewer or one more of a line; at none, the line goes. */
   function changeQty(key: string, delta: number) {
+    if (delta > 0 && tooMany(lines.map((line) => (draftKey(line) === key ? { ...line, qty: line.qty + delta } : line)))) return;
+    setError(null);
     setLines((current) =>
       current.flatMap((line) => {
         if (draftKey(line) !== key) return [line];
@@ -553,7 +587,7 @@ export function CreateOrder() {
 }
 
 /** The menu to pick from: a search by name or number, the categories, and the items. A tap adds one. */
-function MenuPicker({ items, lines, onPick, grid = false }: { items: MenuItem[]; lines: Draft[]; onPick: (item: MenuItem) => void; grid?: boolean }) {
+function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { items: MenuItem[]; lines: Draft[]; onPick: (item: MenuItem) => void; grid?: boolean; counting?: boolean }) {
   const { t, locale } = useI18n();
   const shop = useShop();
   const categories = useMemo(() => [...(shop.snapshot?.categories ?? [])].sort((a, b) => a.sort - b.sort), [shop.snapshot?.categories]);
@@ -601,7 +635,7 @@ function MenuPicker({ items, lines, onPick, grid = false }: { items: MenuItem[];
         <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2" data-testid="menu-picker-tiles">
           {shown.map((item) => (
             <li key={item.id} className="flex">
-              <DishTile item={item} inSlip={lines.filter((line) => line.number === item.number).reduce((sum, line) => sum + line.qty, 0)} onPick={onPick} />
+              <DishTile item={item} inSlip={lines.filter((line) => line.number === item.number).reduce((sum, line) => sum + line.qty, 0)} onPick={onPick} left={leftOf(item, counting)} />
             </li>
           ))}
         </ul>
@@ -630,6 +664,11 @@ function MenuPicker({ items, lines, onPick, grid = false }: { items: MenuItem[];
                     ×{inSlip}
                   </span>
                 ) : null}
+                {!item.soldOut && leftOf(item, counting) !== null ? (
+                  <span className="shrink-0 type-hint text-ink-soft" data-testid="dish-left">
+                    {t("menuLeft").replace("{count}", String(leftOf(item, counting)))}
+                  </span>
+                ) : null}
                 <span className="w-16 shrink-0 text-right font-display">{item.soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
               </button>
             </li>
@@ -646,7 +685,7 @@ function MenuPicker({ items, lines, onPick, grid = false }: { items: MenuItem[];
  * languages, its price, its photo when it has one, and how many are on the
  * order. A tap adds one.
  */
-function DishTile({ item, inSlip, onPick }: { item: MenuItem; inSlip: number; onPick: (item: MenuItem) => void }) {
+function DishTile({ item, inSlip, onPick, left }: { item: MenuItem; inSlip: number; onPick: (item: MenuItem) => void; left: number | null }) {
   const { t, locale } = useI18n();
   return (
     <button
@@ -670,6 +709,11 @@ function DishTile({ item, inSlip, onPick }: { item: MenuItem; inSlip: number; on
       <span className="line-clamp-1 font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
       <span className="mt-auto flex items-baseline justify-between gap-2 pt-1">
         <span className="font-display">{item.soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
+        {!item.soldOut && left !== null ? (
+          <span className="type-hint text-ink-soft" data-testid="tile-left">
+            {t("menuLeft").replace("{count}", String(left))}
+          </span>
+        ) : null}
         {inSlip > 0 ? (
           <span className="rounded-stamp bg-ink px-1.5 py-0.5 font-display text-sm leading-none text-paper" aria-label={`${t("createInSlip")} ${inSlip}`} data-testid="tile-count">
             ×{inSlip}
@@ -689,8 +733,8 @@ function CategoryChip({ pressed, onClick, name, gloss }: { pressed: boolean; onC
   );
 }
 
-/** What the shop calls a kind of order: a shop that serves tables says Takeaway, any other Collection. */
-function kindLabel(kind: "collection" | "eat_in", tables: boolean): CopyKey {
+/** What the shop calls a kind of order: a shop where customers eat in says Takeaway, any other Collection. */
+function kindLabel(kind: "collection" | "eat_in", eating: boolean): CopyKey {
   if (kind === "eat_in") return "fulfilEatIn";
-  return tables ? "fulfilTakeaway" : "fulfilCollection";
+  return eating ? "fulfilTakeaway" : "fulfilCollection";
 }

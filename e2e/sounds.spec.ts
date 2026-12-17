@@ -43,7 +43,7 @@ const played = (page: Page) => page.evaluate(() => ((window as unknown as { __da
 /** The orders that played on these pages, by id: the shop is the test's own, so every one is the test's. */
 const ours = async (...pages: Page[]) => (await Promise.all(pages.map(played))).flat().map((entry) => entry.key.split("|")[0]).sort();
 
-/** A customer's online order from the shop's ordering site: it reaches every open board live. Its id. */
+/** A customer's online order from the shop's ordering site, to pay at the counter: it reaches every open board live, in New under To pay. Its id. */
 async function arrive(page: Page, shop: CloudShop, name: string): Promise<string> {
   const number = await customerOrder(page.request, shop.address, { name });
   return (await boardOrders(page.request, shop)).find((order) => order.number === number)!.id;
@@ -58,7 +58,7 @@ async function openOrders(page: Page, label: string): Promise<CloudShop> {
 
 const ticket = (page: Page, id: string) => page.locator(`article[data-order-id="${id}"]`).filter({ visible: true });
 
-test("a new order plays one 叮 on the Orders page by default, once per device; moves, manual orders, presets and reloads stay quiet", async ({ context }) => {
+test("a new order plays one 叮 on the Orders page by default, once per device; marking it Paid, moves, manual orders and reloads stay quiet", async ({ context }) => {
   test.setTimeout(150_000);
   const orders = await context.newPage();
   const shop = await openOrders(orders, "sound");
@@ -86,7 +86,13 @@ test("a new order plays one 叮 on the Orders page by default, once per device; 
   await expect(async () => expect(await ours(orders, second)).toEqual(both)).toPass({ timeout: 10_000 });
   expect(await ours(writer)).toEqual([]);
 
-  // Accepted into Preparing on the other tab, then moved back into New by the owner on the order's own
+  // Marked Paid on the other tab (paid first, DAN-118): the same order, still in New, so no sound.
+  await ticket(second, first).getByTestId("docket-paid").click();
+  await expect(second.locator("[data-split='paid']").locator(`article[data-order-id="${first}"]`)).toBeVisible();
+  await orders.waitForTimeout(1500);
+  expect(await ours(orders, second)).toEqual(both);
+
+  // Accepted into Preparing, then moved back into New by the owner on the order's own
   // page: the same order, so no sound.
   await ticket(second, first).getByRole("button", { name: "Accept", exact: true }).click();
   await expect(second.locator("section[data-column='preparing']").locator(`article[data-order-id="${first}"]`)).toBeVisible();
@@ -105,11 +111,7 @@ test("a new order plays one 叮 on the Orders page by default, once per device; 
   await placeOrder(second);
   const manual = (await second.getByTestId("order-sent-view").filter({ visible: true }).getAttribute("href"))!.split("/").pop()!;
 
-  // The owner picks the other column preset (on the third tab): tickets move to Imported, silently.
-  await writer.goto("/shop/settings/flow");
-  await writer.getByTestId("board-preset-own_till").click();
-  await expect(writer.getByTestId("board-message")).toHaveText("Saved. Every screen now shows these columns.");
-  await expect(orders.locator("section[data-column='imported']")).toBeVisible();
+  await expect(orders.locator("section[data-column='preparing']").locator(`article[data-order-id="${manual}"]`)).toBeVisible();
   await orders.waitForTimeout(1500);
   expect(await ours(orders, second)).toEqual(both);
   const keys = [...(await played(orders)), ...(await played(second))].map((entry) => entry.key);

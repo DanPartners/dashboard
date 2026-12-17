@@ -85,7 +85,9 @@ export function AwaitingTransfers() {
                 {entry.reference}
               </p>
               <p>
-                <span className="font-display">{formatPence(entry.totalPence)}</span> · {entry.customerName} · {entry.phone}
+                {/* A customer may skip their name and phone when paying by transfer (DAN-117): only what was given. */}
+                <span className="font-display">{formatPence(entry.totalPence)}</span>
+                {[entry.customerName, entry.phone].filter(Boolean).map((part) => ` · ${part}`)}
               </p>
               <p className="type-hint text-ink-soft">
                 {fulfilmentLabel(entry, t)} · {entry.lines.map((line) => `${line.qty}× ${line.nameEn}`).join(", ")} · {t("awaitingLapses")}{" "}

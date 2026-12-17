@@ -195,6 +195,21 @@ export type AppliedAddon = {
   amountPence: number;
 };
 
+/**
+ * The promo code the customer typed at checkout (RK, 10 Dec 2026, DAN-67),
+ * as the order keeps it: what the code was then, and what it took off.
+ */
+export type AppliedPromo = {
+  /** The code's id, for its list of orders. */
+  codeId: string;
+  code: string;
+  kind: AmountKind;
+  /** The code's own amount then: pence, or hundredths of a percent. */
+  value: number;
+  /** What it took off this bill, in pence: 0 or below. Already in `totalPence`. */
+  amountPence: number;
+};
+
 export type MenuItem = {
   id: string;
   number: number;
@@ -207,6 +222,13 @@ export type MenuItem = {
   /** Everything it carries, from any of the shop's groups of constraints (DAN-69), as `group/entry`: its allergens too. Missing from a server from before them. */
   constraints?: string[];
   soldOut: boolean;
+  /**
+   * How many are left (DAN-138, Dan Pro): each one sent in an order takes
+   * one, and at 0 the cloud marks it sold out. Null or missing: not counted.
+   * Below 0 only when a late payment took more than was left (shown as 0).
+   * On Basic a count set earlier is kept but not used.
+   */
+  remaining?: number | null;
   /** A draft is on the owner's menu only: customers never see it and no order can take it. */
   draft: boolean;
   kind: "item" | "set";
@@ -301,6 +323,8 @@ export type Order = {
   totalPence: number;
   /** Add-ons on the whole bill, with what each came to. Already in `totalPence`. */
   addons?: AppliedAddon[];
+  /** The promo code typed at checkout (DAN-67): after the add-ons, before any delivery fee. */
+  promo?: AppliedPromo | null;
   /** Orders from the customer site say how they are paid. Counter and phone orders have none. */
   payment?: OrderPayment | null;
   /** A delivery's fee, already in the total. */
@@ -309,8 +333,13 @@ export type Order = {
   deliveryBy?: "shop" | "uber_direct" | null;
   /** The Uber courier, as the Dan cloud last heard. */
   courier?: Courier | null;
-  /** For a cancelled card order: "refunded", or "failed" (refund it in Stripe). */
+  /**
+   * For a cancelled card order: "refunded"; "pending" while Stripe holds the
+   * refund (DAN-131), often for a Stripe balance too low; or "failed" (refund it in Stripe).
+   */
   refund?: string | null;
+  /** Turned down while it was still new (DAN-131): the customer hears the shop could not take it. */
+  rejected?: boolean | null;
   /** The board column it sits in. Empty: the first column for its status. */
   column?: string | null;
   /** When it entered that column. */
@@ -342,6 +371,8 @@ export type Courier = {
 export type OrderPayment = {
   method: "card" | "at_shop" | "bank_transfer";
   status: "due" | "paid";
+  /** A free order (DAN-67): a promo code took the bill to £0, so nothing was paid. Shown as at the shop, paid. */
+  free?: boolean;
 };
 
 export type CreateOrderLine = {
@@ -416,6 +447,11 @@ export interface DanClient {
   logout(): Promise<void>;
   getMenu(): Promise<MenuPayload>;
   updateMenuItem(id: string, patch: MenuItemPatch): Promise<MenuItem>;
+  /**
+   * Owner only, Dan Pro (DAN-138): how many of an item are left. Above 0 puts
+   * it on sale, 0 marks it sold out, null takes the count off.
+   */
+  setItemRemaining(id: string, remaining: number | null): Promise<MenuItem>;
   /** Owner only: building the menu. */
   createMenuItem(input: NewMenuItem): Promise<MenuItem>;
   /** Refused (`in_a_set`) while a set meal includes the item. */
@@ -456,6 +492,8 @@ export interface DanClient {
   getOrderEdits(orderId: string): Promise<OrderEdit[]>;
   /** Owner only: calls an order off for good, a completed one included. A card payment is refunded in full. */
   cancelOrder(id: string): Promise<Order>;
+  /** Owner only (DAN-131): turns down an order still new, cancelled and a card payment refunded in full. */
+  rejectOrder(id: string): Promise<Order>;
   updateOrder(id: string, patch: { status: OrderStatus }): Promise<Order>;
   getCustomers(query?: { phone?: string }): Promise<{ customers: Customer[] }>;
   createCustomer(input: { phone: string; name: string }): Promise<Customer>;

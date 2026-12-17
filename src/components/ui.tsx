@@ -183,9 +183,16 @@ export function Switch({
  * is a tint and the secondary ink; strong is ink, for the one thing that is
  * news; accent is for something to act on.
  */
-export function Pill({ tone = "quiet", className = "", ...props }: React.HTMLAttributes<HTMLSpanElement> & { tone?: "quiet" | "strong" | "accent" }) {
+export function Pill({
+  tone = "quiet",
+  wrap = false,
+  className = "",
+  ...props
+}: React.HTMLAttributes<HTMLSpanElement> & { tone?: "quiet" | "strong" | "accent"; wrap?: boolean }) {
   const style = { quiet: "bg-tint-2 text-ink-soft", strong: "bg-ink text-paper", accent: "bg-accent-soft text-accent-ink" }[tone];
-  return <span {...props} className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-sm leading-5 font-medium whitespace-nowrap ${style} ${className}`} />;
+  // `wrap` lets a long line (a sentence, not a label) break inside its column.
+  const lines = wrap ? "max-w-full whitespace-normal rounded-control py-1" : "whitespace-nowrap rounded-full py-0.5";
+  return <span {...props} className={`inline-flex items-center px-2.5 text-sm leading-5 font-medium ${lines} ${style} ${className}`} />;
 }
 
 /**
@@ -243,12 +250,12 @@ export function PageTitle({
     <header className={className}>
       {kicker ? <Kicker>{kicker}</Kicker> : null}
       {/* Clear of the corner tools, where the page has them (--corner, DAN-78). */}
-      <div className="mt-1 flex min-h-10 items-center gap-3 pr-[var(--corner,0px)] md:items-baseline">
+      <div className="mt-1 flex min-h-10 flex-wrap items-baseline gap-x-3 gap-y-1 pr-[var(--corner,0px)]">
         <h1 className="type-page">
           {title}
           {spoken ? <span className="sr-only"> {spoken}</span> : null}
         </h1>
-        {gloss ? <p className="font-zh text-base text-accent-ink md:text-lg">{gloss}</p> : null}
+        {gloss ? <p className="font-zh text-base whitespace-nowrap text-accent-ink md:text-lg">{gloss}</p> : null}
       </div>
     </header>
   );

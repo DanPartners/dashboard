@@ -22,6 +22,8 @@ export type Persisted = {
    * here. Off until switched on.
    */
   printOnAccept: boolean;
+  /** The kitchen stations this device's Kitchen page shows, by id (DAN-133). None until picked. */
+  screenStations: string[];
 };
 
 export const STORAGE_KEY = "dan.v1";
@@ -42,6 +44,7 @@ export const EMPTY_PERSISTED: Persisted = {
   soundMuted: false,
   ordersLayout: "board",
   printOnAccept: false,
+  screenStations: [],
 };
 
 const listeners = new Set<() => void>();
@@ -130,6 +133,7 @@ export function normalizePersisted(value: unknown): Persisted {
     soundMuted: record.soundMuted === true,
     ordersLayout: record.ordersLayout === "list" ? "list" : "board",
     printOnAccept: record.printOnAccept === true,
+    screenStations: Array.isArray(record.screenStations) ? record.screenStations.filter((id): id is string => typeof id === "string" && id.length <= 64).slice(0, 8) : [],
   };
 }
 

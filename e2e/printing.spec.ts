@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { boardOrders, cloudShopOn, cloudShopSkip, customerOrder, deliveryToo, makeCloudShop, openAsOwner, paidCardOrder, type CloudShop } from "./cloud-shop";
+import crypto from "node:crypto";
+import { boardOrders, cloudShopOn, cloudShopSkip, deliveryToo, makeCloudShop, openAsOwner, paidCardOrder, type CloudShop } from "./cloud-shop";
 import { addDish, backToOrders, openTill, placeOrder } from "./create-order";
+import { orderLabel } from "../src/lib/format";
 
 /*
  * Printing an order through the browser (DAN-107), on a shop of each test's
@@ -24,6 +26,8 @@ type Printed = {
   note: string | null;
   total: string | null;
   paid: string | null;
+  /** The mark at the top of a cancelled order's ticket; nothing on any other. */
+  cancelled: string | null;
 };
 
 function recordPrints() {
@@ -44,6 +48,7 @@ function recordPrints() {
       note: text("ticket-note"),
       total: text("ticket-total"),
       paid: text("ticket-paid"),
+      cancelled: text("ticket-cancelled"),
     });
   };
 }
@@ -63,14 +68,16 @@ async function openOrders(page: Page, label: string, { delivery = false }: { del
   return shop;
 }
 
-/** The id of the shop's order with this number. */
-async function idOf(page: Page, shop: CloudShop, number: number): Promise<string> {
-  return (await boardOrders(page.request, shop)).find((order) => order.number === number)!.id;
-}
-
-/** A customer's online order to pay at the shop: it reaches every open board live, in New. Its id. */
+/**
+ * A customer's online order paid by card: it reaches every open board live, in
+ * New under Paid, ready to accept (an order to pay at the counter waits for
+ * Paid first, DAN-118). A phone of its own: the cloud takes 3 orders in 10
+ * minutes from one phone. Its id.
+ */
 async function arrive(page: Page, shop: CloudShop, name: string): Promise<string> {
-  return idOf(page, shop, await customerOrder(page.request, shop.address, { name }));
+  const phone = `07700 9${String(crypto.randomInt(0, 100_000)).padStart(5, "0")}`;
+  await paidCardOrder(page.request, shop, name, [{ number: 81, qty: 1 }], { phone });
+  return (await boardOrders(page.request, shop)).find((order) => order.customerName === name)!.id;
 }
 
 const docket = (page: Page, id: string) => page.locator(`article[data-order-id="${id}"]`).filter({ visible: true });
@@ -80,11 +87,11 @@ test("Print on an order prints its ticket alone, with prices, and a phone number
   test.setTimeout(120_000);
   const orders = await context.newPage();
   const shop = await openOrders(orders, "print", { delivery: true });
-  // A collection paid by card, with a note; a delivery to pay on the door.
+  // A collection paid by card, with a note; a delivery paid by card too (no cash on delivery, DAN-118).
   await paidCardOrder(orders.request, shop, "Test", [{ number: 81, qty: 1 }], { notes: "No spring onion" });
   const collection = (await boardOrders(orders.request, shop)).find((order) => order.customerName === "Test")!;
-  const delivery = await customerOrder(orders.request, shop.address, { name: "Test", phone: "07700 900123", fulfilment: "delivery", street: "1 High Street, Leeds", postcode: "LS1 1AA" });
-  const deliveryId = await idOf(orders, shop, delivery);
+  await paidCardOrder(orders.request, shop, "Test", [{ number: 81, qty: 1 }], { phone: "07700 900123", street: "1 High Street, Leeds", postcode: "LS1 1AA" });
+  const deliveryId = (await boardOrders(orders.request, shop)).find((order) => order.customerName === "Test" && order.id !== collection.id)!.id;
   await expect(docket(orders, deliveryId)).toBeVisible();
 
   await docket(orders, collection.id).getByTestId("docket-print").click();
@@ -92,7 +99,7 @@ test("Print on an order prints its ticket alone, with prices, and a phone number
     {
       order: collection.id,
       alone: true,
-      number: `#${collection.number}`,
+      number: orderLabel(collection.number),
       fulfilment: "Collection",
       name: "Test",
       address: null,
@@ -101,6 +108,7 @@ test("Print on an order prints its ticket alone, with prices, and a phone number
       note: "Note: No spring onion",
       total: "£3.90",
       paid: "Paid by card",
+      cancelled: null,
     },
   ]);
   // Never on screen; out of the page with the next tap.
@@ -119,8 +127,41 @@ test("Print on an order prints its ticket alone, with prices, and a phone number
     address: expect.stringContaining("1 High Street, Leeds"),
     phone: "07700 900123",
     total: "£6.40",
-    paid: "Not paid yet · Cash on delivery",
+    paid: "Paid by card",
   });
+});
+
+test("a cancelled order still prints, for the shop's records: its ticket says Cancelled before anything else, in both languages", async ({ context }) => {
+  test.setTimeout(120_000);
+  const orders = await context.newPage();
+  const shop = await openOrders(orders, "printcancel");
+  const id = await arrive(orders, shop, "Eve");
+  // Turned down while it is new: it leaves the board.
+  await docket(orders, id).getByTestId("docket-reject").click();
+  await docket(orders, id).getByTestId("reject-confirm").getByTestId("reject-yes").click();
+  await expect(docket(orders, id)).toHaveCount(0);
+
+  // Its own page still has Print, and the ticket leads with the mark.
+  await orders.goto(`/shop/orders/${id}`);
+  const screen = orders.getByTestId("order-screen").filter({ visible: true });
+  await expect(screen.getByTestId("docket-cancelled")).toBeVisible();
+  await screen.getByTestId("docket-print").click();
+  const tickets = await printed(orders);
+  expect(tickets).toHaveLength(1);
+  expect(tickets[0]).toMatchObject({
+    order: id,
+    alone: true,
+    cancelled: "Cancelled · 已取消",
+    lines: [expect.stringContaining("Egg fried rice")],
+    total: "£3.90",
+  });
+  // The mark is the first thing on the paper after the shop's name.
+  const first = await orders.evaluate(() => {
+    const ticket = document.querySelector("#print-ticket .ticket");
+    const parts = Array.from(ticket?.children ?? []).filter((part) => !part.classList.contains("ticket-head"));
+    return parts[0]?.getAttribute("data-testid") ?? null;
+  });
+  expect(first).toBe("ticket-cancelled");
 });
 
 test("a device set to print what it accepts prints an order accepted on the board or moved on from its page, and a manual order as it is placed", async ({ context }) => {

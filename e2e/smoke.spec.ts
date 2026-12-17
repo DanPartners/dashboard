@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { demoOn, demoSkip, sample } from "./cloud-shop";
+import { openSettings } from "./settings";
 
 /**
  * The first page, and trying a demo shop from it (DAN-111): the cloud lists
@@ -50,11 +51,12 @@ test("the first page is the owner's sign-in, and Try the demo opens a demo shop 
   await expect(page.getByTestId("connection-status").filter({ visible: true })).toContainText("Demo");
   await expect(page.getByTestId("visitor-note")).toBeVisible();
   await expect(page.getByTestId("signed-in-as")).toContainText("Demo visitor");
-  // Three samples, one in each of New, Preparing and Ready, each saying so. No New order.
-  for (const n of [1, 2, 3] as const) await expect(sample(page, n).getByTestId("docket-sample")).toHaveText("Sample");
-  await expect(page.locator("section[data-column='new']").locator('[data-order-id="sample-1"]')).toBeVisible();
-  await expect(page.locator("section[data-column='preparing']").locator('[data-order-id="sample-2"]')).toBeVisible();
-  await expect(page.locator("section[data-column='ready']").locator('[data-order-id="sample-3"]')).toBeVisible();
+  // Four samples, each saying so: two in New (To pay and Paid, DAN-118), then one in each of Preparing and Ready. No New order.
+  for (const n of [1, 2, 3, 4] as const) await expect(sample(page, n).getByTestId("docket-sample")).toHaveText("Sample");
+  await expect(page.locator("section[data-column='new'] [data-split='to_pay']").locator('[data-order-id="sample-1"]')).toBeVisible();
+  await expect(page.locator("section[data-column='new'] [data-split='paid']").locator('[data-order-id="sample-2"]')).toBeVisible();
+  await expect(page.locator("section[data-column='preparing']").locator('[data-order-id="sample-3"]')).toBeVisible();
+  await expect(page.locator("section[data-column='ready']").locator('[data-order-id="sample-4"]')).toBeVisible();
   await expect(page.getByTestId("create-order")).toHaveCount(0);
 
   // A ticket opens its page, with nothing to change on it.
@@ -64,7 +66,11 @@ test("the first page is the owner's sign-in, and Try the demo opens a demo shop 
   await expect(own.getByTestId("order-actions")).toHaveCount(0);
   await own.getByRole("link", { name: "Back to orders" }).click();
 
-  // Leave the demo, in place of Sign out: back to the first page.
+  // Leave the demo, in place of Sign out, under Settings, Account (DAN-161): back to the first page.
+  await expect(page.getByRole("navigation", { name: "Dan" }).first().getByTestId("sign-out")).toHaveCount(0);
+  await openSettings(page, "account");
+  await expect(page.getByTestId("account-password")).toHaveCount(0);
+  await expect(page.getByTestId("account-plan")).toHaveCount(0);
   const leave = page.getByTestId("sign-out").filter({ visible: true });
   await expect(leave).toHaveText("Leave the demo");
   await leave.click();

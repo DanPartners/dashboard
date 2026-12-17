@@ -193,7 +193,7 @@ export function BrandSection() {
           </div>
         </div>
       )}
-      {/* Dan Pro (DAN-109): the shop's own content on its ordering page. Coming soon. */}
+      {/* Dan Pro (DAN-109, DAN-125): the shop's own ordering site, designed and changed by Dan. Coming soon. */}
       <ProFeatureCard feature="ORDERING_PAGE_CONTENT" className="mt-6" />
     </section>
   );
