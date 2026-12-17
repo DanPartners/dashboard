@@ -29,9 +29,10 @@ test("card payments wait for the owner to accept Dan's terms and deal; then cust
   await customer.goto(orderingSite(shop));
   await customer.getByRole("button", { name: /^Add: 81/ }).click();
   await customer.goto(`${orderingSite(shop)}/checkout`);
+  // Paying at the shop is the only way: no choice to make, so no Change on the last step.
   await checkoutToPay(customer, "Kai");
-  await expect(customer.getByTestId("pay-at_shop")).toBeVisible();
-  await expect(customer.getByTestId("pay-card")).toHaveCount(0);
+  await expect(customer.getByTestId("paying-by")).toHaveAttribute("data-pay", "at_shop");
+  await expect(customer.getByTestId("change-pay")).toHaveCount(0);
 
   // Accepting needs a name and the tick.
   await page.getByTestId("deal-accept-button").click();
@@ -58,10 +59,8 @@ test("card payments wait for the owner to accept Dan's terms and deal; then cust
   // Customers can pay by card now, on the shop's own account, with no Dan fee in the free orders.
   await expect(async () => {
     await customer.goto(`${orderingSite(shop)}/checkout`);
-    await checkoutToPay(customer, "Kai");
-    await expect(customer.getByTestId("pay-card")).toBeVisible({ timeout: 2000 });
+    await checkoutToPay(customer, "Kai", "card");
   }).toPass({ timeout: 30_000 });
-  await customer.getByTestId("pay-card").check();
   await customer.getByTestId("send-order").click();
   // Only this shop's account: other specs make payments on the same stand-in at the same time.
   await expect(async () => {

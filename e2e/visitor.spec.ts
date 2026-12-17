@@ -17,16 +17,16 @@ const ordersAs = async (request: Parameters<typeof cloudGraphql>[0], token: stri
 test("an order on a demo's ordering page reaches its visitor's board live, and the visitor moves it along", async ({ page, browser }) => {
   test.skip(!customerSite, "Needs the ordering site as well: see e2e/cloud-shop.ts.");
   test.setTimeout(120_000);
-  const token = await openAsVisitor(page);
+  // Pearl Party: Takoyaki Party is a stall, paid by card before the shop sees the order.
+  const token = await openAsVisitor(page, "pearl-party");
 
-  // A customer orders on Takoyaki Party's ordering page, to pay at the shop.
+  // A customer orders on Pearl Party's ordering page, to pay at the shop.
   const customer = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
-  await customer.goto(`${customerSite}/demo`);
-  await customer.getByRole("button", { name: "Choose: 1 Original Osaka" }).click();
+  await customer.goto(`${customerSite}/pearl-party`);
+  await customer.getByTestId("choose-3").click();
   await customer.getByTestId("chooser-add").click();
-  await customer.goto(`${customerSite}/demo/checkout`);
-  await checkoutToPay(customer, "Visitor Spec");
-  await customer.getByTestId("pay-at_shop").check();
+  await customer.goto(`${customerSite}/pearl-party/checkout`);
+  await checkoutToPay(customer, "Visitor Spec", "at_shop");
   await customer.getByTestId("send-order").click();
   await expect(customer.getByTestId("order-number")).toHaveText(/^#\d+$/, { timeout: 20_000 });
   const number = Number((await customer.getByTestId("order-number").textContent())!.trim().slice(1));
@@ -116,11 +116,11 @@ test("a visitor's menu and settings are to look at; the till, the open switch an
   await expect(page.getByTestId("menu-tools")).toHaveCount(0);
   await expect(page.getByText("Original Osaka").filter({ visible: true }).first()).toBeVisible();
 
-  // Settings: the three sections the cloud shows a visitor, switched off.
+  // Settings: the three sections the cloud shows a visitor, switched off, and Account for leaving the demo (DAN-161).
   await page.getByRole("link", { name: /^Settings/ }).first().click();
   const sections = page.getByTestId("settings-section").filter({ visible: true });
-  await expect(sections).toHaveCount(3);
-  expect(await sections.evaluateAll((links) => links.map((link) => link.getAttribute("data-section")))).toEqual(["shop", "ordering", "tables"]);
+  await expect(sections).toHaveCount(4);
+  expect(await sections.evaluateAll((links) => links.map((link) => link.getAttribute("data-section")))).toEqual(["shop", "ordering", "tables", "account"]);
   await page.locator('[data-testid="settings-section"][data-section="ordering"]').filter({ visible: true }).click();
   const ordering = page.locator('[data-testid="settings-page"][data-section="ordering"]').filter({ visible: true });
   await expect(ordering.getByTestId("visitor-read-only")).toBeVisible();

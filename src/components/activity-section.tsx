@@ -48,6 +48,8 @@ const ACTIONS: Record<string, CopyKey> = {
   logout: "actSignedOut",
   order_taken: "actOrderTaken",
   order_placed_online: "actOrderOnline",
+  // The customer added or changed their name and phone after sending (DAN-165).
+  order_details_given: "actDetailsGiven",
   order_moved: "actOrderMoved",
   order_changed: "actOrderChanged",
   order_cancelled: "actOrderCancelled",

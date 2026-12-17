@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MockDanServer } from "./testing/mock-server";
-import { applyEdit, canReject, cancelPlan, courierBooked, paidDifference, refundState } from "./order-edit";
+import { applyEdit, canReject, cancelPlan, courierBooked, editedBy, paidDifference, refundState } from "./order-edit";
 import { createSeedState } from "./testing/seed";
 import type { MenuItem, Order, Session } from "./types";
 
@@ -269,5 +269,15 @@ describe("cancelling an order, and money already paid online", () => {
     await expect(server.rejectOrder(fresh.id)).rejects.toMatchObject({ code: "order_cancelled" });
     const taken = orders.find((entry) => entry.status === "preparing" || entry.status === "ready")!;
     await expect(server.rejectOrder(taken.id)).rejects.toMatchObject({ code: "order_moved_on" });
+  });
+});
+
+describe("who made a change, as the order's history says it (DAN-165)", () => {
+  it("names the customer who added their own name and phone after sending, in the page's words", () => {
+    expect(editedBy({ byId: "online", byName: "Online customer" }, "網上顧客")).toBe("網上顧客");
+  });
+
+  it("names the owner or staff by their own name", () => {
+    expect(editedBy({ byId: "owner", byName: "Mei" }, "Online customer")).toBe("Mei");
   });
 });

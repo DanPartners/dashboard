@@ -11,7 +11,7 @@ import { isDanError } from "@/lib/errors";
 import { formatPence, orderLabel, primaryName, secondaryName } from "@/lib/format";
 import { listTime } from "@/lib/history";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
-import { applyEdit, cancelPlan, courierBooked, newLines, paidDifference, type OrderEdit, type OrderEditInput } from "@/lib/order-edit";
+import { applyEdit, cancelPlan, courierBooked, editedBy, newLines, paidDifference, type OrderEdit, type OrderEditInput } from "@/lib/order-edit";
 import { isPaidInPerson, isToPay } from "@/lib/paying";
 import { chosen, lineSignature, lineTotal, optionsFor } from "@/lib/pricing";
 import { isAccepting } from "@/lib/printing";
@@ -808,7 +808,7 @@ function Record({ orderId, recordKey, now }: { orderId: string; recordKey: strin
           {[...edits].reverse().map((edit) => (
             <li key={edit.id} className="py-3" data-testid="record-entry" data-kind={edit.kind}>
               <p className="font-display text-sm tracking-[0.08em] text-ink-soft">
-                {listTime(edit.at, new Date(now), locale)} · {edit.byName}
+                {listTime(edit.at, new Date(now), locale)} · <span data-testid="record-by">{editedBy(edit, t("activityOnline"))}</span>
               </p>
               <ul className="mt-1 space-y-0.5">
                 {edit.changes.map((change) => (

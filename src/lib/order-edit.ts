@@ -59,6 +59,18 @@ export type OrderEdit = {
   totalAfterPence: number;
 };
 
+/** The customer's own id on a change: their name and phone, added on the order's page after it was sent (DAN-165). */
+export const CUSTOMER_EDITOR = "online";
+
+/**
+ * Who made a change, for the order's history: the owner or staff by name, and
+ * the customer, who added or changed their own name and phone after sending
+ * (DAN-165), in the page's words (`customer`), as Activity says it.
+ */
+export function editedBy(edit: Pick<OrderEdit, "byId" | "byName">, customer: string): string {
+  return edit.byId === CUSTOMER_EDITOR ? customer : edit.byName;
+}
+
 /** The record's fields. `detail` is asked for only of a server that has item options (see graphql-client). */
 export const orderEditFields = (detail: boolean) =>
   `id orderId at byId byName kind changes { field before after } lines { number nameEn nameZh ${detail ? "detail " : ""}beforeQty afterQty } totalBeforePence totalAfterPence`;

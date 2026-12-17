@@ -114,11 +114,9 @@ test("phones at a table share one cart: both see each add and who made it, a sta
   await expect(line(ana, /Boiled rice/)).toHaveCount(1);
 
   // Both phones go to the last step and press Send together: one order.
-  await checkoutToPay(ana, "Ana");
-  await ana.getByTestId("pay-at_shop").check();
+  await checkoutToPay(ana, "Ana", "at_shop");
   await ben.getByTestId("basket-bar").click();
-  await checkoutToPay(ben, "Ben");
-  await ben.getByTestId("pay-at_shop").check();
+  await checkoutToPay(ben, "Ben", "at_shop");
   await Promise.all([ana.getByTestId("send-order").click(), ben.getByTestId("send-order").click()]);
   const orders = async () => (await cloudGraphql<{ orders: { number: number; table: string | null; lines: { number: number; qty: number }[] }[] }>(page.request, "{ orders { number table lines { number qty } } }", {}, shop.token)).orders;
   await expect.poll(async () => (await orders()).length, { timeout: 15_000 }).toBe(1);
@@ -202,10 +200,8 @@ test("a table's cart paid by card waits for the payment: the other phone sees wh
   await ana.getByTestId("basket-bar").click();
   await nameAt(ana, "Ana");
   await expect(async () => {
-    await checkoutToPay(ana, "Ana");
-    await expect(ana.getByTestId("pay-card")).toBeVisible({ timeout: 2000 });
+    await checkoutToPay(ana, "Ana", "card");
   }).toPass({ timeout: 30_000 });
-  await ana.getByTestId("pay-card").check();
   await ana.getByTestId("send-order").click();
   await expect(ana.getByTestId("bill-paying")).toBeVisible({ timeout: 10_000 });
   await expect(ana.getByTestId("pay-back-to-bill")).toHaveText("Back to the bill");
@@ -263,8 +259,7 @@ test("a table's cart paid by card waits for the payment: the other phone sees wh
   await ben.getByRole("button", { name: /^Add: 80 / }).click();
   await expect(ben.getByTestId("basket-bar")).toContainText("2 items");
   await ben.getByTestId("basket-bar").click();
-  await checkoutToPay(ben, "Ben");
-  await ben.getByTestId("pay-card").check();
+  await checkoutToPay(ben, "Ben", "card");
   await ben.getByTestId("send-order").click();
   await expect(ben.getByTestId("bill-paying")).toBeVisible({ timeout: 10_000 });
   await expect(ana.getByTestId("cart-sending")).toHaveText("Ben is paying for the table's order.", { timeout: 10_000 });

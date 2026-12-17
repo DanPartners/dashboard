@@ -79,8 +79,7 @@ test("a table's card opens the table, phones order there, the bill and Mark paid
   // Ana orders, to pay at the counter: the order is for table 1, sent with her phone's token.
   await ana.getByRole("button", { name: /^Add: 81 / }).click();
   await ana.getByTestId("basket-bar").click();
-  await checkoutToPay(ana, "Ana");
-  await ana.getByTestId("pay-at_shop").check();
+  await checkoutToPay(ana, "Ana", "at_shop");
   await ana.getByTestId("send-order").click();
   await expect(ana.getByTestId("order-table")).toContainText("1", { timeout: 10_000 });
   await expect(tile(page, "1").getByTestId("floor-table-total")).toBeVisible();

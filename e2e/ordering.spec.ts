@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { checkoutTo, cloudShopOn, cloudShopSkip, makeCloudShop, orderingSite, ownerShop, signInOwner } from "./cloud-shop";
+import { checkoutTo, checkoutToPay, cloudShopOn, cloudShopSkip, makeCloudShop, orderingSite, ownerShop, signInOwner } from "./cloud-shop";
 import { openSettings } from "./settings";
 
 /**
@@ -211,11 +211,8 @@ test("a customer's delivery paid by bank transfer waits until the owner marks it
   await customer.getByLabel("Postcode").fill("wd18 1aa");
   await checkoutTo(customer, "check-allergens");
   await customer.getByTestId("allergen-confirm").check();
-  await checkoutTo(customer, "details");
-  await customer.getByLabel("Name").fill(who);
-  await customer.getByLabel("Phone").fill(`07700 9${String(Date.now()).slice(-5)}`);
-  await checkoutTo(customer, "pay");
-  await customer.getByTestId("pay-bank_transfer").check();
+  // How to pay, then the details, which a delivery needs (DAN-165).
+  await checkoutToPay(customer, who, "bank_transfer");
   await customer.getByTestId("send-order").click();
 
   const box = customer.getByTestId("bank-transfer");

@@ -78,8 +78,7 @@ test("on Pro the owner says how many are left; the last one sells the item out e
   // Another orders all 5 and sends it.
   const first = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
   await riceInOrder(first, site, 5);
-  await checkoutToPay(first, "Ada");
-  await first.getByTestId("pay-at_shop").check();
+  await checkoutToPay(first, "Ada", "at_shop");
   await first.getByTestId("send-order").click();
   await expect(first.getByTestId("order-status")).toBeVisible({ timeout: 20_000 });
 
@@ -93,7 +92,7 @@ test("on Pro the owner says how many are left; the last one sells the item out e
   await expect(rice(page).getByTestId("dish-left")).toHaveCount(0);
 
   // The customer who was too late is refused, and told it has just sold out.
-  await checkoutToPay(late, "Bea").catch(() => undefined);
+  await checkoutToPay(late, "Bea", "at_shop").catch(() => undefined);
   const sendLate = late.getByTestId("send-order");
   if (await sendLate.isVisible()) await sendLate.click();
   await expect(late.getByText("An item in your order has just sold out.").first()).toBeVisible({ timeout: 15_000 });

@@ -40,8 +40,8 @@ test("a held bank transfer stays quiet, dings once on the Orders page when paid,
   await customer.goto(orderingSite(shop));
   await customer.getByRole("button", { name: "Add: 81 Egg fried rice", exact: true }).click();
   await customer.goto(`${orderingSite(shop)}/checkout`);
-  await checkoutToPay(customer, who);
-  await customer.getByTestId("pay-bank_transfer").check();
+  // Paid as it is placed: it goes without the name and phone (DAN-165), so the ticket is found by its number.
+  await checkoutToPay(customer, who, "bank_transfer");
   await customer.getByTestId("send-order").click();
   const reference = (await customer.getByTestId("bank-reference").textContent({ timeout: 15_000 }))!.trim();
   const waiting = counter.getByTestId("awaiting-transfer").filter({ hasText: reference });
@@ -52,7 +52,9 @@ test("a held bank transfer stays quiet, dings once on the Orders page when paid,
   // Marked paid: it lands in New on the board, and one 叮 plays for it on this device. Both tabs are on the
   // Orders page, so whichever sees it first plays it, never both.
   await waiting.getByRole("button", { name: "Paid" }).click();
-  const ticket = board.locator("section[data-column='new'] article[data-order-id]", { hasText: who });
+  const number = customer.getByTestId("order-number");
+  await expect(number).toHaveText(/^#\d+$/, { timeout: 20_000 });
+  const ticket = board.locator("section[data-column='new'] article[data-order-id]", { has: board.getByTestId("docket-number").getByText((await number.textContent())!.trim(), { exact: true }) });
   await expect(ticket).toBeVisible({ timeout: 20_000 });
   const id = (await ticket.getAttribute("data-order-id"))!;
   const forIt = async () => [...(await played(board)), ...(await played(counter))].filter((entry) => entry.key.startsWith(`${id}|`));
