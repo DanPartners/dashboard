@@ -49,7 +49,6 @@ export function PhoneMenu({
   links: PhoneMenuLink[];
   /** Whose shop this is, and whether it is open. */
   top: React.ReactNode;
-  /** The language and Sign out; `close` shuts the menu first. */
   /** Below the pages. Language and Sign out moved to Settings (DAN-161): nothing for now. */
   bottom?: (close: () => void) => React.ReactNode;
 }) {
