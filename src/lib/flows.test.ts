@@ -20,9 +20,9 @@ const tables = { table: true };
 const noTables = { table: false };
 
 describe("the kinds of shop (DAN-143)", () => {
-  it("are a takeaway, a cafe and a restaurant, in that order, and nothing else", () => {
-    expect(TYPE_CARDS.map((card) => card.type)).toEqual(["takeaway", "cafe", "restaurant"]);
-    expect([...SHOP_TYPES]).toEqual(["takeaway", "cafe", "restaurant"]);
+  it("are a stall, a takeaway, a cafe and a restaurant, in that order, and nothing else", () => {
+    expect(TYPE_CARDS.map((card) => card.type)).toEqual(["stall", "takeaway", "cafe", "restaurant"]);
+    expect([...SHOP_TYPES]).toEqual(["stall", "takeaway", "cafe", "restaurant"]);
     for (const type of SHOP_TYPES) expect(isShopType(type)).toBe(true);
     // The ways of serving from before are not kinds of shop.
     for (const old of ["table_service", "online_shop", "pay_at_table", "food_truck", null, 3]) expect(isShopType(old)).toBe(false);
@@ -31,6 +31,8 @@ describe("the kinds of shop (DAN-143)", () => {
   it("count a shop that has not picked, or a cloud from before, by what it offers", () => {
     expect(kindOf("cafe", tables)).toBe("cafe");
     expect(kindOf("takeaway", tables)).toBe("takeaway");
+    // A stall is a kind of its own, not a shop that has not picked.
+    expect(kindOf("stall", noTables)).toBe("stall");
     expect(kindOf(null, tables)).toBe("restaurant");
     expect(kindOf(undefined, noTables)).toBe("takeaway");
   });
@@ -39,14 +41,16 @@ describe("the kinds of shop (DAN-143)", () => {
     for (const type of SHOP_TYPES) expect(homeRoute(type)).toBe("/shop/orders");
   });
 
-  it("give New order eat in or takeaway for a cafe and a restaurant, collection for a takeaway", () => {
+  it("give New order eat in or takeaway for a cafe and a restaurant, collection for a takeaway and a stall", () => {
     expect(orderKinds(eatsIn("takeaway", noTables))).toEqual(["collection"]);
+    expect(orderKinds(eatsIn("stall", noTables))).toEqual(["collection"]);
     // A cafe eats in at the counter, with no table codes.
     expect(orderKinds(eatsIn("cafe", noTables))).toEqual(["eat_in", "collection"]);
     expect(orderKinds(eatsIn("restaurant", tables))).toEqual(["eat_in", "collection"]);
     expect(orderKinds(eatsIn("restaurant", noTables))).toEqual(["eat_in", "collection"]);
     // A takeaway that switched table service on takes table orders too.
     expect(orderKinds(eatsIn("takeaway", tables))).toEqual(["eat_in", "collection"]);
+    expect(orderKinds(eatsIn("stall", tables))).toEqual(["eat_in", "collection"]);
   });
 
   it("show the table features only with table service on", () => {
@@ -55,11 +59,12 @@ describe("the kinds of shop (DAN-143)", () => {
   });
 
   it("read the kind picked, and nothing for a shop that has not picked or a name it does not know", async () => {
-    const stand = cloud({ data: { shopType: "cafe" } }, { data: { shopType: null } }, { data: { shopType: "food_truck" } });
+    const stand = cloud({ data: { shopType: "cafe" } }, { data: { shopType: null } }, { data: { shopType: "food_truck" } }, { data: { shopType: "stall" } });
     try {
       expect(await getShopType("https://cloud.test", "tok")).toBe("cafe");
       expect(await getShopType("https://cloud.test", "tok")).toBeNull();
       expect(await getShopType("https://cloud.test", "tok")).toBeNull();
+      expect(await getShopType("https://cloud.test", "tok")).toBe("stall");
       expect(stand.calls[0].auth).toBe("Bearer tok");
       expect(stand.calls[0].query).toContain("shopType");
     } finally {

@@ -64,10 +64,10 @@ export type Opening = {
 };
 
 /**
- * The kinds of shop (RK, 6 Dec 2026, DAN-143), as the Dan cloud names them.
- * What each means is in `flows`.
+ * The kinds of shop (RK, 6 Dec 2026, DAN-143; the stall, RK, 16 and 17 Dec
+ * 2026), as the Dan cloud names them. What each means is in `flows`.
  */
-export const SHOP_TYPES = ["takeaway", "cafe", "restaurant"] as const;
+export const SHOP_TYPES = ["stall", "takeaway", "cafe", "restaurant"] as const;
 export type ShopType = (typeof SHOP_TYPES)[number];
 
 export function isShopType(value: unknown): value is ShopType {

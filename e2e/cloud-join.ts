@@ -10,7 +10,7 @@ export const cloudOn = Boolean(process.env.DAN_E2E_ACCOUNTS && process.env.DAN_E
 export const cloudSkip = "Needs a running Dan cloud and its command; see e2e/accounts.spec.ts.";
 
 /** The kind of shop, as the setup's first step asks (DAN-143). */
-export type ShopKind = "takeaway" | "cafe" | "restaurant";
+export type ShopKind = "stall" | "takeaway" | "cafe" | "restaurant";
 
 /**
  * Invites a new address with the cloud's command (as Dan does by hand), then
@@ -61,7 +61,8 @@ export async function finishJoining(page: Page) {
 /** The guided setup of a new shop: pick the kind of shop on step 1, skip the rest (card payments are passed over by themselves). */
 export async function chooseKindAndSkipSetup(page: Page, kind: ShopKind) {
   await expect(page.getByTestId("setup-step-type")).toBeVisible({ timeout: 20_000 });
-  // The first step asks the kind of shop (DAN-143): a takeaway, a cafe or a restaurant.
+  // The first step asks the kind of shop (DAN-143): a stall, a takeaway, a cafe or a restaurant.
+  await expect(page.getByTestId("setup-type-stall")).toBeVisible();
   await expect(page.getByTestId("setup-type-takeaway")).toBeVisible();
   await expect(page.getByTestId("setup-type-cafe")).toBeVisible();
   await page.getByTestId(`setup-type-${kind}`).getByRole("radio").check();

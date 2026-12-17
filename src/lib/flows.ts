@@ -3,9 +3,10 @@ import { graphql } from "./graphql-client";
 import { isShopType, type OrderingSettings, type OrderingSetup, type ShopType } from "./ordering";
 
 /**
- * The kind of shop (RK, 6 Dec 2026, DAN-143): a takeaway, a cafe or a
- * restaurant. One dashboard serves every kind of shop; the kind chooses where
- * things start, nothing more.
+ * The kind of shop (RK, 6 Dec 2026, DAN-143): a stall, a takeaway, a cafe or
+ * a restaurant. One dashboard serves every kind of shop; the kind chooses
+ * where things start, nothing more. A stall (RK, 17 Dec 2026) is the simplest:
+ * it starts and takes orders as a takeaway does.
  *
  * The setup's first step asks it, and the Dan cloud switches on the ways of
  * ordering that kind starts with: collection for every kind, and table
@@ -18,8 +19,9 @@ export { isShopType, SHOP_TYPES, type ShopType } from "./ordering";
 
 export type TypeCard = { type: ShopType; label: CopyKey; hint: CopyKey; starts: CopyKey };
 
-/** What the setup and Settings offer, in this order. */
+/** What the setup and Settings offer, in this order: the simplest first, as the website asks it. */
 export const TYPE_CARDS: TypeCard[] = [
+  { type: "stall", label: "typeStall", hint: "typeStallHint", starts: "typeStallStarts" },
   { type: "takeaway", label: "typeTakeaway", hint: "typeTakeawayHint", starts: "typeTakeawayStarts" },
   { type: "cafe", label: "typeCafe", hint: "typeCafeHint", starts: "typeCafeStarts" },
   { type: "restaurant", label: "typeRestaurant", hint: "typeRestaurantHint", starts: "typeRestaurantStarts" },
@@ -44,6 +46,7 @@ export function homeRoute(type: ShopType): string {
     case "restaurant":
     case "cafe":
     case "takeaway":
+    case "stall":
       return "/shop/orders";
   }
 }
@@ -63,10 +66,10 @@ export function tableFeatures(settings: Pick<OrderingSettings, "table">): boolea
 /**
  * Whether New order takes eating in: a cafe at its counter and a restaurant
  * (RK, 6 Dec 2026, DAN-143), and any shop with table service on. A takeaway
- * takes collection.
+ * and a stall take collection.
  */
 export function eatsIn(type: ShopType, settings: Pick<OrderingSettings, "table">): boolean {
-  return type !== "takeaway" || tableFeatures(settings);
+  return type === "cafe" || type === "restaurant" || tableFeatures(settings);
 }
 
 /** The shop's kind; null for a shop that has not picked yet, or a kind this dashboard does not know. */

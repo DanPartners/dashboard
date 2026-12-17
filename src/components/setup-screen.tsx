@@ -215,9 +215,9 @@ export function SetupScreen() {
 }
 
 /**
- * Step 1: the kind of shop (DAN-143): a takeaway, a cafe or a restaurant,
- * each saying what it starts with. Picking one and continuing starts the
- * shop's ordering from it in the cloud (`applyShopType`): which ways are on
+ * Step 1: the kind of shop (DAN-143): a stall, a takeaway, a cafe or a
+ * restaurant, each saying what it starts with. Picking one and continuing
+ * starts the shop's ordering from it in the cloud (`applyShopType`): which ways are on
  * and how each is paid, which the ordering step shows for the owner to
  * switch on or off, alone or together. It changes nothing else, and can be
  * picked again at any time.
@@ -262,7 +262,7 @@ function TypeStep({ flow }: { flow: SetupFlow }) {
 
   return (
     <StepFrame step="type" title={t("setupTypeTitle")} lede={t("setupTypeLede")} flow={flow} onContinue={() => void next()} canContinue={selected !== null}>
-      <div role="radiogroup" aria-label={t("setupTypeTitle")} className="grid gap-3 md:grid-cols-3">
+      <div role="radiogroup" aria-label={t("setupTypeTitle")} className="grid gap-3 md:grid-cols-2">
         {TYPE_CARDS.map((option) => {
           const on = selected === option.type;
           return (
