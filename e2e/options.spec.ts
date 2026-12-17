@@ -24,10 +24,15 @@ async function openShop(page: Page, label: string) {
 
 const nav = (page: Page, name: RegExp) => page.getByRole("link", { name }).first().click();
 
-/** The README's pictures of these screens, taken in the first test only. */
+/**
+ * The README's pictures of these screens, taken in the first test only. They go
+ * to the run's output folder, or to docs/screenshots with DAN_SHOTS=1 (DAN-167).
+ */
 let shots = false;
 const shot = async (page: Page, name: string) => {
-  if (shots) await page.screenshot({ path: `docs/screenshots/${name}.png` });
+  if (!shots) return;
+  const path = process.env.DAN_SHOTS === "1" ? `docs/screenshots/${name}.png` : test.info().outputPath(`${name}.png`);
+  await page.screenshot({ path });
 };
 
 /** Gives the egg fried rice (81) two sizes, the second dearer. `suffix` keeps names apart between runs on a real server. */
