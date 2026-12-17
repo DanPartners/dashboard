@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TABLES, normalizeOrderingAddress, parseTables, tableCardLink } from "./tables";
+import { MAX_TABLES, normalizeOrderingAddress, orderingSiteLink, parseTables, tableCardLink } from "./tables";
 
 describe("tables as an owner writes them", () => {
   it("reads numbers, ranges and short names, in order, without repeats", () => {
@@ -43,5 +43,23 @@ describe("the ordering address", () => {
   it("puts the code in the address safely, and never the table's name", () => {
     expect(tableCardLink("https://x.dan.partners", "a b/c")).toBe("https://x.dan.partners/t/a%20b%2Fc");
     expect(tableCardLink("https://x.dan.partners", "k7m2x9ab")).not.toContain("table=");
+  });
+});
+
+describe("the link to the shop's ordering site (RK, 17 Dec 2026)", () => {
+  it("is the shop's main address: Dan's, its dan.partners address or its own domain", () => {
+    expect(orderingSiteLink({ shopAddress: "https://order.dan.partners/lotus" })).toBe("https://order.dan.partners/lotus");
+    expect(orderingSiteLink({ shopAddress: "https://lotus.dan.partners/" })).toBe("https://lotus.dan.partners");
+    expect(orderingSiteLink({ shopAddress: "https://order.lotus.example" })).toBe("https://order.lotus.example");
+    expect(orderingSiteLink({ shopAddress: "http://localhost:3001/lotus" })).toBe("http://localhost:3001/lotus");
+  });
+
+  it("is not offered with no address, or one a browser should not open", () => {
+    expect(orderingSiteLink(null)).toBe("");
+    expect(orderingSiteLink({ shopAddress: null })).toBe("");
+    expect(orderingSiteLink({ shopAddress: "" })).toBe("");
+    for (const bad of ["javascript:alert(1)", "data:text/html,hello", "http://order.lotus.example", "https://someone:secret@order.lotus.example", "ftp://order.lotus.example"]) {
+      expect(orderingSiteLink({ shopAddress: bad })).toBe("");
+    }
   });
 });

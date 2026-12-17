@@ -51,6 +51,12 @@ test("the first page is the owner's sign-in, and Try the demo opens a demo shop 
   await expect(page.getByTestId("connection-status").filter({ visible: true })).toContainText("Demo");
   await expect(page.getByTestId("visitor-note")).toBeVisible();
   await expect(page.getByTestId("signed-in-as")).toContainText("Demo visitor");
+  // The side menu opens the shop's ordering site, what its customers see, in a new tab (RK, 17 Dec 2026).
+  const site = page.getByTestId("view-ordering-site");
+  await expect(site).toHaveText("View ordering site");
+  await expect(site).toHaveAttribute("href", /\/demo$/);
+  await expect(site).toHaveAttribute("target", "_blank");
+  await expect(site).toHaveAttribute("rel", "noopener noreferrer");
   // Four samples, each saying so: two in New (To pay and Paid, DAN-118), then one in each of Preparing and Ready. No New order.
   for (const n of [1, 2, 3, 4] as const) await expect(sample(page, n).getByTestId("docket-sample")).toHaveText("Sample");
   await expect(page.locator("section[data-column='new'] [data-split='to_pay']").locator('[data-order-id="sample-1"]')).toBeVisible();

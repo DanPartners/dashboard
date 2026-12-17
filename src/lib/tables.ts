@@ -44,6 +44,22 @@ export function shopAddressOf(session: Pick<Session, "shopAddress"> | null | und
 }
 
 /**
+ * The shop's ordering site as a link to open from the side menu (RK, 17 Dec
+ * 2026): its main address, when that is a web address a browser may open
+ * (https, or this machine for testing; never one with a username or password
+ * in it). Empty otherwise, and then no link is offered.
+ */
+export function orderingSiteLink(session: Pick<Session, "shopAddress"> | null | undefined): string {
+  const address = shopAddressOf(session);
+  if (!address) return "";
+  try {
+    return normalizeOrderingAddress(address);
+  } catch {
+    return "";
+  }
+}
+
+/**
  * An ordering site address as typed: https (or this machine for testing),
  * with its path kept (https://order.dan.partners/goldendragon) and without any
  * query, fragment or trailing slash.

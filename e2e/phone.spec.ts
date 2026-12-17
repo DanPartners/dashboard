@@ -53,6 +53,9 @@ test("a phone has no header: the corner holds the connection, focus mode and ful
   await page.getByTestId("phone-menu-button").click();
   await expect(page.getByTestId("phone-menu-shop")).toContainText("Takoyaki Party");
   await expect(page.getByTestId("phone-menu-shop")).toContainText("Signed in as");
+  // And the shop's ordering site, a press away (RK, 17 Dec 2026).
+  await expect(page.getByTestId("phone-view-ordering-site")).toHaveAttribute("href", /\/demo$/);
+  await expect(page.getByTestId("phone-view-ordering-site")).toHaveAttribute("target", "_blank");
 });
 
 test("on a phone the pages are behind a round button at the bottom left, each with its icon; New order is not among them", async ({ page }) => {

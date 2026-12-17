@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen, CalendarDays, ChartColumn, ChefHat, Gift, LayoutGrid, ReceiptText, Settings, Stamp, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, BookOpen, CalendarDays, ChartColumn, ChefHat, Gift, LayoutGrid, ReceiptText, Settings, Stamp, type LucideIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, ViewTransition } from "react";
 import { FEATURES } from "@/lib/features";
@@ -15,6 +15,7 @@ import { CREATE_ORDER_ROUTE, KITCHEN_ROUTE, type Focus } from "@/lib/focus";
 import { useSessionRedirect, useShop } from "@/lib/shop-context";
 import { SETTINGS_ROUTE } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
+import { orderingSiteLink } from "@/lib/tables";
 import { useSetupGate } from "@/lib/use-setup";
 import { useTermsGate } from "@/lib/use-terms-gate";
 import { useKitchen } from "@/lib/use-kitchen";
@@ -56,6 +57,25 @@ const ICONS: Record<string, LucideIcon> = {
  * one goes to the board.
  */
 const NOT_FOR_VISITORS = [CREATE_ORDER_ROUTE, "/shop/till", "/shop/loyalty", KITCHEN_ROUTE];
+
+/**
+ * The shop's ordering site, a press away (RK, 17 Dec 2026): what its customers
+ * see, in a new tab. Drawn as a line button, the whole width of the block.
+ */
+function OrderingSiteLink({ href, label, testId }: { href: string; label: string; testId: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="mt-3 inline-flex min-h-control w-full items-center justify-center gap-1.5 rounded-control border border-rule bg-paper-raised px-2 text-center text-sm leading-none font-medium whitespace-nowrap text-ink transition-[background-color,transform] duration-150 hover:bg-paper-raised-tint active:scale-[0.97] active:bg-tint-2"
+      data-testid={testId}
+    >
+      {label}
+      <ArrowUpRight className="size-4 shrink-0" aria-hidden />
+    </a>
+  );
+}
 
 export function ShopFrame({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
@@ -189,6 +209,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   // Where Dan opens for this kind of shop (DAN-143): the orders board for now, for every kind.
   const ordering = shop.snapshot?.ordering;
   const home = homeRoute(kindOf(ordering?.shopType, ordering?.settings ?? { table: false }));
+  // The shop's ordering site, when the cloud gave an address a browser may open.
+  const site = orderingSiteLink(session);
 
   return (
     // --corner: the room the corner tools take, so a page's title does not run under them (DAN-78).
@@ -199,29 +221,33 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
     >
       <aside className={`chrome no-print hidden border-r border-rule bg-paper text-ink ${whole ? "" : "md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-y-auto"}`}>
         {/* The seal: white on vermilion, as on the icon, in every theme. */}
-        <Link href={home} className="flex items-center gap-3 bg-seal px-4 py-4 text-on-seal">
-          <DanGlyph height={44} />
+        <Link href={home} className="flex items-center gap-3 bg-seal px-4 py-3 text-on-seal">
+          <DanGlyph height={36} />
           <span>
             {/* The dashboard's name over the wordmark (DAN-97). */}
             <span className="block text-[10px] leading-snug tracking-[0.04em] opacity-90">
               <DashboardName />
             </span>
-            <span className="block font-wordmark text-4xl leading-none">Dan</span>
+            <span className="block font-wordmark text-3xl leading-none">Dan</span>
           </span>
         </Link>
-        <div className="border-b border-rule px-4 pt-5 pb-4">
-          <p className="type-section">{session.shop.name}</p>
-          <p className="font-zh text-accent-ink">{session.shop.nameZh}</p>
-          <p className="type-hint text-ink-soft">{session.shop.city}</p>
-          <p className="mt-2 type-hint text-ink-soft" data-testid="signed-in-as">
-            {t("signedInAs")}{" "}
-            {/* The owner as the owner; a support session as Dan support; a demo's visitor as a visitor. */}
-            <span className="font-display text-ink">{who}</span>
+        {/* Compact (RK, 17 Dec 2026): both names on one line where they fit, who is signed in and the clock on the next. */}
+        <div className="border-b border-rule px-4 pt-3 pb-3">
+          <p className="flex flex-wrap items-baseline gap-x-2">
+            <span className="type-section">{session.shop.name}</span>
+            {session.shop.nameZh ? <span className="font-zh text-accent-ink">{session.shop.nameZh}</span> : null}
           </p>
-          {/* The clock, where the header had it: a screen that is full has no other. */}
-          <p className="mt-2 type-tag text-ink-soft">{formatStamp(now)}</p>
+          <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5 type-hint text-ink-soft" data-testid="signed-in-as">
+            {/* Read out in full; on the screen only who: the owner, Dan support by name, or a demo's visitor. */}
+            <span className="sr-only">{t("signedInAs")}</span>
+            <span className="font-display text-ink">{who}</span>
+            <span aria-hidden>·</span>
+            {/* The clock, where the header had it: a screen that is full has no other. */}
+            <span className="type-tag">{formatStamp(now)}</span>
+          </p>
           {/* Open or closed, under the shop's name (DAN-88). */}
           <OpenSwitch place="menu" />
+          {site ? <OrderingSiteLink href={site} label={t("viewOrderingSite")} testId="view-ordering-site" /> : null}
         </div>
         <nav className="flex flex-col gap-0.5 px-3 pt-3 pb-5" aria-label="Dan">
           {links.map((link) => {
@@ -318,6 +344,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
               {t("signedInAs")} {who}
             </p>
             <OpenSwitch place="phone" />
+            {site ? <OrderingSiteLink href={site} label={t("viewOrderingSite")} testId="phone-view-ordering-site" /> : null}
           </div>
         }
       />
