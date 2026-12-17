@@ -194,7 +194,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
     // --corner: the room the corner tools take, so a page's title does not run under them (DAN-78).
     // Wider while the light says Connecting…, Reconnecting… or Disconnected (DAN-154).
     <div
-      className={`min-h-dvh ${shop.cloud === "connected" ? "[--corner:9.5rem] md:[--corner:13rem]" : "[--corner:15rem] md:[--corner:15.5rem]"} ${whole ? "" : "md:grid md:grid-cols-[13.75rem_minmax(0,1fr)]"}`}
+      className={`min-h-dvh ${shop.cloud === "connected" ? "[--corner:7rem] md:[--corner:9.5rem]" : "[--corner:12.5rem] md:[--corner:12rem]"} ${whole ? "" : "md:grid md:grid-cols-[13.75rem_minmax(0,1fr)]"}`}
       data-whole={whole ? "true" : undefined}
     >
       <aside className={`chrome no-print hidden border-r border-rule bg-paper text-ink ${whole ? "" : "md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-y-auto"}`}>
@@ -250,9 +250,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
       <div className="min-w-0">
         {/*
           No header (RK, 1 Dec 2026, DAN-78): a phone taking orders needs the
-          row. What it held is in the corner (connection, focus mode, full
-          screen), in the side menu (the shop, the clock) and in the menu
-          behind the round button at a phone's bottom left (DAN-152). The support band (DAN-62) still stays at the top, and the
+          row. What it held is in the corner (connection, focus mode), in the side
+          menu (the shop, the clock) and in the menu behind the round button at a phone's bottom left (DAN-152). The support band (DAN-62) still stays at the top, and the
           corner hangs beneath it.
         */}
         <div className="no-print sticky top-0 z-20">
