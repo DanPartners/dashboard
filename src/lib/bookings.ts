@@ -362,6 +362,17 @@ export function unseenSound(last: number | null | undefined, newest: number | nu
   return last === null || newest > last ? `bookings-unseen:${newest}` : null;
 }
 
+/**
+ * What the Bookings page shows (DAN-162): the day's bookings on Dan Pro with
+ * table service on, or while bookings are still to come (so they can be wound
+ * down); otherwise, with table service off, a line to switch it on, as Floor
+ * plan says; otherwise the locked page.
+ */
+export function bookingsScreen(shop: { open: boolean; tableOn: boolean; ahead: number }): "view" | "tables_off" | "locked" {
+  if ((shop.open && shop.tableOn) || shop.ahead > 0) return "view";
+  return shop.tableOn ? "locked" : "tables_off";
+}
+
 /** Every new booking, change or seat is checked again this often as well as when the live channel says. */
 export const CHECK_EVERY_MS = 30_000;
 

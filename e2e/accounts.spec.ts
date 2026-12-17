@@ -49,8 +49,10 @@ async function ready(page: Page) {
   await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
 }
 
+/** Sign out is under Settings, Account (RK, 17 Dec 2026, DAN-161). */
 async function signOut(page: Page) {
-  await page.getByTestId("sign-out").click();
+  await openSettings(page, "account");
+  await page.getByTestId("sign-out").filter({ visible: true }).click();
   await expect(page.getByTestId("sign-in")).toBeVisible();
 }
 
@@ -287,6 +289,44 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   expect(((await old.json()) as { errors?: { extensions?: { code?: string } }[] }).errors?.[0]?.extensions?.code).toBe("unauthorized");
   await stranger.goto(reset);
   await expect(stranger.getByTestId("link-invalid")).toBeVisible();
+
+  // The owner changes their own password under Settings, Account (DAN-161). Another sign-in ends; this one stays.
+  const signInAs = async (p: string) =>
+    (await (
+      await request.post(`${cloud}/graphql`, {
+        headers: { origin: "http://localhost:3000" },
+        data: { query: "mutation($e: String!, $p: String!) { signIn(email: $e, password: $p) { token } }", variables: { e: email, p } },
+      })
+    ).json()) as { data?: { signIn: { token: string } }; errors?: { extensions?: { code?: string } }[] };
+  const elsewhere = (await signInAs("four brand new words")).data!.signIn.token;
+  await stranger.goto("/shop/orders");
+  await expect(stranger.getByRole("heading", { name: "Orders" })).toBeVisible({ timeout: 20_000 });
+  await openSettings(stranger, "account");
+  const change = stranger.getByTestId("account-password-form").filter({ visible: true });
+  await change.getByLabel("Current password").fill("not my password at all");
+  await change.getByLabel("New password", { exact: true }).fill("five quite new words");
+  await change.getByLabel("Type it again").fill("five quite new words");
+  await change.getByRole("button", { name: "Change password" }).click();
+  await expect(change.getByTestId("account-password-error")).toContainText("not your current password");
+  await change.getByLabel("Current password").fill("four brand new words");
+  await change.getByLabel("Type it again").fill("five quite new wordz");
+  await change.getByRole("button", { name: "Change password" }).click();
+  await expect(change.getByTestId("account-password-error")).toContainText("do not match");
+  await change.getByLabel("Type it again").fill("five quite new words");
+  await change.getByRole("button", { name: "Change password" }).click();
+  await expect(change.getByTestId("account-password-changed")).toContainText("Password changed");
+  await expect(change.getByLabel("Current password")).toHaveValue("");
+  const ended = await request.post(`${cloud}/graphql`, {
+    headers: { origin: "http://localhost:3000", authorization: `Bearer ${elsewhere}` },
+    data: { query: "{ me { name } }" },
+  });
+  expect(((await ended.json()) as { errors?: { extensions?: { code?: string } }[] }).errors?.[0]?.extensions?.code).toBe("unauthorized");
+  expect((await signInAs("four brand new words")).errors?.[0]?.extensions?.code).toBe("unauthorized");
+  expect((await signInAs("five quite new words")).data?.signIn.token).toBeTruthy();
+  // This sign-in carries on.
+  await stranger.getByRole("link", { name: /^Orders/ }).first().click();
+  await expect(stranger.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await expect(stranger.getByTestId("signed-in-as").first()).toContainText("Owner");
 
   // Dan's list of shops has it, with its owner. There is no shop server to list (DAN-94).
   const shops = danCloud("shop", "list");

@@ -4,7 +4,7 @@ import { ArrowLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { tableFeatures } from "@/lib/flows";
 import { useI18n, type CopyKey } from "@/lib/i18n";
-import { SETTINGS_ROUTE, SETTINGS_SECTIONS, settingsRoute, stripeState, type IntegrationState, type SettingsSection } from "@/lib/settings";
+import { SETTINGS_ROUTE, SETTINGS_SECTIONS, settingsRoute, shownSections, stripeState, type IntegrationState, type SettingsSection } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
 import { useSetupPending } from "@/lib/use-setup";
@@ -12,6 +12,7 @@ import { useAiMode } from "./ai-assistant";
 import { usePaymentsStatus } from "./payments-view";
 import { usePlan } from "./pro-feature";
 import { BrandSection } from "./brand-section";
+import { LanguageToggle } from "./language-toggle";
 import { ShopDetailsSection } from "./shop-settings-section";
 import { ConstraintsSection } from "./constraints-section";
 import { PageTitle, Pill } from "./ui";
@@ -31,14 +32,22 @@ export function SettingsIndex() {
   const visitor = useVisitor();
   // Hidden until the cloud is known to have the assistant, so a cloud without it is unchanged.
   const ai = useAiMode();
-  // A shop without table service has no table cards to print (DAN-143).
+  // A shop without table service has no table cards to print (DAN-143), and no Table bookings (DAN-162).
   const tables = tableFeatures(useShop().snapshot?.ordering.settings ?? { table: false });
-  const available = SETTINGS_SECTIONS.filter((section) => section.id !== "ai" || ai === "live" || ai === "mock");
+  const available = shownSections({ ai: ai === "live" || ai === "mock", tables });
   const sections = visitor ? available.filter((section) => VISITOR_SECTIONS.includes(section.id)) : available;
   return (
     <div className="max-w-list" data-testid="settings-index">
       <PageTitle title={t("settingsTitle")} gloss={locale === "zh-Hant" ? "Settings" : "設定"} />
       <p className="-mt-2 mb-6 text-ink-soft">{t("settingsLede")}</p>
+      {/* The language, at the top of Settings rather than in the menus (RK, 17 Dec 2026, DAN-161). */}
+      <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-rule px-2 py-3" data-testid="settings-language">
+        <span className="flex min-w-0 flex-1 items-baseline gap-2">
+          <span className="type-sub leading-tight">{t("settingsLanguage")}</span>
+          <span className="font-zh text-sm text-ink-soft">{t("settingsLanguageZh")}</span>
+        </span>
+        <LanguageToggle className="grid w-full grid-cols-2 sm:w-64" />
+      </div>
       <VisitorNote className="mb-6" />
       {visitor ? null : <ProNote />}
       {setupPending ? (
@@ -81,7 +90,7 @@ export function SettingsIndex() {
 
 /**
  * One line on Dan Pro at the top of Settings (RK, 4 Dec 2026, DAN-123),
- * leading to Subscription: on Basic what Pro adds, on Pro where the own
+ * leading to Account, Dan Plan (DAN-161): on Basic what Pro adds, on Pro where the own
  * address is. Not for a demo's visitor, who has no plan to change.
  */
 function ProNote() {
@@ -90,7 +99,7 @@ function ProNote() {
   const pro = plan.plan === "PRO";
   return (
     <Link
-      href={settingsRoute("subscription")}
+      href={settingsRoute("account")}
       className="mb-6 flex min-h-control items-center gap-3 rounded-row border border-rule px-3 py-2 type-hint transition-colors duration-150 hover:bg-tint-1"
       data-testid="settings-pro-note"
       data-plan={plan.plan}
@@ -105,7 +114,8 @@ function ProNote() {
  * One section's page: its title, the way back to Settings, and its settings.
  * `sub` names an integration's own page. For a demo shop's visitor, the
  * settings are there to look at, switched off (DAN-111); a section the cloud
- * does not show a visitor says so instead.
+ * does not show a visitor says so instead. Account is a visitor's for Leave
+ * the demo, which works (DAN-161).
  */
 export function SettingsFrame({ section, sub, children }: { section: SettingsSection; sub?: { label: CopyKey; gloss: CopyKey }; children: React.ReactNode }) {
   const { t } = useI18n();
@@ -121,7 +131,7 @@ export function SettingsFrame({ section, sub, children }: { section: SettingsSec
           {parent.label}
         </Link>
       </p>
-      {!visitor ? (
+      {!visitor || section === "account" ? (
         children
       ) : VISITOR_SECTIONS.includes(section) ? (
         <>

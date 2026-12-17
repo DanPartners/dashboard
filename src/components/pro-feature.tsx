@@ -104,18 +104,23 @@ export function ProFeatureCard({ feature, className = "" }: { feature: ProFeatur
   );
 }
 
-/** A page that is only a Pro feature for now (Bookings, Loyalty). */
-export function ProFeaturePage({ feature, title, gloss }: { feature: ProFeature; title: CopyKey; gloss: CopyKey }) {
+/** A page that is only a Pro feature for now (Bookings, Loyalty), with a line under its title when given (Loyalty, DAN-162). */
+export function ProFeaturePage({ feature, title, gloss, lede }: { feature: ProFeature; title: CopyKey; gloss: CopyKey; lede?: CopyKey }) {
   const { t } = useI18n();
   return (
     <div>
       <PageTitle title={t(title)} gloss={t(gloss)} />
+      {lede ? (
+        <p className="-mt-2 mb-6 max-w-form type-lede text-ink-soft" data-testid="pro-page-lede">
+          {t(lede)}
+        </p>
+      ) : null}
       <ProFeatureCard feature={feature} className="max-w-form" />
     </div>
   );
 }
 
-/** Settings, Subscription: the shop's plan, in a line (DAN-109). No price: Pro's is undecided. */
+/** Settings, Account, Dan Plan: the shop's plan, in a line (DAN-109). No price: Pro's is undecided. */
 export function PlanSection() {
   const { t } = useI18n();
   const plan = usePlan();

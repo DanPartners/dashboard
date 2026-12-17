@@ -316,7 +316,7 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
               testId="ai-pro"
               title={t("aiProTitle")}
               body={t("aiProBody")}
-              href={settingsRoute("subscription")}
+              href={settingsRoute("account")}
               action={t("aiProAction")}
               linkTestId="ai-pro-link"
             />

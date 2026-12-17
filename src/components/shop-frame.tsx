@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen, CalendarDays, ChartColumn, ChefHat, Gift, LayoutGrid, LogOut, ReceiptText, Settings, Stamp, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarDays, ChartColumn, ChefHat, Gift, LayoutGrid, ReceiptText, Settings, Stamp, type LucideIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, ViewTransition } from "react";
 import { FEATURES } from "@/lib/features";
 import { FLOOR_ROUTE } from "@/lib/floor";
 import { homeRoute, kindOf, tableFeatures } from "@/lib/flows";
-import { NAV_ITEMS, navCount, visibleNav } from "@/lib/nav";
+import { NAV_ITEMS, navCount, navTag, visibleNav } from "@/lib/nav";
 import { featureState } from "@/lib/plans";
 import { formatStamp } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
@@ -32,8 +32,9 @@ import { LockIcon, usePlan } from "./pro-feature";
 import { ClosedBand, OpenSwitch, useLeaveWarning } from "./open-switch";
 import { NoShopYet } from "./no-shop-yet";
 import { useBookingsUnseen } from "./bookings-unseen";
-import { NavCount, PhoneMenu } from "./phone-menu";
-import { Button, Segment, Segmented, Splash } from "./ui";
+import { NavCount, PhoneMenu, ProTag } from "./phone-menu";
+import { LanguageToggle } from "./language-toggle";
+import { Button, Splash } from "./ui";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
 
 /** The page's picture in the phone's menu (RK, 12 Dec 2026, DAN-152). */
@@ -57,7 +58,7 @@ const ICONS: Record<string, LucideIcon> = {
 const NOT_FOR_VISITORS = [CREATE_ORDER_ROUTE, "/shop/till", "/shop/loyalty", KITCHEN_ROUTE];
 
 export function ShopFrame({ children }: { children: React.ReactNode }) {
-  const { t, locale, setLocale } = useI18n();
+  const { t } = useI18n();
   const shop = useShop();
   // Dan Basic or Dan Pro (DAN-109): a Pro item in the menu has a lock on Basic.
   const plan = usePlan();
@@ -112,7 +113,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           shopName={shop.snapshot?.shop.name ?? session.shop.name}
           onAccepted={terms.accepted}
           onSignOut={() => shop.logout()}
-          languageToggle={<LanguageToggle locale={locale} setLocale={setLocale} labelEn={t("langEn")} labelZh={t("langZh")} />}
+          languageToggle={<LanguageToggle />}
         />
         <div hidden>{children}</div>
       </>
@@ -140,7 +141,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <div className="w-36">
-              <LanguageToggle locale={locale} setLocale={setLocale} labelEn={t("langEn")} labelZh={t("langZh")} />
+              <LanguageToggle />
             </div>
             <Button variant="line" onClick={() => shop.logout()} data-testid="sign-out">
               {t("signOut")}
@@ -167,7 +168,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   // New order is a till screen, and takes the whole of a tablet or desktop: no side menu (RK, 1 Dec 2026, DAN-82).
   const whole = pathname === CREATE_ORDER_ROUTE;
   // What a link shows: its name, the name in the other language, and its picture on a phone.
-  type Shown = { href: string; name: string; gloss: string; icon: LucideIcon; active: boolean; locked?: boolean; count?: number | null };
+  type Shown = { href: string; name: string; gloss: string; icon: LucideIcon; active: boolean; locked?: boolean; pro?: boolean; count?: number | null };
   const tables = tableFeatures(shop.snapshot?.ordering?.settings ?? { table: false });
   const links: Shown[] = visibleNav(NAV_ITEMS, { tables, kitchen: Boolean(kitchen?.on), visitor }, NOT_FOR_VISITORS).map((link) => ({
     href: link.href,
@@ -177,6 +178,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
     // Orders and Settings stay lit on the pages under them (an order, a setting).
     active: pathname === link.href || ((link.href === "/shop/orders" || link.href === SETTINGS_ROUTE) && pathname.startsWith(`${link.href}/`)),
     locked: link.pro ? featureState(plan, link.pro) === "locked" : false,
+    // The Pro tag on every plan; the lock too on Dan Basic (DAN-162).
+    pro: navTag(link) === "pro",
     count: navCount(link, { bookings: unseen }),
   }));
   const lock = (link: Shown) => (link.locked ? <LockIcon className="ml-1.5 align-[-1px]" /> : null);
@@ -220,7 +223,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           {/* Open or closed, under the shop's name (DAN-88). */}
           <OpenSwitch place="menu" />
         </div>
-        <nav className="flex flex-col gap-0.5 px-3 pt-3" aria-label="Dan">
+        <nav className="flex flex-col gap-0.5 px-3 pt-3 pb-5" aria-label="Dan">
           {links.map((link) => {
             const active = link.active;
             return (
@@ -232,6 +235,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
               >
                 <span className="text-base leading-none font-medium" data-locked={link.locked ? "true" : undefined}>
                   {link.name}
+                  {link.pro ? <ProTag /> : null}
                   {lock(link)}
                   {link.count ? <NavCount count={link.count} /> : null}
                 </span>
@@ -240,13 +244,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
-        <div className="mt-auto space-y-2 px-4 pt-8 pb-5">
-          <LanguageToggle locale={locale} setLocale={setLocale} labelEn={t("langEn")} labelZh={t("langZh")} />
-          {/* A demo's visitor leaves the demo: the same as signing out (DAN-111). */}
-          <Button variant="line" className="w-full" onClick={() => shop.logout()} data-testid="sign-out">
-            {visitor ? t("leaveDemo") : t("signOut")}
-          </Button>
-        </div>
+        {/* The language is at the top of Settings, and Sign out (Leave the demo) under Settings, Account (RK, 17 Dec 2026, DAN-161). */}
       </aside>
 
       <div className="min-w-0">
@@ -322,51 +320,10 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
             <OpenSwitch place="phone" />
           </div>
         }
-        bottom={(close) => (
-          <>
-            <LanguageToggle locale={locale} setLocale={setLocale} labelEn={t("langEn")} labelZh={t("langZh")} />
-            {/* A demo's visitor leaves the demo: the same as signing out (DAN-111). */}
-            <Button
-              variant="line"
-              className="w-full"
-              onClick={() => {
-                close();
-                shop.logout();
-              }}
-              data-testid="phone-menu-sign-out"
-            >
-              <LogOut className="size-4" aria-hidden />
-              {visitor ? t("leaveDemo") : t("signOut")}
-            </Button>
-          </>
-        )}
       />
 
       <FocusDialog open={focusOpen} kitchen={Boolean(kitchen?.on)} onClose={() => setFocusOpen(false)} />
       <AiAssistant />
     </div>
-  );
-}
-
-function LanguageToggle({
-  locale,
-  setLocale,
-  labelEn,
-  labelZh,
-}: {
-  locale: "en" | "zh-Hant";
-  setLocale: (locale: "en" | "zh-Hant") => void;
-  labelEn: string;
-  labelZh: string;
-}) {
-  return (
-    <Segmented label="Language" className="grid w-full grid-cols-2">
-      <Segment pressed={locale === "en"} className="text-sm" onClick={() => setLocale("en")}>
-        {labelEn}
-      </Segment>
-      <Segment pressed={locale === "zh-Hant"} className="font-zh text-sm" onClick={() => setLocale("zh-Hant")}>
-        {labelZh}
-      </Segment>
-    </Segmented>
   );
 }

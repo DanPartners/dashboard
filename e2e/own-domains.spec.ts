@@ -25,7 +25,7 @@ test("on Dan Pro the owner adds their own domain, adds the record shown, and Dan
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInOwner(page, shop);
 
-  // Dan Basic: one line at the top of Settings says what Pro adds, and leads to Subscription.
+  // Dan Basic: one line at the top of Settings says what Pro adds, and leads to Account, Dan Plan (DAN-161).
   await page.getByRole("link", { name: /^Settings/ }).first().click();
   const note = page.getByTestId("settings-pro-note").filter({ visible: true });
   await expect(note).toHaveText("Dan Pro adds your own address, and more as it arrives. Ask Dan to move your shop to Pro.");
@@ -40,7 +40,7 @@ test("on Dan Pro the owner adds their own domain, adds the record shown, and Dan
   }).toPass({ timeout: 90_000, intervals: [5_000] });
   await page.getByRole("link", { name: /^Settings/ }).first().click();
   await expect(note).toHaveText("Your shop is on Dan Pro. Your own address is in Settings, Domain.");
-  await expect(note).toHaveAttribute("href", /\/shop\/settings\/subscription$/);
+  await expect(note).toHaveAttribute("href", /\/shop\/settings\/account$/);
 
   // Their domain is at Cloudflare, with no record for Dan yet.
   const zone = `${shop.address}.co.uk`;

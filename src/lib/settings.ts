@@ -5,11 +5,11 @@ import type { CopyKey } from "./i18n";
  * (RK, 27 Nov 2026, DAN-33). Order of the list is the owner's order of need:
  * who the shop is, how it takes orders, its QR codes, its printers and
  * kitchen screens, what
- * was done in the shop, the outside services, and what the shop has agreed
- * with Dan. Every section is the owner's: the owner is the only person who
+ * was done in the shop, the outside services, and the owner's account (their
+ * password and what the shop has agreed with Dan). Every section is the owner's: the owner is the only person who
  * signs in (DAN-94).
  */
-export type SettingsSection = "shop" | "domain" | "ordering" | "tables" | "bookings" | "printers" | "kitchen" | "activity" | "integrations" | "ai" | "subscription";
+export type SettingsSection = "shop" | "domain" | "ordering" | "tables" | "bookings" | "printers" | "kitchen" | "activity" | "integrations" | "ai" | "account";
 
 export const SETTINGS_ROUTE = "/shop/settings";
 export const settingsRoute = (section: SettingsSection) => `${SETTINGS_ROUTE}/${section}`;
@@ -20,7 +20,7 @@ export const SETTINGS_SECTIONS: { id: SettingsSection; label: CopyKey; gloss: Co
   { id: "domain", label: "settingsDomain", gloss: "settingsDomainZh", hint: "settingsDomainHint" },
   { id: "ordering", label: "settingsOrdering", gloss: "settingsOrderingZh", hint: "settingsOrderingHint" },
   { id: "tables", label: "settingsTables", gloss: "settingsTablesZh", hint: "settingsTablesHint" },
-  // Table bookings, on Dan Pro with table service on (DAN-157).
+  // Table bookings, on Dan Pro with table service on (DAN-157); listed only with table service on (DAN-162).
   { id: "bookings", label: "settingsBookings", gloss: "settingsBookingsZh", hint: "settingsBookingsHint" },
   // Kitchen printers that print by themselves, through the cloud (DAN-129).
   { id: "printers", label: "settingsPrinters", gloss: "settingsPrintersZh", hint: "settingsPrintersHint" },
@@ -31,7 +31,8 @@ export const SETTINGS_SECTIONS: { id: SettingsSection; label: CopyKey; gloss: Co
   { id: "integrations", label: "settingsIntegrations", gloss: "settingsIntegrationsZh", hint: "settingsIntegrationsHint" },
   // Dan Pro: the owner's own AI key, or Claude and ChatGPT through Dan's MCP.
   { id: "ai", label: "settingsAi", gloss: "settingsAiZh", hint: "settingsAiHint" },
-  { id: "subscription", label: "settingsSubscription", gloss: "settingsSubscriptionZh", hint: "settingsSubscriptionHint" },
+  // The owner's account (RK, 17 Dec 2026, DAN-161): password, Dan Plan (the deal, Dan's terms and the plan) and signing out.
+  { id: "account", label: "settingsAccount", gloss: "settingsAccountZh", hint: "settingsAccountHint" },
 ];
 
 export type IntegrationState = "connected" | "attention" | "not_connected" | "needs_cloud" | "checking";
@@ -49,4 +50,13 @@ export function stripeState(status: { available: boolean; connected: boolean; ac
   // An older cloud does not say: no news is not a hold.
   if (status.payoutsEnabled === false) return "attention";
   return "connected";
+}
+
+/**
+ * The sections a shop sees: Table bookings only while table service is on,
+ * as the menu's Bookings (RK, 17 Dec 2026, DAN-162), and AI assistant only
+ * where the cloud has the assistant.
+ */
+export function shownSections(shop: { ai: boolean; tables: boolean }): typeof SETTINGS_SECTIONS {
+  return SETTINGS_SECTIONS.filter((section) => (section.id !== "ai" || shop.ai) && (section.id !== "bookings" || shop.tables));
 }

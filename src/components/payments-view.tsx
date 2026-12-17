@@ -58,7 +58,7 @@ export function usePaymentsStatus() {
 }
 
 /**
- * Dan's terms for shops on Settings, Subscription (DAN-73): which version the
+ * Dan's terms for shops on Settings, Account, Dan Plan (DAN-73): which version the
  * owner accepted, by whom and when, and the terms in force to read again.
  * Accepting happens as the shop joins, or on the page that asks before the
  * owner carries on; here it is only on record. Nothing is shown when the
@@ -154,7 +154,7 @@ export function StripeConnect({
  * Integrations, Stripe: the owner connects the shop's own Stripe account, so
  * customers can pay by card on the ordering site. Money goes straight to the
  * shop's account; Stripe pays it out to the shop's bank. Dan's terms are
- * accepted under Subscription.
+ * accepted under Account, Dan Plan.
  */
 export function StripeIntegration() {
   const { t } = useI18n();
@@ -178,7 +178,7 @@ export function StripeIntegration() {
               {status.cardPayments ? (
                 t("stripeOn")
               ) : (
-                <Link href={settingsRoute("subscription")} className="text-accent-ink underline">
+                <Link href={settingsRoute("account")} className="text-accent-ink underline">
                   {t("stripeAcceptTerms")}
                 </Link>
               )}
@@ -223,7 +223,7 @@ export function StripeIntegration() {
 }
 
 /**
- * Subscription: what the shop has agreed with Dan. That is the deal on card
+ * Dan Plan, under Settings, Account (DAN-161; it was Subscription): what the shop has agreed with Dan. That is the deal on card
  * payments and Dan's terms; Dan charges nothing else (RK, 27 Nov 2026). There
  * is no shop server to buy (RK, 1 Dec 2026, DAN-94).
  */

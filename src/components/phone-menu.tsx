@@ -7,7 +7,7 @@ import { useI18n } from "@/lib/i18n";
 import { LockIcon } from "./pro-feature";
 
 /** A page in the phone's menu: its name, the name in the other language, its icon, and a count beside it (online bookings not seen, DAN-157). */
-export type PhoneMenuLink = { href: string; name: string; gloss: string; icon: LucideIcon; active: boolean; locked?: boolean; count?: number | null };
+export type PhoneMenuLink = { href: string; name: string; gloss: string; icon: LucideIcon; active: boolean; locked?: boolean; pro?: boolean; count?: number | null };
 
 /** The count beside a page's name in the menu: "3", read out as "3 new". */
 export function NavCount({ count }: { count: number }) {
@@ -20,11 +20,23 @@ export function NavCount({ count }: { count: number }) {
   );
 }
 
+/** The small Pro tag beside a Dan Pro feature's link, on every plan (RK, 17 Dec 2026, DAN-162). */
+export function ProTag() {
+  const { t } = useI18n();
+  return (
+    <span className="ml-1.5 inline-block rounded-full border border-rule px-1.5 py-0.5 align-[1px] text-[10px] leading-none font-semibold tracking-wide text-ink-soft" data-testid="nav-pro">
+      <span aria-hidden>{t("navProTag")}</span>
+      <span className="sr-only">{t("planPro")}</span>
+    </span>
+  );
+}
+
 /**
  * A phone's menu (RK, 12 Dec 2026, DAN-152), in place of the bottom bar: a
  * round button at the bottom left that opens every page, each with its icon,
- * above it. The shop and its Open switch head the menu; the language and
- * Sign out close it. New order is not here: on Orders it has its own button.
+ * above it. The shop and its Open switch head the menu. The language and
+ * Sign out are in Settings (DAN-161). New order is not here: on Orders it
+ * has its own button.
  *
  * Escape, a tap outside or a page chosen closes it. The button sits under the
  * chat's panel while the menu is shut, and over its own shade while it is open.
@@ -38,7 +50,8 @@ export function PhoneMenu({
   /** Whose shop this is, and whether it is open. */
   top: React.ReactNode;
   /** The language and Sign out; `close` shuts the menu first. */
-  bottom: (close: () => void) => React.ReactNode;
+  /** Below the pages. Language and Sign out moved to Settings (DAN-161): nothing for now. */
+  bottom?: (close: () => void) => React.ReactNode;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -96,6 +109,7 @@ export function PhoneMenu({
                 <Icon className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />
                 <span className="min-w-0 flex-1 text-base leading-none font-medium" data-locked={link.locked ? "true" : undefined}>
                   {link.name}
+                  {link.pro ? <ProTag /> : null}
                   {link.locked ? <LockIcon className="ml-1.5 align-[-1px]" /> : null}
                   {link.count ? <NavCount count={link.count} /> : null}
                 </span>
@@ -104,7 +118,7 @@ export function PhoneMenu({
             );
           })}
         </nav>
-        <div className="space-y-2 border-t border-rule px-4 pt-3 pb-4">{bottom(shut)}</div>
+        {bottom ? <div className="space-y-2 border-t border-rule px-4 pt-3 pb-4">{bottom(shut)}</div> : null}
       </div>
       <button
         ref={button}

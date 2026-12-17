@@ -1,10 +1,12 @@
 "use client";
 
 import { CalendarDays, ChevronLeft, ChevronRight, UserPlus } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   addDays,
   bookingLabel,
+  bookingsScreen,
   CHECK_EVERY_MS,
   dayTotals,
   getBookings,
@@ -25,6 +27,7 @@ import { tableFeatures } from "@/lib/flows";
 import { getFloorPlan, onFloorPlan, type FloorTable } from "@/lib/floor";
 import { cloudMessage, useI18n } from "@/lib/i18n";
 import { featureState, type ShopPlan } from "@/lib/plans";
+import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
 import { BookingForm, tableWords } from "./booking-form";
 import { BookingMenu, SOURCE_WORDS, STATE_WORDS } from "./booking-menu";
@@ -36,17 +39,23 @@ type Cloud = { url: string; token: string };
 /**
  * The Bookings page (RK, 15 Dec 2026, DAN-157): on Dan Pro, the day's
  * bookings; on Basic, the locked page, unless the shop still has bookings
- * from its time on Pro, which it can see and wind down.
+ * from its time on Pro, which it can see and wind down. With table service
+ * off, the menu has no Bookings (DAN-162), and the page, opened from an old
+ * link, says to switch it on, as Floor plan does, unless bookings are still
+ * to come.
  */
 export function BookingsScreen() {
+  const { t } = useI18n();
   const plan = usePlan();
   const open = featureState(plan, "BOOKINGS") === "open";
-  const session = useShop().persisted.session;
+  const shop = useShop();
+  const tableOn = tableFeatures(shop.snapshot?.ordering.settings ?? { table: false });
+  const session = shop.persisted.session;
   const cloudUrl = session?.cloudUrl ?? null;
   const cloudToken = session?.cloudToken ?? null;
   const [ahead, setAhead] = useState(0);
   useEffect(() => {
-    if (open || !cloudUrl || !cloudToken) return;
+    if ((open && tableOn) || !cloudUrl || !cloudToken) return;
     let cancelled = false;
     void getBookingsAhead({ url: cloudUrl, token: cloudToken })
       .then((count) => {
@@ -56,8 +65,22 @@ export function BookingsScreen() {
     return () => {
       cancelled = true;
     };
-  }, [open, cloudUrl, cloudToken]);
-  if (cloudUrl && cloudToken && (open || ahead > 0)) return <BookingsView plan={plan} cloud={{ url: cloudUrl, token: cloudToken }} />;
+  }, [open, tableOn, cloudUrl, cloudToken]);
+  const shows = bookingsScreen({ open, tableOn, ahead });
+  if (cloudUrl && cloudToken && shows === "view") return <BookingsView plan={plan} cloud={{ url: cloudUrl, token: cloudToken }} />;
+  if (shows === "tables_off") {
+    return (
+      <section data-testid="bookings-page">
+        <PageTitle title={t("navBookings")} gloss={t("navBookingsZh")} />
+        <p className="max-w-form text-ink-soft" data-testid="bookings-need-tables">
+          {t("bookingsNeedTableService")}{" "}
+          <Link href={settingsRoute("ordering")} className="underline underline-offset-4">
+            {t("bookingsOpenOrdering")}
+          </Link>
+        </p>
+      </section>
+    );
+  }
   return <ProFeaturePage feature="BOOKINGS" title="navBookings" gloss="navBookingsZh" />;
 }
 

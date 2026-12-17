@@ -79,7 +79,7 @@ test("on a phone the pages are behind a round button at the bottom left, each wi
   }
   await expectFits(page);
 
-  // Open: the shop and its Open switch, every page with its icon, then the language and Sign out.
+  // Open: the shop and its Open switch, every page with its icon. The language and Sign out are in Settings (DAN-161).
   await button.click();
   await expect(button).toHaveAttribute("aria-expanded", "true");
   await expect(button).toHaveAccessibleName("Hide the pages");
@@ -90,10 +90,14 @@ test("on a phone the pages are behind a round button at the bottom left, each wi
   await expect(links.first()).toContainText("Orders");
   await expect(links.first()).toHaveAttribute("aria-current", "page");
   for (const name of ["Orders", "Menu", "Sales", "Settings"]) await expect(links.filter({ hasText: name })).toHaveCount(1);
+  // Loyalty tagged Pro on every plan; no Bookings without table service (DAN-162).
+  await expect(links.filter({ hasText: "Loyalty" }).getByTestId("nav-pro")).toHaveText("ProDan Pro");
+  await expect(links.filter({ hasText: "Bookings" })).toHaveCount(0);
   const count = await links.count();
   for (let index = 0; index < count; index++) await expect(links.nth(index).locator("svg").first()).toBeVisible();
   await expect(menu.getByRole("link", { name: /New order/ })).toHaveCount(0);
-  await expect(menu.getByTestId("phone-menu-sign-out")).toBeVisible();
+  await expect(menu.getByTestId("sign-out")).toHaveCount(0);
+  await expect(menu.getByTestId("language-toggle")).toHaveCount(0);
   // It opens up from the button, inside the screen.
   const box = (await menu.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(8);

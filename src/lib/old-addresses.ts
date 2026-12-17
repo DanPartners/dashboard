@@ -36,4 +36,6 @@ export const MOVED_PAGES: MovedPage[] = [
   // Nor staff: the activity log that was under Settings, Staff is a section of its own (DAN-94).
   { from: "/shop/settings/staff", to: "/shop/settings/activity" },
   { from: "/shop/settings/staff/activity", to: "/shop/settings/activity" },
+  // Subscription is now Account, with the password and signing out (RK, 17 Dec 2026, DAN-161).
+  { from: "/shop/settings/subscription", to: "/shop/settings/account" },
 ];

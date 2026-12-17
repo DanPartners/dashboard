@@ -185,7 +185,7 @@ export function AiSettings() {
         <p className="type-section">{t("aiProTitle")}</p>
         <p className="text-ink-soft">{t("aiProBody")}</p>
         <Link
-          href={settingsRoute("subscription")}
+          href={settingsRoute("account")}
           className="inline-flex min-h-control items-center justify-center rounded-control bg-accent px-3.5 font-medium text-on-accent"
           data-testid="ai-pro-link"
         >

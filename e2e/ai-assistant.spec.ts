@@ -179,7 +179,7 @@ test("chat on Dan Basic offers Pro, with no price", async ({ page }) => {
   await openShop(page, { plan: "BASIC", preset: "saved" });
   await page.getByTestId("ai-open").click();
   await expect(page.getByTestId("ai-pro")).toBeVisible();
-  await expect(page.getByTestId("ai-pro-link")).toHaveAttribute("href", "/shop/settings/subscription");
+  await expect(page.getByTestId("ai-pro-link")).toHaveAttribute("href", "/shop/settings/account");
   await expect(page.getByTestId("ai-panel")).not.toContainText("£");
   await shot(page, "ai-chat-basic-desktop");
   await page.setViewportSize({ width: 390, height: 844 });

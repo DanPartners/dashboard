@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cloudCommand, cloudShopOn, cloudShopSkip, makeCloudShop, ownerShop, signInOwner } from "./cloud-shop";
+import { cloudCommand, cloudShopOn, cloudShopSkip, makeCloudShop, ownerShop, signInOwner, tableService } from "./cloud-shop";
 import { openSettings } from "./settings";
 
 /**
@@ -8,7 +8,9 @@ import { openSettings } from "./settings";
  * The shop's own address is built (DAN-121): locked in Settings, Domain on
  * Basic, switched on there on Pro. So are promo codes (DAN-67), on the Menu
  * page, and table bookings (DAN-157), on the Bookings page. Dan moves a shop to Dan Pro, and the
- * locks go. On shops of their own in a local Dan cloud (e2e/cloud-shop.ts).
+ * locks go. Bookings and Loyalty carry a Pro tag in the menu on every plan, and Bookings is there
+ * only with table service on (RK, 17 Dec 2026, DAN-162). On shops of their own in a local Dan
+ * cloud (e2e/cloud-shop.ts).
  */
 test.skip(!cloudShopOn, cloudShopSkip);
 
@@ -17,12 +19,14 @@ const card = (page: Page, feature: string) => page.locator(`[data-testid="pro-fe
 /** Each Pro feature on its page, in the state given. */
 async function everyFeature(page: Page, state: "locked" | "soon") {
   const menu = page.getByRole("navigation", { name: "Dan" }).first();
-  // The menu: Bookings and Loyalty, with a lock only while the plan does not include them.
+  // The menu: Bookings and Loyalty, each tagged Pro on every plan, with a lock only while the plan does not include them (DAN-162).
   for (const name of ["Bookings", "Loyalty"]) {
     const item = menu.getByRole("link", { name: new RegExp(`^${name}`) });
     await expect(item).toBeVisible();
+    await expect(item.getByTestId("nav-pro")).toHaveText("ProDan Pro");
     await expect(item.locator("[data-locked]")).toHaveCount(state === "locked" ? 1 : 0);
   }
+  await expect(menu.getByTestId("nav-pro")).toHaveCount(2);
   await menu.getByRole("link", { name: /^Bookings/ }).click();
   // Table bookings are built (DAN-157): locked on Basic, saying so without "Coming soon"; the Bookings page itself on Pro.
   if (state === "locked") {
@@ -37,6 +41,8 @@ async function everyFeature(page: Page, state: "locked" | "soon") {
   }
   await menu.getByRole("link", { name: /^Loyalty/ }).click();
   await expect(card(page, "LOYALTY")).toHaveAttribute("data-state", state);
+  // Under its title, on every plan (DAN-162).
+  await expect(page.getByTestId("pro-page-lede").filter({ visible: true })).toHaveText("Part of Dan Pro. Coming soon.");
   await menu.getByRole("link", { name: /^Sales/ }).click();
   await expect(card(page, "SALES_ANALYTICS")).toHaveAttribute("data-state", state);
   await expect(card(page, "REPORTS")).toHaveAttribute("data-state", state);
@@ -50,17 +56,31 @@ async function everyFeature(page: Page, state: "locked" | "soon") {
   await expect(card(page, "ORDERING_PAGE_CONTENT")).toHaveAttribute("data-state", state);
   await openSettings(page, "ordering");
   await expect(card(page, "SCHEDULED_ORDERS")).toHaveAttribute("data-state", state);
-  await openSettings(page, "subscription");
+  await openSettings(page, "account");
   await expect(card(page, "FEE_DISCOUNT")).toHaveAttribute("data-state", state);
   // Every one says Coming soon, whatever the plan.
   await expect(card(page, "FEE_DISCOUNT").getByTestId("pro-coming-soon")).toHaveText("Coming soon");
 }
 
-test("on Dan Basic, every Pro feature is locked where it will live, and its own address is locked in Settings, Domain", async ({ page }) => {
+test("on Dan Basic, every Pro feature is locked where it will live, and its own address is locked in Settings, Domain", async ({ page, request }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 900 });
-  // A new shop is on Dan Basic.
-  await ownerShop(page, "basic");
+  // A new shop is on Dan Basic, with table service off: no Bookings in the menu or in Settings (DAN-162).
+  const shop = await ownerShop(page, "basic");
+  const menu = page.getByRole("navigation", { name: "Dan" }).first();
+  await expect(menu.getByRole("link", { name: /^Loyalty/ })).toBeVisible();
+  await expect(menu.getByRole("link", { name: /^Bookings/ })).toHaveCount(0);
+  await menu.getByRole("link", { name: /^Settings/ }).click();
+  await expect(page.getByTestId("settings-index").filter({ visible: true })).toBeVisible();
+  await expect(page.locator('[data-testid="settings-section"][data-section="bookings"]')).toHaveCount(0);
+  // Opened from an old link, the Bookings page says to switch table service on, as Floor plan does.
+  await page.goto("/shop/bookings");
+  await expect(page.getByTestId("bookings-need-tables").filter({ visible: true })).toContainText("Table bookings are for table service. Switch it on in Settings, Ordering.");
+  await expect(card(page, "BOOKINGS")).toHaveCount(0);
+  // With table service on, Bookings is back, in the menu and in Settings.
+  await tableService(request, shop);
+  await page.reload();
+  await openSettings(page, "bookings");
   await everyFeature(page, "locked");
   await expect(page.getByTestId("plan-name").filter({ visible: true })).toHaveText("Dan Basic");
   // A tap says why it is locked.
@@ -81,9 +101,11 @@ test("on Dan Basic, every Pro feature is locked where it will live, and its own 
 test("Dan moves a shop to Dan Pro: its features unlock, its own address can be switched on, and back to Basic locks them again", async ({ page, request }) => {
   test.setTimeout(240_000);
   const shop = await makeCloudShop(request, "plans", { acceptDeal: false });
+  // Table service on, so Bookings is in the menu (DAN-162).
+  await tableService(request, shop);
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInOwner(page, shop);
-  await openSettings(page, "subscription");
+  await openSettings(page, "account");
   await expect(page.getByTestId("plan-name").filter({ visible: true })).toHaveText("Dan Basic");
 
   // Dan's command: a running cloud applies it within a minute.
@@ -105,7 +127,7 @@ test("Dan moves a shop to Dan Pro: its features unlock, its own address can be s
   await domain.getByTestId("domain-save").click();
   await expect(domain.getByTestId("domain-saved")).toContainText(`${shop.address}.`);
 
-  await openSettings(page, "subscription");
+  await openSettings(page, "account");
   cloudCommand(["shop", "plan", shop.address, "basic"]);
   await expect(async () => {
     await page.reload();

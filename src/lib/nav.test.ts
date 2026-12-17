@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FLOOR_ROUTE } from "./floor";
 import { KITCHEN_ROUTE } from "./focus";
-import { NAV_ITEMS, navCount, visibleNav } from "./nav";
+import { NAV_ITEMS, navCount, navTag, visibleNav } from "./nav";
 
 describe("the dashboard menu", () => {
   it("shows Floor plan only while table service is on (DAN-155)", () => {
@@ -33,5 +33,18 @@ describe("the dashboard menu", () => {
     expect(navCount(bookings, { bookings: 3 })).toBe(3);
     expect(navCount(bookings, { bookings: 0 })).toBeNull();
     expect(navCount(orders, { bookings: 3 })).toBeNull();
+  });
+
+  it("shows Bookings only while table service is on, as Floor plan (RK, 17 Dec 2026, DAN-162)", () => {
+    const bookings = NAV_ITEMS.find((item) => item.href === "/shop/bookings")!;
+    expect(bookings.tables).toBe(true);
+    expect(visibleNav(NAV_ITEMS, { tables: false, kitchen: false }).map((item) => item.href)).not.toContain("/shop/bookings");
+    expect(visibleNav(NAV_ITEMS, { tables: true, kitchen: false }).map((item) => item.href)).toContain("/shop/bookings");
+  });
+
+  it("tags Loyalty and Bookings Pro on every plan, and nothing else (DAN-162)", () => {
+    const tagged = NAV_ITEMS.filter((item) => navTag(item) === "pro").map((item) => item.href);
+    expect(tagged).toEqual(["/shop/bookings", "/shop/loyalty"]);
+    expect(navTag(NAV_ITEMS.find((item) => item.href === "/shop/orders")!)).toBeNull();
   });
 });

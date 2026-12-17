@@ -15,8 +15,12 @@ import { SETTINGS_ROUTE } from "./settings";
  * have not seen).
  *
  * Floor plan shows only while table service is on (RK, 14 Dec 2026, DAN-155,
- * reversing 13 Dec). Opened from an old link with it off, the page says to
- * switch table service on in Settings, Ordering.
+ * reversing 13 Dec), and so does Bookings (RK, 17 Dec 2026, DAN-162). Opened
+ * from an old link with it off, each page says to switch table service on in
+ * Settings, Ordering.
+ *
+ * A Pro feature's link carries a small Pro tag on every plan, and the lock
+ * too on Dan Basic (DAN-162).
  */
 export type NavItem = {
   href: string;
@@ -32,7 +36,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/shop/orders", label: "navOrders", gloss: "navOrdersZh" },
   { href: FLOOR_ROUTE, label: "navFloor", gloss: "navFloorZh", tables: true },
   { href: KITCHEN_ROUTE, label: "navKitchen", gloss: "navKitchenZh", kitchen: true },
-  { href: "/shop/bookings", label: "navBookings", gloss: "navBookingsZh", pro: "BOOKINGS", count: "bookings" },
+  { href: "/shop/bookings", label: "navBookings", gloss: "navBookingsZh", pro: "BOOKINGS", tables: true, count: "bookings" },
   { href: "/shop/menu", label: "navMenu", gloss: "navMenuZh" },
   FEATURES.stamps
     ? { href: "/shop/loyalty", label: "navStamps", gloss: "navStampsZh" }
@@ -44,6 +48,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
 /** The links a shop sees: table service, kitchen screens, and a demo visitor's limits. */
 export function visibleNav(items: readonly NavItem[], shop: { tables: boolean; kitchen: boolean; visitor?: boolean }, hiddenForVisitor: readonly string[] = []): NavItem[] {
   return items.filter((item) => (!shop.visitor || !hiddenForVisitor.includes(item.href)) && (!item.tables || shop.tables) && (!item.kitchen || shop.kitchen));
+}
+
+/** The tag beside a link: Pro for a Dan Pro feature, on every plan (DAN-162). */
+export function navTag(item: NavItem): "pro" | null {
+  return item.pro ? "pro" : null;
 }
 
 /** The number beside a link, or none while it is 0. */

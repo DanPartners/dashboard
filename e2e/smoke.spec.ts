@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { demoOn, demoSkip, sample } from "./cloud-shop";
+import { openSettings } from "./settings";
 
 /**
  * The first page, and trying a demo shop from it (DAN-111): the cloud lists
@@ -65,7 +66,11 @@ test("the first page is the owner's sign-in, and Try the demo opens a demo shop 
   await expect(own.getByTestId("order-actions")).toHaveCount(0);
   await own.getByRole("link", { name: "Back to orders" }).click();
 
-  // Leave the demo, in place of Sign out: back to the first page.
+  // Leave the demo, in place of Sign out, under Settings, Account (DAN-161): back to the first page.
+  await expect(page.getByRole("navigation", { name: "Dan" }).first().getByTestId("sign-out")).toHaveCount(0);
+  await openSettings(page, "account");
+  await expect(page.getByTestId("account-password")).toHaveCount(0);
+  await expect(page.getByTestId("account-plan")).toHaveCount(0);
   const leave = page.getByTestId("sign-out").filter({ visible: true });
   await expect(leave).toHaveText("Leave the demo");
   await leave.click();

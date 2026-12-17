@@ -6,7 +6,7 @@ import { openSettings } from "./settings";
  * Settings (DAN-33): every setting in one place, a page per section. As the
  * owner (the only person who signs in) of a shop of the test's own in a local
  * Dan cloud (e2e/cloud-shop.ts): the eight sections (Activity its own since
- * DAN-94), each page, Integrations, Subscription, and the old pages
+ * DAN-94), each page, Integrations, Account (DAN-161), and the old pages
  * forwarding. A demo shop's visitor's Settings are in e2e/visitor.spec.ts.
  */
 test.skip(!cloudShopOn, cloudShopSkip);
@@ -52,13 +52,21 @@ test("the owner finds every setting under Settings, a page per section", async (
     /^Domain網址/,
     /^Ordering點餐/,
     /^QR codes二維碼/,
+    // No Table bookings: this shop has no table service (DAN-162).
     /^Printers打印機/,
     /^Kitchen screens廚房螢幕/,
     /^Activity活動記錄Everything done in the shop/,
     /^Integrations整合服務/,
     /^AI assistantAI 助手/,
-    /^Subscription訂閱/,
+    /^Account帳戶Your password, your Dan Plan, and signing out/,
   ]);
+  // The language is the first row of Settings, and nowhere in the menu (RK, 17 Dec 2026, DAN-161).
+  await expect(nav.getByTestId("language-toggle")).toHaveCount(0);
+  const language = page.getByTestId("settings-language").filter({ visible: true });
+  await language.getByRole("button", { name: "繁體中文" }).click();
+  await expect(page.getByRole("heading", { name: /^設定/ }).filter({ visible: true })).toBeVisible();
+  await language.getByRole("button", { name: "English" }).click();
+  await expect(page.getByRole("heading", { name: /^Settings/ }).filter({ visible: true })).toBeVisible();
   // No Order columns: every shop has the same board (DAN-118). The menu says where you are, inside a section too.
   await openSettings(page, "ordering");
   await expect(nav.getByRole("link", { name: /^Settings/ })).toHaveAttribute("aria-current", "page");
@@ -115,9 +123,17 @@ test("the owner finds every setting under Settings, a page per section", async (
   await expect(rows.nth(0)).toHaveAttribute("data-integration", "stripe");
   await expect(rows.nth(0)).toHaveAttribute("data-state", "connected", { timeout: 15_000 });
 
-  // Subscription: Dan charges nothing else.
-  await openSettings(page, "subscription");
-  await expect(page.getByTestId("nothing-else").filter({ visible: true })).toHaveText("Dan charges nothing else today.");
+  // Account (DAN-161): the password, Dan Plan (Dan charges nothing else) and Sign out, which the menu no longer has.
+  await openSettings(page, "account");
+  const account = page.getByTestId("account").filter({ visible: true });
+  await expect(account.locator("h2")).toHaveText([/^Password密碼/, /^Dan PlanDan 計劃/, /^Sign out登出/]);
+  await expect(account.getByTestId("account-password-form")).toBeVisible();
+  await expect(account.getByTestId("nothing-else")).toHaveText("Dan charges nothing else today.");
+  await expect(account.getByTestId("sign-out")).toHaveText("Sign out");
+  await expect(nav.getByTestId("sign-out")).toHaveCount(0);
+  // The old address forwards here.
+  await page.goto("/shop/settings/subscription");
+  await expect(page).toHaveURL(/\/shop\/settings\/account$/);
 });
 
 test("Activity is a page of its own: what was done, by the owner or by online customers (DAN-94)", async ({ page }) => {

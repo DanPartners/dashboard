@@ -5,7 +5,7 @@ import { graphql } from "./graphql-client";
  * Dan's terms for shops, and where the owner stands with them (RK, 30 Nov
  * 2026, DAN-73). The owner accepts the terms as they join, and before
  * carrying on whenever the terms in force are ones they have not accepted.
- * The terms alone: the card fee is accepted apart, in Settings, Subscription.
+ * The terms alone: the card fee is accepted apart, in Settings, Account, Dan Plan.
  */
 
 /** One version of the terms. */

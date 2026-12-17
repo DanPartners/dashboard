@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, dayTotals, floorWindow, londonDay, londonStart, londonTime, newPeriod, periodProblem, restOfToday, snapPeriods, sortForDay, tileBooking, timeChoices, unseenSound, type Booking } from "./bookings";
+import { addDays, bookingsScreen, dayTotals, floorWindow, londonDay, londonStart, londonTime, newPeriod, periodProblem, restOfToday, snapPeriods, sortForDay, tileBooking, timeChoices, unseenSound, type Booking } from "./bookings";
 
 const booking = (over: Partial<Booking>): Booking => ({
   id: "b",
@@ -173,5 +173,25 @@ describe("bookings on the floor plan", () => {
     expect(floorWindow(now)).toEqual({ day: "2026-12-18", days: 3 });
     const late = booking({ id: "late", tableId: "t1", start: "2026-12-18T23:50:00Z" });
     expect(tileBooking([late], "t1", now)?.late).toBe(true);
+  });
+});
+
+describe("what the Bookings page shows (DAN-162)", () => {
+  it("the day's bookings on Dan Pro with table service on", () => {
+    expect(bookingsScreen({ open: true, tableOn: true, ahead: 0 })).toBe("view");
+  });
+
+  it("says to switch table service on when it is off, as Floor plan does", () => {
+    expect(bookingsScreen({ open: true, tableOn: false, ahead: 0 })).toBe("tables_off");
+    expect(bookingsScreen({ open: false, tableOn: false, ahead: 0 })).toBe("tables_off");
+  });
+
+  it("still lists bookings to come, so they can be wound down", () => {
+    expect(bookingsScreen({ open: true, tableOn: false, ahead: 2 })).toBe("view");
+    expect(bookingsScreen({ open: false, tableOn: true, ahead: 1 })).toBe("view");
+  });
+
+  it("is the locked page on Dan Basic with nothing to come", () => {
+    expect(bookingsScreen({ open: false, tableOn: true, ahead: 0 })).toBe("locked");
   });
 });

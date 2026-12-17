@@ -34,7 +34,7 @@ export function demoInLink(search: string): string | null {
 /**
  * The settings a visitor may look at, without changing them. The others
  * (the shop's web addresses, the activity log, Stripe, Dan's terms and the
- * subscription) are the owner's account: the cloud does not show them to a
- * visitor.
+ * plan) are the owner's: the cloud does not show them to a visitor. Account
+ * is open to a visitor for Leave the demo alone (DAN-161).
  */
-export const VISITOR_SECTIONS: readonly SettingsSection[] = ["shop", "ordering", "tables"];
+export const VISITOR_SECTIONS: readonly SettingsSection[] = ["shop", "ordering", "tables", "account"];

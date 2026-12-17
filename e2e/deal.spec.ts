@@ -13,7 +13,7 @@ test("card payments wait for the owner to accept Dan's terms and deal; then cust
   const shop = await makeCloudShop(request, "deal", { acceptDeal: false });
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInOwner(page, shop);
-  await openSettings(page, "subscription");
+  await openSettings(page, "account");
 
   // Stripe is ready, but cards wait for the terms.
   await expect(page.getByTestId("payments-waiting-terms")).toBeVisible({ timeout: 15_000 });
