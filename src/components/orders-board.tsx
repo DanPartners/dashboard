@@ -34,6 +34,7 @@ import { isSample } from "@/lib/samples";
 import { isVisitor } from "@/lib/visitor";
 import type { KitchenPart } from "@/lib/kitchen";
 import { useKitchen, useKitchenProgress } from "@/lib/use-kitchen";
+import { ClosedShopOverlay } from "./closed-shop-overlay";
 
 /**
  * The Orders page: every order, as the board or as a list (kept per device),
@@ -59,6 +60,7 @@ export function OrdersScreen() {
   const layout = locked ? "board" : shop.persisted.ordersLayout;
   // A demo's visitor works the board; taking an order at the till is the owner's (DAN-111).
   const visitor = isVisitor(shop.persisted.session);
+  const closed = shop.snapshot?.ordering.opening?.open === false;
   const sound = useNewOrderSound();
   // What this device does as orders come in: the new-order sound, and printing the orders it accepts (DAN-107).
   const deviceToggles = (
@@ -97,7 +99,8 @@ export function OrdersScreen() {
 
   return (
     // Room under the last ticket on a phone, so the floating button does not sit on its buttons.
-    <div className="pb-14 md:pb-0" data-orders-layout={layout}>
+    <div className={`relative isolate pb-14 md:pb-0 ${closed ? "min-h-[calc(100dvh-8rem)]" : ""}`} data-orders-layout={layout} data-shop-closed={closed ? "true" : "false"}>
+      <div inert={closed || undefined}>
       {locked ? null : <PageTitle className="mb-4" title={t("ordersTitle")} gloss={locale === "zh-Hant" ? "Orders" : "訂單"} />}
       {locked ? null : (
         <div className="mb-5 hidden flex-wrap items-center justify-between gap-3 md:flex">
@@ -166,7 +169,7 @@ export function OrdersScreen() {
         )}
       </div>
       {/* On a phone, Create order floats in the thumb's corner, level with the menu button (DAN-152). */}
-      {!locked && !visitor ? (
+      {!locked && !visitor && !closed ? (
         <Link
           href={CREATE_ORDER_ROUTE}
           aria-label={t("createOrder")}
@@ -177,6 +180,8 @@ export function OrdersScreen() {
           <Plus className="size-6" strokeWidth={2.5} aria-hidden />
         </Link>
       ) : null}
+      </div>
+      <ClosedShopOverlay />
     </div>
   );
 }
