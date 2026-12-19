@@ -33,10 +33,11 @@ export const ORDER_ROWS: { key: Flag; label: CopyKey; hint: CopyKey }[] = [
 ];
 
 /**
- * The kind of shop (DAN-143): a stall, a takeaway, a cafe or a restaurant. Saved at
- * once, like open and closed. It sets where Dan opens and what New order
- * offers, and nothing else: the switches below stay as they are (RK, 6 Dec
- * 2026). A cloud from before the kind has none, so none is shown.
+ * The kind of shop (DAN-143): a stall, a retail shop, a takeaway, a cafe or a
+ * restaurant. Saved at once, like open and closed. It sets where Dan opens
+ * and what New order offers, and nothing else: the switches below stay as
+ * they are (RK, 6 Dec 2026). A cloud from before the kind has none, so none
+ * is shown.
  */
 function KindOfShop() {
   const { t } = useI18n();
@@ -68,7 +69,7 @@ function KindOfShop() {
         {t("shopTypeTitle")}
       </h2>
       <p className="mt-1 mb-3 type-hint text-ink-soft">{t("shopTypeHint")}</p>
-      <div role="radiogroup" aria-labelledby="ordering-type" className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+      <div role="radiogroup" aria-labelledby="ordering-type" className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
         {TYPE_CARDS.map((option) => {
           const on = current === option.type;
           return (

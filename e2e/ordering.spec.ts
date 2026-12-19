@@ -137,6 +137,15 @@ test("the kind of shop changes the kind only: what New order offers changes, the
   await expect(sw(page, "collection")).toHaveAttribute("aria-checked", "true");
   await newOrderKinds(["Collection"]);
 
+  // A retail shop: saved at once, and New order still takes collection, as a stall's does.
+  await toOrdering();
+  await page.getByTestId("shop-type-retail").getByRole("radio").check();
+  await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
+  await page.reload();
+  await expect(kindOfShop).toHaveAttribute("data-type", "retail");
+  await expect(sw(page, "collection")).toHaveAttribute("aria-checked", "true");
+  await newOrderKinds(["Collection"]);
+
   // A cafe: saved at once, and the switches stay as they were.
   await toOrdering();
   await page.getByTestId("shop-type-cafe").getByRole("radio").check();
