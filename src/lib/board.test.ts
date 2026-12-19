@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backStep, columnName, columnOf, DEFAULT_BOARD, nextStep, shownColour, startFor, waitsToPay, type Board } from "./board";
+import { backStep, boardTracks, columnName, columnOf, completedCount, DEFAULT_BOARD, nextStep, shownColour, shownColumns, startFor, waitsToPay, type Board } from "./board";
 import type { Order } from "./types";
 
 const packing: Board = {
@@ -77,5 +77,42 @@ describe("the orders board", () => {
     const pale = shownColour("#fdf6e3", "#f4ecdc");
     expect(pale.strengthened).toBe(true);
     expect(pale.colour).not.toBe("#fdf6e3");
+  });
+});
+
+describe("hiding the completed column on a device", () => {
+  const ids = (board: Board, hide: boolean) => shownColumns(board, hide).map((column) => column.id);
+
+  it("shows every column until the completed one is hidden", () => {
+    expect(ids(DEFAULT_BOARD, false)).toEqual(["new", "preparing", "ready", "completed"]);
+    expect(ids(DEFAULT_BOARD, true)).toEqual(["new", "preparing", "ready"]);
+    expect(ids(packing, true)).toEqual(["new", "preparing", "packing", "ready"]);
+  });
+
+  it("counts the orders in the completed column, not the cancelled ones", () => {
+    const orders = [order("a", "completed"), order("b", "completed", "completed"), order("c", "ready"), order("d", "cancelled"), order("e", "new")];
+    expect(completedCount(DEFAULT_BOARD, orders)).toBe(2);
+    expect(completedCount(DEFAULT_BOARD, [])).toBe(0);
+  });
+
+  it("gives every column a track and every gap its own, the same tracks shown or hidden", () => {
+    const all = boardTracks(DEFAULT_BOARD, shownColumns(DEFAULT_BOARD, false));
+    expect(all.tracks).toBe("minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr)");
+    // From 1536px New is two tracks wide, with a gap between its To pay and Paid.
+    expect(all.wide).toBe("minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr)");
+    expect(all.places.get("new")).toEqual({ at: "1 / span 1", wide: "1 / span 3" });
+    expect(all.places.get("preparing")).toEqual({ at: "3 / span 1", wide: "5 / span 1" });
+    expect(all.places.get("completed")).toEqual({ at: "7 / span 1", wide: "9 / span 1" });
+
+    // Hidden: the completed track and the gap before it close to nothing, and nothing else moves.
+    const hidden = boardTracks(DEFAULT_BOARD, shownColumns(DEFAULT_BOARD, true));
+    expect(hidden.tracks).toBe("minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) 0rem minmax(0rem,0fr)");
+    expect(hidden.wide.split(" ")).toHaveLength(all.wide.split(" ").length);
+    expect(hidden.places).toEqual(all.places);
+  });
+
+  it("leaves one gap between the columns either side of a hidden one", () => {
+    const middle = boardTracks(packing, packing.columns.filter((column) => column.id !== "packing"));
+    expect(middle.tracks).toBe("minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) 0rem minmax(0rem,0fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr)");
   });
 });

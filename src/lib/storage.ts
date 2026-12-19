@@ -16,6 +16,8 @@ export type Persisted = {
   soundMuted: boolean;
   /** How this device shows the Orders page: the board, or the list. */
   ordersLayout: "board" | "list";
+  /** The board on this device leaves out its completed column (Served). Shown until hidden. */
+  hideCompleted: boolean;
   /**
    * This device prints the orders accepted on it (DAN-107): Accept on the
    * board, a New order moved on from its own page, and a manual order placed
@@ -43,6 +45,7 @@ export const EMPTY_PERSISTED: Persisted = {
   orderingAddress: null,
   soundMuted: false,
   ordersLayout: "board",
+  hideCompleted: false,
   printOnAccept: false,
   screenStations: [],
 };
@@ -132,6 +135,7 @@ export function normalizePersisted(value: unknown): Persisted {
     orderingAddress: typeof record.orderingAddress === "string" && record.orderingAddress.length <= 200 ? record.orderingAddress : null,
     soundMuted: record.soundMuted === true,
     ordersLayout: record.ordersLayout === "list" ? "list" : "board",
+    hideCompleted: record.hideCompleted === true,
     printOnAccept: record.printOnAccept === true,
     screenStations: Array.isArray(record.screenStations) ? record.screenStations.filter((id): id is string => typeof id === "string" && id.length <= 64).slice(0, 8) : [],
   };

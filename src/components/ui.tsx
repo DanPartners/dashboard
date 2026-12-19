@@ -265,16 +265,19 @@ export function PageTitle({
  * A button (DAN-113). `accent`, the default, is the main action (Accept,
  * Save, Send): filled, white words, one step darker under the pointer, never
  * grey. `ghost` is a second action: words only, a tint under the pointer.
- * `line` is a quiet action: the surface with a 1px line.
+ * `line` is a quiet action: the surface with a 1px line. `soft` is filled
+ * too, in the 6.5% tint, a step darker under the pointer: a choice about the
+ * page (Hide completed) that sits beside the main action without competing.
  */
 export function Button({
   variant = "accent",
   className = "",
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "accent" | "ghost" | "line" }) {
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "accent" | "ghost" | "line" | "soft" }) {
   const styles = {
     accent: "bg-accent text-on-accent hover:bg-accent-deep active:bg-accent-deep",
     ghost: "bg-transparent text-ink hover:bg-tint-1 active:bg-tint-2",
+    soft: "bg-tint-2 text-ink hover:bg-tint-3 active:bg-tint-4",
     line: "border border-rule bg-paper-raised text-ink hover:bg-paper-raised-tint active:bg-tint-2",
   }[variant];
   return (

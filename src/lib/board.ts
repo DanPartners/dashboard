@@ -138,6 +138,55 @@ export function waitsToPay(board: Board, order: Pick<Order, "status" | "column" 
   return isToPay(order) && columnOf(board, order)?.role === "incoming";
 }
 
+/** The columns a board on this device shows: every one, or all but the completed one (Served) when this device hides it. */
+export function shownColumns(board: Board, hideCompleted: boolean): BoardColumn[] {
+  if (!hideCompleted) return board.columns;
+  const shown = board.columns.filter((column) => column.role !== "completed");
+  return shown.length > 0 ? shown : board.columns;
+}
+
+/** How many orders sit in the completed column: the count on the button that shows or hides it. */
+export function completedCount(board: Board, orders: Pick<Order, "status" | "column">[]): number {
+  return orders.filter((order) => columnOf(board, order)?.role === "completed").length;
+}
+
+const TRACK = "minmax(8rem,1fr)";
+const NO_TRACK = "minmax(0rem,0fr)";
+const GAP = "var(--board-gap)";
+const NO_GAP = "0rem";
+
+/**
+ * The board's grid from a tablet up: a track per column and one per gap
+ * between them, so a hidden column and its gap close to nothing and the
+ * columns on show share the room. Every board has the same tracks whatever
+ * is hidden, so the browser can ease from one to the other. `wide` is from
+ * 1536px, where the first column (New, split in two) takes two tracks.
+ * Each column's place is a `grid-column` value for each.
+ */
+export function boardTracks(board: Board, shown: BoardColumn[]): { tracks: string; wide: string; places: Map<string, { at: string; wide: string }> } {
+  const on = new Set(shown.map((column) => column.id));
+  const tracks: string[] = [];
+  const wide: string[] = [];
+  const places = new Map<string, { at: string; wide: string }>();
+  let seenOne = false;
+  for (const column of board.columns) {
+    const visible = on.has(column.id);
+    // A gap only between two columns on show.
+    if (tracks.length > 0) {
+      const gap = visible && seenOne ? GAP : NO_GAP;
+      tracks.push(gap);
+      wide.push(gap);
+    }
+    const size = visible ? TRACK : NO_TRACK;
+    const split = column.role === "incoming";
+    places.set(column.id, { at: `${tracks.length + 1} / span 1`, wide: `${wide.length + 1} / span ${split ? 3 : 1}` });
+    tracks.push(size);
+    wide.push(...(split ? [size, visible ? GAP : NO_GAP, size] : [size]));
+    seenOne ||= visible;
+  }
+  return { tracks: tracks.join(" "), wide: wide.join(" "), places };
+}
+
 /** The column a ticket may be sent back to: the one before, when it is the same stage. */
 export function backStep(board: Board, order: Order): BoardColumn | null {
   const here = columnOf(board, order);
