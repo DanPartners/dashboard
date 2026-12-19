@@ -197,3 +197,31 @@ describe("what a device saved before DAN-94", () => {
     expect(storage.normalizePersisted({ session: { mode: "remote", home: "cloud" } }).session).toBeNull();
   });
 });
+
+describe("the side menu on a tablet or desktop", () => {
+  let device: ReturnType<typeof fakeStore>;
+
+  beforeEach(() => {
+    device = fakeStore();
+    vi.resetModules();
+    vi.stubGlobal("window", { localStorage: device, sessionStorage: fakeStore(), addEventListener: () => undefined });
+  });
+
+  it("opens the side menu in full until collapsed, and keeps it as the device left it across a reload", async () => {
+    let storage = await import("./storage");
+    expect(storage.getSnapshot().menuCollapsed).toBe(false);
+    expect(storage.normalizePersisted({ menuCollapsed: "yes" }).menuCollapsed).toBe(false);
+
+    storage.writePersisted({ menuCollapsed: true });
+    expect(JSON.parse(device.kept.get(storage.STORAGE_KEY) ?? "{}").menuCollapsed).toBe(true);
+    // A reload reads the device's storage afresh.
+    vi.resetModules();
+    storage = await import("./storage");
+    expect(storage.getSnapshot().menuCollapsed).toBe(true);
+
+    storage.writePersisted({ menuCollapsed: false });
+    vi.resetModules();
+    storage = await import("./storage");
+    expect(storage.getSnapshot().menuCollapsed).toBe(false);
+  });
+});
