@@ -199,7 +199,7 @@ export function BookingSettingsSection() {
                   </span>
                   <Button
                     type="button"
-                    variant="line"
+                    variant="neutral"
                     disabled={off || periods.length >= MAX_PERIODS}
                     onClick={() => void save({ ...settings, hours: [...settings.hours, newPeriod(settings.hours, weekday)] })}
                     data-testid="bookings-hours-add"
@@ -241,7 +241,7 @@ export function BookingSettingsSection() {
                 <span className="min-w-0 flex-1 tabular-nums">{day}</span>
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="neutral"
                   disabled={off}
                   aria-label={t("bookingsClosedRemove").replace("{date}", day)}
                   onClick={() => void save({ ...settings, closed: settings.closed.filter((other) => other !== day) })}
@@ -269,7 +269,7 @@ export function BookingSettingsSection() {
                 data-testid="bookings-closed-date"
               />
             </div>
-            <Button type="button" variant="line" disabled={off || !closedDay || closedDay < today} onClick={addClosed} data-testid="bookings-closed-add">
+            <Button type="button" variant="neutral" disabled={off || !closedDay || closedDay < today} onClick={addClosed} data-testid="bookings-closed-add">
               {t("bookingsClosedAdd")}
             </Button>
           </div>
@@ -400,7 +400,7 @@ function PeriodRow({
             ))}
           </SelectField>
         </div>
-        <Button type="button" variant="ghost" disabled={disabled} aria-label={t("bookingsHoursRemove")} onClick={onRemove} data-testid="bookings-period-remove">
+        <Button type="button" variant="neutral" disabled={disabled} aria-label={t("bookingsHoursRemove")} onClick={onRemove} data-testid="bookings-period-remove">
           {t("bookingsRemove")}
         </Button>
       </div>

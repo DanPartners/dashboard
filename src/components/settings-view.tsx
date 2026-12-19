@@ -15,7 +15,7 @@ import { BrandSection } from "./brand-section";
 import { LanguageToggle } from "./language-toggle";
 import { ShopDetailsSection } from "./shop-settings-section";
 import { ConstraintsSection } from "./constraints-section";
-import { PageTitle, Pill } from "./ui";
+import { buttonClass, PageTitle, Pill } from "./ui";
 import { VISITOR_SECTIONS } from "@/lib/visitor";
 import { ReadOnly, useVisitor, VisitorNote } from "./visitor-view";
 
@@ -126,7 +126,7 @@ export function SettingsFrame({ section, sub, children }: { section: SettingsSec
     <div data-testid="settings-page" data-section={section}>
       <PageTitle className="mb-4" title={sub ? t(sub.label) : t(entry.label)} gloss={sub ? t(sub.gloss) : t(entry.gloss)} />
       <p className="no-print mb-6">
-        <Link href={parent.href} className="inline-flex min-h-control items-center gap-1.5 font-display text-ink-soft underline underline-offset-4" data-testid="settings-back">
+        <Link href={parent.href} className={buttonClass("neutral")} data-testid="settings-back">
           <ArrowLeft className="size-4 shrink-0" aria-hidden />
           {parent.label}
         </Link>

@@ -71,18 +71,18 @@ export function StepFrame({
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex gap-2">
             {flow.first ? null : (
-              <Button type="button" variant="line" className="flex-1 sm:flex-none" disabled={flow.busy} onClick={() => void flow.run(flow.back)} data-testid="setup-back">
+              <Button type="button" variant="neutral" className="flex-1 sm:flex-none" disabled={flow.busy} onClick={() => void flow.run(flow.back)} data-testid="setup-back">
                 {t("setupBack")}
               </Button>
             )}
-            <Button type="button" variant="ghost" className="flex-1 sm:flex-none" disabled={flow.busy} onClick={() => void flow.run(() => flow.leave("skip"))} data-testid="setup-skip">
+            <Button type="button" variant="neutral" className="flex-1 sm:flex-none" disabled={flow.busy} onClick={() => void flow.run(() => flow.leave("skip"))} data-testid="setup-skip">
               {t("setupSkip")}
             </Button>
           </div>
           <Button
             type={form ? "submit" : "button"}
             variant="accent"
-            className="min-h-control px-4 sm:min-w-48"
+            className="sm:min-w-48"
             disabled={flow.busy || !canContinue}
             onClick={form ? undefined : onContinue}
             data-testid="setup-continue"

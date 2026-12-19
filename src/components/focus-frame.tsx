@@ -103,7 +103,7 @@ function HoldToUnlock() {
         aria-label={t("focusUnlock")}
         data-testid="focus-unlock"
         data-holding={holding ? "true" : "false"}
-        className="relative grid size-control cursor-pointer touch-none place-items-center select-none [-webkit-touch-callout:none]"
+        className="relative grid size-control cursor-pointer touch-none place-items-center rounded-full bg-control text-ink select-none [-webkit-touch-callout:none]"
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture?.(event.pointerId);
           start();

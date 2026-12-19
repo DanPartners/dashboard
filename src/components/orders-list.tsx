@@ -128,7 +128,7 @@ export function OrdersList() {
             {t("listToday")}
           </Toggle>
           {day ? (
-            <Button variant="line" onClick={() => setDay("")}>
+            <Button variant="neutral" onClick={() => setDay("")}>
               {t("listAnyDay")}
             </Button>
           ) : null}
@@ -194,7 +194,7 @@ export function OrdersList() {
       {current && rows.length > 0 ? (
         <div className="mt-4">
           {current.next ? (
-            <Button variant="line" disabled={loadingMore} onClick={more} data-testid="list-more">
+            <Button variant="neutral" disabled={loadingMore} onClick={more} data-testid="list-more">
               {t("listMore")}
             </Button>
           ) : (

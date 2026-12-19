@@ -163,7 +163,7 @@ function SignOutSection({ visitor }: { visitor: boolean }) {
     <section aria-labelledby="account-sign-out-title" className="space-y-3 border-t border-rule pt-6" data-testid="account-sign-out">
       <SectionTitle id="account-sign-out-title" title={visitor ? t("leaveDemo") : t("accountSignOut")} gloss={t(visitor ? "accountLeaveDemoZh" : "accountSignOutZh")} />
       <p className="text-ink-soft">{t(visitor ? "accountLeaveDemoHint" : "accountSignOutHint")}</p>
-      <Button variant="line" onClick={() => shop.logout()} data-testid="sign-out">
+      <Button variant="neutral" onClick={() => shop.logout()} data-testid="sign-out">
         <LogOut className="size-4" aria-hidden />
         {visitor ? t("leaveDemo") : t("signOut")}
       </Button>

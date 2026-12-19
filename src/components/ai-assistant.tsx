@@ -31,7 +31,7 @@ import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
 import { isVisitor } from "@/lib/visitor";
 import { usePlan } from "./pro-feature";
-import { Button, IconButton, Pill } from "./ui";
+import { Button, buttonClass, IconButton, Pill } from "./ui";
 
 type Turn = {
   id: string;
@@ -395,9 +395,9 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
                 {file ? (
                   <p className="mb-2 flex items-center justify-between gap-2 type-hint" data-testid="ai-file">
                     <span className="min-w-0 truncate">{file.name}</span>
-                    <button type="button" className="shrink-0 underline" onClick={() => setFile(null)}>
+                    <Button type="button" variant="neutral" size="sm" onClick={() => setFile(null)}>
                       {t("aiChatRemoveFile")}
-                    </button>
+                    </Button>
                   </p>
                 ) : null}
                 {fileNote ? (
@@ -439,14 +439,9 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
                     className="field min-h-16 flex-1 py-2 outline-none placeholder:text-ink-soft"
                     data-testid="ai-compose"
                   />
-                  <button
-                    type="submit"
-                    className="inline-flex min-h-control cursor-pointer items-center justify-center rounded-control bg-accent px-3.5 font-medium text-on-accent disabled:cursor-not-allowed disabled:opacity-40"
-                    disabled={busy || (!draft.trim() && !file)}
-                    data-testid="ai-send"
-                  >
+                  <Button type="submit" disabled={busy || (!draft.trim() && !file)} data-testid="ai-send">
                     {t("aiChatSend")}
-                  </button>
+                  </Button>
                 </div>
               </form>
             </>
@@ -478,7 +473,7 @@ function Gate({
       <p className="max-w-form text-ink-soft">{body}</p>
       <Link
         href={href}
-        className="inline-flex min-h-control items-center justify-center self-start rounded-control bg-accent px-3.5 font-medium text-on-accent"
+        className={`${buttonClass("accent")} self-start`}
         data-testid={linkTestId}
       >
         {action}
@@ -522,7 +517,7 @@ function ChangeCard({ action, view, onDecide }: { action: AiAction; view: Change
               <Button type="button" disabled={state === "working"} onClick={() => onDecide(true)} data-testid="ai-confirm">
                 {t("aiChangeConfirm")}
               </Button>
-              <Button type="button" variant="line" disabled={state === "working"} onClick={() => onDecide(false)} data-testid="ai-cancel">
+              <Button type="button" variant="neutral" disabled={state === "working"} onClick={() => onDecide(false)} data-testid="ai-cancel">
                 {t("aiChangeCancel")}
               </Button>
             </div>
@@ -535,13 +530,8 @@ function ChangeCard({ action, view, onDecide }: { action: AiAction; view: Change
 
 function Suggest({ testId, onClick, children }: { testId: string; onClick: () => void; children: string }) {
   return (
-    <button
-      type="button"
-      className="min-h-control cursor-pointer rounded-control border border-rule bg-paper-raised px-3 text-left transition-colors duration-150 hover:bg-paper-raised-tint"
-      onClick={onClick}
-      data-testid={testId}
-    >
-      {children}
+    <button type="button" className={`${buttonClass("neutral")} justify-start py-2 text-left`} onClick={onClick} data-testid={testId}>
+      <span className="leading-snug">{children}</span>
     </button>
   );
 }

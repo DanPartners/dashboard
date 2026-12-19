@@ -7,7 +7,7 @@ import { photoSrc } from "@/lib/photos";
 import { useShop } from "@/lib/shop-context";
 import { BRAND, resolveTheme } from "@/lib/theme";
 import type { Brand } from "@/lib/types";
-import { Button, LinkButton } from "./ui";
+import { Button } from "./ui";
 import { ProFeatureCard } from "./pro-feature";
 
 type Saving = { busy: boolean; message: string | null; failed: boolean };
@@ -131,9 +131,9 @@ export function BrandSection() {
                 {t("brandColourSave")}
               </Button>
               {brand?.colour ? (
-                <LinkButton disabled={colourState.busy} onClick={() => saveColour(null)} data-testid="brand-colour-reset">
+                <Button type="button" variant="neutral" disabled={colourState.busy} onClick={() => saveColour(null)} data-testid="brand-colour-reset">
                   {t("brandColourReset")}
-                </LinkButton>
+                </Button>
               ) : null}
             </div>
             {colourState.message ? (
@@ -174,13 +174,13 @@ export function BrandSection() {
                   </p>
                 )}
                 <input ref={file} type="file" accept="image/*" className="sr-only" id="brand-logo-file" onChange={(event) => upload(event.target.files?.[0])} data-testid="brand-logo-file" />
-                <Button variant="line" disabled={brand === undefined || logoState.busy} onClick={() => file.current?.click()} data-testid="brand-logo-upload">
+                <Button variant="neutral" disabled={brand === undefined || logoState.busy} onClick={() => file.current?.click()} data-testid="brand-logo-upload">
                   {t(brand?.logo ? "brandLogoReplace" : "brandLogoUpload")}
                 </Button>
                 {brand?.logo ? (
-                  <LinkButton disabled={logoState.busy} onClick={remove} data-testid="brand-logo-remove">
+                  <Button type="button" variant="danger" disabled={logoState.busy} onClick={remove} data-testid="brand-logo-remove">
                     {t("brandLogoRemove")}
-                  </LinkButton>
+                  </Button>
                 ) : null}
               </div>
               <p className="mt-1 type-hint text-ink-soft">{t("brandLogoHint")}</p>

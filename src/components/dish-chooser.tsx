@@ -162,7 +162,7 @@ export function DishChooser({
           </span>
         </div>
         <div className="flex gap-2">
-          <Button type="button" variant="ghost" className="flex-1" onClick={onClose}>
+          <Button type="button" variant="neutral" className="flex-1" onClick={onClose}>
             {t("cancel")}
           </Button>
           <Button type="submit" variant="accent" className="flex-1" disabled={total === null} data-testid="chooser-confirm">

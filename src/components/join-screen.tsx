@@ -13,7 +13,7 @@ import { useShop } from "@/lib/shop-context";
 import { stepAfter, stepBefore, stepPlace, useSteps } from "@/lib/steps";
 import { SignedOutPage } from "./brand-header";
 import { TermsBox } from "./terms-gate";
-import { Button, Kicker, LinkButton, TextField } from "./ui";
+import { Button, buttonClass, Kicker, TextField } from "./ui";
 
 /** A link that can be used carries whose it is, and for an invite, Dan's terms to accept on joining (DAN-73). */
 type LinkState = { name: "checking" } | { name: "invalid"; message: string } | { name: "ready"; token: string; email: string; terms: TermsText | null };
@@ -57,7 +57,7 @@ export function LinkNotReady({ state }: { state: Exclude<LinkState, { name: "rea
           </p>
           <p className="mt-6">
             {/* A way back reads as one, in sentence case and the page's ink (DAN-113). */}
-            <Link href="/" className="inline-flex min-h-control items-center gap-1.5 font-display text-ink-soft underline underline-offset-4">
+            <Link href="/" className={buttonClass("neutral")}>
               <ArrowLeft className="size-4 shrink-0" aria-hidden />
               {t("backToSignIn")}
             </Link>
@@ -171,10 +171,10 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
     <form className="mt-section border-t border-rule pt-6" onSubmit={submit} data-testid="join" data-step={step}>
       <div className="flex min-h-control items-center justify-between gap-3">
         {before ? (
-          <LinkButton onClick={() => go(before)} data-testid="step-back">
+          <Button type="button" variant="neutral" onClick={() => go(before)} data-testid="step-back">
             <ArrowLeft className="size-4 shrink-0" aria-hidden />
             {t("stepBack")}
-          </LinkButton>
+          </Button>
         ) : (
           <Kicker>{t("joinKicker")}</Kicker>
         )}

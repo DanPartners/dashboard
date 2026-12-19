@@ -18,7 +18,7 @@ import type { Order } from "@/lib/types";
 import { billLines, lineDetails, PROMO_LINE } from "@/lib/ticket";
 import { lineSignature } from "@/lib/pricing";
 import { LineDetails, SetParts } from "./line-details";
-import { Button, PageTitle, Pill, Segment, Segmented } from "./ui";
+import { Button, buttonClass, PageTitle, Pill, Segment, Segmented } from "./ui";
 import { AwaitingTransfers } from "./awaiting-transfers";
 import { NewOrderSoundNotice, NewOrderSoundToggle, useNewOrderSound } from "./new-order-sound";
 import { PrintButton, PrintOnAcceptToggle, printOrder } from "./print-ticket";
@@ -109,7 +109,7 @@ export function OrdersScreen() {
             {visitor ? null : (
               <Link
                 href={CREATE_ORDER_ROUTE}
-                className="inline-flex min-h-control items-center justify-center gap-2 rounded-control bg-accent px-4 leading-none font-medium text-on-accent transition-[background-color,transform] duration-150 hover:bg-accent-deep active:scale-[0.97]"
+                className={buttonClass("accent")}
                 data-testid="create-order"
               >
                 {t("createOrder")}
@@ -527,7 +527,7 @@ export function Docket({
               ) : null}
               {back ? (
                 <Button
-                  variant="line"
+                  variant="neutral"
                   disabled={busy}
                   aria-label={`${t("sendBackTo")} ${columnName(back, locale)}`}
                   onClick={() => {
@@ -545,7 +545,7 @@ export function Docket({
               {/* Still to pay in person: Paid, with one tap, on the card itself (DAN-91). */}
               {isToPay(order) ? (
                 <Button
-                  variant="line"
+                  variant="ok"
                   disabled={busy}
                   data-testid="docket-paid"
                   onClick={() => {
@@ -562,18 +562,18 @@ export function Docket({
               ) : null}
               {/* Turned down, last: the step forward comes first (DAN-131). */}
               {rejectable ? (
-                <Button variant="line" disabled={busy} onClick={() => setRejecting(true)} data-testid="docket-reject">
+                <Button variant="neutral" disabled={busy} onClick={() => setRejecting(true)} data-testid="docket-reject">
                   {t("rejectOrder")}
                 </Button>
               ) : null}
               {FEATURES.stamps && order.phone ? (
                 rewardReady ? (
-                  <Link href="/shop/loyalty" className="inline-flex min-h-control items-center px-2 font-display text-accent-ink">
+                  <Link href="/shop/loyalty" className={buttonClass("neutral")}>
                     {t("rewardWaiting")}
                   </Link>
                 ) : (
                   <Button
-                    variant="line"
+                    variant="neutral"
                     disabled={busy}
                     onClick={() => {
                       setBusy(true);
@@ -589,15 +589,15 @@ export function Docket({
               ) : null}
             </>
           )}
-          <div className="flex flex-1 items-center justify-between gap-2 first:-ml-2">
-            <div className="flex items-center empty:hidden">
+          <div className="flex flex-1 items-center justify-between gap-2">
+            <div className="flex items-center gap-2 empty:hidden">
               {/* One way to the order's own page (DAN-113): Edit, or for a cancelled order, View ticket. */}
               {locked ? null : editLink && !visitor && order.status !== "cancelled" ? (
-                <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-control items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline" data-testid="docket-edit">
+                <Link href={`/shop/orders/${order.id}`} className={buttonClass("neutral", "sm")} data-testid="docket-edit">
                   {t("editLink")}
                 </Link>
               ) : ticketLink || (visitor && editLink) ? (
-                <Link href={`/shop/orders/${order.id}`} className="inline-flex min-h-control items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline" data-testid="docket-view">
+                <Link href={`/shop/orders/${order.id}`} className={buttonClass("neutral", "sm")} data-testid="docket-view">
                   {t("viewTicket")}
                 </Link>
               ) : null}
@@ -646,11 +646,11 @@ function RejectConfirm({ order, busy, onReject, onKeep }: { order: Order; busy: 
       {courierBooked(order) ? <p>{t("cancelCallsOffCourier")}</p> : null}
       <p className="text-ink-soft">{t("rejectTold")}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button variant="accent" disabled={busy} onClick={onReject} data-testid="reject-yes">
+        <Button variant="danger" disabled={busy} onClick={onReject} data-testid="reject-yes">
           {t("rejectYes")} {orderLabel(order.number, t("numberWaiting"))}
           {plan.kind === "card" ? ` ${t("cancelAndRefund")} ${formatPence(plan.pence)}` : ""}
         </Button>
-        <Button variant="line" disabled={busy} onClick={onKeep} data-testid="reject-keep">
+        <Button variant="neutral" disabled={busy} onClick={onKeep} data-testid="reject-keep">
           {t("cancelKeep")}
         </Button>
       </div>

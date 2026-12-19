@@ -28,7 +28,7 @@ import { Docket } from "./orders-board";
 import { PaidDifference } from "./paid-difference";
 import { PayButtons } from "./pay-buttons";
 import { printOrder } from "./print-ticket";
-import { Button, IconButton, LinkButton, PageTitle } from "./ui";
+import { Button, buttonClass, IconButton, PageTitle } from "./ui";
 
 /**
  * The pages of one order (RK, 30 Nov 2026, DAN-77): the order itself first,
@@ -92,7 +92,7 @@ function BackToOrders() {
   const { t } = useI18n();
   return (
     <p className="mb-5">
-      <Link href="/shop/orders" className="inline-flex min-h-control items-center gap-1.5 font-display text-ink-soft underline underline-offset-4">
+      <Link href="/shop/orders" className={buttonClass("neutral")}>
         <ArrowLeft className="size-4 shrink-0" aria-hidden />
         {t("createBack")}
       </Link>
@@ -201,10 +201,10 @@ export function OrderScreen({ id }: { id: string }) {
     return (
       <div data-testid="order-screen" data-order={order.id} data-section={section}>
         <p className="mb-4">
-          <LinkButton onClick={() => open("order")} data-testid="order-back">
+          <Button type="button" variant="neutral" onClick={() => open("order")} data-testid="order-back">
             <ArrowLeft className="size-4 shrink-0" aria-hidden />
             {title}
-          </LinkButton>
+          </Button>
         </p>
         <div className="max-w-read">
           {section === "details" || section === "items" ? (
@@ -264,8 +264,10 @@ export function OrderScreen({ id }: { id: string }) {
           {/* The owner's correction for a payment in person marked by mistake. */}
           {isPaidInPerson(order) && !cancelled && !visitor ? (
             <p data-testid="order-paid-in-person">
-              <LinkButton
-                className="disabled:opacity-50"
+              <Button
+                type="button"
+                variant="neutral"
+                size="sm"
                 disabled={unpaying}
                 onClick={() => {
                   setUnpaying(true);
@@ -279,7 +281,7 @@ export function OrderScreen({ id }: { id: string }) {
                 data-testid="order-unpaid"
               >
                 {t("notPaidAfterAll")}
-              </LinkButton>
+              </Button>
             </p>
           ) : null}
           {/* Who took it (DAN-44): the owner, Dan support, a member of staff on an old order, or Online. */}
@@ -499,9 +501,9 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
               <span className="w-16 text-right font-display" data-testid="edit-line-total">
                 {priced ? formatPence(lineTotal(priced)) : null}
               </span>
-              <LinkButton className="min-w-control px-1 text-sm" onClick={() => edit({ lines: draft.lines.filter((entry) => entry.key !== line.key) })}>
+              <Button type="button" variant="neutral" size="sm" onClick={() => edit({ lines: draft.lines.filter((entry) => entry.key !== line.key) })}>
                 {t("tillRemove")}
-              </LinkButton>
+              </Button>
             </li>
           );
         })}
@@ -594,7 +596,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
           {t("editSave")}
         </Button>
         <Button
-          variant="ghost"
+          variant="neutral"
           disabled={busy || !dirty}
           onClick={() => {
             setDraft(draftOf(order));
@@ -677,7 +679,7 @@ function MoveTicket({ order, onMoved }: { order: Order; onMoved: (order: Order) 
             ))}
           </select>
         </label>
-        <Button variant="line" disabled={busy || !to} onClick={move}>
+        <Button variant="neutral" disabled={busy || !to} onClick={move}>
           {t("moveGo")}
         </Button>
         {message ? (
@@ -742,16 +744,16 @@ function CancelOrder({ order, onCancelled }: { order: Order; onCancelled: (order
       <div className="mt-4 flex flex-wrap items-center gap-3">
         {asking ? (
           <>
-            <Button variant="accent" disabled={busy} onClick={cancel} data-testid="cancel-confirm">
+            <Button variant="danger" disabled={busy} onClick={cancel} data-testid="cancel-confirm">
               {t("cancelYes")} {number}
               {plan.kind === "card" ? ` ${t("cancelAndRefund")} ${formatPence(plan.pence)}` : ""}
             </Button>
-            <Button variant="line" disabled={busy} onClick={() => setAsking(false)}>
+            <Button variant="neutral" disabled={busy} onClick={() => setAsking(false)}>
               {t("cancelKeep")}
             </Button>
           </>
         ) : (
-          <Button variant="line" onClick={() => setAsking(true)} data-testid="cancel-start">
+          <Button variant="neutral" onClick={() => setAsking(true)} data-testid="cancel-start">
             {t("cancelOrder")}
           </Button>
         )}

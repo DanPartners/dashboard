@@ -349,7 +349,7 @@ function AddonsEditor({ place }: { place: AddonPlace }) {
                   >
                     <ArrowDown className="size-5" aria-hidden />
                   </IconButton>
-                  <Button type="button" variant="line" disabled={busy} aria-label={`${t("menuCategoryRemove")}: ${name}`} onClick={() => edit((list) => list.filter((_, at) => at !== index))}>
+                  <Button type="button" variant="neutral" disabled={busy} aria-label={`${t("menuCategoryRemove")}: ${name}`} onClick={() => edit((list) => list.filter((_, at) => at !== index))}>
                     {t("menuCategoryRemove")}
                   </Button>
                   {/* The amount as an order will show it, so a slip of the keys is seen before it is saved. */}
@@ -366,7 +366,7 @@ function AddonsEditor({ place }: { place: AddonPlace }) {
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Button
           type="button"
-          variant="line"
+          variant="neutral"
           disabled={busy || all.length - saved.length + rows.length >= MAX_ADDONS}
           onClick={() => edit((list) => [...list, { id: null, nameEn: "", nameZh: "", kind: "fixed", minus: false, amount: "", auto: false, required: false, channels: "both", where: "this", targets: [] }])}
           data-testid="addons-add"

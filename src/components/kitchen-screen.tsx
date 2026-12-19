@@ -208,7 +208,7 @@ export function KitchenScreen() {
             <Button
               key={station.id}
               type="button"
-              variant="line"
+              variant="neutral"
               disabled={busy !== null}
               onClick={() => void recall(station)}
               data-testid="kitchen-recall"
@@ -341,7 +341,7 @@ function TicketCard({
           ))}
         </p>
       ) : null}
-      <Button type="button" className="mt-4 min-h-14 w-full text-lg" disabled={busy} onClick={onDone} data-testid="kitchen-done">
+      <Button type="button" size="lg" className="mt-4 w-full" disabled={busy} onClick={onDone} data-testid="kitchen-done">
         {busy ? t("kitchenDoing") : t("kitchenDone")}
       </Button>
     </article>
