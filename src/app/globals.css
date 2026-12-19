@@ -638,6 +638,73 @@ dialog.sheet:not([open])::backdrop {
   }
 }
 
+/*
+ * Sales, live. The light beside the range breathes while the figures are
+ * live; a figure that has just gone up glows in the soft accent and fades,
+ * with its "+" note rising beside it. With reduced motion the glow and the
+ * note are simply there for a moment, and the light is still.
+ */
+.sales-live-ring {
+  animation: sales-live 2.4s var(--ease-arrive) infinite;
+}
+
+@keyframes sales-live {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  70%,
+  to {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+
+.sales-glow {
+  animation: sales-glow 1.6s ease-out both;
+}
+
+@keyframes sales-glow {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.sales-delta {
+  animation: sales-delta 2.4s var(--ease-arrive) both;
+}
+
+@keyframes sales-delta {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  12%,
+  75% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sales-live-ring {
+    animation: none;
+    opacity: 0;
+  }
+
+  .sales-glow,
+  .sales-delta {
+    animation: none;
+  }
+}
+
 /* A step of the guided setup, and each thing on its last screen, arrives
    from just below (DAN-68). A delay set on the element holds it until its turn. */
 .step-arrive {
