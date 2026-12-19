@@ -111,6 +111,15 @@ describe("what a device saved before DAN-93", () => {
     expect(storage.normalizePersisted({ screenStations: Array.from({ length: 12 }, (_, index) => `s${index}`) }).screenStations).toHaveLength(8);
   });
 
+  it("shows the board's completed column until this device hides it", async () => {
+    const storage = await import("./storage");
+    expect(storage.getSnapshot().hideCompleted).toBe(false);
+    expect(storage.normalizePersisted({ hideCompleted: true }).hideCompleted).toBe(true);
+    expect(storage.normalizePersisted({ hideCompleted: "yes" }).hideCompleted).toBe(false);
+    storage.writePersisted({ hideCompleted: true });
+    expect(storage.normalizePersisted(JSON.parse(device.kept.get(storage.STORAGE_KEY)!)).hideCompleted).toBe(true);
+  });
+
   it("prints on accept only once this device is switched to (DAN-107)", async () => {
     const storage = await import("./storage");
     expect(storage.getSnapshot().printOnAccept).toBe(false);

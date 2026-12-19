@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Check, Kanban, List, Plus } from "lucide-react";
+import { ArrowLeft, Check, Eye, EyeOff, Kanban, List, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { isToPay } from "@/lib/paying";
@@ -13,7 +13,7 @@ import { useTapGuard, type TapGuard } from "@/lib/tap-guard";
 import { useBoardColour } from "@/lib/use-board-colour";
 import { useBoardTravel } from "@/lib/use-board-travel";
 import { Roll } from "@/stageshow/kit/motion/Roll";
-import { backStep, columnGloss, columnName, columnOf, DEFAULT_BOARD, nextStep, type Board, type BoardColumn, type NextStep } from "@/lib/board";
+import { backStep, boardTracks, columnGloss, columnName, columnOf, completedCount, DEFAULT_BOARD, nextStep, shownColumns, type Board, type BoardColumn, type NextStep } from "@/lib/board";
 import type { Order } from "@/lib/types";
 import { billLines, lineDetails, PROMO_LINE } from "@/lib/ticket";
 import { lineSignature } from "@/lib/pricing";
@@ -47,6 +47,10 @@ import { useKitchen, useKitchenProgress } from "@/lib/use-kitchen";
  *
  * The new-order sound plays here and nowhere else (DAN-93). Its mute is in
  * the top row: beside Create order, or in the phone's one row.
+ *
+ * The board's completed column (Served) can be hidden on this device, by a
+ * button beside Board and List (on a phone, an icon in the one row) that
+ * always says how many orders it holds.
  */
 export function OrdersScreen() {
   const { t, locale } = useI18n();
@@ -97,13 +101,17 @@ export function OrdersScreen() {
       {locked ? null : <PageTitle className="mb-4" title={t("ordersTitle")} gloss={locale === "zh-Hant" ? "Orders" : "訂單"} />}
       {locked ? null : (
         <div className="mb-5 hidden flex-wrap items-center justify-between gap-3 md:flex">
-          <Segmented label={t("ordersLayout")}>
-            {(["board", "list"] as const).map((choice) => (
-              <Segment key={choice} pressed={layout === choice} className="min-w-20" onClick={() => choose(choice)} data-testid={`orders-layout-${choice}`}>
-                {t(choice === "board" ? "ordersBoard" : "ordersList")}
-              </Segment>
-            ))}
-          </Segmented>
+          <div className="flex flex-wrap items-center gap-3">
+            <Segmented label={t("ordersLayout")}>
+              {(["board", "list"] as const).map((choice) => (
+                <Segment key={choice} pressed={layout === choice} className="min-w-20" onClick={() => choose(choice)} data-testid={`orders-layout-${choice}`}>
+                  {t(choice === "board" ? "ordersBoard" : "ordersList")}
+                </Segment>
+              ))}
+            </Segmented>
+            {/* The list has its own choice of open, completed and cancelled. */}
+            {layout === "board" ? <CompletedToggle /> : null}
+          </div>
           <div className="flex items-center gap-3">
             {deviceToggles}
             {visitor ? null : (
@@ -119,7 +127,12 @@ export function OrdersScreen() {
         </div>
       )}
       {/* Locked to the board: no top row, so the mute and the print switch stand alone above the board (on a phone they are in the one row). */}
-      {locked ? <div className="mb-3 hidden justify-end gap-2 md:flex">{deviceToggles}</div> : null}
+      {locked ? (
+        <div className="mb-3 hidden justify-end gap-2 md:flex">
+          <CompletedToggle />
+          {deviceToggles}
+        </div>
+      ) : null}
       {visitor ? (
         <p className="mb-5 max-w-form type-hint text-ink-soft" data-testid="visitor-note">
           {t("ordersVisitorNote")}
@@ -145,6 +158,7 @@ export function OrdersScreen() {
             lead={
               <>
                 {locked ? null : iconToggle}
+                <CompletedToggle compact />
                 {deviceToggles}
               </>
             }
@@ -172,9 +186,19 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
   const shop = useShop();
   const board = shop.snapshot?.board ?? DEFAULT_BOARD;
   const shown = useBoardColour();
-  const [chosen, setFocus] = useState<string>(board.columns[0].id);
-  // A column removed meanwhile: back to the first.
-  const focus = board.columns.some((column) => column.id === chosen) ? chosen : board.columns[0].id;
+  const columns = shownColumns(board, shop.persisted.hideCompleted);
+  const tracks = boardTracks(board, columns);
+  // While a column is shown or hidden: the tracks ease over SHIFT_MS, and the column fades.
+  const [shift, setShift] = useState({ hidden: shop.persisted.hideCompleted, moving: false });
+  if (shift.hidden !== shop.persisted.hideCompleted) setShift({ hidden: shop.persisted.hideCompleted, moving: true });
+  useEffect(() => {
+    if (!shift.moving) return;
+    const timer = window.setTimeout(() => setShift((now) => ({ ...now, moving: false })), SHIFT_MS + 50);
+    return () => window.clearTimeout(timer);
+  }, [shift]);
+  const [chosen, setFocus] = useState<string>(columns[0].id);
+  // A column removed or hidden meanwhile: back to the first.
+  const focus = columns.some((column) => column.id === chosen) ? chosen : columns[0].id;
   const [now, setNow] = useState(() => Date.now());
   const [cardError, setCardError] = useState<string | null>(null);
   const guard = useTapGuard();
@@ -211,7 +235,7 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
       <div className="-mx-1 mb-3 flex items-center gap-1 scroll-fade pl-1 md:hidden" data-testid="orders-row">
         {lead}
         <Segmented label={t("ordersTitle")} className="min-w-max flex-1">
-          {board.columns.map((column) => (
+          {columns.map((column) => (
             <Segment
               key={column.id}
               pressed={focus === column.id}
@@ -237,12 +261,15 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
         2026, DAN-118); below that, on a tablet or a small laptop beside the sidebar, To pay sits above
         Paid in one track, so every docket keeps room to be read. Closer gaps below a wide screen.
         Never narrower than a docket can be read: it scrolls sideways instead.
+        The completed column hidden, its track and gap close and the others
+        widen into the room, all easing together (boardTracks).
       */}
       <div
         ref={columnsRef}
-        className="relative gap-6 md:grid md:grid-cols-[repeat(var(--columns),minmax(8rem,1fr))] md:gap-4 md:overflow-x-auto xl:gap-6 2xl:grid-cols-[repeat(var(--columns-wide),minmax(8rem,1fr))]"
-        style={{ "--columns": board.columns.length, "--columns-wide": board.columns.length + (board.columns.some(isIncoming) ? 1 : 0) } as React.CSSProperties}
+        className="relative md:grid md:grid-cols-(--tracks) md:overflow-x-auto md:transition-[grid-template-columns] md:duration-300 md:ease-travel md:[--board-gap:1rem] motion-reduce:transition-none xl:[--board-gap:1.5rem] 2xl:grid-cols-(--tracks-wide)"
+        style={{ "--tracks": tracks.tracks, "--tracks-wide": tracks.wide } as React.CSSProperties}
         data-testid="board-columns"
+        data-hide-completed={shop.persisted.hideCompleted ? "true" : "false"}
       >
         {board.columns.map((column) => {
           const list = inColumn(column.id).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
@@ -261,12 +288,18 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
             />
           );
           const split = isIncoming(column);
+          const onShow = columns.includes(column);
+          const shifting = shift.moving && column.role === "completed";
+          const place = tracks.places.get(column.id);
           return (
             <section
               key={column.id}
-              className={`${focus === column.id ? "" : "hidden md:block"} ${split ? "2xl:col-span-2" : ""}`}
+              // Hidden, it fades as its track closes, then is gone; shown again, it fades in as its track opens.
+              className={`md:col-(--at) md:transition-[opacity,display] md:transition-discrete md:duration-200 motion-reduce:transition-none 2xl:col-(--at-wide) ${onShow ? (focus === column.id ? "" : "hidden md:block") : "hidden opacity-0"} ${!onShow || shifting ? "overflow-hidden" : ""} ${onShow && shifting ? "md:delay-100 md:starting:opacity-0" : ""}`}
+              style={{ "--at": place?.at, "--at-wide": place?.wide } as React.CSSProperties}
               aria-label={columnName(column, locale)}
               data-column={column.id}
+              data-shown={onShow ? "true" : "false"}
             >
               {/* Not on a phone: the tab above says the column and its count. A quiet rule: the colour is the tickets' (DAN-113). */}
               <div className="mb-3 hidden items-baseline justify-between border-b border-rule px-0.5 pb-2 md:flex">
@@ -317,6 +350,49 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
 
 /** The first column, split into To pay and Paid (DAN-118). */
 const isIncoming = (column: BoardColumn) => column.role === "incoming";
+
+/** How long the board's columns take to widen or close up as the completed column is hidden or shown: the board's duration-300. */
+const SHIFT_MS = 300;
+
+/**
+ * Shows or hides the board's completed column on this device, kept with
+ * its other choices. A neutral button, beside the main action without
+ * competing with it. Its count is the orders in that column, on show
+ * whether the column is or not; hidden, the count is in strong ink, so
+ * what is out of sight is still plain. `compact` is a phone's icon.
+ */
+function CompletedToggle({ compact = false }: { compact?: boolean }) {
+  const { t } = useI18n();
+  const shop = useShop();
+  const hidden = shop.persisted.hideCompleted;
+  const board = shop.snapshot?.board ?? DEFAULT_BOARD;
+  const count = completedCount(board, shop.snapshot?.orders ?? []);
+  const label = t(hidden ? "showCompleted" : "hideCompleted");
+  const Icon = hidden ? Eye : EyeOff;
+  const badge = (
+    <span
+      className={`inline-grid min-w-6 place-items-center rounded-full px-1.5 text-sm leading-6 font-medium tabular-nums transition-colors duration-150 ${hidden ? "bg-ink text-paper" : "bg-paper-raised text-ink-soft"} ${compact ? "absolute -top-1 -right-1 min-w-5 px-1 text-xs leading-5 shadow-knob" : ""}`}
+      data-testid="completed-count"
+    >
+      <Roll>{String(count)}</Roll>
+    </span>
+  );
+  return (
+    <Button
+      variant="neutral"
+      size={compact ? "icon" : "md"}
+      title={`${label} (${count})`}
+      className={compact ? "relative" : "shrink-0 pr-2 whitespace-nowrap"}
+      onClick={() => writePersisted({ hideCompleted: !hidden })}
+      data-testid={compact ? "toggle-completed-icon" : "toggle-completed"}
+      data-hidden={hidden ? "true" : "false"}
+    >
+      <Icon className="size-5 shrink-0" aria-hidden />
+      {compact ? <span className="sr-only">{label}</span> : label}
+      {badge}
+    </Button>
+  );
+}
 
 /** One order as a docket: on the board, and under its row in the list. */
 export function Docket({
