@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { formatClock } from "@/lib/format";
@@ -70,9 +71,11 @@ export function OpenSwitch({ place }: { place: "menu" | "phone" | "settings" }) 
 export function ClosedBand() {
   const { t } = useI18n();
   const shop = useShop();
+  const pathname = usePathname();
   const opening = useOpening();
   const [busy, setBusy] = useState(false);
-  const closed = Boolean(opening && !opening.open);
+  // Orders has its own overlay and card: the band would repeat the same Open the shop.
+  const closed = Boolean(opening && !opening.open) && pathname !== "/shop/orders";
   const at = opening?.since ? formatClock(new Date(opening.since)) : null;
   // It opens its space and the page below moves with it; opening the shop folds it away (DAN-113).
   return (
