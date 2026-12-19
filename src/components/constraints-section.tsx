@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ALLERGENS_GROUP, draftOf, MAX_ENTRIES, MAX_GROUPS, MAX_NAME, MAX_SENTENCE, nameOf, newDraft, problemOf, type AskWhen, type ConstraintGroup, type GroupDraft, type GroupProblem } from "@/lib/constraints";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
-import { Button, LinkButton, Switch, TextField } from "./ui";
+import { Button, Switch, TextField } from "./ui";
 
 type Note = { text: string; failed: boolean } | null;
 
@@ -122,19 +122,21 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
                       <span className={label}>{t("constraintsEntryZh")}</span>
                       <input value={entry.nameZh} maxLength={MAX_NAME} name="constraint-entry-zh" lang="zh-Hant" className={`${field} font-zh`} onChange={(event) => changeEntry(at, entryAt, { nameZh: event.target.value })} />
                     </label>
-                    <LinkButton
-                      className="px-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    <Button
+                      type="button"
+                      variant="neutral"
+                      size="sm"
                       aria-label={`${t("constraintsRemoveEntry")}: ${entry.nameEn || entry.nameZh}`}
                       onClick={() => change(at, { entries: draft.entries.filter((_, index) => index !== entryAt) })}
                     >
                       {t("constraintsRemoveEntry")}
-                    </LinkButton>
+                    </Button>
                   </li>
                 ))}
               </ul>
               <Button
                 type="button"
-                variant="line"
+                variant="neutral"
                 className="mt-3"
                 disabled={draft.entries.length >= MAX_ENTRIES}
                 onClick={() => change(at, { entries: [...draft.entries, { id: null, nameEn: "", nameZh: "" }] })}
@@ -158,9 +160,10 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
                 <p className="min-w-0">{t("constraintsOn")}</p>
                 <GroupSwitch on={draft.on} label={`${nameOf(draft, locale)}: ${t("constraintsOn")}`} onChange={(on) => change(at, { on })} testId="constraint-on" />
               </div>
-              <button
+              <Button
                 type="button"
-                className="mt-2 min-h-control cursor-pointer font-display text-accent-ink underline disabled:cursor-not-allowed disabled:opacity-50"
+                variant="neutral"
+                className="mt-2"
                 onClick={() => {
                   setNote(null);
                   setDrafts((current) => current.filter((_, index) => index !== at));
@@ -169,13 +172,13 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
                 data-testid="constraint-remove-group"
               >
                 {t("constraintsRemoveGroup")}
-              </button>
+              </Button>
             </fieldset>
           ),
         )}
         <Button
           type="button"
-          variant="line"
+          variant="neutral"
           disabled={own >= MAX_GROUPS}
           onClick={() => {
             setNote(null);

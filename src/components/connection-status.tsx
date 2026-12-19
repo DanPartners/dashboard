@@ -5,6 +5,7 @@ import type { Link } from "@/lib/cloud-light";
 import { useShop } from "@/lib/shop-context";
 import type { Session } from "@/lib/types";
 import { isVisitor } from "@/lib/visitor";
+import { buttonClass } from "./ui";
 
 const LINK_WORDS: Record<Link, CopyKey> = {
   checking: "statusConnecting",
@@ -61,11 +62,11 @@ export function ConnectionStatus({ session, compact = false, mini = false }: { s
       <button
         type="button"
         {...common}
-        className="flex min-h-control items-center gap-1.5 type-tag text-bad"
+        className={buttonClass("danger", "sm")}
         title={t("statusTryAgain")}
         onClick={() => void retryRemote().catch(() => undefined)}
       >
-        {light}
+        <span aria-hidden className="inline-block size-2.5 shrink-0 rounded-full bg-on-status" />
         {shown}
         <span className="sr-only">{`${t("statusCloudHome")}: ${t(LINK_WORDS[cloud])}. ${t("statusTryAgain")}`}</span>
       </button>

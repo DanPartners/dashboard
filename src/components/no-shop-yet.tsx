@@ -15,7 +15,7 @@ export function NoShopYet() {
   return (
     <section className="max-w-prose py-6" data-testid="no-shop-yet">
       <p>{t("serverDown")}</p>
-      <Button className="mt-4" variant="line" onClick={() => void shop.retryRemote().catch(() => undefined)}>
+      <Button className="mt-4" variant="neutral" onClick={() => void shop.retryRemote().catch(() => undefined)}>
         {t("retry")}
       </Button>
     </section>

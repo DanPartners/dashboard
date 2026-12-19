@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useI18n } from "@/lib/i18n";
 import { minutesLeft, SUPPORT_END } from "@/lib/support";
 import type { Session } from "@/lib/types";
+import { buttonClass } from "./ui";
 
 /**
  * Says, on every screen, that this is Dan in a support session and not the
@@ -34,7 +35,7 @@ export function SupportBanner({ session }: { session: Session }) {
   if (!endsAt) return null;
   const minutes = minutesLeft(endsAt, now);
   return (
-    <div className="no-print flex items-center justify-between gap-4 bg-ink px-4 py-1 text-paper md:px-8" role="status" data-testid="support-banner">
+    <div className="no-print flex items-center justify-between gap-4 bg-ink px-4 text-paper md:px-8" role="status" data-testid="support-banner">
       <p className="min-w-0 truncate">
         <span className="type-tag">{t("supportBanner")}</span>
         <span className="ml-3 text-sm opacity-80">
@@ -45,7 +46,7 @@ export function SupportBanner({ session }: { session: Session }) {
       </p>
       <button
         type="button"
-        className="min-h-control shrink-0 cursor-pointer rounded-control border border-paper/50 px-3 type-tag transition-colors duration-150 hover:bg-paper hover:text-ink"
+        className={`${buttonClass("neutral", "sm")} my-1 shrink-0`}
         onClick={() => router.replace(SUPPORT_END)}
         data-testid="support-end"
       >

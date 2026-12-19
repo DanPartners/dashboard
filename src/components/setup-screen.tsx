@@ -28,7 +28,7 @@ import { markSetupFinished, useSetupAccess } from "@/lib/use-setup";
 import { usePaymentsStatus } from "./payments-view";
 import { ItemsStep, OrderingStep, PaymentsStep } from "./setup-steps";
 import { StepFrame, type SetupFlow } from "./setup-frame";
-import { Button, Kicker, PageTitle, TextField } from "./ui";
+import { Button, buttonClass, Kicker, PageTitle, TextField } from "./ui";
 
 /** Where a step that was skipped is done later. */
 const LATER: Record<SetupStep, { href: string; label: CopyKey }> = {
@@ -107,7 +107,7 @@ export function SetupScreen() {
               {cloudMessage(loadError, t)}
             </p>
             <Button
-              variant="line"
+              variant="neutral"
               onClick={() => {
                 setLoadError(null);
                 setAttempt((count) => count + 1);
@@ -411,17 +411,17 @@ function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: Setup
                           href={address}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className={`inline-flex min-h-control items-center px-4 font-display ${step.state === "ready" ? "bg-accent text-on-accent" : "border border-rule"}`}
+                          className={buttonClass(step.state === "ready" ? "accent" : "neutral")}
                           data-testid="next-link-open"
                         >
                           {t("nextOpen")}
                         </a>
-                        <Button type="button" variant="line" onClick={copy} data-testid="next-link-copy">
+                        <Button type="button" variant="neutral" onClick={copy} data-testid="next-link-copy">
                           {t(copied ? "nextCopied" : "nextCopy")}
                         </Button>
                       </div>
                     ) : step.href ? (
-                      <Link href={step.href} className="mt-2 inline-flex min-h-control items-center gap-1 font-display text-accent-ink underline" data-testid={`next-${step.id}-go`}>
+                      <Link href={step.href} className={`${buttonClass("neutral")} mt-2`} data-testid={`next-${step.id}-go`}>
                         {t(step.title)}
                         <ChevronRight className="size-4 shrink-0" aria-hidden />
                       </Link>
@@ -450,10 +450,10 @@ function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: Setup
         </div>
       ) : null}
       <div className="flex flex-col-reverse gap-3 border-t border-rule pt-6 sm:flex-row sm:items-center sm:justify-between">
-        <Button type="button" variant="line" disabled={flow.busy} onClick={() => void flow.run(flow.back)} data-testid="setup-back">
+        <Button type="button" variant="neutral" disabled={flow.busy} onClick={() => void flow.run(flow.back)} data-testid="setup-back">
           {t("setupBack")}
         </Button>
-        <Button type="button" variant="accent" className="min-h-control px-4 sm:min-w-48" disabled={flow.busy} onClick={onFinish} data-testid="setup-finish">
+        <Button type="button" variant="accent" className="sm:min-w-48" disabled={flow.busy} onClick={onFinish} data-testid="setup-finish">
           {flow.busy ? t("setupFinishing") : t("setupDoneButton")}
         </Button>
       </div>

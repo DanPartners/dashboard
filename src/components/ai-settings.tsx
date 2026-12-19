@@ -24,7 +24,7 @@ import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
 import Link from "next/link";
 import { usePlan } from "./pro-feature";
-import { Button, Hint, Notice, SelectField, TextField } from "./ui";
+import { Button, buttonClass, Hint, Notice, SelectField, TextField } from "./ui";
 
 const PROVIDER_LABEL: Record<AiProviderId, CopyKey> = {
   openai: "aiProviderOpenAI",
@@ -186,7 +186,7 @@ export function AiSettings() {
         <p className="text-ink-soft">{t("aiProBody")}</p>
         <Link
           href={settingsRoute("account")}
-          className="inline-flex min-h-control items-center justify-center rounded-control bg-accent px-3.5 font-medium text-on-accent"
+          className={buttonClass("accent")}
           data-testid="ai-pro-link"
         >
           {t("aiProAction")}
@@ -254,14 +254,14 @@ export function AiSettings() {
           data-testid="ai-model"
         />
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="line" disabled={busy !== ""} onClick={() => void run("test")} data-testid="ai-test">
+          <Button type="button" variant="neutral" disabled={busy !== ""} onClick={() => void run("test")} data-testid="ai-test">
             {busy === "test" ? t("aiTesting") : t("aiTest")}
           </Button>
           <Button type="button" disabled={busy !== ""} onClick={() => void run("save")} data-testid="ai-save">
             {busy === "save" ? t("aiSaving") : t("aiSave")}
           </Button>
           {settings?.last4 ? (
-            <Button type="button" variant="ghost" disabled={busy !== ""} onClick={() => void run("remove")} data-testid="ai-remove">
+            <Button type="button" variant="danger" disabled={busy !== ""} onClick={() => void run("remove")} data-testid="ai-remove">
               {busy === "remove" ? t("aiRemoving") : t("aiRemove")}
             </Button>
           ) : null}
@@ -277,7 +277,7 @@ export function AiSettings() {
             <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-control border border-rule bg-paper-raised px-3 py-2" data-testid="ai-mcp-url">
               {url}
             </code>
-            <Button type="button" variant="ghost" onClick={() => void copy()} data-testid="ai-mcp-copy">
+            <Button type="button" variant="neutral" onClick={() => void copy()} data-testid="ai-mcp-copy">
               {copied ? t("domainCopied") : t("domainCopy")}
             </Button>
           </div>
@@ -312,7 +312,7 @@ export function AiSettings() {
                       {row.lastUsedAt ? t("aiMcpLastUsed").replace("{when}", formatStamp(new Date(row.lastUsedAt))) : t("aiMcpNever")}
                     </span>
                   </span>
-                  <Button type="button" variant="line" disabled={busy !== ""} onClick={() => void revoke(row.id)} data-testid="ai-mcp-revoke">
+                  <Button type="button" variant="danger" disabled={busy !== ""} onClick={() => void revoke(row.id)} data-testid="ai-mcp-revoke">
                     {t("aiMcpRevoke")}
                   </Button>
                 </li>

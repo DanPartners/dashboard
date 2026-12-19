@@ -150,7 +150,7 @@ export function KitchenSettings() {
         )}
         {locked ? null : (
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" variant="line" disabled={full} onClick={() => open(null)} data-testid="kitchen-station-add">
+            <Button type="button" variant="neutral" disabled={full} onClick={() => open(null)} data-testid="kitchen-station-add">
               {t("kitchenStationAdd")}
             </Button>
             {full ? <Hint>{t("kitchenStationsFull")}</Hint> : null}
@@ -222,7 +222,7 @@ function StationRow({ station, locked, onEdit }: { station: KitchenStation; lock
         </span>
       </span>
       {locked ? null : (
-        <Button type="button" variant="line" onClick={onEdit} data-testid="kitchen-station-edit">
+        <Button type="button" variant="neutral" onClick={onEdit} data-testid="kitchen-station-edit">
           {t("printerEdit")}
         </Button>
       )}
@@ -330,7 +330,7 @@ function StationEditor({
           {id ? (
             <Button
               type="button"
-              variant="ghost"
+              variant="danger"
               disabled={busy}
               onClick={() => {
                 if (!window.confirm(t("kitchenStationRemoveConfirm").replace("{name}", draft.name))) return;

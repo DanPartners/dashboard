@@ -7,6 +7,7 @@ import { CHECK_EVERY_MS, dismissPrintJob, getPrinting, needsSomeone, onPrinting,
 import { useShop } from "@/lib/shop-context";
 import type { Session } from "@/lib/types";
 import { printOrder } from "./print-ticket";
+import { buttonClass } from "./ui";
 import { useVisitor } from "./visitor-view";
 
 /** At most this many tickets given up are shown; the rest are counted. */
@@ -141,7 +142,7 @@ function StripButton({ disabled, onClick, testId, children }: { disabled: boolea
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="min-h-control cursor-pointer rounded-control border border-rule bg-paper px-3 type-tag transition-colors duration-150 hover:bg-tint-1 disabled:cursor-default disabled:opacity-60"
+      className={buttonClass("neutral", "sm")}
       data-testid={testId}
     >
       {children}

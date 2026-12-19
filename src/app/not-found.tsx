@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { DanMark } from "@/components/mark";
+import { buttonClass } from "@/components/button-style";
 
 export default function NotFound() {
   return (
@@ -7,7 +8,7 @@ export default function NotFound() {
       <DanMark size={56} title="Dan" />
       <h1 className="mt-4 type-page">Not on this slip</h1>
       <p className="mt-3 text-ink-soft">That page is not part of the counter.</p>
-      <Link href="/" className="mt-6 inline-flex min-h-control items-center font-display text-accent-ink">
+      <Link href="/" className={`${buttonClass("accent")} mt-6 self-start`}>
         Back to Dan
       </Link>
     </main>

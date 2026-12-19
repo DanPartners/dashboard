@@ -266,7 +266,7 @@ export function ActivityView() {
       )}
       {more ? (
         <div className="mt-4">
-          <Button type="button" variant="line" disabled={busy} onClick={() => void older()}>
+          <Button type="button" variant="neutral" disabled={busy} onClick={() => void older()}>
             {t("activityOlder")}
           </Button>
         </div>

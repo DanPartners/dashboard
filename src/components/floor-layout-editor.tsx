@@ -51,7 +51,7 @@ import { MAX_LABEL_CHARS, MAX_TABLE_CHARS, ROOM_LENGTH, ROOM_WIDTH, percentOf, p
 import { resized, snapDistance, snapMove, snapResize, type Handle, type Snapped } from "@/lib/floor-snap";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { useDock } from "@/lib/use-dock";
-import { Button } from "./ui";
+import { Button, buttonClass } from "./ui";
 
 /**
  * The layout editor (RK, 14 Dec 2026, DAN-155): the owner lays out each room
@@ -90,7 +90,7 @@ const SPACES: { axis: "across" | "down"; icon: LucideIcon; label: CopyKey }[] = 
   { axis: "across", icon: AlignHorizontalSpaceBetween, label: "floorLayoutAcross" },
   { axis: "down", icon: AlignVerticalSpaceBetween, label: "floorLayoutDown" },
 ];
-const TOOL = "inline-flex size-control cursor-pointer items-center justify-center rounded-small border border-rule text-ink hover:bg-tint-1 disabled:cursor-not-allowed disabled:opacity-40";
+const TOOL = buttonClass("neutral", "icon");
 
 function readSnap(): boolean {
   try {
@@ -466,15 +466,15 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
           </div>
         ) : null}
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="line" onClick={() => adding(addTable(draft.plan, room), "table")} data-testid="floor-layout-add-table">
+          <Button variant="neutral" onClick={() => adding(addTable(draft.plan, room), "table")} data-testid="floor-layout-add-table">
             <Plus aria-hidden className="size-4" />
             {t("floorLayoutAddTable")}
           </Button>
-          <Button variant="line" onClick={() => adding(addPiece(draft.plan, room), "piece")} data-testid="floor-layout-add-piece">
+          <Button variant="neutral" onClick={() => adding(addPiece(draft.plan, room), "piece")} data-testid="floor-layout-add-piece">
             <Plus aria-hidden className="size-4" />
             {t("floorLayoutAddPiece")}
           </Button>
-          <Button variant="ghost" disabled={draft.past.length === 0} onClick={stepBack} data-testid="floor-layout-undo">
+          <Button variant="neutral" disabled={draft.past.length === 0} onClick={stepBack} data-testid="floor-layout-undo">
             <Undo2 aria-hidden className="size-4" />
             {t("floorLayoutUndo")}
           </Button>
@@ -537,7 +537,7 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
                 </button>
               ))}
             </span>
-            <Button variant="ghost" onClick={() => removeAll(pickedRefs)} data-testid="floor-layout-delete-group">
+            <Button variant="danger" onClick={() => removeAll(pickedRefs)} data-testid="floor-layout-delete-group">
               <Trash2 aria-hidden className="size-4" />
               {t("floorLayoutDelete")}
             </Button>
@@ -710,7 +710,7 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
         <Button disabled={saving} onClick={() => void save()} data-testid="floor-layout-save">
           {saving ? t("floorLayoutSaving") : t("floorLayoutSave")}
         </Button>
-        <Button variant="ghost" disabled={saving} onClick={leave} data-testid="floor-layout-cancel">
+        <Button variant="neutral" disabled={saving} onClick={leave} data-testid="floor-layout-cancel">
           {t("cancel")}
         </Button>
       </div>
@@ -846,14 +846,15 @@ function ItemMenu({
         </div>
       ) : null}
       {!table ? (
-        <div className="mt-2 flex flex-wrap gap-1">
+        <div className="mt-2 flex flex-wrap gap-1.5">
           {PICKS.map((pick) => {
             const word = t(pick);
             return (
               <button
                 key={pick}
                 type="button"
-                className={`min-h-8 cursor-pointer rounded-small border px-2 text-sm ${item.label === word ? "border-accent bg-accent-soft text-accent-ink" : "border-rule text-ink hover:bg-tint-1"}`}
+                aria-pressed={item.label === word}
+                className={buttonClass(item.label === word ? "ink" : "neutral", "sm")}
                 onClick={() => {
                   setText(word);
                   onChange(setLabel(plan, item.ref.id, word));
@@ -883,12 +884,12 @@ function ItemMenu({
         </div>
       )}
       <div className="mt-3 flex gap-2">
-        <Button variant="line" className="flex-1" onClick={onCopy} data-testid="floor-layout-copy">
+        <Button variant="neutral" className="flex-1" onClick={onCopy} data-testid="floor-layout-copy">
           <Copy aria-hidden className="size-4" />
           {t("floorLayoutCopy")}
         </Button>
         {item.busy ? null : (
-          <Button variant="ghost" className="flex-1" onClick={onDelete} data-testid="floor-layout-delete">
+          <Button variant="danger" className="flex-1" onClick={onDelete} data-testid="floor-layout-delete">
             <Trash2 aria-hidden className="size-4" />
             {t("floorLayoutDelete")}
           </Button>
