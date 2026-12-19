@@ -11,7 +11,7 @@ import { draftsToDefaultAllergensOff, itemsCarryAllergens, shopTypeSwitchNeedsCo
 import { useShop } from "@/lib/shop-context";
 import Link from "next/link";
 import { settingsRoute } from "@/lib/settings";
-import { Button, Dialog, Switch, TextField } from "./ui";
+import { Button, buttonClass, Dialog, Switch, TextField } from "./ui";
 import { OpenSwitch } from "./open-switch";
 import { usePaymentsStatus } from "./payments-view";
 import { WayPaymentsFields } from "./way-payments";
@@ -124,7 +124,7 @@ function KindOfShop() {
           >
             {t("shopTypeChangeConfirm")}
           </Button>
-          <Button variant="line" data-testid="shop-type-change-cancel" onClick={() => setPending(null)}>
+          <Button variant="neutral" data-testid="shop-type-change-cancel" onClick={() => setPending(null)}>
             {t("cancel")}
           </Button>
         </div>
@@ -461,7 +461,7 @@ export function OrderingView() {
         />
         {/* Card is ticked somewhere but Stripe is not connected: the way to connect it. */}
         {stripeMissing && normalised(settings).stripe ? (
-          <Link href={`${settingsRoute("integrations")}/stripe`} className="mt-2 inline-flex min-h-control items-center gap-1 text-sm text-accent-ink underline" data-testid="connect-stripe">
+          <Link href={`${settingsRoute("integrations")}/stripe`} className={`${buttonClass("neutral")} mt-2`} data-testid="connect-stripe">
             {t("orderingConnectStripe")}
             <ChevronRight className="size-4 shrink-0" aria-hidden />
           </Link>
@@ -483,7 +483,7 @@ export function OrderingView() {
           {message.text}
         </p>
       ) : null}
-      <Button variant="accent" className="mt-6 min-h-control px-4" disabled={busy} onClick={save}>
+      <Button variant="accent" className="mt-6" disabled={busy} onClick={save}>
         {t("orderingSave")}
       </Button>
       {/* Dan Pro (DAN-109): customers ordering ahead, for a time they choose. Coming soon. */}

@@ -75,16 +75,16 @@ export function OwnDomains({ addresses, cloudUrl, cloudToken, onChange }: { addr
       <div className="w-full space-y-2" data-testid="own-domain-remove-ask">
         <p className="type-hint">{t(live ? "domainRemoveLive" : "domainRemoveWaiting")}</p>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="ghost" onClick={() => setRemoving(null)}>
+          <Button type="button" variant="neutral" onClick={() => setRemoving(null)}>
             {t("cancel")}
           </Button>
-          <Button type="button" disabled={busy !== null} onClick={() => void remove(domain)} data-testid="own-domain-remove-confirm">
+          <Button type="button" variant="danger" disabled={busy !== null} onClick={() => void remove(domain)} data-testid="own-domain-remove-confirm">
             {t("domainRemoveConfirm")}
           </Button>
         </div>
       </div>
     ) : (
-      <Button type="button" variant="line" disabled={busy !== null} onClick={() => setRemoving(domain)} data-testid="own-domain-remove">
+      <Button type="button" variant="neutral" disabled={busy !== null} onClick={() => setRemoving(domain)} data-testid="own-domain-remove">
         {t("domainRemove")}
       </Button>
     );
@@ -241,7 +241,7 @@ function RecordTable({ request, copied, onCopy }: { request: DomainRequest; copi
               {row.value}
             </dd>
             {row.label === "domainRecordType" ? null : (
-              <Button type="button" variant="ghost" className="shrink-0" onClick={() => onCopy(row.value)} aria-label={`${t("domainCopy")} ${row.value}`}>
+              <Button type="button" variant="neutral" className="shrink-0" onClick={() => onCopy(row.value)} aria-label={`${t("domainCopy")} ${row.value}`}>
                 {copied === row.value ? t("domainCopied") : t("domainCopy")}
               </Button>
             )}

@@ -162,7 +162,7 @@ export function TimedMenusDialog({
               </Button>
             )}
             {!locked && full ? <Hint>{t("timedFull")}</Hint> : null}
-            <Button type="button" variant="ghost" className="ml-auto" onClick={onClose} data-testid="timed-menus-done">
+            <Button type="button" variant="neutral" className="ml-auto" onClick={onClose} data-testid="timed-menus-done">
               {t("menuCategoriesDone")}
             </Button>
           </div>
@@ -224,7 +224,7 @@ function MenuEditor({
       }}
     >
       <div>
-        <Button type="button" variant="ghost" className="-ml-3" onClick={onBack} disabled={busy} data-testid="timed-menu-back">
+        <Button type="button" variant="neutral" onClick={onBack} disabled={busy} data-testid="timed-menu-back">
           <ArrowLeft aria-hidden className="size-4" />
           {t("timedTitle")}
         </Button>
@@ -234,7 +234,7 @@ function MenuEditor({
           <p className={FIELD_LABEL}>{t("timedPresets")}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {presets.map((preset) => (
-              <Button key={preset.nameEn} type="button" variant="line" onClick={() => change(fromPreset(preset, draft))} data-testid="timed-menu-preset" data-preset={preset.nameEn}>
+              <Button key={preset.nameEn} type="button" variant="neutral" onClick={() => change(fromPreset(preset, draft))} data-testid="timed-menu-preset" data-preset={preset.nameEn}>
                 {preset.nameEn}
                 <span className="font-zh text-sm text-ink-soft">{preset.nameZh}</span>
               </Button>
@@ -272,13 +272,13 @@ function MenuEditor({
                     {periods.length === 0 ? <span className="block type-hint text-ink-soft">{t("timedDayOff")}</span> : null}
                   </span>
                   {periods.length > 0 ? (
-                    <Button type="button" variant="ghost" disabled={busy} onClick={() => change({ hours: copyToEveryDay(draft.hours, weekday) })} data-testid="timed-copy-day">
+                    <Button type="button" variant="neutral" disabled={busy} onClick={() => change({ hours: copyToEveryDay(draft.hours, weekday) })} data-testid="timed-copy-day">
                       {t("timedCopyDay")}
                     </Button>
                   ) : null}
                   <Button
                     type="button"
-                    variant="line"
+                    variant="neutral"
                     disabled={busy || periods.length >= MAX_MENU_PERIODS}
                     onClick={() => change({ hours: [...draft.hours, newMenuPeriod(draft.hours, weekday)] })}
                     data-testid="timed-hours-add"
@@ -311,7 +311,7 @@ function MenuEditor({
                         </div>
                         <Button
                           type="button"
-                          variant="ghost"
+                          variant="neutral"
                           disabled={busy}
                           aria-label={`${t("bookingsRemove")}: ${t(name)} ${period.from}`}
                           onClick={() => change({ hours: draft.hours.filter((_, other) => other !== at) })}
@@ -362,7 +362,7 @@ function MenuEditor({
         </p>
       ) : null}
       <div className="flex gap-2">
-        <Button type="button" variant="ghost" className="flex-1" disabled={busy} onClick={onBack}>
+        <Button type="button" variant="neutral" className="flex-1" disabled={busy} onClick={onBack}>
           {t("cancel")}
         </Button>
         <Button type="submit" variant="accent" className="flex-1" disabled={busy} data-testid="timed-menu-save">
@@ -376,16 +376,16 @@ function MenuEditor({
             <div className="space-y-2">
               <Hint>{t("timedRemoveNote")}</Hint>
               <div className="flex gap-2">
-                <Button type="button" variant="ghost" className="flex-1" disabled={busy} onClick={() => setRemoving(false)}>
+                <Button type="button" variant="neutral" className="flex-1" disabled={busy} onClick={() => setRemoving(false)}>
                   {t("cancel")}
                 </Button>
-                <Button type="button" className="flex-1" disabled={busy} onClick={() => run(() => removeTimedMenu(cloud, draft.id ?? ""), true)} data-testid="timed-menu-remove-confirm">
+                <Button type="button" variant="danger" className="flex-1" disabled={busy} onClick={() => run(() => removeTimedMenu(cloud, draft.id ?? ""), true)} data-testid="timed-menu-remove-confirm">
                   {t("menuRemoveConfirm")}
                 </Button>
               </div>
             </div>
           ) : (
-            <Button type="button" variant="line" className="w-full" disabled={busy} onClick={() => setRemoving(true)} data-testid="timed-menu-remove">
+            <Button type="button" variant="neutral" className="w-full" disabled={busy} onClick={() => setRemoving(true)} data-testid="timed-menu-remove">
               {t("timedRemove")}
             </Button>
           )}

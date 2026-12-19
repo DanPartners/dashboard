@@ -171,7 +171,7 @@ function Card({
         <Button variant="accent" disabled={busy || full} onClick={onStamp}>
           {t("loyaltyAdd")}
         </Button>
-        <Button variant="line" disabled={busy || !full} onClick={onRedeem}>
+        <Button variant="neutral" disabled={busy || !full} onClick={onRedeem}>
           {t("loyaltyRedeem")}
         </Button>
       </div>

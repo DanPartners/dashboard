@@ -16,7 +16,7 @@ import { AddonsSection, CategoryExtras, ItemExtras } from "./addons-section";
 import { ConstraintPicker } from "./constraint-picker";
 import { DishPhoto } from "./dish-photo";
 import { fromOptionRows, OptionsEditor, toOptionRows, type GroupRow } from "./options-editor";
-import { Button, Dialog, IconButton, PageTitle, Pill, Segment, Segmented, Toggle } from "./ui";
+import { Button, buttonClass, Dialog, IconButton, PageTitle, Pill, Segment, Segmented, Toggle } from "./ui";
 import { ImportedDraftReview } from "./imported-drafts";
 import { MenuImportDialog } from "./menu-import-dialog";
 import { MenuLanguagesDialog } from "./menu-languages-dialog";
@@ -98,18 +98,18 @@ export function MenuBoard() {
               {t("menuAddDish")}
             </Button>
           ) : null}
-          <Button type="button" variant="line" onClick={() => setArranging(true)}>
+          <Button type="button" variant="neutral" onClick={() => setArranging(true)}>
             {categories.length > 0 ? t("menuEditCategories") : t("menuAddCategory")}
           </Button>
           {timedOffered ? (
-            <Button type="button" variant="line" onClick={() => setTiming(true)} data-testid="timed-menus-open">
+            <Button type="button" variant="neutral" onClick={() => setTiming(true)} data-testid="timed-menus-open">
               {timed.state !== "open" ? <LockIcon /> : null}
               {t("timedTitle")}
             </Button>
           ) : null}
           <Button
             type="button"
-            variant="line"
+            variant="neutral"
             onClick={() => {
               setImportNote(null);
               setImporting(true);
@@ -118,7 +118,7 @@ export function MenuBoard() {
           >
             {t("importButton")}
           </Button>
-          <Button type="button" variant="line" onClick={() => openLanguages(null)} data-testid="menu-languages-open">
+          <Button type="button" variant="neutral" onClick={() => openLanguages(null)} data-testid="menu-languages-open">
             {languagesLocked ? <LockIcon /> : null}
             {t("langButton")}
           </Button>
@@ -157,7 +157,7 @@ export function MenuBoard() {
           <span>{t("langItemMissing").replace("{languages}", missing.map((code) => t(LANGUAGE_NAME[code])).join(t("langListJoin")))}</span>
           <Button
             type="button"
-            variant="line"
+            variant="neutral"
             onClick={() => openLanguages(missing.length === 1 ? { language: missing[0], filter: "missing" } : null)}
             data-testid="menu-languages-missing-open"
           >
@@ -250,8 +250,9 @@ export function MenuBoard() {
                   {visitor ? null : (
                     <Button
                       type="button"
-                      variant="line"
-                      className="mt-1 min-w-24 text-sm"
+                      variant="neutral"
+                      size="sm"
+                      className="mt-1 min-w-24"
                       data-testid="publish-toggle"
                       aria-label={`${item.draft ? t("menuPublish") : t("menuUnpublish")} ${item.number} ${item.nameEn}`}
                       onClick={() => {
@@ -270,7 +271,7 @@ export function MenuBoard() {
                     disabled={visitor}
                     aria-checked={!item.soldOut}
                     aria-label={`${item.number} ${item.nameEn}`}
-                    className={`mt-1 min-h-control min-w-16 cursor-pointer border px-2 font-display text-sm disabled:cursor-default ${item.soldOut ? "border-accent-ink text-accent-ink" : "border-rule"}`}
+                    className={`${buttonClass(item.soldOut ? "accent" : "neutral", "sm")} mt-1 min-w-16`}
                     onClick={() => {
                       say(null);
                       void shop.updateItem(item.id, { soldOut: !item.soldOut }).catch((error: unknown) => {
@@ -580,7 +581,7 @@ function DishForm({
           </p>
         ) : null}
         <div className="flex gap-2">
-          <Button type="button" variant="ghost" className="flex-1" onClick={onClose}>
+          <Button type="button" variant="neutral" className="flex-1" onClick={onClose}>
             {t("cancel")}
           </Button>
           <Button type="submit" variant="accent" className="flex-1" disabled={busy}>
@@ -592,15 +593,15 @@ function DishForm({
             {/* Two taps: removing an item cannot be undone. */}
             {removing ? (
               <div className="flex gap-2">
-                <Button type="button" variant="ghost" className="flex-1" onClick={() => setRemoving(false)}>
+                <Button type="button" variant="neutral" className="flex-1" onClick={() => setRemoving(false)}>
                   {t("cancel")}
                 </Button>
-                <Button type="button" className="flex-1" disabled={busy} onClick={() => void remove()} data-testid="dish-remove-confirm">
+                <Button type="button" variant="danger" className="flex-1" disabled={busy} onClick={() => void remove()} data-testid="dish-remove-confirm">
                   {t("menuRemoveConfirm")}
                 </Button>
               </div>
             ) : (
-              <Button type="button" variant="line" className="w-full" disabled={busy} onClick={() => setRemoving(true)} data-testid="dish-remove">
+              <Button type="button" variant="neutral" className="w-full" disabled={busy} onClick={() => setRemoving(true)} data-testid="dish-remove">
                 {t("menuRemove")}
               </Button>
             )}
@@ -695,7 +696,7 @@ function CategoriesDialog({ onClose }: { onClose: () => void }) {
           </p>
         ) : null}
         <div className="flex gap-2">
-          <Button type="button" variant="ghost" className="flex-1" onClick={onClose}>
+          <Button type="button" variant="neutral" className="flex-1" onClick={onClose}>
             {t("menuCategoriesDone")}
           </Button>
           <Button type="submit" variant="accent" className="flex-1" disabled={busy}>
@@ -749,7 +750,7 @@ function CategoryRow({
           <ArrowDown className="size-5" aria-hidden />
         </IconButton>
         {/* Only an empty category can go; its items are moved or removed first. */}
-        <Button type="button" variant="line" disabled={busy || dishes > 0} onClick={onRemove} title={dishes > 0 ? t("menuCategoryNotEmpty") : undefined}>
+        <Button type="button" variant="neutral" disabled={busy || dishes > 0} onClick={onRemove} title={dishes > 0 ? t("menuCategoryNotEmpty") : undefined}>
           {t("menuCategoryRemove")}
         </Button>
         <span className="type-hint text-ink-soft">{dishes}</span>
@@ -817,11 +818,11 @@ function PhotoPicker({ itemId }: { itemId: string }) {
             }}
           />
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="line" disabled={Boolean(why) || state.busy} onClick={() => input.current?.click()}>
+            <Button type="button" variant="neutral" disabled={Boolean(why) || state.busy} onClick={() => input.current?.click()}>
               {item?.photo ? t("menuPhotoReplace") : t("menuPhotoAdd")}
             </Button>
             {item?.photo ? (
-              <Button type="button" variant="ghost" disabled={state.busy} onClick={() => run(() => shop.removeItemPhoto(itemId), t("menuPhotoRemoved"))}>
+              <Button type="button" variant="danger" disabled={state.busy} onClick={() => run(() => shop.removeItemPhoto(itemId), t("menuPhotoRemoved"))}>
                 {t("menuPhotoRemove")}
               </Button>
             ) : null}

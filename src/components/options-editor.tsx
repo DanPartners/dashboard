@@ -136,7 +136,7 @@ export function OptionsEditor({ rows, onChange, groups }: { rows: GroupRow[]; on
                 </details>
                 <Button
                   type="button"
-                  variant="line"
+                  variant="neutral"
                   aria-label={`${t("optionsRemoveChoice")}: ${choice.nameEn || choice.nameZh}`}
                   onClick={() => setGroup(at, { choices: group.choices.filter((_, index) => index !== choiceAt) })}
                 >
@@ -148,14 +148,14 @@ export function OptionsEditor({ rows, onChange, groups }: { rows: GroupRow[]; on
           <div className="mt-3 flex flex-wrap gap-2">
             <Button
               type="button"
-              variant="line"
+              variant="neutral"
               disabled={group.choices.length >= MAX_OPTION_CHOICES}
               onClick={() => setGroup(at, { choices: [...group.choices, { id: null, nameEn: "", nameZh: "", price: "", constraints: [] }] })}
               data-testid="option-add-choice"
             >
               {t("optionsAddChoice")}
             </Button>
-            <Button type="button" variant="line" onClick={() => onChange(rows.filter((_, index) => index !== at))} data-testid="option-remove-group">
+            <Button type="button" variant="neutral" onClick={() => onChange(rows.filter((_, index) => index !== at))} data-testid="option-remove-group">
               {t("optionsRemoveGroup")}
             </Button>
           </div>
@@ -163,7 +163,7 @@ export function OptionsEditor({ rows, onChange, groups }: { rows: GroupRow[]; on
       ))}
       <Button
         type="button"
-        variant="line"
+        variant="neutral"
         className="mt-3"
         disabled={rows.length >= MAX_OPTION_GROUPS}
         onClick={() => onChange([...rows, { id: null, nameEn: "", nameZh: "", kind: "one", choices: [{ id: null, nameEn: "", nameZh: "", price: "", constraints: [] }] }])}

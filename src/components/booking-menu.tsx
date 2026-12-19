@@ -79,7 +79,7 @@ export function BookingMenu({ booking, tables, plan, onDone }: { booking: Bookin
   }
 
   const back = (
-    <Button type="button" variant="ghost" disabled={busy} onClick={() => setView("main")} data-testid="booking-menu-back">
+    <Button type="button" variant="neutral" disabled={busy} onClick={() => setView("main")} data-testid="booking-menu-back">
       {t("bookingsBack")}
     </Button>
   );
@@ -113,26 +113,26 @@ export function BookingMenu({ booking, tables, plan, onDone }: { booking: Bookin
                 </Button>
               ) : null}
               {holds ? (
-                <Button type="button" variant="line" disabled={busy} onClick={() => setView("move")} data-testid="booking-move">
+                <Button type="button" variant="neutral" disabled={busy} onClick={() => setView("move")} data-testid="booking-move">
                   {t("bookingsMove")}
                 </Button>
               ) : null}
               {booked && pro ? (
-                <Button type="button" variant="line" disabled={busy} onClick={() => setView("change")} data-testid="booking-change">
+                <Button type="button" variant="neutral" disabled={busy} onClick={() => setView("change")} data-testid="booking-change">
                   {t("bookingsChange")}
                 </Button>
               ) : null}
               {booked && started ? (
-                <Button type="button" variant="line" disabled={busy} onClick={() => void run(() => noShowBooking(cloud, booking.id))} data-testid="booking-no-show">
+                <Button type="button" variant="neutral" disabled={busy} onClick={() => void run(() => noShowBooking(cloud, booking.id))} data-testid="booking-no-show">
                   {t("bookingsNoShow")}
                 </Button>
               ) : null}
               {holds ? (
-                <Button type="button" variant="ghost" disabled={busy} onClick={() => setView("cancel")} data-testid="booking-cancel">
+                <Button type="button" variant="neutral" disabled={busy} onClick={() => setView("cancel")} data-testid="booking-cancel">
                   {t("bookingsCancel")}
                 </Button>
               ) : null}
-              <Button type="button" variant="ghost" disabled={busy} onClick={() => setView("details")} data-testid="booking-details">
+              <Button type="button" variant="neutral" disabled={busy} onClick={() => setView("details")} data-testid="booking-details">
                 {t("bookingsDetails")}
               </Button>
             </div>

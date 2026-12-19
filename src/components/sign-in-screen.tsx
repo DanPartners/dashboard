@@ -10,7 +10,7 @@ import { afterSignInRoute } from "@/lib/setup";
 import { useSessionRedirect, useShop } from "@/lib/shop-context";
 import { useSteps } from "@/lib/steps";
 import { SignedOutPage } from "./brand-header";
-import { Button, Kicker, LinkButton, Splash, TextField } from "./ui";
+import { Button, buttonClass, Kicker, Splash, TextField } from "./ui";
 
 /**
  * The first page: the owner signs in to their shop in the Dan cloud, with
@@ -78,10 +78,10 @@ export function SignInScreen() {
     return (
       <SignedOutPage>
         <p className="mt-6">
-          <LinkButton onClick={() => show("signin")} data-testid="demos-back">
+          <Button type="button" variant="neutral" onClick={() => show("signin")} data-testid="demos-back">
             <ArrowLeft className="size-4 shrink-0" aria-hidden />
             {t("backToSignIn")}
-          </LinkButton>
+          </Button>
         </p>
         <DemoPicker
           onOpen={async (address) => {
@@ -98,10 +98,10 @@ export function SignInScreen() {
     return (
       <SignedOutPage>
         <p className="mt-6">
-          <LinkButton onClick={() => show("signin")} data-testid="waitlist-back">
+          <Button type="button" variant="neutral" onClick={() => show("signin")} data-testid="waitlist-back">
             <ArrowLeft className="size-4 shrink-0" aria-hidden />
             {t("backToSignIn")}
-          </LinkButton>
+          </Button>
         </p>
         <Waitlist />
       </SignedOutPage>
@@ -292,7 +292,7 @@ function DemoPicker({ onOpen }: { onOpen: (address: string) => Promise<void> }) 
                     href={demo.orderingAddress}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-control shrink-0 items-center gap-1 px-2 type-hint text-ink-soft underline underline-offset-4 hover:text-ink"
+                    className={`${buttonClass("neutral", "sm")} shrink-0`}
                     data-testid="demo-ordering-link"
                   >
                     {t("demosOrderLink")}
@@ -349,7 +349,7 @@ function Waitlist() {
               required
             />
           </div>
-          <Button type="submit" variant="line" className="mt-4 w-full" disabled={state.busy}>
+          <Button type="submit" variant="neutral" className="mt-4 w-full" disabled={state.busy}>
             {state.busy ? t("waitlistSubmitting") : t("waitlistSubmit")}
           </Button>
         </>

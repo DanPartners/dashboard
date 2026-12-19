@@ -10,7 +10,7 @@ import { acceptTerms, connectPayments, dealSentences, getPayments, sameDeal, typ
 import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
 import { TermsBox } from "./terms-gate";
-import { Button } from "./ui";
+import { Button, buttonClass } from "./ui";
 import { PlanSection } from "./pro-feature";
 import { isVisitor } from "@/lib/visitor";
 
@@ -200,9 +200,9 @@ export function StripeIntegration() {
         ) : null}
         <p className="max-w-form">{t("stripeBankLine")}</p>
         {/* The owner's own Stripe account: Dan has no say in it and no way into it. */}
-        <a href="https://dashboard.stripe.com/" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-control items-center font-display text-accent-ink underline" data-testid="stripe-dashboard">
+        <a href="https://dashboard.stripe.com/" target="_blank" rel="noopener noreferrer" className={`${buttonClass("neutral")} self-start`} data-testid="stripe-dashboard">
           {t("stripeOpen")}
-          <ArrowUpRight className="ml-1 size-4" aria-hidden />
+          <ArrowUpRight className="size-4" aria-hidden />
         </a>
       </>
     );
@@ -373,7 +373,7 @@ export function DealSection({
             <input type="checkbox" className="mt-1 size-5" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} data-testid="deal-agree" />
             <span>{t("dealAgree")}</span>
           </label>
-          <Button variant="accent" className="min-h-control px-4" disabled={busy} onClick={accept} data-testid="deal-accept-button">
+          <Button variant="accent" className="px-4" disabled={busy} onClick={accept} data-testid="deal-accept-button">
             {t("dealAccept")}
           </Button>
           {message ? (

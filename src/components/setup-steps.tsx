@@ -14,6 +14,7 @@ import { BankFields, DeliveryFields, ORDER_ROWS, type Flag } from "./ordering-vi
 import { DealSection, StripeConnect, usePaymentsStatus } from "./payments-view";
 import { ChoiceRow, StepFrame, type SetupFlow } from "./setup-frame";
 import { WayPaymentsFields } from "./way-payments";
+import { buttonClass } from "./ui";
 
 /**
  * Step 3: how customers get their order (collection, table service and
@@ -173,7 +174,7 @@ export function ItemsStep({ flow }: { flow: SetupFlow }) {
         </div>
       )}
       <p>
-        <Link href="/shop/menu" className="inline-flex min-h-control items-center gap-1 font-display text-lg text-accent-ink underline" data-testid="setup-edit-menu">
+        <Link href="/shop/menu" className={buttonClass("neutral")} data-testid="setup-edit-menu">
           {t("setupItemsEdit")}
           <ChevronRight className="size-4 shrink-0" aria-hidden />
         </Link>

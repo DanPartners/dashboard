@@ -115,7 +115,7 @@ export function PromoCodesSection() {
       )}
       {locked ? null : (
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button type="button" variant="line" disabled={busy || codes === null} onClick={() => setEditing(toForm(null, shopWays))} data-testid="promo-add">
+          <Button type="button" variant="neutral" disabled={busy || codes === null} onClick={() => setEditing(toForm(null, shopWays))} data-testid="promo-add">
             {t("promoAdd")}
           </Button>
           {message ? (
@@ -184,15 +184,15 @@ function PromoRow({
       </p>
       {actions ? (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <Button type="button" variant="line" disabled={busy} aria-label={`${t("promoChange")}: ${code.code}`} onClick={onChange} data-testid="promo-change">
+          <Button type="button" variant="neutral" disabled={busy} aria-label={`${t("promoChange")}: ${code.code}`} onClick={onChange} data-testid="promo-change">
             {t("promoChange")}
           </Button>
-          <Button type="button" variant="line" disabled={busy} aria-label={`${code.paused ? t("promoResume") : t("promoPause")}: ${code.code}`} onClick={onPause} data-testid="promo-pause">
+          <Button type="button" variant="neutral" disabled={busy} aria-label={`${code.paused ? t("promoResume") : t("promoPause")}: ${code.code}`} onClick={onPause} data-testid="promo-pause">
             {code.paused ? t("promoResume") : t("promoPause")}
           </Button>
           {/* The orders that used it are the owner's to see. */}
           {visitor ? null : (
-            <Button type="button" variant="ghost" disabled={busy} aria-label={`${t("promoOrders")}: ${code.code}`} onClick={onOrders} data-testid="promo-orders">
+            <Button type="button" variant="neutral" disabled={busy} aria-label={`${t("promoOrders")}: ${code.code}`} onClick={onOrders} data-testid="promo-orders">
               {t("promoOrders")}
             </Button>
           )}
@@ -322,7 +322,7 @@ function PromoCodeForm({
           <Button type="submit" variant="accent" disabled={busy} data-testid="promo-save">
             {t("promoSave")}
           </Button>
-          <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
+          <Button type="button" variant="neutral" disabled={busy} onClick={onClose}>
             {t("cancel")}
           </Button>
           {/* What it takes off, as the list will say it, so a slip of the keys is seen before it is saved. */}
@@ -397,7 +397,7 @@ function PromoCodeOrders({ code, load, onClose }: { code: PromoCode; load: () =>
           </ul>
         )}
         <div className="mt-4">
-          <Button type="button" variant="line" onClick={onClose}>
+          <Button type="button" variant="neutral" onClick={onClose}>
             {t("commonClose")}
           </Button>
         </div>

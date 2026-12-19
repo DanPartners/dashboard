@@ -9,7 +9,7 @@ import { billTotals, onPrintingChange, printedOrder, printingBill, printingOrder
 import { useShop } from "@/lib/shop-context";
 import { writePersisted } from "@/lib/storage";
 import type { Order } from "@/lib/types";
-import { IconButton } from "./ui";
+import { buttonClass, IconButton } from "./ui";
 
 /** Takes the last ticket out of the page, if one is still there. */
 let clearTicket: (() => void) | null = null;
@@ -270,7 +270,7 @@ export function PrintButton({ order, className = "" }: { order: Order; className
   return (
     <button
       type="button"
-      className={`inline-flex min-h-control cursor-pointer items-center px-2 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline ${className}`}
+      className={`${buttonClass("neutral", "sm")} ${className}`}
       onClick={() => printOrder(order)}
       data-testid="docket-print"
     >

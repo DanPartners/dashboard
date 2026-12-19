@@ -155,7 +155,7 @@ export function PrintersSettings() {
           ))}
         </ul>
       )}
-      <Button type="button" variant="line" onClick={() => open(null)} data-testid="printer-add">
+      <Button type="button" variant="neutral" onClick={() => open(null)} data-testid="printer-add">
         {t("printersAdd")}
       </Button>
       {editing ? (
@@ -217,10 +217,10 @@ function PrinterRow({ printer, status, tested, onEdit, onTest }: { printer: Prin
           </span>
         ) : null}
       </span>
-      <Button type="button" variant="ghost" onClick={onTest} data-testid="printer-test">
+      <Button type="button" variant="neutral" onClick={onTest} data-testid="printer-test">
         {t("printerTest")}
       </Button>
-      <Button type="button" variant="line" onClick={onEdit} data-testid="printer-edit">
+      <Button type="button" variant="neutral" onClick={onEdit} data-testid="printer-edit">
         {t("printerEdit")}
       </Button>
     </li>
@@ -403,7 +403,7 @@ function PrinterEditor({
           {id ? (
             <Button
               type="button"
-              variant="ghost"
+              variant="danger"
               disabled={busy}
               onClick={() => {
                 if (!window.confirm(t("printerRemoveConfirm").replace("{name}", draft.name))) return;
@@ -429,12 +429,12 @@ function PrinterEditor({
           </code>
           <Hint>{t("printerLinkHint")}</Hint>
           <div className="flex flex-wrap gap-3">
-            <Button type="button" variant="line" disabled={busy} onClick={() => void copy()} data-testid="printer-copy">
+            <Button type="button" variant="neutral" disabled={busy} onClick={() => void copy()} data-testid="printer-copy">
               {t("printerCopy")}
             </Button>
             <Button
               type="button"
-              variant="ghost"
+              variant="neutral"
               disabled={busy}
               onClick={() => {
                 if (!window.confirm(t("printerNewLinkConfirm"))) return;

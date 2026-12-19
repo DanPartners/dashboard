@@ -36,7 +36,7 @@ import { NoShopYet } from "./no-shop-yet";
 import { useBookingsUnseen } from "./bookings-unseen";
 import { NavCount, PhoneMenu, ProTag } from "./phone-menu";
 import { LanguageToggle } from "./language-toggle";
-import { Button, Splash } from "./ui";
+import { Button, buttonClass, Splash } from "./ui";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
 
 /** The page's picture in the phone's menu (RK, 12 Dec 2026, DAN-152). */
@@ -61,7 +61,7 @@ const NOT_FOR_VISITORS = [CREATE_ORDER_ROUTE, "/shop/till", "/shop/loyalty", KIT
 
 /**
  * The shop's ordering site, a press away (RK, 17 Dec 2026): what its customers
- * see, in a new tab. Drawn as a line button, the whole width of the block.
+ * see, in a new tab. A neutral button, the whole width of the block.
  */
 function OrderingSiteLink({ href, label, testId }: { href: string; label: string; testId: string }) {
   return (
@@ -69,7 +69,7 @@ function OrderingSiteLink({ href, label, testId }: { href: string; label: string
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="mt-3 inline-flex min-h-control w-full items-center justify-center gap-1.5 rounded-control border border-rule bg-paper-raised px-2 text-center text-sm leading-none font-medium whitespace-nowrap text-ink transition-[background-color,transform] duration-150 hover:bg-paper-raised-tint active:scale-[0.97] active:bg-tint-2"
+      className={`${buttonClass("neutral", "sm")} mt-3 w-full gap-1.5 whitespace-nowrap`}
       data-testid={testId}
     >
       {label}
@@ -164,7 +164,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
             <div className="w-36">
               <LanguageToggle />
             </div>
-            <Button variant="line" onClick={() => shop.logout()} data-testid="sign-out">
+            <Button variant="neutral" onClick={() => shop.logout()} data-testid="sign-out">
               {t("signOut")}
             </Button>
           </div>

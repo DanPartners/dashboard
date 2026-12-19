@@ -83,7 +83,7 @@ export function TermsGateScreen({
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <div className="w-36">{languageToggle}</div>
-          <Button variant="line" onClick={onSignOut} data-testid="sign-out">
+          <Button variant="neutral" onClick={onSignOut} data-testid="sign-out">
             {t("signOut")}
           </Button>
         </div>
@@ -110,7 +110,7 @@ export function TermsGateScreen({
               {message}
             </p>
           ) : null}
-          <Button type="submit" variant="accent" className="min-h-control px-4" disabled={busy} data-testid="terms-accept">
+          <Button type="submit" variant="accent" className="px-4" disabled={busy} data-testid="terms-accept">
             {busy ? t("termsAccepting") : t("termsAccept")}
           </Button>
         </form>
