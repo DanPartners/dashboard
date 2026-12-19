@@ -137,12 +137,12 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
           <Button type="button" disabled={busy !== ""} onClick={() => void undo()} data-testid="import-undo-yes">
             {busy === "undo" ? t("importUndoing") : t("importUndoYes")}
           </Button>
-          <Button type="button" variant="ghost" disabled={busy !== ""} onClick={() => setAsking(false)}>
+          <Button type="button" variant="neutral" disabled={busy !== ""} onClick={() => setAsking(false)}>
             {t("importUndoKeep")}
           </Button>
         </div>
       ) : (
-        <Button type="button" variant="line" className="mt-3" disabled={busy !== ""} onClick={() => setAsking(true)} data-testid="import-undo-open">
+        <Button type="button" variant="neutral" className="mt-3" disabled={busy !== ""} onClick={() => setAsking(true)} data-testid="import-undo-open">
           {t("importUndo")}
         </Button>
       )}
@@ -395,7 +395,7 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
           <Button type="button" disabled={busy !== ""} onClick={() => void publish()} data-testid="imported-draft-publish">
             {busy === "publish" ? t("aiImportPublishing") : t("aiImportPublish")}
           </Button>
-          <Button type="button" variant="ghost" disabled={busy !== ""} onClick={() => void discard()} data-testid="imported-draft-discard">
+          <Button type="button" variant="danger" disabled={busy !== ""} onClick={() => void discard()} data-testid="imported-draft-discard">
             {busy === "discard" ? t("aiImportDiscarding") : t("aiImportDiscard")}
           </Button>
         </div>

@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef } from "react";
+import { buttonClass, type ButtonSize, type ButtonTone } from "./button-style";
 import { DanMark } from "./mark";
+
+export { buttonClass, type ButtonSize, type ButtonTone };
 
 export function Splash() {
   return (
@@ -66,23 +69,16 @@ export function Notice({
 }
 
 /**
- * A chip: a filter or a section to show, one of a row (DAN-113). Off, it is a
- * quiet action on the surface; chosen, its fill eases in to a tint, with the
- * words in strong ink. For a choice of a few side by side, use Segmented.
+ * A chip: a filter or a section to show, one of a row (DAN-113). A button
+ * like any other: neutral off, ink when chosen. For a choice of a few side
+ * by side, use Segmented.
  */
 export function Toggle({
   pressed,
   className = "",
   ...props
 }: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "type"> & { pressed: boolean }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      {...props}
-      className={`min-h-control cursor-pointer rounded-control border px-3 font-medium transition-colors duration-150 active:bg-tint-4 ${pressed ? "border-transparent bg-tint-4 text-ink" : "border-rule bg-paper-raised text-ink-soft hover:bg-paper-raised-tint hover:text-ink"} ${className}`}
-    />
-  );
+  return <button type="button" aria-pressed={pressed} {...props} className={`${buttonClass(pressed ? "ink" : "neutral")} ${className}`} />;
 }
 
 /**
@@ -197,39 +193,21 @@ export function Pill({
 
 /**
  * A button that is only a picture. Its name goes in `label`, for a screen
- * reader and as the tip. A quiet action on the surface; `bare` has no box
- * until the pointer is on it (for a group that has its own); pressed
- * (aria-pressed) is the chosen tint.
+ * reader and as the tip. Neutral, or `tone`; pressed (aria-pressed) is ink.
  */
 export function IconButton({
   label,
-  bare = false,
+  tone = "neutral",
   className = "",
   children,
   ...props
-}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "type" | "aria-label"> & { label: string; bare?: boolean }) {
+}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "type" | "aria-label"> & { label: string; tone?: ButtonTone }) {
   const pressed = props["aria-pressed"] === true || props["aria-pressed"] === "true";
-  const look = pressed
-    ? `${bare ? "rounded-small" : "rounded-control border border-transparent"} bg-tint-4 text-ink`
-    : bare
-      ? "rounded-small hover:bg-tint-1 active:bg-tint-2"
-      : "rounded-control border border-rule bg-paper-raised hover:bg-paper-raised-tint active:bg-tint-2";
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      {...props}
-      className={`grid size-control cursor-pointer place-items-center transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${look} ${className}`}
-    >
+    <button type="button" aria-label={label} title={label} {...props} className={`${buttonClass(pressed ? "ink" : tone, "icon")} ${className}`}>
       {children}
     </button>
   );
-}
-
-/** A button that reads as a link: a way back, or something offered quietly. */
-export function LinkButton({ className = "", ...props }: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "type">) {
-  return <button type="button" {...props} className={`inline-flex min-h-control cursor-pointer items-center gap-1.5 font-display text-ink-soft underline underline-offset-4 active:text-ink ${className}`} />;
 }
 
 export function PageTitle({
@@ -262,30 +240,16 @@ export function PageTitle({
 }
 
 /**
- * A button (DAN-113). `accent`, the default, is the main action (Accept,
- * Save, Send): filled, white words, one step darker under the pointer, never
- * grey. `ghost` is a second action: words only, a tint under the pointer.
- * `line` is a quiet action: the surface with a 1px line. `soft` is filled
- * too, in the 6.5% tint, a step darker under the pointer: a choice about the
- * page (Hide completed) that sits beside the main action without competing.
+ * A button (DAN-113), in the look of buttonClass. `accent`, the default, is
+ * the main action; one step darker under the pointer, never grey.
  */
 export function Button({
   variant = "accent",
+  size = "md",
   className = "",
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "accent" | "ghost" | "line" | "soft" }) {
-  const styles = {
-    accent: "bg-accent text-on-accent hover:bg-accent-deep active:bg-accent-deep",
-    ghost: "bg-transparent text-ink hover:bg-tint-1 active:bg-tint-2",
-    soft: "bg-tint-2 text-ink hover:bg-tint-3 active:bg-tint-4",
-    line: "border border-rule bg-paper-raised text-ink hover:bg-paper-raised-tint active:bg-tint-2",
-  }[variant];
-  return (
-    <button
-      {...props}
-      className={`inline-flex min-h-control cursor-pointer items-center justify-center gap-2 rounded-control px-3.5 text-center text-base leading-none font-medium transition-[background-color,transform] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 ${styles} ${className}`}
-    />
-  );
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonTone; size?: ButtonSize }) {
+  return <button {...props} className={`${buttonClass(variant, size)} ${className}`} />;
 }
 
 export function TextField({

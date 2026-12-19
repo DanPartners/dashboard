@@ -134,7 +134,7 @@ export function MenuImportDialog({ open, onClose, onSaved }: { open: boolean; on
             <Toggle
               key={entry.id}
               pressed={source === entry.id}
-              className="whitespace-nowrap px-2"
+              className="whitespace-nowrap"
               onClick={() => {
                 setSource(entry.id);
                 setProblem(null);
@@ -221,7 +221,7 @@ export function MenuImportDialog({ open, onClose, onSaved }: { open: boolean; on
           <Button type="button" disabled={busy || locked} onClick={() => void submit()} data-testid="menu-import-go">
             {busy ? t(ai ? "importReading" : "importMaking") : t(ai ? "importRead" : "importMakeDraft")}
           </Button>
-          <Button type="button" variant="ghost" disabled={busy} onClick={close}>
+          <Button type="button" variant="neutral" disabled={busy} onClick={close}>
             {t("aiClose")}
           </Button>
         </div>

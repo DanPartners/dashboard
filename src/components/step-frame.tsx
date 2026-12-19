@@ -3,7 +3,7 @@
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useI18n } from "@/lib/i18n";
-import { Kicker, LinkButton } from "./ui";
+import { Button, Kicker } from "./ui";
 
 /**
  * One section of a flow, as the whole page (RK, 30 Nov 2026, DAN-77): where
@@ -45,10 +45,10 @@ export function StepFrame({
       {/* Clear of the corner tools, where the page has them (--corner, DAN-78). */}
       <div className="flex min-h-control items-center justify-between gap-3 pr-[var(--corner,0px)]">
         {onBack ? (
-          <LinkButton onClick={onBack} data-testid="step-back">
+          <Button type="button" variant="neutral" onClick={onBack} data-testid="step-back">
             <ArrowLeft className="size-4 shrink-0" aria-hidden />
             {backLabel ?? t("stepBack")}
-          </LinkButton>
+          </Button>
         ) : (
           <span />
         )}

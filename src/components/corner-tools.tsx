@@ -34,7 +34,7 @@ export function CornerTools({ session, onFocus }: { session: Session; onFocus: (
       <div className="px-2.5">
         <ConnectionStatus session={session} mini />
       </div>
-      <IconButton bare label={t("focusButton")} onClick={onFocus} data-testid="focus-button">
+      <IconButton label={t("focusButton")} className="-my-px -mr-px" onClick={onFocus} data-testid="focus-button">
         <FocusIcon className="size-[1.125rem]" />
       </IconButton>
     </div>

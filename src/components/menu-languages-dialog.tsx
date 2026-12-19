@@ -301,7 +301,7 @@ export function MenuLanguagesDialog({
                         {t(offered ? "langOffered" : "langWaiting")}
                       </Pill>
                     ) : null}
-                    <Button type="button" variant="line" onClick={() => openLanguage(code)} data-testid="menu-language-open">
+                    <Button type="button" variant="neutral" onClick={() => openLanguage(code)} data-testid="menu-language-open">
                       {t("langOpen")}
                     </Button>
                   </li>
@@ -314,7 +314,7 @@ export function MenuLanguagesDialog({
         )}
         {language ? null : (
           <div>
-            <Button type="button" variant="ghost" onClick={close}>
+            <Button type="button" variant="neutral" onClick={close}>
               {t("aiClose")}
             </Button>
           </div>
@@ -364,7 +364,7 @@ function LanguageNames({
   return (
     <div className="grid gap-4" data-testid="menu-language-names" data-language={language}>
       <div>
-        <Button type="button" variant="ghost" className="-ml-3" onClick={onBack} disabled={busy != null} data-testid="menu-language-back">
+        <Button type="button" variant="neutral" onClick={onBack} disabled={busy != null} data-testid="menu-language-back">
           <ArrowLeft aria-hidden className="size-4" />
           {t("langBack")}
         </Button>
@@ -387,7 +387,7 @@ function LanguageNames({
           ) : null}
           <div className="flex flex-wrap items-center gap-2" data-testid="menu-language-actions">
             {language === "zh_hans" ? (
-              <Button type="button" variant="line" disabled={locked || busy != null} onClick={onFill} data-testid="menu-language-fill">
+              <Button type="button" variant="neutral" disabled={locked || busy != null} onClick={onFill} data-testid="menu-language-fill">
                 {busy === "fill" ? t("langFilling") : t("langFillChinese")}
               </Button>
             ) : null}
@@ -395,7 +395,7 @@ function LanguageNames({
               {names.drafts > 0 ? t("langPublishCount").replace("{n}", String(names.drafts)) : t("langPublish")}
             </Button>
             {names.drafts > 0 && !discarding ? (
-              <Button type="button" variant="ghost" disabled={locked || busy != null} onClick={() => onDiscarding(true)} data-testid="menu-language-discard">
+              <Button type="button" variant="neutral" disabled={locked || busy != null} onClick={() => onDiscarding(true)} data-testid="menu-language-discard">
                 {t("langDiscard")}
               </Button>
             ) : null}
@@ -403,10 +403,10 @@ function LanguageNames({
           {discarding ? (
             <div className="notice flex max-w-read flex-wrap items-center gap-3" data-testid="menu-language-discard-sure">
               <span className="type-hint">{t("langDiscardSure")}</span>
-              <Button type="button" variant="line" disabled={busy != null} onClick={onDiscard} data-testid="menu-language-discard-yes">
+              <Button type="button" variant="danger" disabled={busy != null} onClick={onDiscard} data-testid="menu-language-discard-yes">
                 {t("langDiscardYes")}
               </Button>
-              <Button type="button" variant="ghost" disabled={busy != null} onClick={() => onDiscarding(false)}>
+              <Button type="button" variant="neutral" disabled={busy != null} onClick={() => onDiscarding(false)}>
                 {t("langDiscardKeep")}
               </Button>
             </div>

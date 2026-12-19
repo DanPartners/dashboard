@@ -26,6 +26,8 @@ export type Persisted = {
   printOnAccept: boolean;
   /** The kitchen stations this device's Kitchen page shows, by id (DAN-133). None until picked. */
   screenStations: string[];
+  /** The side menu on a tablet or desktop is a slim rail of icons on this device. Open in full until collapsed. */
+  menuCollapsed: boolean;
 };
 
 export const STORAGE_KEY = "dan.v1";
@@ -48,6 +50,7 @@ export const EMPTY_PERSISTED: Persisted = {
   hideCompleted: false,
   printOnAccept: false,
   screenStations: [],
+  menuCollapsed: false,
 };
 
 const listeners = new Set<() => void>();
@@ -138,6 +141,7 @@ export function normalizePersisted(value: unknown): Persisted {
     hideCompleted: record.hideCompleted === true,
     printOnAccept: record.printOnAccept === true,
     screenStations: Array.isArray(record.screenStations) ? record.screenStations.filter((id): id is string => typeof id === "string" && id.length <= 64).slice(0, 8) : [],
+    menuCollapsed: record.menuCollapsed === true,
   };
 }
 

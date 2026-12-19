@@ -28,7 +28,7 @@ import { usePlan } from "./pro-feature";
 import { DishPhoto } from "./dish-photo";
 import { LineDetails } from "./line-details";
 import { StepFrame } from "./step-frame";
-import { Button, IconButton, LinkButton, Segment, Segmented, TextField, Toggle } from "./ui";
+import { Button, buttonClass, IconButton, Segment, Segmented, TextField, Toggle } from "./ui";
 import { printOrder } from "./print-ticket";
 
 /** The item being chosen: a new line, or (`editing`) one already on the slip. */
@@ -314,13 +314,15 @@ export function CreateOrder() {
               </span>
               {/* How the item is taken can be changed where it has options, or where the shop has add-ons for an item. */}
               {item && !wrong && ((item.options?.length ?? 0) > 0 || extrasFor(item).length > 0) ? (
-                <LinkButton
-                  className="min-w-control px-1 text-sm"
+                <Button
+                  type="button"
+                  variant="neutral"
+                  size="sm"
                   onClick={() => setChoosing({ item, editing: key, start: { options: draft.options, addons: draft.addons, qty: draft.qty } })}
                   data-testid="slip-change"
                 >
                   {t("slipChange")}
-                </LinkButton>
+                </Button>
               ) : null}
             </li>
           ))}
@@ -384,21 +386,21 @@ export function CreateOrder() {
         </div>
       </div>
     ) : (
-      <LinkButton className="mt-3" onClick={() => setExtraOpen(true)} data-testid="order-add-note">
+      <Button type="button" variant="neutral" className="mt-3" onClick={() => setExtraOpen(true)} data-testid="order-add-note">
         + {t("newOrderAddExtra")}
-      </LinkButton>
+      </Button>
     );
 
   // Paid or Not paid yet places the order (DAN-75, DAN-91). The till screen
   // puts Not paid yet first where it is offered: a table that pays at the end
   // is its commonest order.
   const notPaidButton = later ? (
-    <Button variant={wide ? "accent" : "line"} className="min-h-control" disabled={busy || lines.length === 0} onClick={() => void send("later")} data-testid="pay-later">
+    <Button variant={wide ? "accent" : "neutral"} disabled={busy || lines.length === 0} onClick={() => void send("later")} data-testid="pay-later">
       {t("newOrderNotPaid")}
     </Button>
   ) : null;
   const paidButton = (
-    <Button variant={wide && later ? "line" : "accent"} className="min-h-control" disabled={busy || lines.length === 0} onClick={() => void send("paid")} data-testid="pay-paid">
+    <Button variant={wide && later ? "neutral" : "accent"} disabled={busy || lines.length === 0} onClick={() => void send("paid")} data-testid="pay-paid">
       {t("newOrderPaid")}
     </Button>
   );
@@ -431,11 +433,11 @@ export function CreateOrder() {
         </p>
       ) : null}
       <div className="mt-section grid gap-2">
-        <Button className="min-h-control w-full" onClick={another} data-testid="create-another">
+        <Button className="w-full" onClick={another} data-testid="create-another">
           {t("newOrderAnother")}
         </Button>
         {locked ? null : (
-          <Link href={`/shop/orders/${sent.id}`} className="inline-flex min-h-control items-center justify-center font-display text-accent-ink underline" data-testid="order-sent-view">
+          <Link href={`/shop/orders/${sent.id}`} className={buttonClass("neutral")} data-testid="order-sent-view">
             {t("viewTicket")}
           </Link>
         )}
@@ -468,7 +470,7 @@ export function CreateOrder() {
         {/* Clear of the corner tools, which sit at the right of this row. */}
         <div className="flex min-h-control flex-wrap items-center gap-x-5 gap-y-2 pr-[var(--corner,0px)]">
           {locked ? null : (
-            <Link href="/shop/orders" className="inline-flex min-h-control items-center gap-1.5 font-display text-ink-soft underline underline-offset-4" data-testid="till-back">
+            <Link href="/shop/orders" className={buttonClass("neutral")} data-testid="till-back">
               <ArrowLeft className="size-4 shrink-0" aria-hidden />
               {t("createBack")}
             </Link>
@@ -543,7 +545,7 @@ export function CreateOrder() {
             className="fixed inset-x-0 bottom-0 z-20 bg-paper px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:sticky md:inset-x-auto md:bottom-3 md:z-10 md:mt-4 md:p-0"
             data-testid="order-bar"
           >
-            <Button className="flex min-h-control w-full items-center justify-between gap-3 px-3" disabled={lines.length === 0} onClick={() => next && go(next)} data-testid="step-next">
+            <Button className="w-full justify-between gap-3" disabled={lines.length === 0} onClick={() => next && go(next)} data-testid="step-next">
               <span>
                 {t("newOrderBar")} · ×{count}
               </span>

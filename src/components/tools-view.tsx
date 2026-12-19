@@ -174,7 +174,7 @@ function TableCard({ shopInfo, table, link }: { shopInfo: Shop; table: string | 
         Scan to order · <span className="font-zh">掃碼點餐</span>
       </p>
       <p className="qr-link text-[0.7rem] break-all">{link}</p>
-      <Button type="button" variant="line" className="no-print mt-2" onClick={() => downloadCard(card.current, shopInfo, table, link)}>
+      <Button type="button" variant="neutral" className="no-print mt-2" onClick={() => downloadCard(card.current, shopInfo, table, link)}>
         {t("qrDownload")} · {table === null ? t("qrShopCard") : `${t("table")} ${table}`}
       </Button>
     </div>

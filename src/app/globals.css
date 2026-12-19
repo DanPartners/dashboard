@@ -40,6 +40,25 @@
   --color-ok: #2f7d4f;
   --color-warn: #c98a1b;
   --color-bad: #d7372a;
+  /* White on ok and bad clears 4.5:1 (5.0 and 4.7). */
+  --color-on-status: #ffffff;
+  --color-ok-deep: color-mix(in srgb, #2f7d4f 82%, #000000);
+  --color-bad-deep: color-mix(in srgb, #d7372a 82%, #000000);
+
+  /*
+   * Buttons (one look, five colours; see buttonClass in ui.tsx). The neutral
+   * fill is the deep paper with more ink in it, so it stands off the page and
+   * off a card alike; its words are always full ink (11:1 on Dan's paper),
+   * never the secondary ink, which would fall under 4.5:1 on it. The
+   * surface comes first in each mix, so a browser without color-mix falls
+   * back to it rather than to the ink.
+   */
+  --color-control: color-mix(in srgb, var(--dan-paper-deep), var(--dan-ink) 8%);
+  --color-control-hover: color-mix(in srgb, var(--dan-paper-deep), var(--dan-ink) 13%);
+  --color-control-press: color-mix(in srgb, var(--dan-paper-deep), var(--dan-ink) 18%);
+  --color-ink-hover: color-mix(in srgb, var(--dan-ink) 82%, var(--dan-paper));
+  /* The edge every button has, whatever its fill. */
+  --color-edge: color-mix(in srgb, transparent, var(--dan-ink) 16%);
 
   /*
    * Sizes (DAN-85). The same names and values in the dashboard and the
@@ -97,6 +116,8 @@
   --shadow-float: 0 0 0 1px rgb(27 25 22 / 0.05), 0 16px 32px -12px rgb(74 52 28 / 0.3), 0 4px 10px -4px rgb(27 25 22 / 0.12);
   /* The chosen segment of a switch, and a switch's knob. */
   --shadow-knob: 0 0 0 1px rgb(27 25 22 / 0.08), 0 1px 2px rgb(27 25 22 / 0.12);
+  /* Under every button: a slight lift off the surface. */
+  --shadow-button: 0 1px 1.5px rgb(27 25 22 / 0.1);
 
   /* Two curves. Travel: from one place to another. Arrive: appearing. Open: a row opening its space. */
   --ease-travel: cubic-bezier(0.45, 0, 0.1, 1);
@@ -372,6 +393,25 @@ input[type="radio"] {
   accent-color: var(--dan-accent);
 }
 
+/* The browser's own Choose file button, in the neutral button's look (buttonClass). */
+input[type="file"]::file-selector-button {
+  min-height: 2.25rem;
+  margin-right: 0.75rem;
+  padding-inline: 0.75rem;
+  border: 1px solid color-mix(in srgb, transparent, var(--dan-ink) 16%);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--dan-paper-deep), var(--dan-ink) 8%);
+  box-shadow: 0 1px 1.5px rgb(27 25 22 / 0.1);
+  color: var(--dan-ink);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+input[type="file"]::file-selector-button:hover {
+  background: color-mix(in srgb, var(--dan-paper-deep), var(--dan-ink) 13%);
+}
+
 button,
 a,
 input,
@@ -583,6 +623,18 @@ dialog.sheet:not([open])::backdrop {
 @keyframes dan-arrive {
   from {
     opacity: 0;
+  }
+}
+
+/* The side menu's contents as it collapses to a rail or opens in full: they
+   fade in while the column slides to its new width. */
+.menu-arrive {
+  animation: dan-arrive 0.2s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-arrive {
+    animation: none;
   }
 }
 

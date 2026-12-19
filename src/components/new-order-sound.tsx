@@ -128,7 +128,7 @@ export function NewOrderSoundToggle({ sound, className = "" }: { sound: NewOrder
   return (
     <IconButton
       label={t(sound.muted ? "newOrderSoundUnmute" : "newOrderSoundMute")}
-      className={`shrink-0 ${sound.muted ? "text-ink-soft" : ""} ${className}`}
+      className={className}
       onClick={sound.toggle}
       data-testid={sound.muted ? "sounds-unmute" : "sounds-mute"}
       data-unlocked={sound.unlocked ? "true" : "false"}

@@ -98,7 +98,7 @@ export function AwaitingTransfers() {
               <Button type="button" variant="accent" onClick={() => act(entry.id, (client) => client.markBankTransferPaid(entry.id))}>
                 {t("awaitingPaid")}
               </Button>
-              <Button type="button" variant="line" onClick={() => act(entry.id, (client) => client.rejectBankTransfer(entry.id))}>
+              <Button type="button" variant="neutral" onClick={() => act(entry.id, (client) => client.rejectBankTransfer(entry.id))}>
                 {t("awaitingReject")}
               </Button>
             </div>

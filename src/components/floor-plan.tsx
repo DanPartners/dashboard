@@ -66,7 +66,7 @@ import { printBill } from "./print-ticket";
 import { FloorLayoutEditor } from "./floor-layout-editor";
 import { usePlan } from "./pro-feature";
 import { useVisitor } from "./visitor-view";
-import { Button, PageTitle, Pill, SelectField, TextField } from "./ui";
+import { Button, buttonClass, PageTitle, Pill, SelectField, TextField } from "./ui";
 import { useDock } from "@/lib/use-dock";
 
 const NO_ORDERS: Order[] = [];
@@ -394,11 +394,11 @@ export function FloorPlanView() {
                 <div className="flex gap-2">
                   {/* Laying out a room needs a tablet or a computer (DAN-155). */}
                   <div className="hidden md:flex">
-                    <Button variant="line" onClick={() => setLayingOut(true)} data-testid="floor-layout">
+                    <Button variant="neutral" onClick={() => setLayingOut(true)} data-testid="floor-layout">
                       {t("floorLayout")}
                     </Button>
                   </div>
-                  <Button variant="line" onClick={() => setEditing(true)} data-testid="floor-edit">
+                  <Button variant="neutral" onClick={() => setEditing(true)} data-testid="floor-edit">
                     {t("floorEdit")}
                   </Button>
                 </div>
@@ -648,7 +648,7 @@ function CallsPanel({ calls, clock, seeing, canSee, onSee }: { calls: WaitingCal
                 <span className={call.kind === "bill" ? "font-medium text-accent-ink" : ""}>{t(CALL_WORDS[call.kind])}</span>
                 <span className="ml-auto text-ink-soft tabular-nums">{sinceLabel(minutesSince(call.at, clock) ?? 0)}</span>
                 {canSee ? (
-                  <Button variant="line" disabled={seeing === call.id} onClick={() => onSee(call)} data-testid="floor-call-seen">
+                  <Button variant="neutral" disabled={seeing === call.id} onClick={() => onSee(call)} data-testid="floor-call-seen">
                     {t("floorCallSeen")}
                   </Button>
                 ) : null}
@@ -834,7 +834,8 @@ function TableMenu({
     }
   };
 
-  const row = "flex min-h-control w-full cursor-pointer items-center gap-2.5 rounded-control px-2 text-left text-base text-ink hover:bg-tint-1 disabled:cursor-not-allowed disabled:opacity-40";
+  const row = `${buttonClass("neutral")} w-full justify-start gap-2.5 text-left`;
+  const listRow = "flex min-h-control w-full cursor-pointer items-center gap-2.5 rounded-control px-2 text-left text-base text-ink hover:bg-tint-1 disabled:cursor-not-allowed disabled:opacity-40";
   return (
     <div
       ref={panel}
@@ -855,9 +856,9 @@ function TableMenu({
             </p>
           ) : null}
         </div>
-        <button type="button" onClick={onClose} className="shrink-0 cursor-pointer text-sm text-ink-soft hover:text-ink" data-testid="floor-menu-close">
+        <Button variant="neutral" size="sm" onClick={onClose} className="-mt-1 -mr-1" data-testid="floor-menu-close">
           {t("floorClose")}
-        </button>
+        </Button>
       </div>
 
       {/* The table now, one tap in from Details. */}
@@ -892,7 +893,7 @@ function TableMenu({
                 <span className="text-ink-soft tabular-nums">{sinceLabel(minutesSince(call.at, clock) ?? 0)}</span>
                 {!visitor ? (
                   <Button
-                    variant="line"
+                    variant="neutral"
                     className="ml-auto"
                     disabled={busy}
                     onClick={() =>
@@ -958,9 +959,9 @@ function TableMenu({
         ) : (
           <p className="mt-1 text-ink-soft">{t(table.session ? "floorNoOrdersYet" : "floorNoOrders")}</p>
         )}
-        <button type="button" className="mt-3 min-h-control cursor-pointer text-ink-soft hover:text-ink" onClick={() => setStep({ kind: "options" })} data-testid="floor-details-back">
+        <Button variant="neutral" className="mt-3" onClick={() => setStep({ kind: "options" })} data-testid="floor-details-back">
           {t("floorBack")}
-        </button>
+        </Button>
       </section>
       ) : null}
 
@@ -973,7 +974,7 @@ function TableMenu({
             <ul className="mt-1 grid">
               {bookings.map((booking) => (
                 <li key={booking.id}>
-                  <button type="button" onClick={() => onBooking(booking.id)} className={row} data-testid="floor-menu-booking" data-id={booking.id} data-state={booking.state}>
+                  <button type="button" onClick={() => onBooking(booking.id)} className={listRow} data-testid="floor-menu-booking" data-id={booking.id} data-state={booking.state}>
                     <CalendarDays aria-hidden className="size-4 shrink-0" />
                     <span className="min-w-0 flex-1 truncate">
                       <span className="tabular-nums">{londonTime(booking.start)}</span> · {booking.forgotten ? t("bookingsForgotten") : booking.name} · <span className="tabular-nums">{booking.party}</span>
@@ -986,7 +987,7 @@ function TableMenu({
           </div>
         ) : null}
         {step.kind === "options" ? (
-          <div className="mt-1 grid">
+          <div className="mt-1 grid gap-1.5">
             {!visitor && tile.table ? (
               <Link href={`${CREATE_ORDER_ROUTE}?table=${encodeURIComponent(table.name)}`} className={row} data-testid="floor-new-order">
                 <Plus aria-hidden className="size-4 shrink-0" />
@@ -1071,6 +1072,7 @@ function TableMenu({
             <p>{t("floorMarkPaidConfirm").replace("{table}", table.name).replace("{total}", formatPence(table.toPayPence))}</p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button
+                variant="ok"
                 disabled={busy}
                 onClick={() =>
                   void act(async () => {
@@ -1082,9 +1084,9 @@ function TableMenu({
               >
                 {t("floorMarkPaidYes").replace("{total}", formatPence(table.toPayPence))}
               </Button>
-              <button type="button" className="min-h-control cursor-pointer px-2 text-ink-soft hover:text-ink disabled:opacity-40" disabled={busy} onClick={() => setStep({ kind: "options" })}>
+              <Button variant="neutral" disabled={busy} onClick={() => setStep({ kind: "options" })}>
                 {t("cancel")}
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
@@ -1096,9 +1098,9 @@ function TableMenu({
             ) : (
               <p data-testid="floor-tap-move">{t("floorTapMove")}</p>
             )}
-            <button type="button" className="mt-2 min-h-control cursor-pointer text-ink-soft hover:text-ink disabled:opacity-40" disabled={busy} onClick={() => setStep({ kind: "options" })}>
+            <Button variant="neutral" className="mt-2" disabled={busy} onClick={() => setStep({ kind: "options" })}>
               {t("cancel")}
-            </button>
+            </Button>
           </div>
         ) : null}
 
@@ -1107,7 +1109,7 @@ function TableMenu({
             <p>{t("floorPrintWhere").replace("{table}", table.name)}</p>
             <div className="mt-2 flex flex-wrap gap-2">
               <Button
-                variant="line"
+                variant="neutral"
                 disabled={busy || open.length === 0}
                 onClick={() => {
                   printBill({ table: table.name, orders: open });
@@ -1127,7 +1129,7 @@ function TableMenu({
               {(step.printers ?? []).map((printer) => (
                 <Button
                   key={printer.printerId}
-                  variant="line"
+                  variant="neutral"
                   disabled={busy}
                   onClick={() =>
                     void act(async () => {
@@ -1143,9 +1145,9 @@ function TableMenu({
                 </Button>
               ))}
             </div>
-            <button type="button" className="mt-2 min-h-control cursor-pointer text-ink-soft hover:text-ink disabled:opacity-40" disabled={busy} onClick={() => setStep({ kind: "options" })}>
+            <Button variant="neutral" className="mt-2" disabled={busy} onClick={() => setStep({ kind: "options" })}>
               {t("cancel")}
-            </button>
+            </Button>
           </div>
         ) : null}
 
@@ -1165,9 +1167,9 @@ function TableMenu({
               >
                 {t("floorCloseTable")}
               </Button>
-              <button type="button" className="min-h-control cursor-pointer px-2 text-ink-soft hover:text-ink disabled:opacity-40" disabled={busy} onClick={() => setStep({ kind: "options" })}>
+              <Button variant="neutral" disabled={busy} onClick={() => setStep({ kind: "options" })}>
                 {t("cancel")}
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
@@ -1188,9 +1190,9 @@ function TableMenu({
               >
                 {t("floorNewKeyYes")}
               </Button>
-              <button type="button" className="min-h-control cursor-pointer px-2 text-ink-soft hover:text-ink disabled:opacity-40" disabled={busy} onClick={() => setStep({ kind: "options" })}>
+              <Button variant="neutral" disabled={busy} onClick={() => setStep({ kind: "options" })}>
                 {t("cancel")}
-              </button>
+              </Button>
             </div>
             <h4 className="mt-4 type-label text-ink-soft">{t("floorKeyLog")}</h4>
             {step.log === null ? <p className="text-ink-soft">…</p> : null}
@@ -1296,7 +1298,7 @@ function LiveBar({ plan, now, orders, locale }: { plan: FloorPlan; now: TableNow
     // Along the bottom of the screen, beside the side menu; on a phone the floating buttons ride above it (DAN-152).
     <section
       ref={dock}
-      className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-rule bg-bar px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:left-[13.75rem] md:px-8 md:pb-2"
+      className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-rule bg-bar px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:left-[var(--menu,13.75rem)] md:px-8 md:pb-2 md:transition-[left] md:duration-200 md:ease-(--ease-open) md:motion-reduce:transition-none"
       aria-label={t("floorLive")}
       data-testid="floor-live"
     >
@@ -1395,7 +1397,7 @@ function FloorEditor({
                 data-testid="floor-area-name"
               />
               <Button
-                variant="ghost"
+                variant="neutral"
                 onClick={() => {
                   setDraft((current) => removeArea(current, area.id));
                   if (addTo === area.id) setAddTo("");
@@ -1408,7 +1410,7 @@ function FloorEditor({
           ))}
         </ul>
         <Button
-          variant="line"
+          variant="neutral"
           className="mt-2"
           disabled={draft.areas.length >= MAX_AREAS}
           onClick={() => {
@@ -1452,7 +1454,7 @@ function FloorEditor({
               </option>
             ))}
           </SelectField>
-          <Button variant="line" disabled={!adding.trim()} onClick={add} className="sm:self-end" data-testid="floor-tables-add">
+          <Button variant="neutral" disabled={!adding.trim()} onClick={add} className="sm:self-end" data-testid="floor-tables-add">
             {t("floorAdd")}
           </Button>
         </div>
@@ -1497,7 +1499,7 @@ function FloorEditor({
                       ))}
                     </select>
                     <Button
-                      variant="ghost"
+                      variant="neutral"
                       aria-label={t("floorRemoveTable").replace("{name}", table.name)}
                       onClick={() => setDraft((current) => ({ ...current, tables: current.tables.filter((entry) => entry.id !== table.id) }))}
                       data-testid="floor-table-row-remove"
@@ -1525,7 +1527,7 @@ function FloorEditor({
         <Button disabled={saving} onClick={() => void save()} data-testid="floor-save">
           {saving ? t("floorSaving") : t("floorSave")}
         </Button>
-        <Button variant="ghost" disabled={saving} onClick={onCancel} data-testid="floor-cancel">
+        <Button variant="neutral" disabled={saving} onClick={onCancel} data-testid="floor-cancel">
           {t("cancel")}
         </Button>
       </div>

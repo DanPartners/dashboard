@@ -194,7 +194,7 @@ export function BookingsView({ plan, cloud: given }: { plan: ShopPlan; cloud: Cl
           <ChevronRight className="size-5" aria-hidden />
         </IconButton>
         {day === today ? null : (
-          <Button type="button" variant="ghost" onClick={() => setDay(today)} data-testid="bookings-today">
+          <Button type="button" variant="neutral" onClick={() => setDay(today)} data-testid="bookings-today">
             {t("bookingsToday")}
           </Button>
         )}
@@ -204,7 +204,7 @@ export function BookingsView({ plan, cloud: given }: { plan: ShopPlan; cloud: Cl
               <CalendarDays className="size-4" aria-hidden />
               {t("bookingsNew")}
             </Button>
-            <Button type="button" variant="line" onClick={() => setWalking((count) => count + 1)} data-testid="booking-walk-in">
+            <Button type="button" variant="neutral" onClick={() => setWalking((count) => count + 1)} data-testid="booking-walk-in">
               <UserPlus className="size-4" aria-hidden />
               {t("bookingsWalkIn")}
             </Button>

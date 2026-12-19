@@ -53,6 +53,9 @@ const en = {
   errNotInPlan: "That is part of Dan Pro. Ask Dan to move your shop to Pro.",
   signedInAs: "Signed in as",
   viewOrderingSite: "View ordering site",
+  // The side menu on a tablet or desktop, tucked into a rail of icons and back.
+  menuCollapse: "Collapse the menu",
+  menuExpand: "Expand the menu",
   navOrders: "Orders",
   navTill: "Till",
   navMenu: "Menu",
@@ -1866,6 +1869,8 @@ const zhHant: { [K in CopyKey]: string } = {
   errNotInPlan: "這屬於 Dan Pro。請聯絡 Dan 將你的店舖轉用 Pro。",
   signedInAs: "登入身份",
   viewOrderingSite: "查看點餐網站",
+  menuCollapse: "收合側邊選單",
+  menuExpand: "展開側邊選單",
   navOrders: "訂單",
   navTill: "收銀",
   navMenu: "餐牌",

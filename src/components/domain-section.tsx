@@ -157,7 +157,7 @@ export function DomainSettings() {
         <code className="min-w-0 break-all text-lg" data-testid="domain-path">
           {addresses.pathAddress}
         </code>
-        <Button type="button" variant="line" onClick={() => void copyPath()} disabled={busy} data-testid="domain-copy">
+        <Button type="button" variant="neutral" onClick={() => void copyPath()} disabled={busy} data-testid="domain-copy">
           {t("domainCopy")}
         </Button>
         {copied ? (
