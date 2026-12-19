@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { boardOrders, cloud, cloudShopOn, cloudShopSkip, counterOrder, customerOrder, makeCloudShop, openAsOwner, paidCardOrder } from "./cloud-shop";
+import { boardOrders, cloud, cloudShopOn, cloudShopSkip, counterOrder, customerOrder, makeCloudShop, moveTo, openAsOwner, paidCardOrder } from "./cloud-shop";
 import { orderLabel } from "../src/lib/format";
 
 /*
@@ -128,4 +128,56 @@ test("below 1536px wide To pay sits above Paid in one column; from 1536px they s
   }).toPass();
   expect(await scrollsSideways()).toBe(false);
   await page.screenshot({ path: test.info().outputPath("board-1536.png") });
+});
+
+test("Hide completed takes Served off the board on this device, the others widen, and its count stays on the button", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const shop = await makeCloudShop(page.request, "board-hide");
+  const done = await counterOrder(page.request, shop);
+  await moveTo(page.request, shop, done.id, "completed");
+  await counterOrder(page.request, shop);
+  await openAsOwner(page, shop);
+
+  const toggle = page.getByTestId("toggle-completed");
+  const served = page.locator("section[data-column='completed']");
+  const ready = page.locator("section[data-column='ready']");
+  const columns = page.getByTestId("board-columns");
+  await expect(toggle).toHaveText(/Hide completed/);
+  await expect(toggle.getByTestId("completed-count")).toHaveText("1");
+  await expect(served.locator("article", { hasText: orderLabel(done.number) })).toBeVisible();
+  const before = (await ready.boundingBox())!.width;
+
+  await toggle.click();
+  await expect(served).toBeHidden();
+  await expect(toggle).toHaveText(/Show completed/);
+  await expect(toggle.getByTestId("completed-count")).toHaveText("1");
+  // The three left share the room, up to the board's right edge, with no gap left where Served was.
+  await expect(async () => {
+    const [box, board] = await Promise.all([ready.boundingBox(), columns.boundingBox()]);
+    expect(box!.width).toBeGreaterThan(before * 1.2);
+    expect(Math.abs(box!.x + box!.width - (board!.x + board!.width))).toBeLessThanOrEqual(1);
+  }).toPass();
+
+  // Kept on this device.
+  await page.reload();
+  await expect(page.getByTestId("toggle-completed")).toHaveText(/Show completed/);
+  await expect(served).toBeHidden();
+
+  // On a phone: its tab is gone too, and the icon in the one row brings it back.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const tabs = page.locator("[data-testid='column-tab']").filter({ visible: true });
+  await expect(tabs).toHaveCount(3);
+  await page.getByTestId("toggle-completed-icon").click();
+  await expect(tabs).toHaveCount(4);
+
+  // In Traditional Chinese.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem("dan.v1") ?? "{}");
+    localStorage.setItem("dan.v1", JSON.stringify({ ...saved, locale: "zh-Hant" }));
+  });
+  await page.reload();
+  await expect(page.getByTestId("toggle-completed")).toHaveText(/隱藏已完成/);
+  await page.getByTestId("toggle-completed").click();
+  await expect(page.getByTestId("toggle-completed")).toHaveText(/顯示已完成/);
 });
