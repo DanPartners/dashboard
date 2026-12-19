@@ -34,8 +34,6 @@ import type {
   MenuItemPatch,
   Order,
   OrderStatus,
-  SalesRange,
-  SalesSummary,
   Session,
   ShopPatch,
   ShopSnapshot,
@@ -141,7 +139,6 @@ type ShopContextValue = {
   createCustomer: (input: { phone: string; name: string }) => Promise<Customer>;
   addStamp: (phone: string) => Promise<Customer>;
   redeemReward: (phone: string) => Promise<Customer>;
-  loadSales: (range: SalesRange) => Promise<SalesSummary>;
   /** Tries the cloud again now: its ping, the live channel and the shop's load. */
   retryRemote: () => Promise<void>;
 };
@@ -766,11 +763,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const customer = await new GraphQLDanClient(end.url, end.token).redeemReward(phone);
         await refreshRemote();
         return customer;
-      },
-      async loadSales(range) {
-        const end = endpointFor(getSnapshot().session);
-        if (!end) throw new Error("Sign in first.");
-        return new GraphQLDanClient(end.url, end.token).getSales(range);
       },
       retryRemote() {
         setPingAgain((n) => n + 1);

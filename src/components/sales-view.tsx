@@ -1,112 +1,49 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { formatPence, primaryName, secondaryName } from "@/lib/format";
-import { useI18n } from "@/lib/i18n";
+import { useState } from "react";
+import { columnName, DEFAULT_BOARD, type Board, type ColumnRole } from "@/lib/board";
+import type { Link } from "@/lib/cloud-light";
+import { useCountUp, useRise } from "@/lib/count-up";
+import { formatClock, formatPence, primaryName, secondaryName } from "@/lib/format";
+import { useI18n, type CopyKey } from "@/lib/i18n";
+import { PAYMENT_SHARES, percentages, ringArcs, STATUS_SHARES, type LiveSales, type PaymentShare, type StatusShare, type TakingsBar } from "@/lib/sales";
 import { useShop } from "@/lib/shop-context";
-import type { SalesRange, SalesSummary } from "@/lib/types";
+import type { SalesRange } from "@/lib/types";
+import { useLiveSales } from "@/lib/use-live-sales";
+import { Roll } from "@/stageshow/kit/motion/Roll";
 import { PageTitle, Segment, Segmented } from "./ui";
 import { ProFeatureCard } from "./pro-feature";
+
+type T = (key: CopyKey) => string;
+
+/** How a chart's parts travel to their new size: the board's travel curve. */
+const GROW = "duration-700 ease-travel motion-reduce:transition-none";
 
 export function SalesView() {
   const { t, locale } = useI18n();
   const shop = useShop();
   const [range, setRange] = useState<SalesRange>("today");
-  const [summary, setSummary] = useState<SalesSummary | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const orderCount = shop.snapshot?.orders.length ?? 0;
-  const loadSales = shop.loadSales;
-
-  useEffect(() => {
-    let cancelled = false;
-    loadSales(range)
-      .then((next) => {
-        if (!cancelled) setSummary(next);
-      })
-      .catch(() => {
-        if (!cancelled) setError("generic");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [range, orderCount, loadSales]);
-
-  const maxQty = summary?.topItems[0]?.qty ?? 1;
+  const { sales, failed, updatedAt } = useLiveSales(range);
+  const board = shop.snapshot?.board ?? DEFAULT_BOARD;
 
   return (
     <div>
       <PageTitle title={t("salesTitle")} gloss={locale === "zh-Hant" ? "Sales" : "營業"} />
-      <Segmented label={t("salesTitle")}>
-        <Segment pressed={range === "today"} className="min-w-20" onClick={() => setRange("today")}>
-          {t("salesToday")}
-        </Segment>
-        <Segment pressed={range === "week"} className="min-w-20" onClick={() => setRange("week")}>
-          {t("salesWeek")}
-        </Segment>
-      </Segmented>
-      {error ? <p className="mt-4 notice text-accent-ink">{t("errGeneric")}</p> : null}
-      {summary && summary.orderCount === 0 ? <p className="mt-section text-ink-soft">{t("salesEmpty")}</p> : null}
-      {summary && summary.orderCount > 0 ? (
-        <>
-          <dl className="mt-section grid gap-6 sm:grid-cols-3">
-            <Stat big label={t("salesTakings")} value={formatPence(summary.totalPence)} />
-            <Stat label={t("salesOrders")} value={String(summary.orderCount)} note={`${summary.openCount} ${t("salesOpen")}`} />
-            <Stat label={t("salesAverage")} value={formatPence(summary.averagePence)} />
-          </dl>
-          {/* Paid in person and still to pay (DAN-75): Paid, whatever it was paid with (DAN-91). A shop server from before it says nothing. */}
-          {summary.paidInPersonPence !== undefined && (summary.paidInPersonPence || summary.toPayPence) ? (
-            <section className="mt-section" data-testid="sales-in-person">
-              <h2 className="type-section">{t("salesInPersonTitle")}</h2>
-              <dl className="mt-3 grid gap-6 sm:grid-cols-2">
-                <Stat label={t("salesInPerson")} value={formatPence(summary.paidInPersonPence ?? 0)} />
-                <Stat label={t("salesToPay")} value={formatPence(summary.toPayPence ?? 0)} />
-              </dl>
-            </section>
-          ) : null}
-          <section className="mt-section max-w-form">
-            <h2 className="type-section">{t("salesSplit")}</h2>
-            {/* Quiet shares of one neutral family (DAN-113): the accent is kept for what needs a look. */}
-            <div className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-tint-1" aria-hidden>
-              {[
-                { tone: "bg-ink-soft", count: summary.collectionCount },
-                { tone: "bg-tint-5", count: summary.deliveryCount },
-                { tone: "bg-tint-3", count: summary.eatInCount },
-              ]
-                .filter((share) => share.count > 0)
-                .map((share) => (
-                  <span key={share.tone} className={share.tone} style={{ flex: `0 1 ${(share.count / summary.orderCount) * 100}%` }} />
-                ))}
-            </div>
-            <p className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm tabular-nums">
-              <Share tone="bg-ink-soft" label={t("fulfilCollection")} count={summary.collectionCount} />
-              <Share tone="bg-tint-5" label={t("fulfilDelivery")} count={summary.deliveryCount} />
-              <Share tone="bg-tint-3" label={t("fulfilEatIn")} count={summary.eatInCount} />
-            </p>
-          </section>
-          <section className="mt-section max-w-form">
-            <h2 className="type-section">{t("salesTop")}</h2>
-            <ol className="mt-3 divide-y divide-rule border-y border-rule">
-              {summary.topItems.map((item) => (
-                <li key={item.number} className="py-3">
-                  <div className="flex items-baseline gap-3">
-                    <span className="w-10 font-display text-accent-ink">{item.number}</span>
-                    <span className="min-w-0 flex-1">
-                      {primaryName(item.nameEn, item.nameZh, locale)}
-                      <span className="ml-2 font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
-                    </span>
-                    <span className="font-display tabular-nums">×{item.qty}</span>
-                  </div>
-                  <div className="mt-2 ml-[3.25rem]">
-                    <div className="h-1 rounded-full bg-tint-4" style={{ width: `${Math.max(8, (item.qty / maxQty) * 100)}%` }} />
-                  </div>
-                  <p className="mt-1 ml-[3.25rem] type-hint text-ink-soft tabular-nums">{formatPence(item.totalPence)}</p>
-                </li>
-              ))}
-            </ol>
-          </section>
-        </>
-      ) : null}
+      <div className="flex max-w-list flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <Segmented label={t("salesTitle")}>
+          <Segment pressed={range === "today"} className="min-w-20" onClick={() => setRange("today")}>
+            {t("salesToday")}
+          </Segment>
+          <Segment pressed={range === "week"} className="min-w-20" onClick={() => setRange("week")}>
+            {t("salesWeek")}
+          </Segment>
+        </Segmented>
+        <LiveLight link={shop.cloud} updatedAt={updatedAt} t={t} />
+      </div>
+      {failed ? <p className="mt-4 notice text-accent-ink">{t("errGeneric")}</p> : null}
+      {!sales && !failed ? <p className="mt-section text-ink-soft">{t("salesLoading")}</p> : null}
+      {sales && sales.placed === 0 ? <p className="mt-section text-ink-soft">{t("salesEmpty")}</p> : null}
+      {sales && sales.placed > 0 ? <Figures sales={sales} range={range} board={board} t={t} locale={locale} /> : null}
       {/* Dan Pro (DAN-109): more detail, and downloads, where the sales are. Coming soon. */}
       <div className="mt-section grid max-w-list gap-3">
         <ProFeatureCard feature="SALES_ANALYTICS" />
@@ -116,14 +53,336 @@ export function SalesView() {
   );
 }
 
-/** One figure. Only the takings is big (DAN-113): the others are numbers to read, not to shout. */
-function Stat({ label, value, note, big = false }: { label: string; value: string; note?: string; big?: boolean }) {
+function Figures({ sales, range, board, t, locale }: { sales: LiveSales; range: SalesRange; board: Board; t: T; locale: string }) {
+  const { summary } = sales;
+  const maxQty = summary.topItems[0]?.qty ?? 1;
   return (
-    <div className="border-t border-rule pt-3">
-      <dt className="type-label text-ink-soft">{label}</dt>
-      <dd className={big ? "mt-2 font-display text-4xl leading-none tabular-nums" : "mt-2 type-number leading-none"}>{value}</dd>
-      {note ? <p className="mt-2 type-hint text-ink-soft">{note}</p> : null}
+    <>
+      <dl className="mt-section grid max-w-list gap-6 sm:grid-cols-3" data-testid="sales-figures">
+        <LiveStat big label={t("salesTakings")} value={summary.totalPence} show={formatPence} scope={range} />
+        <LiveStat label={t("salesOrders")} value={summary.orderCount} show={String} scope={range} note={`${summary.openCount} ${t("salesOpen")}`} />
+        <LiveStat label={t("salesAverage")} value={summary.averagePence} show={formatPence} scope={range} rises={false} />
+      </dl>
+      <TakingsChart bars={sales.bars} range={range} t={t} />
+      <div className="mt-section grid max-w-list gap-section lg:grid-cols-2 lg:gap-8">
+        <StatusPie counts={sales.status} total={sales.placed} board={board} t={t} locale={locale} />
+        <PaymentPie totals={sales.payment} takings={summary.totalPence} t={t} />
+      </div>
+      <section className="mt-section max-w-form">
+        <h2 className="type-section">{t("salesSplit")}</h2>
+        {/* Quiet shares of one neutral family (DAN-113): the accent is kept for what needs a look. */}
+        <div className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-tint-1" aria-hidden>
+          {[
+            { tone: "bg-ink-soft", count: summary.collectionCount },
+            { tone: "bg-tint-5", count: summary.deliveryCount },
+            { tone: "bg-tint-3", count: summary.eatInCount },
+          ]
+            .filter((share) => share.count > 0)
+            .map((share) => (
+              <span
+                key={share.tone}
+                className={`${share.tone} transition-[flex-basis] ${GROW}`}
+                style={{ flex: `0 1 ${summary.orderCount ? (share.count / summary.orderCount) * 100 : 0}%` }}
+              />
+            ))}
+        </div>
+        <p className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm tabular-nums">
+          <Share tone="bg-ink-soft" label={t("fulfilCollection")} count={summary.collectionCount} />
+          <Share tone="bg-tint-5" label={t("fulfilDelivery")} count={summary.deliveryCount} />
+          <Share tone="bg-tint-3" label={t("fulfilEatIn")} count={summary.eatInCount} />
+        </p>
+      </section>
+      {summary.topItems.length ? (
+        <section className="mt-section max-w-form">
+          <h2 className="type-section">{t("salesTop")}</h2>
+          <ol className="mt-3 divide-y divide-rule border-y border-rule">
+            {summary.topItems.map((item) => (
+              <li key={item.number} className="py-3">
+                <div className="flex items-baseline gap-3">
+                  <span className="w-10 font-display text-accent-ink">{item.number}</span>
+                  <span className="min-w-0 flex-1">
+                    {primaryName(item.nameEn, item.nameZh, locale)}
+                    <span className="ml-2 font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
+                  </span>
+                  <span className="font-display tabular-nums">
+                    ×<Roll>{String(item.qty)}</Roll>
+                  </span>
+                </div>
+                <div className="mt-2 ml-[3.25rem]">
+                  <div className={`h-1 rounded-full bg-tint-4 transition-[width] ${GROW}`} style={{ width: `${Math.max(8, (item.qty / maxQty) * 100)}%` }} />
+                </div>
+                <p className="mt-1 ml-[3.25rem] type-hint text-ink-soft tabular-nums">{formatPence(item.totalPence)}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+const LIGHT: Record<Link, string> = {
+  checking: "bg-warn",
+  connected: "bg-ok",
+  reconnecting: "bg-warn",
+  offline: "bg-bad",
+};
+
+/**
+ * Whether the figures are live: the shop's live channel to the Dan cloud,
+ * the same light as the corner's, with when they last changed. While it is
+ * down they hold still, and say so.
+ */
+function LiveLight({ link, updatedAt, t }: { link: Link; updatedAt: Date | null; t: T }) {
+  const live = link === "connected";
+  const words = live ? t("salesLive") : link === "offline" ? t("salesLivePaused") : t(link === "checking" ? "statusConnecting" : "statusReconnecting");
+  return (
+    <p role="status" data-testid="sales-live" data-live={live ? "true" : "false"} title={t("salesLiveNote")} className="inline-flex min-h-8 items-center gap-2 rounded-full bg-tint-2 px-3 text-sm">
+      <span aria-hidden className="relative inline-flex size-2.5 shrink-0">
+        {live ? <span className="sales-live-ring absolute inset-0 rounded-full bg-ok" /> : null}
+        <span className={`relative inline-block size-2.5 rounded-full ${LIGHT[link]}`} />
+      </span>
+      <span className="type-tag text-ink">{words}</span>
+      {live && updatedAt ? (
+        <span className="text-ink-soft tabular-nums">
+          {t("salesLiveUpdated")} {formatClock(updatedAt)}
+        </span>
+      ) : null}
+      <span className="sr-only">{t("salesLiveNote")}</span>
+    </p>
+  );
+}
+
+/**
+ * One figure, counting to each new value. One that goes up glows for a
+ * moment and says by how much. Only the takings is big (DAN-113).
+ */
+function LiveStat({
+  label,
+  value,
+  show,
+  scope,
+  note,
+  big = false,
+  rises = true,
+}: {
+  label: string;
+  value: number;
+  show: (value: number) => string;
+  scope: string;
+  note?: string;
+  big?: boolean;
+  rises?: boolean;
+}) {
+  const shown = useCountUp(value);
+  const rise = useRise(value, scope);
+  const glowing = rises && rise !== null;
+  return (
+    <div className="relative border-t border-rule pt-3" data-rising={glowing ? "true" : undefined}>
+      {/* The glow and the "+" note sit in the label, placed against the whole figure. */}
+      <dt className="type-label text-ink-soft">
+        {glowing ? (
+          <span key={rise.id} aria-hidden className="sales-glow pointer-events-none absolute -inset-x-2 -top-px -bottom-2 rounded-b-control border-t-2 border-accent bg-accent-soft" />
+        ) : null}
+        <span className="relative">{label}</span>
+        {glowing ? (
+          <span key={`+${rise.id}`} aria-hidden className="sales-delta absolute top-3 right-0 text-sm leading-[1.125rem] font-medium tracking-normal normal-case text-accent-ink tabular-nums">
+            +{show(rise.delta)}
+          </span>
+        ) : null}
+      </dt>
+      <dd className={`relative ${big ? "mt-2 font-display text-4xl leading-none tabular-nums" : "mt-2 type-number leading-none"}`}>{show(shown)}</dd>
+      {note ? <p className="relative mt-2 type-hint text-ink-soft">{note}</p> : null}
     </div>
+  );
+}
+
+/** The takings over the range: today hour by hour, or the week day by day, now in the accent. */
+function TakingsChart({ bars, range, t }: { bars: TakingsBar[]; range: SalesRange; t: T }) {
+  const top = Math.max(1, ...bars.map((bar) => bar.pence));
+  const weekdays = t("salesWeekdays").split(" ");
+  const title = t(range === "today" ? "salesByHour" : "salesByDay");
+  const labelOf = (bar: TakingsBar, index: number) => (range === "today" ? bar.key.padStart(2, "0") : weekdays[index] ?? bar.key);
+  const spokenOf = (bar: TakingsBar, index: number) => (range === "today" ? `${bar.key.padStart(2, "0")}:00` : weekdays[index] ?? bar.key);
+  return (
+    <section className="mt-section max-w-list" data-testid="sales-chart">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="type-section">{title}</h2>
+        <p className="text-sm text-ink-soft tabular-nums" aria-hidden>
+          {formatPence(top === 1 ? 0 : top)}
+        </p>
+      </div>
+      <ol aria-label={title} className="relative mt-3 flex h-44 items-stretch gap-1 border-t border-dashed border-rule pt-2 sm:gap-2">
+        {bars.map((bar, index) => {
+          const height = bar.pence > 0 ? Math.max(3, (bar.pence / top) * 100) : 0;
+          const tone = bar.current ? "bg-accent" : "bg-ink-soft/70";
+          return (
+            <li key={bar.key} className="grid min-w-0 flex-1 grid-rows-[auto_1fr_auto] justify-items-center" data-current={bar.current ? "true" : undefined}>
+              <span className={`h-5 text-[0.6875rem] leading-5 whitespace-nowrap tabular-nums sm:text-xs ${bar.current ? "font-medium text-accent-ink" : "text-transparent"}`} aria-hidden>
+                {bar.current && bar.pence > 0 ? <ChartValue pence={bar.pence} /> : "·"}
+              </span>
+              <span className="relative flex w-full max-w-12 items-end border-b border-rule" title={`${spokenOf(bar, index)} · ${formatPence(bar.pence)}`}>
+                <span
+                  aria-hidden
+                  className={`block w-full rounded-t-[4px] transition-[height,background-color] ${GROW} ${bar.ahead ? "bg-transparent" : tone}`}
+                  style={{ height: `${height}%` }}
+                />
+              </span>
+              <span aria-hidden className={`mt-1.5 text-[0.6875rem] leading-4 tabular-nums sm:text-xs ${bar.current ? "font-medium text-ink" : bar.ahead ? "text-ink-faint" : "text-ink-soft"}`}>
+                {labelOf(bar, index)}
+              </span>
+              <span className="sr-only">
+                {`${spokenOf(bar, index)}: ${formatPence(bar.pence)}, ${bar.orders} ${t("salesStatusCentre")}`}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+function ChartValue({ pence }: { pence: number }) {
+  return <>{formatPence(useCountUp(pence))}</>;
+}
+
+type Slice = { id: string; label: string; value: number; colour: string; shown: string };
+
+const RADIUS = 52;
+const STROKE = 16;
+const SIZE = (RADIUS + STROKE / 2) * 2 + 4;
+const ROUND = 2 * Math.PI * RADIUS;
+/** The paper between two slices, along the ring. */
+const GAP = 2.5;
+
+/**
+ * A ring of slices that travel to their new sizes as the figures change.
+ * Every slice is drawn, an empty one at nothing, so a share that appears
+ * grows out of its place rather than popping in.
+ */
+function Donut({ slices, centre, centreLabel, label }: { slices: Slice[]; centre: string; centreLabel: string; label: string }) {
+  const arcs = ringArcs(
+    slices.map((slice) => slice.value),
+    ROUND,
+    GAP,
+  ).map((arc, index) => ({ id: slices[index].id, colour: slices[index].colour, dash: `${arc.length} ${ROUND - arc.length}`, offset: -arc.start }));
+  const middle = SIZE / 2;
+  return (
+    <div className="relative size-36 shrink-0 sm:size-40" role="img" aria-label={`${label}: ${centre} ${centreLabel}`}>
+      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="size-full -rotate-90" aria-hidden>
+        <circle cx={middle} cy={middle} r={RADIUS} fill="none" stroke="var(--color-tint-2)" strokeWidth={STROKE} />
+        {arcs.map((arc) => (
+          <circle
+            key={arc.id}
+            cx={middle}
+            cy={middle}
+            r={RADIUS}
+            fill="none"
+            stroke={arc.colour}
+            strokeWidth={STROKE}
+            strokeDasharray={arc.dash}
+            strokeDashoffset={arc.offset}
+            className={`transition-[stroke-dasharray,stroke-dashoffset] ${GROW}`}
+          />
+        ))}
+      </svg>
+      <div aria-hidden className="absolute inset-0 grid place-content-center text-center">
+        {/* An amount runs longer than a count: it steps down a size so it stays inside the ring. */}
+        <span className={`font-display leading-none tabular-nums ${centre.length > 7 ? "text-base sm:text-lg" : centre.length > 4 ? "text-xl sm:text-2xl" : "text-2xl sm:text-[1.75rem]"}`}>{centre}</span>
+        <span className="mt-1 type-label text-ink-soft">{centreLabel}</span>
+      </div>
+    </div>
+  );
+}
+
+/** The key to a ring: each slice's colour, name, figure and share, in the ring's order. */
+function Legend({ slices, testId }: { slices: Slice[]; testId: string }) {
+  const shares = percentages(slices.map((slice) => slice.value));
+  return (
+    <ul className="grid min-w-0 flex-1 content-center gap-1.5 text-sm" data-testid={testId}>
+      {slices.map((slice, index) => (
+        <li key={slice.id} data-share={slice.id} className={`flex items-center gap-2 transition-opacity duration-300 ${slice.value > 0 ? "" : "opacity-45"}`}>
+          <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: slice.colour }} />
+          <span aria-hidden className="min-w-0 flex-1 truncate">
+            {slice.label}
+          </span>
+          <span aria-hidden className="font-medium tabular-nums">
+            <Roll>{slice.shown}</Roll>
+          </span>
+          <span aria-hidden className="w-10 text-right text-ink-soft tabular-nums">
+            <Roll>{`${shares[index]}%`}</Roll>
+          </span>
+          <span className="sr-only">{`${slice.label}: ${slice.shown}, ${shares[index]}%`}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Each step of the board in its own colour, as its tickets have it; To pay in amber, as something to act on. */
+const ROLE_OF: Record<Exclude<StatusShare, "to_pay" | "cancelled">, ColumnRole> = {
+  new: "incoming",
+  preparing: "in_progress",
+  ready: "ready",
+  completed: "completed",
+};
+
+/** Every order of the range by where it stands now, as the board has them, cancelled ones too. */
+function StatusPie({ counts, total, board, t, locale }: { counts: Record<StatusShare, number>; total: number; board: Board; t: T; locale: string }) {
+  const shown = useCountUp(total);
+  const slices: Slice[] = STATUS_SHARES.map((share) => {
+    if (share === "to_pay") return { id: share, label: t("toPay"), value: counts[share], colour: "var(--color-warn)", shown: String(counts[share]) };
+    if (share === "cancelled") return { id: share, label: t("statusCancelled"), value: counts[share], colour: "var(--color-tint-5)", shown: String(counts[share]) };
+    const column = board.columns.find((entry) => entry.role === ROLE_OF[share]) ?? DEFAULT_BOARD.columns.find((entry) => entry.role === ROLE_OF[share])!;
+    return { id: share, label: columnName(column, locale), value: counts[share], colour: column.colour, shown: String(counts[share]) };
+  });
+  return (
+    <section data-testid="sales-status">
+      <h2 className="type-section">{t("salesStatusTitle")}</h2>
+      <div className="mt-4 flex flex-col gap-5 min-[26rem]:flex-row min-[26rem]:items-center">
+        <Donut slices={slices} centre={String(shown)} centreLabel={t("salesStatusCentre")} label={t("salesStatusTitle")} />
+        <Legend slices={slices} testId="sales-status-legend" />
+      </div>
+      {counts.cancelled > 0 ? <p className="mt-3 type-hint text-ink-soft">{t("salesStatusCancelledNote")}</p> : null}
+    </section>
+  );
+}
+
+const PAYMENT_WORDS: Record<PaymentShare, CopyKey> = {
+  card: "salesPaidCard",
+  bank_transfer: "payBank",
+  in_person: "salesInPerson",
+  to_pay: "salesToPay",
+  none: "salesPaidNone",
+};
+
+const PAYMENT_COLOURS: Record<PaymentShare, string> = {
+  card: "var(--color-ink)",
+  bank_transfer: "var(--color-ink-soft)",
+  in_person: "var(--color-accent)",
+  to_pay: "var(--color-warn)",
+  none: "var(--color-tint-5)",
+};
+
+/** Where the takings come from: card online, bank transfer, in person, and what is still to pay. */
+function PaymentPie({ totals, takings, t }: { totals: Record<PaymentShare, number>; takings: number; t: T }) {
+  const shown = useCountUp(takings);
+  // Nothing recorded only says so when there is some: orders from before paying was recorded.
+  const slices: Slice[] = PAYMENT_SHARES.filter((share) => share !== "none" || totals.none > 0).map((share) => ({
+    id: share,
+    label: t(PAYMENT_WORDS[share]),
+    value: totals[share],
+    colour: PAYMENT_COLOURS[share],
+    shown: formatPence(totals[share]),
+  }));
+  return (
+    <section data-testid="sales-payment">
+      <h2 className="type-section">{t("salesPaidTitle")}</h2>
+      <div className="mt-4 flex flex-col gap-5 min-[26rem]:flex-row min-[26rem]:items-center">
+        <Donut slices={slices} centre={formatPence(shown)} centreLabel={t("salesTakings")} label={t("salesPaidTitle")} />
+        <Legend slices={slices} testId="sales-payment-legend" />
+      </div>
+    </section>
   );
 }
 
@@ -132,7 +391,7 @@ function Share({ tone, label, count }: { tone: string; label: string; count: num
   return (
     <span className="inline-flex items-center gap-1.5">
       <span aria-hidden className={`size-2.5 rounded-full ${tone}`} />
-      {label} {count}
+      {label} <Roll>{String(count)}</Roll>
     </span>
   );
 }

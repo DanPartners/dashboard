@@ -1,0 +1,205 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_BOARD } from "./board";
+import { MockDanServer } from "./testing/mock-server";
+import {
+  coversRange,
+  fetchRangeOrders,
+  liveSales,
+  MIN_HOURS,
+  mergeOrders,
+  ORDER_BOARD_LIMIT,
+  paymentShareOf,
+  paymentTotals,
+  percentages,
+  rangeDays,
+  ringArcs,
+  statusCounts,
+  summarizeSales,
+  takingsByDay,
+  takingsByHour,
+  weekDays,
+} from "./sales";
+import { SAMPLE_PREFIX } from "./samples";
+import type { Order, OrderPayment } from "./types";
+
+/** Saturday 19 December 2026, 14:20 in London (GMT). */
+const NOW = new Date("2026-12-19T14:20:00Z");
+
+let next = 0;
+function order(patch: Partial<Order> = {}): Order {
+  next += 1;
+  return {
+    id: `o${next}`,
+    number: next,
+    createdAt: "2026-12-19T12:05:00Z",
+    source: "online",
+    fulfilment: "collection",
+    status: "new",
+    customerName: "",
+    phone: "",
+    address: "",
+    notes: "",
+    lines: [{ itemId: "i1", number: 1, nameEn: "Takoyaki", nameZh: "章魚燒", qty: 1, unitPricePence: 500, kind: "item", components: [] }],
+    totalPence: 500,
+    payment: { method: "card", status: "paid" },
+    ...patch,
+  };
+}
+
+const pay = (method: OrderPayment["method"], status: OrderPayment["status"]): OrderPayment => ({ method, status });
+
+describe("the Sales page's figures, live", () => {
+  it("leaves cancelled orders out of the takings, as the cloud's rules do", () => {
+    const kept = order({ totalPence: 700 });
+    const cancelled = order({ status: "cancelled", totalPence: 900 });
+    const sales = summarizeSales([kept, cancelled], "today", NOW);
+    expect(sales.orderCount).toBe(1);
+    expect(sales.totalPence).toBe(700);
+    expect(sales.averagePence).toBe(700);
+    expect(sales.topItems).toEqual([{ number: 1, nameEn: "Takoyaki", nameZh: "章魚燒", qty: 1, totalPence: 500 }]);
+  });
+
+  it("puts each order where the board has it: To pay in New, then each step, and cancelled", () => {
+    const counts = statusCounts(
+      [
+        order({ status: "new", payment: pay("at_shop", "due") }),
+        order({ status: "new" }),
+        order({ status: "preparing" }),
+        order({ status: "ready" }),
+        order({ status: "ready" }),
+        order({ status: "completed", payment: pay("at_shop", "paid") }),
+        order({ status: "cancelled", payment: pay("at_shop", "due") }),
+      ],
+      DEFAULT_BOARD,
+    );
+    expect(counts).toEqual({ to_pay: 1, new: 1, preparing: 1, ready: 2, completed: 1, cancelled: 1 });
+  });
+
+  it("says how the takings were paid, and what is still to pay", () => {
+    expect(paymentShareOf({ payment: pay("card", "paid") })).toBe("card");
+    expect(paymentShareOf({ payment: pay("bank_transfer", "paid") })).toBe("bank_transfer");
+    expect(paymentShareOf({ payment: pay("at_shop", "paid") })).toBe("in_person");
+    expect(paymentShareOf({ payment: pay("at_shop", "due") })).toBe("to_pay");
+    expect(paymentShareOf({ payment: null })).toBe("none");
+    const totals = paymentTotals([
+      order({ totalPence: 1000, payment: pay("card", "paid") }),
+      order({ totalPence: 250, payment: pay("at_shop", "paid") }),
+      order({ totalPence: 300, payment: pay("at_shop", "due") }),
+      order({ totalPence: 400, payment: pay("bank_transfer", "paid") }),
+      order({ totalPence: 900, status: "cancelled", payment: pay("card", "paid") }),
+    ]);
+    expect(totals).toEqual({ card: 1000, bank_transfer: 400, in_person: 250, to_pay: 300, none: 0 });
+  });
+
+  it("gives whole percentages that always add up to 100", () => {
+    expect(percentages([1, 1, 1])).toEqual([34, 33, 33]);
+    expect(percentages([2, 1, 0])).toEqual([67, 33, 0]);
+    expect(percentages([0, 0])).toEqual([0, 0]);
+    const many = percentages([7, 13, 29, 3, 1, 47]);
+    expect(many.reduce((sum, value) => sum + value, 0)).toBe(100);
+  });
+
+  it("lays a ring's slices end to end, with paper between them only when there are two or more", () => {
+    expect(ringArcs([1], 100, 2)).toEqual([{ start: 0, length: 100 }]);
+    expect(ringArcs([1, 0, 1], 100, 2)).toEqual([
+      { start: 1, length: 48 },
+      { start: 51, length: 0 },
+      { start: 51, length: 48 },
+    ]);
+    expect(ringArcs([0, 0], 100, 2)).toEqual([
+      { start: 0, length: 0 },
+      { start: 0, length: 0 },
+    ]);
+  });
+
+  it("draws today hour by hour in London time, up to this hour, at least eight hours wide", () => {
+    const bars = takingsByHour(
+      [
+        order({ createdAt: "2026-12-19T12:05:00Z", totalPence: 500 }),
+        order({ createdAt: "2026-12-19T12:40:00Z", totalPence: 250 }),
+        order({ createdAt: "2026-12-19T14:01:00Z", totalPence: 800 }),
+        order({ createdAt: "2026-12-19T13:00:00Z", totalPence: 999, status: "cancelled" }),
+        order({ createdAt: "2026-12-18T14:00:00Z", totalPence: 300 }),
+      ],
+      NOW,
+    );
+    expect(bars).toHaveLength(MIN_HOURS);
+    expect(bars[0].key).toBe("7");
+    expect(bars.at(-1)).toEqual({ key: "14", pence: 800, orders: 1, current: true, ahead: false });
+    expect(bars.find((bar) => bar.key === "12")).toMatchObject({ pence: 750, orders: 2 });
+    expect(bars.find((bar) => bar.key === "13")).toMatchObject({ pence: 0, orders: 0 });
+  });
+
+  it("starts the hours at the first order on a long day, and fills a short night with the hours to come", () => {
+    const long = takingsByHour([order({ createdAt: "2026-12-19T03:30:00Z" })], NOW);
+    expect(long[0].key).toBe("3");
+    expect(long).toHaveLength(12);
+    const early = takingsByHour([], new Date("2026-12-19T01:10:00Z"));
+    expect(early.map((bar) => bar.key)).toEqual(["0", "1", "2", "3", "4", "5", "6", "7"]);
+    expect(early.filter((bar) => bar.ahead).map((bar) => bar.key)).toEqual(["2", "3", "4", "5", "6", "7"]);
+  });
+
+  it("draws the week Monday to Sunday, today in the accent and the days to come empty", () => {
+    expect(weekDays(NOW)).toEqual(["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"]);
+    expect(rangeDays("week", NOW)).toEqual(["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19"]);
+    expect(rangeDays("today", NOW)).toEqual(["2026-12-19"]);
+    const bars = takingsByDay([order({ createdAt: "2026-12-15T10:00:00Z", totalPence: 1200 }), order({ totalPence: 300 })], NOW);
+    expect(bars.map((bar) => bar.pence)).toEqual([0, 1200, 0, 0, 0, 300, 0]);
+    expect(bars[5]).toMatchObject({ current: true, ahead: false });
+    expect(bars[6]).toMatchObject({ current: false, ahead: true });
+  });
+
+  it("knows when the board's newest 200 orders hold the whole range, a demo's samples apart", () => {
+    const few = Array.from({ length: 5 }, () => order());
+    expect(coversRange(few, "week", NOW)).toBe(true);
+    const busy = Array.from({ length: ORDER_BOARD_LIMIT }, () => order({ createdAt: "2026-12-19T09:00:00Z" }));
+    expect(coversRange(busy, "today", NOW)).toBe(false);
+    expect(coversRange([...busy.slice(1), order({ createdAt: "2026-12-18T20:00:00Z" })], "today", NOW)).toBe(true);
+    expect(coversRange([...busy.slice(1), order({ createdAt: "2026-12-18T20:00:00Z" })], "week", NOW)).toBe(false);
+    const samples = Array.from({ length: 4 }, (_, index) => order({ id: `${SAMPLE_PREFIX}${index}` }));
+    expect(coversRange([...busy.slice(4), ...samples], "today", NOW)).toBe(true);
+  });
+
+  it("keeps the live copy of an order over the one fetched from the order list", () => {
+    const fetched = order({ status: "new" });
+    const older = order();
+    const merged = mergeOrders([fetched, older], [{ ...fetched, status: "ready" }]);
+    expect(merged).toHaveLength(2);
+    expect(merged.find((entry) => entry.id === fetched.id)?.status).toBe("ready");
+  });
+
+  it("moves with the board: a new order, a payment and a step along each change the figures", () => {
+    const first = order({ status: "new", payment: pay("at_shop", "due"), totalPence: 600 });
+    let orders = [first];
+    let sales = liveSales(orders, "today", NOW);
+    expect(sales.summary.totalPence).toBe(600);
+    expect(sales.status.to_pay).toBe(1);
+    expect(sales.payment.to_pay).toBe(600);
+
+    orders = [{ ...first, payment: pay("at_shop", "paid") }];
+    sales = liveSales(orders, "today", NOW);
+    expect(sales.status).toMatchObject({ to_pay: 0, new: 1 });
+    expect(sales.payment).toMatchObject({ to_pay: 0, in_person: 600 });
+
+    orders = [order({ createdAt: "2026-12-19T14:15:00Z", totalPence: 450 }), { ...orders[0], status: "preparing" }];
+    sales = liveSales(orders, "today", NOW);
+    expect(sales.placed).toBe(2);
+    expect(sales.summary.totalPence).toBe(1050);
+    expect(sales.status).toMatchObject({ new: 1, preparing: 1 });
+    expect(sales.bars.at(-1)).toMatchObject({ key: "14", pence: 450 });
+  });
+
+  it("reads a busy range from the order list a day at a time, every page", async () => {
+    const server = new MockDanServer();
+    const all = (await server.getOrders()).orders;
+    const days = [...new Set(all.map((entry) => entry.createdAt.slice(0, 10)))].slice(0, 3);
+    const pages: string[] = [];
+    const found = await fetchRangeOrders(days, (filter, before) => {
+      pages.push(`${filter.day} ${before ?? ""}`);
+      return server.getOrderHistory(filter, before, 2);
+    });
+    const wanted = (await Promise.all(days.map((day) => server.getOrderHistory({ day }, null, 500)))).flatMap((page) => page.orders);
+    expect(found.map((entry) => entry.id).sort()).toEqual(wanted.map((entry) => entry.id).sort());
+    expect(pages.length).toBeGreaterThan(days.length);
+  });
+});
