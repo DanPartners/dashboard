@@ -35,3 +35,18 @@ describe("the fixed words", () => {
     expect(englishCopy).not.toMatch(/\bdish(es)?\b/i);
   });
 });
+
+describe("the side menu's toggle", () => {
+  it("says what it does, in English and in written Chinese", () => {
+    expect(english("menuCollapse")).toBe("Collapse the menu");
+    expect(english("menuExpand")).toBe("Expand the menu");
+    expect(copyFor("zh-Hant", "menuCollapse")).toBe("收合側邊選單");
+    expect(copyFor("zh-Hant", "menuExpand")).toBe("展開側邊選單");
+  });
+
+  it("writes 店舖, never the other form of the word, anywhere in the Chinese copy", () => {
+    const source = readFileSync(fileURLToPath(new URL("./i18n.ts", import.meta.url)), "utf8");
+    // Spelt as an escape, so the font subset (scripts/subset-zh-fonts.py) does not take it in.
+    expect(source).not.toContain("\u5E97\u92EA");
+  });
+});

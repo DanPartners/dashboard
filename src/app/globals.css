@@ -626,6 +626,18 @@ dialog.sheet:not([open])::backdrop {
   }
 }
 
+/* The side menu's contents as it collapses to a rail or opens in full: they
+   fade in while the column slides to its new width. */
+.menu-arrive {
+  animation: dan-arrive 0.2s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-arrive {
+    animation: none;
+  }
+}
+
 /* A step of the guided setup, and each thing on its last screen, arrives
    from just below (DAN-68). A delay set on the element holds it until its turn. */
 .step-arrive {

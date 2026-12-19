@@ -1,0 +1,129 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/*
+ * The side menu on a tablet or desktop collapses to a rail of icons and opens
+ * in full again, and the device keeps it as it was left. Needs no Dan cloud:
+ * the owner's sign-in is put in storage, and the cloud it points at never
+ * answers, so the frame shows with "The Dan cloud stopped answering" in it.
+ */
+const CLOUD = "http://cloud.test";
+
+async function signIn(page: Page, locale: "en" | "zh-Hant" = "en") {
+  await page.route(`${CLOUD}/**`, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ errors: [{ message: "Not here", extensions: { code: "unreachable" } }] }) }),
+  );
+  await page.goto("/");
+  await page.evaluate(
+    ({ cloud, locale }) => {
+      localStorage.clear();
+      sessionStorage.clear();
+      localStorage.setItem(
+        "dan.v1",
+        JSON.stringify({
+          version: 1,
+          locale,
+          session: {
+            mode: "remote",
+            home: "cloud",
+            serverUrl: cloud,
+            token: "token",
+            shop: { id: "shop", name: "Golden Dragon", nameZh: "金龍", address: "", city: "", phone: "" },
+            staff: { id: "owner", name: "Owner", role: "owner" },
+          },
+        }),
+      );
+    },
+    { cloud: CLOUD, locale },
+  );
+  await page.goto("/shop/menu");
+  await expect(page.getByTestId("side-menu")).toBeVisible({ timeout: 30_000 });
+}
+
+const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("dan.v1") ?? "{}").menuCollapsed as boolean | undefined);
+
+test("collapses to a rail of icons, keeps it across a reload, and opens in full again", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page);
+  const menu = page.getByTestId("side-menu");
+  const toggle = menu.getByTestId("menu-toggle");
+
+  // Open in full at first, with the toggle at its foot saying what it does.
+  await expect(menu).toHaveAttribute("data-collapsed", "false");
+  await expect(toggle).toHaveText("Collapse the menu");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(toggle).toHaveAttribute("aria-controls", "side-menu");
+  const wide = (await menu.boundingBox())!.width;
+  expect(wide).toBeGreaterThan(200);
+
+  await toggle.click();
+  await expect(menu).toHaveAttribute("data-collapsed", "true");
+  await expect.poll(async () => (await menu.boundingBox())!.width).toBeLessThan(80);
+  await expect(toggle).toHaveAccessibleName("Expand the menu");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(await saved(page)).toBe(true);
+  // The page takes the room the menu gave up.
+  await expect.poll(async () => (await page.locator("#main").boundingBox())!.x).toBeLessThan(80);
+
+  // Every page is still one press away, named for a screen reader, the one open marked.
+  const rail = menu.getByRole("navigation", { name: "Dan" });
+  await expect(rail.getByRole("link", { name: /^Menu/ })).toHaveAttribute("aria-current", "page");
+  await rail.getByRole("link", { name: /^Orders/ }).hover();
+  const tip = rail.getByRole("link", { name: /^Orders/ }).locator("span").filter({ hasText: "Orders" }).first();
+  await expect(tip).toBeVisible();
+  await expect.poll(() => tip.evaluate((element) => getComputedStyle(element.parentElement!).opacity)).toBe("1");
+  await rail.getByRole("link", { name: /^Settings/ }).click();
+  await expect(page).toHaveURL(/\/shop\/settings$/);
+
+  // A reload finds it as it was left.
+  await page.reload();
+  await expect(page.getByTestId("side-menu")).toHaveAttribute("data-collapsed", "true", { timeout: 30_000 });
+
+  // The keyboard reaches the toggle, and its name shows beside it on the focus.
+  const again = page.getByTestId("side-menu").getByTestId("menu-toggle");
+  await again.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("side-menu")).toHaveAttribute("data-collapsed", "false");
+  await expect(page.getByTestId("side-menu").getByTestId("menu-toggle")).toBeFocused();
+  expect(await saved(page)).toBe(false);
+  await page.reload();
+  await expect(page.getByTestId("side-menu")).toHaveAttribute("data-collapsed", "false", { timeout: 30_000 });
+});
+
+test("says it in written Chinese", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, "zh-Hant");
+  const toggle = page.getByTestId("side-menu").getByTestId("menu-toggle");
+  await expect(toggle).toHaveText("收合側邊選單");
+  await toggle.click();
+  await expect(toggle).toHaveAccessibleName("展開側邊選單");
+});
+
+test("slides at once when the device asks for less motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page);
+  const frame = page.locator("[data-menu]");
+  // Nothing slides: the column changes width at once, and the menu's contents do not fade in.
+  expect(await frame.evaluate((element) => getComputedStyle(element).transitionProperty)).toBe("none");
+  expect(await page.getByTestId("side-menu").locator(".menu-arrive").evaluate((element) => getComputedStyle(element).animationName)).toBe("none");
+});
+
+test("leaves a phone's menu as it was, even with the side menu collapsed", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page);
+  await page.getByTestId("side-menu").getByTestId("menu-toggle").click();
+  await expect(page.getByTestId("side-menu")).toHaveAttribute("data-collapsed", "true");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId("side-menu")).toBeHidden();
+  await expect(page.locator("#main")).toHaveJSProperty("offsetLeft", 0);
+  const button = page.getByTestId("phone-menu-button");
+  await button.click();
+  const phone = page.getByTestId("phone-menu");
+  await expect(phone).toHaveAttribute("data-open", "true");
+  await expect(phone.getByTestId("phone-menu-link")).not.toHaveCount(0);
+  await expect(phone.getByRole("link", { name: /^Orders/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(phone).toHaveAttribute("data-open", "false");
+});
