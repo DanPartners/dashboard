@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, BookOpen, CalendarDays, ChartColumn, ChefHat, Gift, LayoutGrid, ReceiptText, Settings, Stamp, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, BookOpen, CalendarDays, ChartColumn, ChefHat, Gift, LayoutGrid, PanelLeftClose, PanelLeftOpen, ReceiptText, Settings, Stamp, type LucideIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, ViewTransition } from "react";
 import { FEATURES } from "@/lib/features";
@@ -15,6 +15,7 @@ import { CREATE_ORDER_ROUTE, KITCHEN_ROUTE, type Focus } from "@/lib/focus";
 import { useSessionRedirect, useShop } from "@/lib/shop-context";
 import { SETTINGS_ROUTE } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
+import { writePersisted } from "@/lib/storage";
 import { orderingSiteLink } from "@/lib/tables";
 import { useSetupGate } from "@/lib/use-setup";
 import { useTermsGate } from "@/lib/use-terms-gate";
@@ -74,6 +75,44 @@ function OrderingSiteLink({ href, label, testId }: { href: string; label: string
       {label}
       <ArrowUpRight className="size-4 shrink-0" aria-hidden />
     </a>
+  );
+}
+
+const MENU_ID = "side-menu";
+
+/**
+ * What an icon in the collapsed menu stands for, beside it on a hover or a
+ * keyboard focus. It stays in the link while hidden, so it is also what a
+ * screen reader reads out.
+ */
+function RailTip({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="pointer-events-none absolute top-1/2 left-full z-40 ml-3 flex -translate-y-1/2 items-baseline rounded-control bg-ink px-2.5 py-1.5 text-sm leading-none font-medium whitespace-nowrap text-paper opacity-0 shadow-float transition-opacity duration-150 group-hover:opacity-100 group-hover:delay-150 group-focus-visible:opacity-100 motion-reduce:transition-none [&_[data-testid=nav-pro]]:border-paper/40 [&_[data-testid=nav-pro]]:text-paper">
+      {children}
+    </span>
+  );
+}
+
+/**
+ * Collapses the side menu to a rail of icons, or opens it in full again: a
+ * filled button at the menu's foot, the same place in both, so the way back
+ * is always one press away. The choice stays on this device.
+ */
+function MenuToggle({ collapsed, label, onToggle }: { collapsed: boolean; label: string; onToggle: () => void }) {
+  const Icon = collapsed ? PanelLeftOpen : PanelLeftClose;
+  return (
+    <button
+      type="button"
+      aria-expanded={!collapsed}
+      aria-controls={MENU_ID}
+      aria-label={collapsed ? label : undefined}
+      onClick={onToggle}
+      className={`group relative inline-flex min-h-control cursor-pointer items-center gap-2.5 rounded-control bg-tint-3 text-sm leading-none font-medium text-ink transition-[background-color,transform] duration-150 hover:bg-tint-4 active:scale-[0.97] active:bg-tint-5 motion-reduce:transition-none ${collapsed ? "size-11 justify-center" : "w-full justify-start px-3"}`}
+      data-testid="menu-toggle"
+    >
+      <Icon className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />
+      {collapsed ? <RailTip>{label}</RailTip> : <span>{label}</span>}
+    </button>
   );
 }
 
@@ -212,14 +251,92 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   // The shop's ordering site, when the cloud gave an address a browser may open.
   const site = orderingSiteLink(session);
 
+  // The side menu tucked into a rail of icons, as this device left it.
+  const collapsed = shop.persisted.menuCollapsed;
+  const toggle = () => writePersisted({ menuCollapsed: !collapsed });
+
   return (
     // --corner: the room the corner tools take, so a page's title does not run under them (DAN-78).
     // Wider while the light says Connecting…, Reconnecting… or Disconnected (DAN-154).
+    // --menu: the side menu's width, which a bar fixed along the bottom keeps clear of.
     <div
-      className={`min-h-dvh ${shop.cloud === "connected" ? "[--corner:7rem] md:[--corner:9.5rem]" : "[--corner:12.5rem] md:[--corner:12rem]"} ${whole ? "" : "md:grid md:grid-cols-[13.75rem_minmax(0,1fr)]"}`}
+      className={`min-h-dvh ${shop.cloud === "connected" ? "[--corner:7rem] md:[--corner:9.5rem]" : "[--corner:12.5rem] md:[--corner:12rem]"} ${collapsed ? "[--menu:4.5rem]" : "[--menu:13.75rem]"} ${whole ? "" : "md:grid md:grid-cols-[var(--menu)_minmax(0,1fr)] md:transition-[grid-template-columns] md:duration-200 md:ease-(--ease-open) md:motion-reduce:transition-none"}`}
       data-whole={whole ? "true" : undefined}
+      data-menu={collapsed ? "collapsed" : "expanded"}
     >
-      <aside className={`chrome no-print hidden border-r border-rule bg-paper text-ink ${whole ? "" : "md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-y-auto"}`}>
+      {collapsed ? (
+        <aside
+          id={MENU_ID}
+          className={`chrome no-print hidden border-r border-rule bg-paper text-ink ${whole ? "" : "md:sticky md:top-0 md:z-30 md:flex md:h-dvh md:flex-col"}`}
+          data-testid="side-menu"
+          data-collapsed="true"
+        >
+          <div className="menu-arrive flex min-h-0 flex-1 flex-col">
+            <Link href={home} className="flex items-center justify-center bg-seal py-3 text-on-seal">
+              <DanGlyph height={36} />
+              <span className="sr-only">
+                <DashboardName /> Dan
+              </span>
+            </Link>
+            <nav className="flex flex-col items-center gap-1 px-2 pt-3 pb-3" aria-label="Dan">
+              {links.map((link) => {
+                const Icon = link.icon;
+                return (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    aria-current={link.active ? "page" : undefined}
+                    className={`group relative grid size-11 place-items-center rounded-row transition-colors duration-150 focus-visible:outline-offset-0 ${link.active ? "bg-tint-2 text-ink" : "text-ink-soft hover:bg-tint-1 hover:text-ink"}`}
+                    data-testid="rail-link"
+                  >
+                    <Icon className="size-5" strokeWidth={1.75} aria-hidden />
+                    {link.count ? (
+                      <span aria-hidden className="absolute top-0.5 right-0.5 min-w-[1.125rem] rounded-full bg-accent px-1 py-0.5 text-center text-[10px] leading-none font-semibold text-on-accent tabular-nums">
+                        {link.count}
+                      </span>
+                    ) : null}
+                    {/* The page's name, shown beside the icon on a hover or a focus, and read out as the link's name. */}
+                    <RailTip>
+                      <span data-locked={link.locked ? "true" : undefined}>
+                        {link.name}
+                        {link.pro ? <ProTag /> : null}
+                        {lock(link)}
+                        {link.count ? <NavCount count={link.count} /> : null}
+                      </span>
+                      <span className="ml-2 font-zh text-xs opacity-80">{link.gloss}</span>
+                    </RailTip>
+                  </Link>
+                );
+              })}
+            </nav>
+            {site ? (
+              <div className="flex justify-center border-t border-rule px-2 pt-3">
+                <a
+                  href={site}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group relative grid size-11 place-items-center rounded-row text-ink-soft transition-colors duration-150 hover:bg-tint-1 hover:text-ink"
+                  data-testid="rail-view-ordering-site"
+                >
+                  <ArrowUpRight className="size-5" strokeWidth={1.75} aria-hidden />
+                  <RailTip>{t("viewOrderingSite")}</RailTip>
+                </a>
+              </div>
+            ) : null}
+            <div className="mt-auto flex justify-center px-2 pt-3 pb-4">
+              <MenuToggle collapsed label={t("menuExpand")} onToggle={toggle} />
+            </div>
+          </div>
+        </aside>
+      ) : (
+      <aside
+        id={MENU_ID}
+        className={`chrome no-print hidden border-r border-rule bg-paper text-ink ${whole ? "" : "md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-x-hidden md:overflow-y-auto"}`}
+        data-testid="side-menu"
+        data-collapsed="false"
+      >
+        {/* At its full width while the column opens around it, so nothing in it rewraps on the way. */}
+        <div className="menu-arrive flex min-h-full w-[calc(13.75rem-1px)] shrink-0 flex-col">
         {/* The seal: white on vermilion, as on the icon, in every theme. */}
         <Link href={home} className="flex items-center gap-3 bg-seal px-4 py-3 text-on-seal">
           <DanGlyph height={36} />
@@ -271,7 +388,12 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           })}
         </nav>
         {/* The language is at the top of Settings, and Sign out (Leave the demo) under Settings, Account (RK, 17 Dec 2026, DAN-161). */}
+        <div className="sticky bottom-0 mt-auto border-t border-rule bg-paper px-3 pt-3 pb-4">
+          <MenuToggle collapsed={false} label={t("menuCollapse")} onToggle={toggle} />
+        </div>
+        </div>
       </aside>
+      )}
 
       <div className="min-w-0">
         {/*

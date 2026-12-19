@@ -1298,7 +1298,7 @@ function LiveBar({ plan, now, orders, locale }: { plan: FloorPlan; now: TableNow
     // Along the bottom of the screen, beside the side menu; on a phone the floating buttons ride above it (DAN-152).
     <section
       ref={dock}
-      className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-rule bg-bar px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:left-[13.75rem] md:px-8 md:pb-2"
+      className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-rule bg-bar px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:left-[var(--menu,13.75rem)] md:px-8 md:pb-2 md:transition-[left] md:duration-200 md:ease-(--ease-open) md:motion-reduce:transition-none"
       aria-label={t("floorLive")}
       data-testid="floor-live"
     >
