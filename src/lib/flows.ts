@@ -3,19 +3,20 @@ import { graphql } from "./graphql-client";
 import { isShopType, type OrderingSettings, type OrderingSetup, type ShopType } from "./ordering";
 
 /**
- * The kind of shop (RK, 6 Dec 2026, DAN-143): a stall, a retail shop, a
- * takeaway, a cafe or a restaurant. One dashboard serves every kind of shop;
- * the kind chooses where things start, nothing more. A stall (RK, 17 Dec
- * 2026) is the simplest: it starts and takes orders as a takeaway does. A
- * retail shop (19 Dec 2026) is for small shops and handmade goods: it starts
- * and takes orders as a stall does, collection only.
+ * The kind of shop (RK, 6 Dec 2026, DAN-143): a stall, an e-commerce shop, a
+ * takeaway, a cafe or a restaurant. One dashboard serves every kind of shop.
+ * The kind chooses the focused interface (`shop-capabilities`): each kind
+ * shows only the features that fit it. A stall (RK, 17 Dec 2026) is the
+ * simplest: collection, the menu, payments and QR codes. An e-commerce shop
+ * (the cloud's `retail`, 19 Dec 2026) is for goods sold online: collection,
+ * the catalogue, payments and QR codes. Allergens stay available, and start
+ * off.
  *
  * The setup's first step asks it, and the Dan cloud switches on the ways of
  * ordering that kind starts with: collection for every kind, and table
- * service for a restaurant. Settings can change the kind later, and that
- * changes the kind only (RK, DAN-143). What the shop offers is the ordering
- * settings' own switches: collection, delivery and table service, each on
- * or off by itself.
+ * service for a restaurant. Settings can change the kind later, after a
+ * confirmation. A leftover way already on in the cloud still shows, so an
+ * older shop does not lose live orders.
  */
 export { isShopType, SHOP_TYPES, type ShopType } from "./ordering";
 
@@ -70,7 +71,7 @@ export function tableFeatures(settings: Pick<OrderingSettings, "table">): boolea
 /**
  * Whether New order takes eating in: a cafe at its counter and a restaurant
  * (RK, 6 Dec 2026, DAN-143), and any shop with table service on. A takeaway,
- * a stall and a retail shop take collection.
+ * a stall and an e-commerce shop take collection.
  */
 export function eatsIn(type: ShopType, settings: Pick<OrderingSettings, "table">): boolean {
   return type === "cafe" || type === "restaurant" || tableFeatures(settings);

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { cloudShopOn, cloudShopSkip, ownerShop } from "./cloud-shop";
-import { openSettings } from "./settings";
+import { changeShopType, openSettings } from "./settings";
 
 /** QR codes, on a shop of the test's own in a local Dan cloud (e2e/cloud-shop.ts). */
 test.skip(!cloudShopOn, cloudShopSkip);
@@ -32,7 +32,7 @@ test("every shop gets a skip-the-queue QR card, and a shop with table service a 
   await expect(shopCard.locator("svg")).toHaveAttribute("data-qr", "https://order.dan.partners/goldendragon");
 
   // A shop with table service gets a card for each table on the floor plan as well (DAN-130), each with the table's own code. No table names are typed here.
-  await openSettings(page, "ordering");
+  await changeShopType(page, "restaurant");
   await page.getByTestId("switch-table").filter({ visible: true }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByTestId("ordering-message")).toBeVisible();

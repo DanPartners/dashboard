@@ -7,10 +7,11 @@ import { CALL_WORDS, getTableCalls, getTableOpening, setTableCalls, setTableOpen
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { kindOf, TYPE_CARDS } from "@/lib/flows";
 import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings, type ShopType } from "@/lib/ordering";
+import { draftsToDefaultAllergensOff, itemsCarryAllergens, shopTypeSwitchNeedsConfirm, shownOrderWays } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
 import Link from "next/link";
 import { settingsRoute } from "@/lib/settings";
-import { Button, buttonClass, Switch, TextField } from "./ui";
+import { Button, buttonClass, Dialog, Switch, TextField } from "./ui";
 import { OpenSwitch } from "./open-switch";
 import { usePaymentsStatus } from "./payments-view";
 import { WayPaymentsFields } from "./way-payments";
@@ -33,11 +34,10 @@ export const ORDER_ROWS: { key: Flag; label: CopyKey; hint: CopyKey }[] = [
 ];
 
 /**
- * The kind of shop (DAN-143): a stall, a retail shop, a takeaway, a cafe or a
- * restaurant. Saved at once, like open and closed. It sets where Dan opens
- * and what New order offers, and nothing else: the switches below stay as
- * they are (RK, 6 Dec 2026). A cloud from before the kind has none, so none
- * is shown.
+ * The kind of shop (DAN-143): a stall, an e-commerce shop, a takeaway, a cafe or a
+ * restaurant. Each kind shows only the features that fit it. Changing the
+ * kind in Settings asks first: the dashboard and the features shown change
+ * with it. A cloud from before the kind has none, so none is shown.
  */
 function KindOfShop() {
   const { t } = useI18n();
@@ -46,22 +46,37 @@ function KindOfShop() {
   const [busy, setBusy] = useState(false);
   // The kind just picked, shown at once while it saves; back to the saved one if the save fails.
   const [picked, setPicked] = useState<ShopType | null>(null);
+  // The kind waiting for confirmation. Cancel leaves the saved kind as it is.
+  const [pending, setPending] = useState<ShopType | null>(null);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
   if (!ordering || ordering.shopType === undefined) return null;
   const current = picked ?? kindOf(ordering.shopType, ordering.settings);
-  const pick = (type: ShopType) => {
-    if (type === ordering.shopType) return;
+  const save = (type: ShopType) => {
     setPicked(type);
     setBusy(true);
     setMessage(null);
     void shop
       .setShopType(type)
-      .then(() => setMessage({ text: t("shopTypeSaved"), failed: false }))
+      .then(async () => {
+        // E-commerce starts with allergens off, unless an item already carries one.
+        const snap = shop.snapshot;
+        const drafts = snap ? draftsToDefaultAllergensOff(type, snap.constraints ?? [], itemsCarryAllergens(snap.items ?? [])) : null;
+        if (drafts) await shop.saveConstraintGroups(drafts).catch(() => undefined);
+        setMessage({ text: t("shopTypeSaved"), failed: false });
+      })
       .catch((error: unknown) => setMessage({ text: messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined), failed: true }))
       .finally(() => {
         setPicked(null);
         setBusy(false);
       });
+  };
+  const pick = (type: ShopType) => {
+    if (type === current) return;
+    if (shopTypeSwitchNeedsConfirm(current, type)) {
+      setPending(type);
+      return;
+    }
+    save(type);
   };
   return (
     <section aria-labelledby="ordering-type" className="mb-section" data-testid="shop-type" data-type={current}>
@@ -92,6 +107,28 @@ function KindOfShop() {
           {message.text}
         </p>
       ) : null}
+      <Dialog open={pending !== null} title={t("shopTypeChangeTitle")} onClose={() => setPending(null)}>
+        <p className="text-ink-soft" data-testid="shop-type-change-body">
+          {t("shopTypeChangeBody")}
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button
+            variant="accent"
+            data-testid="shop-type-change-confirm"
+            disabled={busy}
+            onClick={() => {
+              const next = pending;
+              setPending(null);
+              if (next) save(next);
+            }}
+          >
+            {t("shopTypeChangeConfirm")}
+          </Button>
+          <Button variant="neutral" data-testid="shop-type-change-cancel" onClick={() => setPending(null)}>
+            {t("cancel")}
+          </Button>
+        </div>
+      </Dialog>
     </section>
   );
 }
@@ -324,6 +361,7 @@ export function OrderingView() {
   const { t } = useI18n();
   const shop = useShop();
   const setup = shop.snapshot?.ordering ?? DEFAULT_SETUP;
+  const kind = kindOf(setup.shopType, setup.settings);
   const [settings, setSettings] = useState<OrderingSettings>(setup.settings);
   const [fee, setFee] = useState(poundsText(setup.settings.deliveryFeePence));
   const [minimum, setMinimum] = useState(poundsText(setup.settings.deliveryMinimumPence));
@@ -377,7 +415,7 @@ export function OrderingView() {
     <div className="max-w-list">
       <p className="mb-6 text-ink-soft">{t("orderingLede")}</p>
 
-      {/* The kind of shop (DAN-143): saved at once, and it changes the kind only. */}
+      {/* The kind of shop (DAN-143): asked first, then saved, and the dashboard follows the new kind. */}
       <KindOfShop />
 
       {/* Open or closed: the same switch as under the shop's name (DAN-88). */}
@@ -400,7 +438,7 @@ export function OrderingView() {
         </h2>
         <p className="mt-1 type-hint text-ink-soft">{t("serviceLede")}</p>
         <ul className="mt-2 divide-y divide-rule border-y border-rule" data-testid="service-switches">
-          {rows(ORDER_ROWS)}
+          {rows(ORDER_ROWS.filter((row) => shownOrderWays(kind, settings).includes(row.key as "collection" | "table" | "delivery")))}
         </ul>
         {delivering ? (
           <div className="mt-4">

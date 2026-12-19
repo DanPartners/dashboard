@@ -39,6 +39,14 @@ describe("Settings", () => {
     expect(ids({ ai: false, tables: true })).toContain("bookings");
   });
 
+  it("hides kitchen screens and printers when the kind of shop does not use them", () => {
+    const ids = (shop: { ai: boolean; tables: boolean; kitchen: boolean; printers: boolean }) => shownSections(shop).map((section) => section.id);
+    expect(ids({ ai: true, tables: false, kitchen: false, printers: false })).not.toContain("kitchen");
+    expect(ids({ ai: true, tables: false, kitchen: false, printers: false })).not.toContain("printers");
+    expect(ids({ ai: true, tables: false, kitchen: true, printers: true })).toContain("kitchen");
+    expect(ids({ ai: true, tables: false, kitchen: true, printers: true })).toContain("printers");
+  });
+
   it("says how Stripe stands, and that a payout hold needs the owner", () => {
     const status = (extra: object) => ({ available: true, connected: true, accountReady: true, payoutsEnabled: true, ...extra });
     expect(stripeState(null, false)).toBe("needs_cloud");

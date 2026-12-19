@@ -23,7 +23,8 @@ import {
   type Booking,
   type BookingPick,
 } from "@/lib/bookings";
-import { tableFeatures } from "@/lib/flows";
+import { kindOf, tableFeatures } from "@/lib/flows";
+import { capabilitiesOf } from "@/lib/shop-capabilities";
 import { getFloorPlan, onFloorPlan, type FloorTable } from "@/lib/floor";
 import { cloudMessage, useI18n } from "@/lib/i18n";
 import { featureState, type ShopPlan } from "@/lib/plans";
@@ -50,6 +51,7 @@ export function BookingsScreen() {
   const open = featureState(plan, "BOOKINGS") === "open";
   const shop = useShop();
   const tableOn = tableFeatures(shop.snapshot?.ordering.settings ?? { table: false });
+  const kind = kindOf(shop.snapshot?.ordering.shopType, shop.snapshot?.ordering.settings ?? { table: false });
   const session = shop.persisted.session;
   const cloudUrl = session?.cloudUrl ?? null;
   const cloudToken = session?.cloudToken ?? null;
@@ -73,10 +75,12 @@ export function BookingsScreen() {
       <section data-testid="bookings-page">
         <PageTitle title={t("navBookings")} gloss={t("navBookingsZh")} />
         <p className="max-w-form text-ink-soft" data-testid="bookings-need-tables">
-          {t("bookingsNeedTableService")}{" "}
-          <Link href={settingsRoute("ordering")} className="underline underline-offset-4">
-            {t("bookingsOpenOrdering")}
-          </Link>
+          {t(capabilitiesOf(kind).tableService ? "bookingsNeedTableService" : "bookingsNotForKind")}{" "}
+          {capabilitiesOf(kind).tableService ? (
+            <Link href={settingsRoute("ordering")} className="underline underline-offset-4">
+              {t("bookingsOpenOrdering")}
+            </Link>
+          ) : null}
         </p>
       </section>
     );

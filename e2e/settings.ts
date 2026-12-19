@@ -17,3 +17,13 @@ export async function openSettings(page: Page, section: Section, integration?: "
     await expect(page).toHaveURL(new RegExp(`/shop/settings/integrations/${integration}$`));
   }
 }
+
+/** Changes the kind of shop in Settings, confirming the warning first. */
+export async function changeShopType(page: Page, type: "stall" | "retail" | "takeaway" | "cafe" | "restaurant") {
+  await openSettings(page, "ordering");
+  const current = await page.getByTestId("shop-type").filter({ visible: true }).getAttribute("data-type");
+  if (current === type) return;
+  await page.getByTestId(`shop-type-${type}`).click();
+  await page.getByTestId("shop-type-change-confirm").click();
+  await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
+}

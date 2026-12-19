@@ -41,7 +41,7 @@ test("the owner lays out the tables; each shows how it is doing live, with its o
   await expect(page.locator('aside a[href="/shop/orders"]').filter({ hasText: "Orders" })).toBeVisible();
   await expect(link).toHaveCount(0);
   await page.goto("/shop/floor");
-  await expect(page.getByTestId("floor-need-tables")).toContainText("Switch it on in Settings, Ordering.");
+  await expect(page.getByTestId("floor-need-tables")).toContainText("The floor plan is for table service, which this kind of shop does not use.");
   await page.getByRole("link", { name: /^Orders/ }).first().click();
   await tableService(page.request, shop);
   await page.reload();

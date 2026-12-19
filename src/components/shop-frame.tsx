@@ -7,6 +7,7 @@ import { useEffect, useState, ViewTransition } from "react";
 import { FEATURES } from "@/lib/features";
 import { FLOOR_ROUTE } from "@/lib/floor";
 import { homeRoute, kindOf, tableFeatures } from "@/lib/flows";
+import { usesCatalogue } from "@/lib/shop-capabilities";
 import { NAV_ITEMS, navCount, navTag, visibleNav } from "@/lib/nav";
 import { featureState } from "@/lib/plans";
 import { formatStamp } from "@/lib/format";
@@ -229,10 +230,12 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   // What a link shows: its name, the name in the other language, and its picture on a phone.
   type Shown = { href: string; name: string; gloss: string; icon: LucideIcon; active: boolean; locked?: boolean; pro?: boolean; count?: number | null };
   const tables = tableFeatures(shop.snapshot?.ordering?.settings ?? { table: false });
+  const kind = kindOf(shop.snapshot?.ordering?.shopType, shop.snapshot?.ordering?.settings ?? { table: false });
+  const catalogue = usesCatalogue(kind);
   const links: Shown[] = visibleNav(NAV_ITEMS, { tables, kitchen: Boolean(kitchen?.on), visitor }, NOT_FOR_VISITORS).map((link) => ({
     href: link.href,
-    name: t(link.label),
-    gloss: t(link.gloss),
+    name: catalogue && link.href === "/shop/menu" ? t("navCatalogue") : t(link.label),
+    gloss: catalogue && link.href === "/shop/menu" ? t("navCatalogueZh") : t(link.gloss),
     icon: ICONS[link.href],
     // Orders and Settings stay lit on the pages under them (an order, a setting).
     active: pathname === link.href || ((link.href === "/shop/orders" || link.href === SETTINGS_ROUTE) && pathname.startsWith(`${link.href}/`)),
