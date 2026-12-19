@@ -148,7 +148,7 @@ test("the kind of shop changes the dashboard: New order follows it, and Settings
   await expect(page.getByTestId("switch-delivery")).toHaveCount(0);
   await newOrderKinds(["Collection"]);
 
-  // A retail shop: saved at once, and New order still takes collection, as a stall's does.
+  // An e-commerce shop: saved after the warning, and New order still takes collection, as a stall's does.
   await toOrdering();
   await page.getByTestId("shop-type-retail").click();
   await page.getByTestId("shop-type-change-confirm").click();

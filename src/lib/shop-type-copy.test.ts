@@ -21,6 +21,7 @@ describe("changing the kind of shop", () => {
     expect(english("shopTypeHint")).toContain("only the features that fit");
     expect(english("setupTypeLede")).toContain("only the features that fit");
     expect(copyFor("zh-Hant", "shopTypeHint")).toContain("只顯示適合");
-    expect(copyFor("zh-Hant", "typeRetail")).toBe("零售店舖");
+    expect(english("typeRetail")).toBe("E-commerce");
+    expect(copyFor("zh-Hant", "typeRetail")).toBe("網上商店");
   });
 });

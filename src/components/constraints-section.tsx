@@ -2,9 +2,7 @@
 
 import { useState } from "react";
 import { ALLERGENS_GROUP, draftOf, MAX_ENTRIES, MAX_GROUPS, MAX_NAME, MAX_SENTENCE, nameOf, newDraft, problemOf, type AskWhen, type ConstraintGroup, type GroupDraft, type GroupProblem } from "@/lib/constraints";
-import { kindOf } from "@/lib/flows";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
-import { itemsCarryAllergens, showsAllergens } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
 import { Button, LinkButton, Switch, TextField } from "./ui";
 
@@ -30,17 +28,15 @@ export function ConstraintsSection() {
   const groups = shop.snapshot?.constraints;
   const [note, setNote] = useState<Note>(null);
   if (!groups) return null;
-  const kind = kindOf(shop.snapshot?.ordering.shopType, shop.snapshot?.ordering.settings ?? { table: false });
-  const allergens = showsAllergens(kind, itemsCarryAllergens(shop.snapshot?.items ?? []));
   // Starts again when the groups change (a save, or the owner's change from another tablet).
-  return <ConstraintsForm key={JSON.stringify(groups)} groups={groups} note={note} setNote={setNote} allergens={allergens} />;
+  return <ConstraintsForm key={JSON.stringify(groups)} groups={groups} note={note} setNote={setNote} />;
 }
 
 function GroupSwitch({ on, label, onChange, testId }: { on: boolean; label: string; onChange: (on: boolean) => void; testId: string }) {
   return <Switch on={on} aria-label={label} data-testid={testId} onClick={() => onChange(!on)} />;
 }
 
-function ConstraintsForm({ groups, note, setNote, allergens }: { groups: ConstraintGroup[]; note: Note; setNote: (note: Note) => void; allergens: boolean }) {
+function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[]; note: Note; setNote: (note: Note) => void }) {
   const { t, locale } = useI18n();
   const shop = useShop();
   const [drafts, setDrafts] = useState<GroupDraft[]>(() => groups.map(draftOf));
@@ -92,7 +88,7 @@ function ConstraintsForm({ groups, note, setNote, allergens }: { groups: Constra
       <p className="mt-1 mb-4 text-ink-soft">{t("constraintsLede")}</p>
       <form onSubmit={save} className="space-y-6">
         {drafts.map((draft, at) =>
-          draft.id === ALLERGENS_GROUP && !allergens ? null : draft.id === ALLERGENS_GROUP ? (
+          draft.id === ALLERGENS_GROUP ? (
             <fieldset key={keys[at]} className="min-w-0 rounded-panel border border-rule p-4" data-testid="constraint-group" data-group={ALLERGENS_GROUP}>
               <legend className="px-2 type-sub">{nameOf(draft, locale)}</legend>
               <p className="type-hint text-ink-soft">{t("constraintsLocked")}</p>

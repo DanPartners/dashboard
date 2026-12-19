@@ -8,7 +8,7 @@ import { formatPence, parsePoundsToPence, primaryName, secondaryName } from "@/l
 import { carried, labels } from "@/lib/constraints";
 import { kindOf } from "@/lib/flows";
 import { messageForError, useI18n } from "@/lib/i18n";
-import { itemsCarryAllergens, shownConstraintGroups, usesCatalogue } from "@/lib/shop-capabilities";
+import { usesCatalogue } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
 import type { Category, DanClient, MenuItem } from "@/lib/types";
 import { categoryExtras, checkOptions } from "@/lib/addons";
@@ -383,9 +383,7 @@ function DishForm({
   const [categoryId, setCategoryId] = useState(startCategory);
   const [descriptionEn, setDescriptionEn] = useState(item?.descriptionEn ?? "");
   // Everything it carries, from any of the shop's groups of constraints (DAN-69): its allergens too.
-  const tagged = itemsCarryAllergens(shop.snapshot?.items ?? []);
-  const kind = kindOf(shop.snapshot?.ordering.shopType, shop.snapshot?.ordering.settings ?? { table: false });
-  const groups = shownConstraintGroups(kind, shop.snapshot?.constraints ?? [], tagged);
+  const groups = shop.snapshot?.constraints ?? [];
   const [constraints, setConstraints] = useState<string[]>(() => (item ? carried(item) : []));
   const [soldOut, setSoldOut] = useState(item?.soldOut ?? false);
   // How many are left (DAN-138): Dan Pro's, set apart from the rest of the item.

@@ -7,7 +7,7 @@ import { CALL_WORDS, getTableCalls, getTableOpening, setTableCalls, setTableOpen
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { kindOf, TYPE_CARDS } from "@/lib/flows";
 import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings, type ShopType } from "@/lib/ordering";
-import { shopTypeSwitchNeedsConfirm, shownOrderWays } from "@/lib/shop-capabilities";
+import { draftsToDefaultAllergensOff, itemsCarryAllergens, shopTypeSwitchNeedsConfirm, shownOrderWays } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
 import Link from "next/link";
 import { settingsRoute } from "@/lib/settings";
@@ -34,7 +34,7 @@ export const ORDER_ROWS: { key: Flag; label: CopyKey; hint: CopyKey }[] = [
 ];
 
 /**
- * The kind of shop (DAN-143): a stall, a retail shop, a takeaway, a cafe or a
+ * The kind of shop (DAN-143): a stall, an e-commerce shop, a takeaway, a cafe or a
  * restaurant. Each kind shows only the features that fit it. Changing the
  * kind in Settings asks first: the dashboard and the features shown change
  * with it. A cloud from before the kind has none, so none is shown.
@@ -57,7 +57,13 @@ function KindOfShop() {
     setMessage(null);
     void shop
       .setShopType(type)
-      .then(() => setMessage({ text: t("shopTypeSaved"), failed: false }))
+      .then(async () => {
+        // E-commerce starts with allergens off, unless an item already carries one.
+        const snap = shop.snapshot;
+        const drafts = snap ? draftsToDefaultAllergensOff(type, snap.constraints ?? [], itemsCarryAllergens(snap.items ?? [])) : null;
+        if (drafts) await shop.saveConstraintGroups(drafts).catch(() => undefined);
+        setMessage({ text: t("shopTypeSaved"), failed: false });
+      })
       .catch((error: unknown) => setMessage({ text: messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined), failed: true }))
       .finally(() => {
         setPicked(null);

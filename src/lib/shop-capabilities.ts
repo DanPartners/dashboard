@@ -1,4 +1,4 @@
-import { ALLERGENS_GROUP, carried, type ConstraintGroup } from "./constraints";
+import { ALLERGENS_GROUP, carried, draftOf, type ConstraintGroup, type GroupDraft } from "./constraints";
 import type { MenuItem } from "./types";
 import type { OrderingSettings, ShopType } from "./ordering";
 import { SHOP_TYPES } from "./ordering";
@@ -8,7 +8,8 @@ import { SHOP_TYPES } from "./ordering";
  * chooses the focused interface: features that do not belong to it stay
  * hidden, rather than shown as off. A leftover switch already on in the
  * cloud still shows, so an older shop does not lose a live way of ordering
- * or its orders.
+ * or its orders. Allergens stay available for every kind: an e-commerce
+ * shop starts with them off, and can turn them on for food or edible goods.
  */
 export type ShopCapabilities = {
   /** Table service, the floor plan, table cards and table bookings. */
@@ -21,18 +22,18 @@ export type ShopCapabilities = {
   kitchen: boolean;
   /** Kitchen printers. */
   printers: boolean;
-  /** Food allergen fields and the allergens constraint group. */
-  allergens: boolean;
-  /** Catalogue wording for a retail shop, instead of Menu. */
+  /** Whether allergens start on. Every kind can still turn them on or off. */
+  allergensDefaultOn: boolean;
+  /** Catalogue wording for an e-commerce shop, instead of Menu. */
   catalogue: boolean;
 };
 
 export const SHOP_CAPABILITIES: Record<ShopType, ShopCapabilities> = {
-  stall: { tableService: false, delivery: false, eatIn: false, kitchen: true, printers: true, allergens: true, catalogue: false },
-  retail: { tableService: false, delivery: false, eatIn: false, kitchen: false, printers: false, allergens: false, catalogue: true },
-  takeaway: { tableService: false, delivery: true, eatIn: false, kitchen: true, printers: true, allergens: true, catalogue: false },
-  cafe: { tableService: false, delivery: false, eatIn: true, kitchen: true, printers: true, allergens: true, catalogue: false },
-  restaurant: { tableService: true, delivery: true, eatIn: true, kitchen: true, printers: true, allergens: true, catalogue: false },
+  stall: { tableService: false, delivery: false, eatIn: false, kitchen: true, printers: true, allergensDefaultOn: true, catalogue: false },
+  retail: { tableService: false, delivery: false, eatIn: false, kitchen: false, printers: false, allergensDefaultOn: false, catalogue: true },
+  takeaway: { tableService: false, delivery: true, eatIn: false, kitchen: true, printers: true, allergensDefaultOn: true, catalogue: false },
+  cafe: { tableService: false, delivery: false, eatIn: true, kitchen: true, printers: true, allergensDefaultOn: true, catalogue: false },
+  restaurant: { tableService: true, delivery: true, eatIn: true, kitchen: true, printers: true, allergensDefaultOn: true, catalogue: false },
 };
 
 export function capabilitiesOf(type: ShopType): ShopCapabilities {
@@ -60,9 +61,9 @@ export function showsPrinters(type: ShopType, inUse = false): boolean {
   return capabilitiesOf(type).printers || inUse;
 }
 
-/** Allergen fields: food shops, or a retail shop whose items already carry allergens. */
-export function showsAllergens(type: ShopType, alreadyTagged = false): boolean {
-  return capabilitiesOf(type).allergens || alreadyTagged;
+/** Whether this kind starts with allergens asked. E-commerce starts with them off. */
+export function allergensDefaultOn(type: ShopType): boolean {
+  return capabilitiesOf(type).allergensDefaultOn;
 }
 
 export function usesCatalogue(type: ShopType): boolean {
@@ -82,15 +83,23 @@ export function shownOrderWays(type: ShopType, settings: LiveOrdering): ("collec
   return ways;
 }
 
-/** Whether any item already carries an allergen, so a retail shop still sees those fields. */
+/** Whether any item already carries an allergen. */
 export function itemsCarryAllergens(items: Pick<MenuItem, "allergens" | "constraints">[]): boolean {
   return items.some((item) => carried(item).some((ref) => ref.startsWith(`${ALLERGENS_GROUP}/`)));
 }
 
-/** Constraint groups the item editor offers: allergens hidden for retail unless already tagged. */
-export function shownConstraintGroups(type: ShopType, groups: ConstraintGroup[], alreadyTagged = false): ConstraintGroup[] {
-  if (showsAllergens(type, alreadyTagged)) return groups;
-  return groups.filter((group) => group.id !== ALLERGENS_GROUP);
+/**
+ * Drafts that turn allergens off for a kind that starts with them off,
+ * unless an item already carries one. Null when nothing needs saving.
+ */
+export function draftsToDefaultAllergensOff(type: ShopType, groups: ConstraintGroup[], tagged: boolean): GroupDraft[] | null {
+  if (allergensDefaultOn(type) || tagged) return null;
+  const allergens = groups.find((group) => group.id === ALLERGENS_GROUP);
+  if (!allergens?.on) return null;
+  return groups.map((group) => {
+    const draft = draftOf(group);
+    return group.id === ALLERGENS_GROUP ? { ...draft, on: false } : draft;
+  });
 }
 
 /** Every kind has a capability row. */
