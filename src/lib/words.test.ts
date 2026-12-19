@@ -17,6 +17,8 @@ describe("the fixed words", () => {
     expect(english("menuDraftsNotice")).toBe("{count} items are drafts. Customers cannot see them yet.");
     expect(english("tillUnknown")).toBe("No item with that number.");
     expect(english("navMenuZh")).toBe("餐牌");
+    expect(english("catalogueTitle")).toBe("Catalogue");
+    expect(english("navCatalogue")).toBe("Catalogue");
   });
 
   it("read the same in every shop, in Chinese", () => {

@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { countDrafts, withCount } from "@/lib/drafts";
+import { kindOf } from "@/lib/flows";
 import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings } from "@/lib/ordering";
+import { shownOrderWays } from "@/lib/shop-capabilities";
 import { cardStepReady, SETUP_ROUTE } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
 import { BankFields, DeliveryFields, ORDER_ROWS, type Flag } from "./ordering-view";
@@ -24,6 +26,7 @@ export function OrderingStep({ flow }: { flow: SetupFlow }) {
   const { t } = useI18n();
   const shop = useShop();
   const setup = shop.snapshot?.ordering ?? DEFAULT_SETUP;
+  const kind = kindOf(setup.shopType, setup.settings);
   const [settings, setSettings] = useState<OrderingSettings>(setup.settings);
   const [fee, setFee] = useState(poundsText(setup.settings.deliveryFeePence));
   const [minimum, setMinimum] = useState(poundsText(setup.settings.deliveryMinimumPence));
@@ -49,7 +52,7 @@ export function OrderingStep({ flow }: { flow: SetupFlow }) {
     <StepFrame step="ordering" title={t("setupOrderingTitle")} lede={t("setupOrderingLede")} flow={flow} onContinue={() => void save()} form>
       <fieldset className="space-y-2">
         <legend className="mb-2 type-sub">{t("serviceTitle")}</legend>
-        {rows(ORDER_ROWS)}
+        {rows(ORDER_ROWS.filter((row) => shownOrderWays(kind, settings).includes(row.key as "collection" | "table" | "delivery")))}
         {settings.delivery ? (
           <div className="pt-2">
             <DeliveryFields fee={fee} minimum={minimum} onFee={setFee} onMinimum={setMinimum} />

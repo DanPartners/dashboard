@@ -32,6 +32,10 @@ test("the owner switches methods on and off, with the cloud's rules, kept by the
   await expect(page.getByTestId("create-order")).toBeVisible();
   await openSettings(page, "ordering");
   await expect(page.getByRole("heading", { name: "Ordering", exact: true })).toBeVisible();
+  // A restaurant shows table service and delivery, so this test can switch each way.
+  await page.getByTestId("shop-type-restaurant").click();
+  await page.getByTestId("shop-type-change-confirm").click();
+  await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
 
   // Collection, table service and delivery are switches of their own (DAN-143): this shop takes collection. No Uber: it is parked.
   await expect(sw(page, "collection")).toHaveAttribute("aria-checked", "true");
@@ -106,7 +110,7 @@ test("the owner switches methods on and off, with the cloud's rules, kept by the
   await expect(page.getByTestId("menu-picker")).toBeVisible();
 });
 
-test("the kind of shop changes the kind only: what New order offers changes, the switches stay (DAN-143)", async ({ page }) => {
+test("the kind of shop changes the dashboard: New order follows it, and Settings asks before a change", async ({ page }) => {
   test.setTimeout(120_000);
   await ownerShop(page, "kind");
   const kindOfShop = page.getByTestId("shop-type").filter({ visible: true });
@@ -128,18 +132,26 @@ test("the kind of shop changes the kind only: what New order offers changes, the
   await expect(page.getByTestId("shop-type-takeaway").getByRole("radio")).toBeChecked();
   await newOrderKinds(["Collection"]);
 
-  // A stall: saved at once, and New order still takes collection, as a takeaway's does.
+  // A stall: asked first, then saved, and New order still takes collection, as a takeaway's does.
   await toOrdering();
-  await page.getByTestId("shop-type-stall").getByRole("radio").check();
+  await page.getByTestId("shop-type-stall").click();
+  await expect(page.getByTestId("shop-type-change-body").filter({ visible: true })).toContainText("significantly change the dashboard");
+  await page.getByTestId("shop-type-change-cancel").click();
+  await expect(kindOfShop).toHaveAttribute("data-type", "takeaway");
+  await page.getByTestId("shop-type-stall").click();
+  await page.getByTestId("shop-type-change-confirm").click();
   await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
   await page.reload();
   await expect(kindOfShop).toHaveAttribute("data-type", "stall");
   await expect(sw(page, "collection")).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("switch-table")).toHaveCount(0);
+  await expect(page.getByTestId("switch-delivery")).toHaveCount(0);
   await newOrderKinds(["Collection"]);
 
   // A retail shop: saved at once, and New order still takes collection, as a stall's does.
   await toOrdering();
-  await page.getByTestId("shop-type-retail").getByRole("radio").check();
+  await page.getByTestId("shop-type-retail").click();
+  await page.getByTestId("shop-type-change-confirm").click();
   await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
   await page.reload();
   await expect(kindOfShop).toHaveAttribute("data-type", "retail");
@@ -148,8 +160,11 @@ test("the kind of shop changes the kind only: what New order offers changes, the
 
   // A cafe: saved at once, and the switches stay as they were.
   await toOrdering();
-  await page.getByTestId("shop-type-cafe").getByRole("radio").check();
+  await page.getByTestId("shop-type-cafe").click();
+  await page.getByTestId("shop-type-change-confirm").click();
   await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
+  await expect(page.getByTestId("switch-table")).toHaveCount(0);
+  await expect(page.getByTestId("switch-delivery")).toHaveCount(0);
   await expect(sw(page, "collection")).toHaveAttribute("aria-checked", "true");
   await expect(sw(page, "table")).toHaveAttribute("aria-checked", "false");
   await page.reload();
@@ -162,7 +177,8 @@ test("the kind of shop changes the kind only: what New order offers changes, the
 
   // A restaurant: still the kind only. Table service stays off until the owner switches it on, and only then is a table asked.
   await toOrdering();
-  await page.getByTestId("shop-type-restaurant").getByRole("radio").check();
+  await page.getByTestId("shop-type-restaurant").click();
+  await page.getByTestId("shop-type-change-confirm").click();
   await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
   await expect(sw(page, "table")).toHaveAttribute("aria-checked", "false");
   await newOrderKinds(["Eat in", "Takeaway"]);
@@ -183,7 +199,7 @@ test("a customer's delivery paid by bank transfer waits until the owner marks it
   // The shop takes collection, with table service off; delivery by its own driver is added, with its fee and minimum.
   await openSettings(page, "ordering");
   await expect(sw(page, "collection")).toHaveAttribute("aria-checked", "true");
-  await expect(sw(page, "table")).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByTestId("switch-table")).toHaveCount(0);
   await turn(page, "delivery", true);
   await page.getByLabel("Delivery fee (£)").fill("2.50");
   await page.getByLabel("Minimum order for delivery (£)").fill("10");

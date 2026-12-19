@@ -6,7 +6,9 @@ import { countDrafts, publishPatch, withCount } from "@/lib/drafts";
 import { isDanError } from "@/lib/errors";
 import { formatPence, parsePoundsToPence, primaryName, secondaryName } from "@/lib/format";
 import { carried, labels } from "@/lib/constraints";
+import { kindOf } from "@/lib/flows";
 import { messageForError, useI18n } from "@/lib/i18n";
+import { itemsCarryAllergens, shownConstraintGroups, usesCatalogue } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
 import type { Category, DanClient, MenuItem } from "@/lib/types";
 import { categoryExtras, checkOptions } from "@/lib/addons";
@@ -68,7 +70,7 @@ export function MenuBoard() {
   // Menus by time of day (DAN-166): Dan Pro's. On Basic the tool opens locked; a cloud from before them has no tool.
   const timed = useTimedMenus(plan);
   const [timing, setTiming] = useState(false);
-  const timedOffered = timedMenusBuilt(plan);
+  const timedOffered = timedMenusBuilt(plan) && !usesCatalogue(kindOf(shop.snapshot?.ordering.shopType, shop.snapshot?.ordering.settings ?? { table: false }));
   // In use: what is not served now is marked, for the owner and a demo's visitor alike.
   const serving = timed.menus?.on ? timed.menus : null;
   // The chosen category, or the first one if it has gone.
@@ -81,7 +83,7 @@ export function MenuBoard() {
 
   return (
     <div>
-      <PageTitle title={t("menuTitle")} gloss={t("navMenuZh")} />
+      <PageTitle title={t(usesCatalogue(kindOf(shop.snapshot?.ordering.shopType, shop.snapshot?.ordering.settings ?? { table: false })) ? "catalogueTitle" : "menuTitle")} gloss={t(usesCatalogue(kindOf(shop.snapshot?.ordering.shopType, shop.snapshot?.ordering.settings ?? { table: false })) ? "navCatalogueZh" : "navMenuZh")} />
       <VisitorNote className="mb-4" />
       {drafts > 0 ? (
         <p className="mb-4 max-w-form notice type-hint text-accent-ink" role="status" data-testid="menu-drafts-notice">
@@ -381,7 +383,9 @@ function DishForm({
   const [categoryId, setCategoryId] = useState(startCategory);
   const [descriptionEn, setDescriptionEn] = useState(item?.descriptionEn ?? "");
   // Everything it carries, from any of the shop's groups of constraints (DAN-69): its allergens too.
-  const groups = shop.snapshot?.constraints ?? [];
+  const tagged = itemsCarryAllergens(shop.snapshot?.items ?? []);
+  const kind = kindOf(shop.snapshot?.ordering.shopType, shop.snapshot?.ordering.settings ?? { table: false });
+  const groups = shownConstraintGroups(kind, shop.snapshot?.constraints ?? [], tagged);
   const [constraints, setConstraints] = useState<string[]>(() => (item ? carried(item) : []));
   const [soldOut, setSoldOut] = useState(item?.soldOut ?? false);
   // How many are left (DAN-138): Dan Pro's, set apart from the rest of the item.
@@ -397,7 +401,7 @@ function DishForm({
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
   // One section of the item on the page at a time (RK, 30 Nov 2026, DAN-77). A set meal has no options; a new item no photo yet.
-  const sections = ITEM_SECTIONS.filter((entry) => (entry !== "options" || item?.kind !== "set") && (entry !== "photo" || Boolean(item)));
+  const sections = ITEM_SECTIONS.filter((entry) => (entry !== "options" || item?.kind !== "set") && (entry !== "photo" || Boolean(item)) && (entry !== "carries" || groups.length > 0));
   const [section, setSection] = useState<ItemSection>("basics");
 
   /** After a save that gave the menu a new name: the languages switched on still missing names. Nothing if the cloud cannot say. */

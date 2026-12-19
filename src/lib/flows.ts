@@ -4,18 +4,18 @@ import { isShopType, type OrderingSettings, type OrderingSetup, type ShopType } 
 
 /**
  * The kind of shop (RK, 6 Dec 2026, DAN-143): a stall, a retail shop, a
- * takeaway, a cafe or a restaurant. One dashboard serves every kind of shop;
- * the kind chooses where things start, nothing more. A stall (RK, 17 Dec
- * 2026) is the simplest: it starts and takes orders as a takeaway does. A
- * retail shop (19 Dec 2026) is for small shops and handmade goods: it starts
- * and takes orders as a stall does, collection only.
+ * takeaway, a cafe or a restaurant. One dashboard serves every kind of shop.
+ * The kind chooses the focused interface (`shop-capabilities`): each kind
+ * shows only the features that fit it. A stall (RK, 17 Dec 2026) is the
+ * simplest: collection, the menu, payments and QR codes. A retail shop
+ * (19 Dec 2026) is for small shops and handmade goods: collection, the
+ * catalogue, payments and QR codes.
  *
  * The setup's first step asks it, and the Dan cloud switches on the ways of
  * ordering that kind starts with: collection for every kind, and table
- * service for a restaurant. Settings can change the kind later, and that
- * changes the kind only (RK, DAN-143). What the shop offers is the ordering
- * settings' own switches: collection, delivery and table service, each on
- * or off by itself.
+ * service for a restaurant. Settings can change the kind later, after a
+ * confirmation. A leftover way already on in the cloud still shows, so an
+ * older shop does not lose live orders.
  */
 export { isShopType, SHOP_TYPES, type ShopType } from "./ordering";
 

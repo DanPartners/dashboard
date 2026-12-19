@@ -2,7 +2,9 @@
 
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { tableFeatures } from "@/lib/flows";
+import { kindOf, tableFeatures } from "@/lib/flows";
+import { showsKitchen, showsPrinters } from "@/lib/shop-capabilities";
+import { useKitchen } from "@/lib/use-kitchen";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { SETTINGS_ROUTE, SETTINGS_SECTIONS, settingsRoute, shownSections, stripeState, type IntegrationState, type SettingsSection } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
@@ -33,8 +35,11 @@ export function SettingsIndex() {
   // Hidden until the cloud is known to have the assistant, so a cloud without it is unchanged.
   const ai = useAiMode();
   // A shop without table service has no table cards to print (DAN-143), and no Table bookings (DAN-162).
-  const tables = tableFeatures(useShop().snapshot?.ordering.settings ?? { table: false });
-  const available = shownSections({ ai: ai === "live" || ai === "mock", tables });
+  const ordering = useShop().snapshot?.ordering;
+  const tables = tableFeatures(ordering?.settings ?? { table: false });
+  const kind = kindOf(ordering?.shopType, ordering?.settings ?? { table: false });
+  const kitchenOn = Boolean(useKitchen()?.on);
+  const available = shownSections({ ai: ai === "live" || ai === "mock", tables, kitchen: showsKitchen(kind, kitchenOn), printers: showsPrinters(kind, kitchenOn) });
   const sections = visitor ? available.filter((section) => VISITOR_SECTIONS.includes(section.id)) : available;
   return (
     <div className="max-w-list" data-testid="settings-index">

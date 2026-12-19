@@ -57,6 +57,14 @@ export function stripeState(status: { available: boolean; connected: boolean; ac
  * as the menu's Bookings (RK, 17 Dec 2026, DAN-162), and AI assistant only
  * where the cloud has the assistant.
  */
-export function shownSections(shop: { ai: boolean; tables: boolean }): typeof SETTINGS_SECTIONS {
-  return SETTINGS_SECTIONS.filter((section) => (section.id !== "ai" || shop.ai) && (section.id !== "bookings" || shop.tables));
+export function shownSections(shop: { ai: boolean; tables: boolean; kitchen?: boolean; printers?: boolean }): typeof SETTINGS_SECTIONS {
+  const kitchen = shop.kitchen ?? true;
+  const printers = shop.printers ?? true;
+  return SETTINGS_SECTIONS.filter(
+    (section) =>
+      (section.id !== "ai" || shop.ai) &&
+      (section.id !== "bookings" || shop.tables) &&
+      (section.id !== "kitchen" || kitchen) &&
+      (section.id !== "printers" || printers),
+  );
 }

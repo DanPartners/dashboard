@@ -219,8 +219,8 @@ export function SetupScreen() {
  * cafe or a restaurant, each saying what it starts with. Picking one and
  * continuing starts the shop's ordering from it in the cloud
  * (`applyShopType`): which ways are on and how each is paid, which the
- * ordering step shows for the owner to switch on or off, alone or together.
- * It changes nothing else, and can be picked again at any time.
+ * ordering step shows the ways that kind uses. The first pick needs no
+ * confirmation. It can be picked again later in Settings, after a warning.
  */
 function TypeStep({ flow }: { flow: SetupFlow }) {
   const { t } = useI18n();
