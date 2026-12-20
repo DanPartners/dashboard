@@ -5,12 +5,13 @@ import { cloudShopOn, cloudShopSkip, ownerShop } from "./cloud-shop";
 /**
  * Open and closed (DAN-88). The owner closes the shop under its name in the
  * side menu (or at the top of More on a phone, or in Settings, Ordering); every
- * screen then says so, and the band opens it again. On shops of their own in
- * a local Dan cloud, where the customer's side is closed too. A demo shop's
- * visitor has no switch (e2e/visitor.spec.ts).
+ * screen then says so, the Orders board is covered, and Open the shop on the
+ * card opens it again. On shops of their own in a local Dan cloud, where the
+ * customer's side is closed too. A demo shop's visitor has no switch
+ * (e2e/visitor.spec.ts).
  */
 
-test("the owner closes the shop, every screen says so, and the band opens it again", async ({ page }) => {
+test("the owner closes the shop, every screen says so, and the overlay opens it again", async ({ page }) => {
   test.skip(!cloudShopOn, cloudShopSkip);
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -21,15 +22,22 @@ test("the owner closes the shop, every screen says so, and the band opens it aga
 
   await side.getByTestId("open-switch").click();
   await expect(side).toHaveAttribute("data-open", "false");
+  const overlay = page.getByTestId("closed-shop-overlay");
+  await expect(overlay).toBeVisible();
+  await expect(overlay).toContainText("Shop is closed");
+  await expect(overlay).toContainText("Not currently operating. Open your shop to start taking orders.");
+  await expect(page.getByTestId("closed-shop-open")).toBeVisible();
+  // Orders has the overlay: the band is for the other screens.
+  await expect(page.getByTestId("closed-band")).toHaveCount(0);
+
+  // Every other screen says so, and Settings, Ordering has the same switch.
+  await page.goto("/shop/settings/ordering");
   const band = page.getByTestId("closed-band");
+  await expect(band).toBeVisible();
   await expect(band).toContainText("Customers cannot order online or at a table.");
   await expect(band).toHaveAttribute("data-reason", "owner");
   // The owner closed it: the band says nothing about Dan closing it.
   await expect(band.getByTestId("closed-why")).toHaveCount(0);
-
-  // Every screen says so, and Settings, Ordering has the same switch.
-  await page.goto("/shop/settings/ordering");
-  await expect(page.getByTestId("closed-band")).toBeVisible();
   await expect(page.getByTestId("open-switch-settings")).toHaveAttribute("data-open", "false");
 
   // The cloud keeps it: a reload stays closed.
@@ -43,9 +51,12 @@ test("the owner closes the shop, every screen says so, and the band opens it aga
   await expect(page.getByTestId("open-switch-phone")).toHaveAttribute("data-open", "false");
   await page.keyboard.press("Escape");
 
-  // The band opens it again.
+  // Open the shop on the overlay opens it again.
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.getByTestId("closed-band-open").click();
+  await page.goto("/shop/orders");
+  await expect(page.getByTestId("closed-shop-overlay")).toBeVisible();
+  await page.getByTestId("closed-shop-open").click();
+  await expect(page.getByTestId("closed-shop-overlay")).toHaveCount(0);
   await expect(page.getByTestId("closed-band")).toHaveCount(0);
   await expect(page.getByTestId("open-switch-menu")).toHaveAttribute("data-open", "true");
 });
@@ -74,17 +85,17 @@ test("on a new shop in the cloud, closing stops customers' orders, and it is in 
   await expect(side).toHaveAttribute("data-open", "true");
   await side.getByTestId("open-switch").click();
   await expect(side).toHaveAttribute("data-open", "false");
-  await expect(page.getByTestId("closed-band")).toBeVisible();
+  await expect(page.getByTestId("closed-shop-overlay")).toBeVisible();
   expect(await customers()).toEqual({ open: false, acceptingOrders: false });
 
   // Another tab signed in to the same shop sees it closed too.
   const other = await page.context().newPage();
   await other.goto("/shop/orders");
-  await expect(other.getByTestId("closed-band")).toBeVisible();
+  await expect(other.getByTestId("closed-shop-overlay")).toBeVisible();
   await other.close();
 
-  await page.getByTestId("closed-band-open").click();
-  await expect(page.getByTestId("closed-band")).toHaveCount(0);
+  await page.getByTestId("closed-shop-open").click();
+  await expect(page.getByTestId("closed-shop-overlay")).toHaveCount(0);
   expect((await customers()).open).toBe(true);
 
   // Both moves are in the owner's activity log: Settings, Activity (DAN-94).

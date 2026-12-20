@@ -48,3 +48,14 @@ describe("the side menu's toggle", () => {
     expect(source).not.toContain("\u5E97\u92EA");
   });
 });
+
+describe("the closed shop overlay", () => {
+  it("says the shop is closed, in English and in written Chinese", () => {
+    expect(english("closedOverlayTitle")).toBe("Shop is closed");
+    expect(english("closedOverlayBody")).toBe("Not currently operating. Open your shop to start taking orders.");
+    expect(english("closedOverlayBodyLook")).toBe("Not currently operating.");
+    expect(copyFor("zh-Hant", "closedOverlayTitle")).toBe("店舖未開門");
+    expect(copyFor("zh-Hant", "closedOverlayBody")).toBe("暫時未運作，開啟店舖即可開始接單。");
+    expect(copyFor("zh-Hant", "closedOverlayBodyLook")).toBe("暫時未運作。");
+  });
+});
