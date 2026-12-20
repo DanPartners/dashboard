@@ -65,7 +65,7 @@ export type Opening = {
 
 /**
  * The kinds of shop (RK, 6 Dec 2026, DAN-143; the stall, RK, 16 and 17 Dec
- * 2026; retail, 19 Dec 2026), as the Dan cloud names them. What each means
+ * 2026; e-commerce as `retail`, 19 Dec 2026), as the Dan cloud names them. What each means
  * is in `flows`.
  */
 export const SHOP_TYPES = ["stall", "retail", "takeaway", "cafe", "restaurant"] as const;

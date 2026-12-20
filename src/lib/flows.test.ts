@@ -20,7 +20,7 @@ const tables = { table: true };
 const noTables = { table: false };
 
 describe("the kinds of shop (DAN-143)", () => {
-  it("are a stall, a retail shop, a takeaway, a cafe and a restaurant, in that order, and nothing else", () => {
+  it("are a stall, an e-commerce shop, a takeaway, a cafe and a restaurant, in that order, and nothing else", () => {
     expect(TYPE_CARDS.map((card) => card.type)).toEqual(["stall", "retail", "takeaway", "cafe", "restaurant"]);
     expect([...SHOP_TYPES]).toEqual(["stall", "retail", "takeaway", "cafe", "restaurant"]);
     for (const type of SHOP_TYPES) expect(isShopType(type)).toBe(true);
@@ -31,7 +31,7 @@ describe("the kinds of shop (DAN-143)", () => {
   it("count a shop that has not picked, or a cloud from before, by what it offers", () => {
     expect(kindOf("cafe", tables)).toBe("cafe");
     expect(kindOf("takeaway", tables)).toBe("takeaway");
-    // A stall and a retail shop are kinds of their own, not a shop that has not picked.
+    // A stall and an e-commerce shop are kinds of their own, not a shop that has not picked.
     expect(kindOf("stall", noTables)).toBe("stall");
     expect(kindOf("retail", noTables)).toBe("retail");
     expect(kindOf(null, tables)).toBe("restaurant");
@@ -42,7 +42,7 @@ describe("the kinds of shop (DAN-143)", () => {
     for (const type of SHOP_TYPES) expect(homeRoute(type)).toBe("/shop/orders");
   });
 
-  it("give New order eat in or takeaway for a cafe and a restaurant, collection for a takeaway, a stall and a retail shop", () => {
+  it("give New order eat in or takeaway for a cafe and a restaurant, collection for a takeaway, a stall and an e-commerce shop", () => {
     expect(orderKinds(eatsIn("takeaway", noTables))).toEqual(["collection"]);
     expect(orderKinds(eatsIn("stall", noTables))).toEqual(["collection"]);
     expect(orderKinds(eatsIn("retail", noTables))).toEqual(["collection"]);

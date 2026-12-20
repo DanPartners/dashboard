@@ -51,7 +51,8 @@ import {
 } from "@/lib/floor";
 import { placeBeside, tableBrief } from "@/lib/floor-layout";
 import { percentOf, piecesIn, roomRects, type RoomTable } from "@/lib/floor-room";
-import { tableFeatures } from "@/lib/flows";
+import { kindOf, tableFeatures } from "@/lib/flows";
+import { capabilitiesOf } from "@/lib/shop-capabilities";
 import { CREATE_ORDER_ROUTE } from "@/lib/focus";
 import { formatClock, formatPence, orderLabel, primaryName } from "@/lib/format";
 import { cloudMessage, useI18n } from "@/lib/i18n";
@@ -88,6 +89,7 @@ export function FloorPlanView() {
   const cloudToken = session?.cloudToken ?? null;
   const live = Boolean(cloudUrl && cloudToken);
   const tableService = tableFeatures(shop.snapshot?.ordering.settings ?? { table: false });
+  const kind = kindOf(shop.snapshot?.ordering.shopType, shop.snapshot?.ordering.settings ?? { table: false });
   const orders = shop.snapshot?.orders ?? NO_ORDERS;
   const [plan, setPlan] = useState<FloorPlan | null>(null);
   const [now, setNow] = useState<TableNow[]>([]);
@@ -276,7 +278,7 @@ export function FloorPlanView() {
       <section data-testid="floor-page">
         {title}
         <p className="text-ink-soft" data-testid="floor-need-tables">
-          {t("floorNeedTableService")}
+          {t(capabilitiesOf(kind).tableService ? "floorNeedTableService" : "floorNotForKind")}
         </p>
       </section>
     );

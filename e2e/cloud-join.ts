@@ -61,7 +61,7 @@ export async function finishJoining(page: Page) {
 /** The guided setup of a new shop: pick the kind of shop on step 1, skip the rest (card payments are passed over by themselves). */
 export async function chooseKindAndSkipSetup(page: Page, kind: ShopKind) {
   await expect(page.getByTestId("setup-step-type")).toBeVisible({ timeout: 20_000 });
-  // The first step asks the kind of shop (DAN-143): a stall, a retail shop, a takeaway, a cafe or a restaurant.
+  // The first step asks the kind of shop (DAN-143): a stall, an e-commerce shop, a takeaway, a cafe or a restaurant.
   await expect(page.getByTestId("setup-type-stall")).toBeVisible();
   await expect(page.getByTestId("setup-type-retail")).toBeVisible();
   await expect(page.getByTestId("setup-type-takeaway")).toBeVisible();

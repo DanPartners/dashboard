@@ -75,7 +75,7 @@ test("on Dan Basic, every Pro feature is locked where it will live, and its own 
   await expect(page.locator('[data-testid="settings-section"][data-section="bookings"]')).toHaveCount(0);
   // Opened from an old link, the Bookings page says to switch table service on, as Floor plan does.
   await page.goto("/shop/bookings");
-  await expect(page.getByTestId("bookings-need-tables").filter({ visible: true })).toContainText("Table bookings are for table service. Switch it on in Settings, Ordering.");
+  await expect(page.getByTestId("bookings-need-tables").filter({ visible: true })).toContainText("Table bookings are for table service, which this kind of shop does not use.");
   await expect(card(page, "BOOKINGS")).toHaveCount(0);
   // With table service on, Bookings is back, in the menu and in Settings.
   await tableService(request, shop);

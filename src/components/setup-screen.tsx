@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { applyShopType, getShopType, homeRoute, kindOf, TYPE_CARDS, type ShopType } from "@/lib/flows";
+import { draftsToDefaultAllergensOff, itemsCarryAllergens } from "@/lib/shop-capabilities";
 import { bankIsEmpty } from "@/lib/ordering";
 import { nextSteps } from "@/lib/setup-next";
 import { shopAddressOf } from "@/lib/tables";
@@ -215,12 +216,12 @@ export function SetupScreen() {
 }
 
 /**
- * Step 1: the kind of shop (DAN-143): a stall, a retail shop, a takeaway, a
+ * Step 1: the kind of shop (DAN-143): a stall, an e-commerce shop, a takeaway, a
  * cafe or a restaurant, each saying what it starts with. Picking one and
  * continuing starts the shop's ordering from it in the cloud
  * (`applyShopType`): which ways are on and how each is paid, which the
- * ordering step shows for the owner to switch on or off, alone or together.
- * It changes nothing else, and can be picked again at any time.
+ * ordering step shows the ways that kind uses. The first pick needs no
+ * confirmation. It can be picked again later in Settings, after a warning.
  */
 function TypeStep({ flow }: { flow: SetupFlow }) {
   const { t } = useI18n();
@@ -255,6 +256,10 @@ function TypeStep({ flow }: { flow: SetupFlow }) {
         setCurrent(selected);
         // The ordering settings and the kind changed: read them again, so the next steps show them.
         await shop.retryRemote().catch(() => undefined);
+        // E-commerce starts with allergens off, unless an item already carries one.
+        const snap = shop.snapshot;
+        const drafts = snap ? draftsToDefaultAllergensOff(selected, snap.constraints ?? [], itemsCarryAllergens(snap.items ?? [])) : null;
+        if (drafts) await shop.saveConstraintGroups(drafts).catch(() => undefined);
       }
       // Whether card is part of what the kind starts with decides if the card payments step is on the path.
       await flow.leave("continue", stripe);
