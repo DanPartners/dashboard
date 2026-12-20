@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  bookingActions,
   bookingLabel,
   cancelBooking,
   getBookingPick,
@@ -14,6 +15,7 @@ import {
   type BookingPick,
 } from "@/lib/bookings";
 import type { FloorTable } from "@/lib/floor";
+import { tableFeatures } from "@/lib/flows";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { featureState, type ShopPlan } from "@/lib/plans";
 import { useShop } from "@/lib/shop-context";
@@ -41,11 +43,14 @@ const when = (iso: string) => `${londonDay(new Date(iso))} ${londonTime(iso)}`;
  * the floor plan: Seat, Move to another table, Change, Cancel (with a
  * reason), No-show (from its start) and Details. On Basic a shop that moved
  * down from Pro can still seat, move, cancel and mark no-shows, to wind down;
- * Change needs Dan Pro. `onDone` closes it, after an action or without one.
+ * Change needs Dan Pro and table service on, and with table service off Seat
+ * opens no table (DAN-169). `onDone` closes it, after an action or without one.
  */
 export function BookingMenu({ booking, tables, plan, onDone }: { booking: Booking; tables: FloorTable[]; plan: ShopPlan; onDone: () => void }) {
   const { t } = useI18n();
-  const session = useShop().persisted.session;
+  const shop = useShop();
+  const session = shop.persisted.session;
+  const tableOn = tableFeatures(shop.snapshot?.ordering.settings ?? { table: false });
   const cloudUrl = session?.cloudUrl ?? "";
   const cloudToken = session?.cloudToken ?? "";
   const cloud = useMemo(() => ({ url: cloudUrl, token: cloudToken }), [cloudUrl, cloudToken]);
@@ -54,11 +59,10 @@ export function BookingMenu({ booking, tables, plan, onDone }: { booking: Bookin
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const booked = booking.state === "booked";
-  const holds = booked || booking.state === "seated";
   // No-show is offered from the start, as the menu opened.
   const [opened] = useState(() => Date.now());
   const started = opened >= new Date(booking.start).getTime();
+  const can = bookingActions(booking, { pro, tableOn, started });
   const tableName = tables.find((table) => table.id === booking.tableId)?.name ?? t("bookingsNoTable");
   const title = `${t("bookingsNumber").replace("{n}", bookingLabel(booking.number))} · ${booking.forgotten ? t("bookingsForgotten") : booking.name}`;
 
@@ -107,27 +111,27 @@ export function BookingMenu({ booking, tables, plan, onDone }: { booking: Bookin
             )}
             {booking.emailFailed ? <p className="notice type-hint text-accent-ink">{t("bookingsEmailFailed")}</p> : null}
             <div className="flex flex-wrap gap-3">
-              {booked ? (
+              {can.seat ? (
                 <Button type="button" disabled={busy} onClick={() => void run(() => seatBooking(cloud, booking.id))} data-testid="booking-seat">
                   {t("bookingsSeat")}
                 </Button>
               ) : null}
-              {holds ? (
+              {can.move ? (
                 <Button type="button" variant="neutral" disabled={busy} onClick={() => setView("move")} data-testid="booking-move">
                   {t("bookingsMove")}
                 </Button>
               ) : null}
-              {booked && pro ? (
+              {can.change ? (
                 <Button type="button" variant="neutral" disabled={busy} onClick={() => setView("change")} data-testid="booking-change">
                   {t("bookingsChange")}
                 </Button>
               ) : null}
-              {booked && started ? (
+              {can.noShow ? (
                 <Button type="button" variant="neutral" disabled={busy} onClick={() => void run(() => noShowBooking(cloud, booking.id))} data-testid="booking-no-show">
                   {t("bookingsNoShow")}
                 </Button>
               ) : null}
-              {holds ? (
+              {can.cancel ? (
                 <Button type="button" variant="neutral" disabled={busy} onClick={() => setView("cancel")} data-testid="booking-cancel">
                   {t("bookingsCancel")}
                 </Button>

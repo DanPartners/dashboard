@@ -172,3 +172,40 @@ test("the floor plan shows the next booking and seats it", async ({ page }) => {
   await expect(tile("T2")).toHaveAttribute("data-busy", "true");
   await expect(tile("T2").getByTestId("floor-table-booking")).toHaveCount(0);
 });
+
+test("with table service off, a booking to come is seated without opening its table, and Change is not offered", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const shop = await bookingShop(page, "tableoff");
+  // Tomorrow, so the booking is still to come whenever the test runs. Dan picks T2 for 3.
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  await cloudGraphql(
+    page.request,
+    "mutation($i: BookingInput!) { makeBooking(input: $i) { id } }",
+    { i: { name: "Katherine Johnson", phone: "07700 900654", party: 3, start: `${tomorrow}T19:00:00Z` } },
+    shop.token,
+  );
+  await tableService(page.request, shop, false);
+  await page.reload();
+  await expect(page.getByTestId("bookings-table-off")).toBeVisible();
+  await page.getByTestId("bookings-next").click();
+  const row = page.getByTestId("booking-row");
+  await expect(row).toContainText("Katherine Johnson");
+  await expect(row).toContainText("T2");
+
+  // Seat, Move and Cancel still work; Change, which the cloud refuses with table service off, is not offered (DAN-169).
+  await row.getByRole("button").click();
+  const menu = page.getByTestId("booking-menu");
+  await expect(menu.getByTestId("booking-seat")).toBeVisible();
+  await expect(menu.getByTestId("booking-move")).toBeVisible();
+  await expect(menu.getByTestId("booking-cancel")).toBeVisible();
+  await expect(menu.getByTestId("booking-change")).toHaveCount(0);
+  await picture(page, "booking-menu-table-off");
+  await menu.getByTestId("booking-seat").click();
+  await expect(menu).toBeHidden();
+  await expect(row).toHaveAttribute("data-state", "seated");
+
+  // Table service back on: T2 is free, so no table opened while it was off.
+  await tableService(page.request, shop);
+  await page.goto("/shop/floor");
+  await expect(page.locator('[data-testid="floor-table"][data-table="T2"]')).toHaveAttribute("data-busy", "false");
+});

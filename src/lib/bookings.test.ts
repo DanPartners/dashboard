@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, bookingsScreen, dayTotals, floorWindow, londonDay, londonStart, londonTime, newPeriod, periodProblem, restOfToday, snapPeriods, sortForDay, tileBooking, timeChoices, unseenSound, type Booking } from "./bookings";
+import { addDays, bookingActions, bookingsScreen, dayTotals, floorWindow, londonDay, londonStart, londonTime, newPeriod, periodProblem, restOfToday, snapPeriods, sortForDay, tileBooking, timeChoices, unseenSound, type Booking } from "./bookings";
 
 const booking = (over: Partial<Booking>): Booking => ({
   id: "b",
@@ -173,6 +173,33 @@ describe("bookings on the floor plan", () => {
     expect(floorWindow(now)).toEqual({ day: "2026-12-18", days: 3 });
     const late = booking({ id: "late", tableId: "t1", start: "2026-12-18T23:50:00Z" });
     expect(tileBooking([late], "t1", now)?.late).toBe(true);
+  });
+});
+
+describe("what a booking's menu offers (DAN-169)", () => {
+  const on = { pro: true, tableOn: true, started: false };
+
+  it("a booking to come: Seat, Move, Change and Cancel", () => {
+    expect(bookingActions(booking({ state: "booked" }), on)).toEqual({ seat: true, move: true, change: true, noShow: false, cancel: true });
+  });
+
+  it("No-show from its start", () => {
+    expect(bookingActions(booking({ state: "booked" }), { ...on, started: true }).noShow).toBe(true);
+  });
+
+  it("no Change with table service off, as the cloud refuses it; Seat, Move and Cancel still work", () => {
+    expect(bookingActions(booking({ state: "booked" }), { ...on, tableOn: false })).toEqual({ seat: true, move: true, change: false, noShow: false, cancel: true });
+  });
+
+  it("no Change on Dan Basic", () => {
+    expect(bookingActions(booking({ state: "booked" }), { ...on, pro: false }).change).toBe(false);
+  });
+
+  it("a seated party: Move and Cancel only; a cancelled or missed one: nothing", () => {
+    expect(bookingActions(booking({ state: "seated" }), { ...on, started: true })).toEqual({ seat: false, move: true, change: false, noShow: false, cancel: true });
+    const none = { seat: false, move: false, change: false, noShow: false, cancel: false };
+    expect(bookingActions(booking({ state: "cancelled" }), { ...on, started: true })).toEqual(none);
+    expect(bookingActions(booking({ state: "no_show" }), { ...on, started: true })).toEqual(none);
   });
 });
 

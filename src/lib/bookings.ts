@@ -373,6 +373,19 @@ export function bookingsScreen(shop: { open: boolean; tableOn: boolean; ahead: n
   return shop.tableOn ? "locked" : "tables_off";
 }
 
+/**
+ * What one booking's menu offers besides Details (DAN-157, DAN-169): Seat
+ * while booked; Move and Cancel while booked or seated; No-show while booked,
+ * from its start; Change while booked on Dan Pro with table service on, as the
+ * cloud refuses it otherwise (`not_in_plan`, `table_off`). With table service
+ * off, Seat marks the party seated without opening a table (RK, 18 Dec 2026).
+ */
+export function bookingActions(booking: Pick<Booking, "state">, shop: { pro: boolean; tableOn: boolean; started: boolean }) {
+  const booked = booking.state === "booked";
+  const holds = booked || booking.state === "seated";
+  return { seat: booked, move: holds, change: booked && shop.pro && shop.tableOn, noShow: booked && shop.started, cancel: holds };
+}
+
 /** Every new booking, change or seat is checked again this often as well as when the live channel says. */
 export const CHECK_EVERY_MS = 30_000;
 

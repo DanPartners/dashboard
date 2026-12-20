@@ -327,14 +327,14 @@ export async function counterOrder(
   return made.createOrder;
 }
 
-/** Table service on, beside collection, each paid in person or by card (DAN-143). */
-export async function tableService(request: APIRequestContext, shop: CloudShop) {
+/** Table service on (or off with `on` false), beside collection, each paid in person or by card (DAN-143). */
+export async function tableService(request: APIRequestContext, shop: CloudShop, on = true) {
   await cloudGraphql(
     request,
     "mutation($s: OrderingSettingsInput!) { updateOrderingSettings(settings: $s) { __typename } }",
     {
       s: {
-        till: true, table: true, collection: true, delivery: false, uberDirect: false, payInPerson: true, stripe: true, bankTransfer: false,
+        till: true, table: on, collection: true, delivery: false, uberDirect: false, payInPerson: true, stripe: true, bankTransfer: false,
         payments: { table: EVERY_WAY(true, true), collection: EVERY_WAY(true, true), delivery: EVERY_WAY(false, true) },
       },
     },
