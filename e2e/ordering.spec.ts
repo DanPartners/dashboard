@@ -166,10 +166,10 @@ test("the kind of shop changes the dashboard: New order follows it, and Settings
   await expect(page.getByTestId("switch-table")).toHaveCount(0);
   await expect(page.getByTestId("switch-delivery")).toHaveCount(0);
   await expect(sw(page, "collection")).toHaveAttribute("aria-checked", "true");
-  await expect(sw(page, "table")).toHaveAttribute("aria-checked", "false");
   await page.reload();
   await expect(kindOfShop).toHaveAttribute("data-type", "cafe");
-  await expect(sw(page, "table")).toHaveAttribute("aria-checked", "false");
+  // A cafe has no table service to switch: the switch is not shown (the kinds' focused Settings, 19 Dec 2026).
+  await expect(page.getByTestId("switch-table")).toHaveCount(0);
   // A cafe eats in at the counter: Eat in or Takeaway, with no table to type.
   const kind = await newOrderKinds(["Eat in", "Takeaway"]);
   await expect(kind).toHaveAttribute("data-kind", "eat_in");
