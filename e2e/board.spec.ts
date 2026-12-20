@@ -133,7 +133,7 @@ test("below 1536px wide To pay sits above Paid in one column; from 1536px they s
   await page.screenshot({ path: test.info().outputPath("board-1536.png") });
 });
 
-test("Hide completed takes Served off the board on this device, the others widen, and its count stays on the button", async ({ page }) => {
+test("the eye in Served's title hides Served on this device: it becomes a slim strip with its count, and the others widen (RK, 20 Dec 2026, DAN-175)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const shop = await makeCloudShop(page.request, "board-hide");
   const done = await counterOrder(page.request, shop);
@@ -141,33 +141,67 @@ test("Hide completed takes Served off the board on this device, the others widen
   await counterOrder(page.request, shop);
   await openAsOwner(page, shop);
 
-  const toggle = page.getByTestId("toggle-completed");
   const served = page.locator("section[data-column='completed']");
   const ready = page.locator("section[data-column='ready']");
   const columns = page.getByTestId("board-columns");
-  await expect(toggle).toHaveText(/Hide completed/);
-  await expect(toggle.getByTestId("completed-count")).toHaveText("1");
-  await expect(served.locator("article", { hasText: orderLabel(done.number) })).toBeVisible();
-  const before = (await ready.boundingBox())!.width;
+  const eye = page.getByTestId("toggle-completed").filter({ visible: true });
+  const strip = page.getByTestId("completed-strip");
+  const ticket = served.locator("article", { hasText: orderLabel(done.number) });
+  const box = async (locator: ReturnType<typeof page.locator>) => (await locator.boundingBox())!;
 
-  await toggle.click();
-  await expect(served).toBeHidden();
-  await expect(toggle).toHaveText(/Show completed/);
-  await expect(toggle.getByTestId("completed-count")).toHaveText("1");
-  // The three left share the room, up to the board's right edge, with no gap left where Served was.
+  // An icon with no words, in Served's title beside its count, and nowhere else.
+  await expect(eye).toHaveCount(1);
+  await expect(served.getByTestId("toggle-completed")).toBeVisible();
+  await expect(eye).toHaveAttribute("aria-label", "Hide completed");
+  await expect(eye).toHaveText("");
+  await expect(served.getByTestId("column-count")).toHaveText("1");
+  // (Polled: a notice above the board may still be closing.)
   await expect(async () => {
-    const [box, board] = await Promise.all([ready.boundingBox(), columns.boundingBox()]);
-    expect(box!.width).toBeGreaterThan(before * 1.2);
-    expect(Math.abs(box!.x + box!.width - (board!.x + board!.width))).toBeLessThanOrEqual(1);
+    const [count, button] = await Promise.all([served.getByTestId("column-count"), eye].map(box));
+    expect(button.x).toBeGreaterThanOrEqual(count.x + count.width);
+    expect(button.x - (count.x + count.width)).toBeLessThanOrEqual(16);
+    expect(Math.abs(button.y + button.height / 2 - (count.y + count.height / 2))).toBeLessThanOrEqual(4);
+    // Every column's title sits on the same line.
+    const titles = await Promise.all(["new", "preparing", "ready", "completed"].map((id) => box(page.locator(`section[data-column='${id}'] h2`))));
+    for (const title of titles) expect(Math.abs(title.y + title.height / 2 - (titles[0].y + titles[0].height / 2))).toBeLessThanOrEqual(1);
   }).toPass();
+  await expect(strip).toBeHidden();
+  await expect(ticket).toBeVisible();
+  const before = (await box(ready)).width;
+
+  // Hidden: Served is a slim strip at the board's right edge, with its count and the eye; its tickets are out of sight.
+  await eye.click();
+  await expect(strip).toBeVisible();
+  await expect(strip).toHaveAttribute("aria-label", "Show completed (1)");
+  await expect(strip.getByTestId("completed-count")).toHaveText("1");
+  await expect(ticket).toBeHidden();
+  await expect(page.getByTestId("toggle-completed").filter({ visible: true })).toHaveCount(0);
+  await expect(async () => {
+    const [wide, board, thin] = await Promise.all([ready, columns, served].map(box));
+    expect(thin.width).toBeGreaterThanOrEqual(44);
+    expect(thin.width).toBeLessThanOrEqual(48);
+    expect(wide.width).toBeGreaterThan(before * 1.15);
+    expect(Math.abs(thin.x + thin.width - (board.x + board.width))).toBeLessThanOrEqual(1);
+    // The strip runs the board's height, so it reads as a column put away.
+    expect((await box(strip)).height).toBeGreaterThanOrEqual(board.height - 2);
+  }).toPass();
+  await page.screenshot({ path: test.info().outputPath("served-strip.png") });
 
   // Kept on this device.
   await page.reload();
-  await expect(page.getByTestId("toggle-completed")).toHaveText(/Show completed/);
-  await expect(served).toBeHidden();
+  await expect(strip).toBeVisible();
+  await expect(ticket).toBeHidden();
 
-  // On a phone: its tab is gone too, and the icon in the one row brings it back.
+  // A tap on the strip brings Served back.
+  await strip.click();
+  await expect(ticket).toBeVisible();
+  await expect(strip).toBeHidden();
+  await eye.click();
+  await expect(strip).toBeVisible();
+
+  // On a phone: no strip, its tab is gone too, and the icon in the one row brings it back.
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(strip).toBeHidden();
   const tabs = page.locator("[data-testid='column-tab']").filter({ visible: true });
   await expect(tabs).toHaveCount(3);
   await page.getByTestId("toggle-completed-icon").click();
@@ -180,12 +214,12 @@ test("Hide completed takes Served off the board on this device, the others widen
     localStorage.setItem("dan.v1", JSON.stringify({ ...saved, locale: "zh-Hant" }));
   });
   await page.reload();
-  await expect(page.getByTestId("toggle-completed")).toHaveText(/隱藏已完成/);
-  await page.getByTestId("toggle-completed").click();
-  await expect(page.getByTestId("toggle-completed")).toHaveText(/顯示已完成/);
+  await expect(eye).toHaveAttribute("aria-label", "隱藏已完成");
+  await eye.click();
+  await expect(strip).toHaveAttribute("aria-label", "顯示已完成 (1)");
 });
 
-test("the board's layout (DAN-172): quiet cards, Create order under New, the ticket's top and foot, and a tap that opens the order", async ({ page }) => {
+test("the board's layout (DAN-172, DAN-175): an empty column stays empty, Create order at the left of the top row, Board and List at its right, the ticket's top and foot, and a tap that opens the order", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1536, height: 960 });
   const shop = await makeCloudShop(page.request, "board-layout");
@@ -193,39 +227,33 @@ test("the board's layout (DAN-172): quiet cards, Create order under New, the tic
   const box = async (locator: ReturnType<typeof page.locator>) => (await locator.boundingBox())!;
   const newColumn = page.locator("section[data-column='new']");
 
-  // Nothing yet: To pay and Paid each hold a grey card as wide as they are, and so does every other column.
-  for (const split of ["to_pay", "paid"]) {
-    const part = newColumn.locator(`[data-split='${split}']`);
-    const quiet = part.getByTestId("column-quiet");
-    await expect(quiet).toHaveText("Quiet");
-    expect(Math.abs((await box(quiet)).width - (await box(part)).width)).toBeLessThanOrEqual(1);
-    expect(await quiet.evaluate((node) => getComputedStyle(node).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
-  }
-  for (const column of ["preparing", "ready", "completed"]) await expect(page.locator(`section[data-column='${column}']`).getByTestId("column-quiet")).toHaveCount(1);
+  // Nothing yet: an empty column just stays empty. Nothing says Quiet (RK, 20 Dec 2026, DAN-175).
+  await expect(newColumn.getByTestId("split-title")).toHaveText(["To pay", "Paid"]);
+  await expect(page.getByTestId("column-quiet")).toHaveCount(0);
+  await expect(page.getByTestId("board-columns")).not.toContainText("Quiet");
 
-  // Create order is the last thing in New, across To pay and Paid, and nowhere else on the board.
+  // Create order is at the left of the top row, where Board and List were, and no longer at New's foot.
   await expect(page.getByTestId("create-order")).toHaveCount(1);
-  const create = newColumn.getByTestId("create-order");
+  await expect(newColumn.getByTestId("create-order")).toHaveCount(0);
+  const create = page.getByTestId("create-order");
   await expect(create).toHaveText("Create order");
-  const [button, whole, toPay, paid] = await Promise.all([create, newColumn, newColumn.locator("[data-split='to_pay']"), newColumn.locator("[data-split='paid']")].map(box));
-  expect(Math.abs(button.width - whole.width)).toBeLessThanOrEqual(1);
-  expect(button.x).toBeLessThanOrEqual(toPay.x + 1);
-  expect(button.x + button.width).toBeGreaterThanOrEqual(paid.x + paid.width - 1);
-  expect(button.y).toBeGreaterThanOrEqual(Math.max(toPay.y + toPay.height, paid.y + paid.height));
-  // Show or hide completed is at the right of the top row, after the device's own switches.
-  const [list, mute, completed, main] = await Promise.all(
-    [page.getByTestId("orders-layout-list"), page.getByTestId("sounds-mute"), page.getByTestId("toggle-completed"), page.locator("#main")].map((one) => box(one.filter({ visible: true }))),
+  // Board and List are at the right of the top row, after the device's own switches.
+  const [button, boardChoice, list, mute, print, main] = await Promise.all(
+    [create, page.getByTestId("orders-layout-board"), page.getByTestId("orders-layout-list"), page.getByTestId("sounds-mute"), page.getByTestId("print-on-accept"), page.locator("#main")].map((one) =>
+      box(one.filter({ visible: true })),
+    ),
   );
-  expect(completed.x).toBeGreaterThan(mute.x + mute.width);
-  expect(completed.x).toBeGreaterThan(list.x + list.width + 200);
-  expect(main.x + main.width - (completed.x + completed.width)).toBeLessThanOrEqual(48);
+  expect(button.x - main.x).toBeLessThanOrEqual(48);
+  expect(button.x + button.width).toBeLessThan(mute.x);
+  expect(Math.abs(button.y + button.height / 2 - (list.y + list.height / 2))).toBeLessThanOrEqual(2);
+  expect(boardChoice.x).toBeGreaterThan(Math.max(mute.x + mute.width, print.x + print.width));
+  expect(main.x + main.width - (list.x + list.width)).toBeLessThanOrEqual(48);
 
   // A ticket: its number, how it is paid as a badge with it, and at the top right when it was placed, with how long ago in brackets.
   await paidCardOrder(page.request, shop, "Tom Bradley", [{ number: 81, qty: 1 }]);
   const order = (await boardOrders(page.request, shop)).find((one) => one.customerName === "Tom Bradley")!;
   const ticket = page.locator(`section[data-column='new'] article[data-order-id="${order.id}"]`);
   await expect(ticket).toBeVisible();
-  await expect(newColumn.locator("[data-split='paid']").getByTestId("column-quiet")).toHaveCount(0);
   const head = ticket.getByTestId("docket-head");
   await expect(head.getByTestId("docket-number")).toHaveText(orderLabel(order.number));
   await expect(head.getByTestId("docket-payment")).toHaveText("Paid by card");
@@ -257,18 +285,14 @@ test("the board's layout (DAN-172): quiet cards, Create order under New, the tic
   await expect(page.locator(`section[data-column='preparing'] article[data-order-id="${order.id}"]`)).toBeVisible();
   await expect(page).toHaveURL(/\/shop\/orders$/);
 
-  // The list has no columns: Create order stays at its top right.
+  // The list keeps the same top row: Create order has not moved.
   await page.getByTestId("orders-layout-list").filter({ visible: true }).click();
   const inList = page.getByTestId("create-order").filter({ visible: true });
   await expect(page.getByTestId("list-row").first()).toBeVisible();
   await expect(inList).toHaveCount(1);
-  // (Polled: the board fades out as the list fades in.)
-  await expect
-    .poll(async () => {
-      const link = await inList.boundingBox();
-      return link ? main.x + main.width - (link.x + link.width) : Number.POSITIVE_INFINITY;
-    })
-    .toBeLessThanOrEqual(48);
+  const listed = await box(inList);
+  expect(Math.abs(listed.x - button.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(listed.y - button.y)).toBeLessThanOrEqual(1);
   await page.getByTestId("orders-layout-board").filter({ visible: true }).click();
 
   // The frame: the clock is in the top right corner, not under the shop's name.

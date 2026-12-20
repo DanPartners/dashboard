@@ -111,6 +111,16 @@ describe("hiding the completed column on a device", () => {
     expect(hidden.places).toEqual(all.places);
   });
 
+  it("keeps a column as a slim strip, with its gap, when it is hidden behind its own title (DAN-175)", () => {
+    const all = boardTracks(DEFAULT_BOARD, shownColumns(DEFAULT_BOARD, false));
+    const served = DEFAULT_BOARD.columns.filter((column) => column.role === "completed");
+    const strip = boardTracks(DEFAULT_BOARD, shownColumns(DEFAULT_BOARD, true), served);
+    // Served's track is as wide as one control, and the gap before it stays open.
+    expect(strip.tracks).toBe("minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(2.75rem,0fr)");
+    expect(strip.wide).toBe("minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(2.75rem,0fr)");
+    expect(strip.places).toEqual(all.places);
+  });
+
   it("leaves one gap between the columns either side of a hidden one", () => {
     const middle = boardTracks(packing, packing.columns.filter((column) => column.id !== "packing"));
     expect(middle.tracks).toBe("minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) 0rem minmax(0rem,0fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr)");

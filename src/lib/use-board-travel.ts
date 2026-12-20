@@ -86,7 +86,8 @@ export function useBoardTravel(root: RefObject<HTMLElement | null>): void {
 
     const shownColumns = new Set<string>();
     for (const section of board.querySelectorAll<HTMLElement>("[data-column]")) {
-      if (section.offsetParent !== null) shownColumns.add(section.dataset.column ?? "");
+      // A column put away as a slim strip is on the page, but its tickets are not on show (DAN-175).
+      if (section.offsetParent !== null && section.dataset.shown !== "false") shownColumns.add(section.dataset.column ?? "");
     }
 
     const now = new Map<string, Seen>();

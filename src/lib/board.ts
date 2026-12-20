@@ -152,6 +152,8 @@ export function completedCount(board: Board, orders: Pick<Order, "status" | "col
 
 const TRACK = "minmax(8rem,1fr)";
 const NO_TRACK = "minmax(0rem,0fr)";
+/** A column put away behind its own title: as wide as one control (RK, 20 Dec 2026, DAN-175). */
+const STRIP = "minmax(2.75rem,0fr)";
 const GAP = "var(--board-gap)";
 const NO_GAP = "0rem";
 
@@ -162,22 +164,27 @@ const NO_GAP = "0rem";
  * is hidden, so the browser can ease from one to the other. `wide` is from
  * 1536px, where the first column (New, split in two) takes two tracks.
  * Each column's place is a `grid-column` value for each.
+ *
+ * `strips` are the columns not on show that keep a slim strip on the board,
+ * with the gap before it, in place of closing to nothing.
  */
-export function boardTracks(board: Board, shown: BoardColumn[]): { tracks: string; wide: string; places: Map<string, { at: string; wide: string }> } {
+export function boardTracks(board: Board, shown: BoardColumn[], strips: BoardColumn[] = []): { tracks: string; wide: string; places: Map<string, { at: string; wide: string }> } {
   const on = new Set(shown.map((column) => column.id));
+  const thin = new Set(strips.map((column) => column.id));
   const tracks: string[] = [];
   const wide: string[] = [];
   const places = new Map<string, { at: string; wide: string }>();
   let seenOne = false;
   for (const column of board.columns) {
-    const visible = on.has(column.id);
+    const strip = thin.has(column.id) && !on.has(column.id);
+    const visible = on.has(column.id) || strip;
     // A gap only between two columns on show.
     if (tracks.length > 0) {
       const gap = visible && seenOne ? GAP : NO_GAP;
       tracks.push(gap);
       wide.push(gap);
     }
-    const size = visible ? TRACK : NO_TRACK;
+    const size = strip ? STRIP : visible ? TRACK : NO_TRACK;
     const split = column.role === "incoming";
     places.set(column.id, { at: `${tracks.length + 1} / span 1`, wide: `${wide.length + 1} / span ${split ? 3 : 1}` });
     tracks.push(size);
