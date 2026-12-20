@@ -48,9 +48,13 @@ test("collapses to a rail of icons, keeps it across a reload, and opens in full 
   const menu = page.getByTestId("side-menu");
   const toggle = menu.getByTestId("menu-toggle");
 
-  // Open in full at first, with the toggle at its foot saying what it does.
+  // Open in full at first, with the toggle an icon at its top (RK, 20 Dec 2026, DAN-172), named for what it does.
   await expect(menu).toHaveAttribute("data-collapsed", "false");
-  await expect(toggle).toHaveText("Collapse the menu");
+  await expect(toggle).toHaveAccessibleName("Collapse the menu");
+  await expect(toggle).toHaveText("");
+  const atTop = (await toggle.boundingBox())!;
+  expect(atTop.y + atTop.height).toBeLessThan(90);
+  expect(atTop.width).toBeLessThanOrEqual(48);
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(toggle).toHaveAttribute("aria-controls", "side-menu");
   const wide = (await menu.boundingBox())!.width;
@@ -62,6 +66,8 @@ test("collapses to a rail of icons, keeps it across a reload, and opens in full 
   await expect(toggle).toHaveAccessibleName("Expand the menu");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   expect(await saved(page)).toBe(true);
+  // Still at the top, above the pages.
+  expect((await toggle.boundingBox())!.y).toBeLessThan((await menu.getByTestId("rail-link").first().boundingBox())!.y);
   // The page takes the room the menu gave up.
   await expect.poll(async () => (await page.locator("#main").boundingBox())!.x).toBeLessThan(80);
 
@@ -94,7 +100,7 @@ test("says it in written Chinese", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await signIn(page, "zh-Hant");
   const toggle = page.getByTestId("side-menu").getByTestId("menu-toggle");
-  await expect(toggle).toHaveText("收合側邊選單");
+  await expect(toggle).toHaveAccessibleName("收合側邊選單");
   await toggle.click();
   await expect(toggle).toHaveAccessibleName("展開側邊選單");
 });

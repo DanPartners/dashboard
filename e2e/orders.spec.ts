@@ -105,7 +105,7 @@ test("orders as a list: searched, narrowed, opened and moved on; the choice is k
 
 test("new order: picked from the menu, placed Paid or Not paid yet, and To pay finds what is still to pay", async ({ page }) => {
   await openShop(page, await makeCloudShop(page.request, "neworder"));
-  // The Till is no longer in the menu: Create order is on the Orders page.
+  // The Till is no longer in the menu: Create order is the last thing in the board's New column (DAN-172).
   await expect(page.getByRole("link", { name: /^Till/ })).toHaveCount(0);
   await page.getByTestId("create-order").click();
   await expect(page).toHaveURL(/\/shop\/orders\/new$/);
@@ -239,7 +239,7 @@ test("the owner changes an order: details and dishes, what was paid, the record,
   await expect(fresh.getByTestId("docket-payment")).toHaveText("Paid by card");
   await expect(fresh.getByTestId("docket-changed")).toHaveCount(0);
   const number = (await fresh.getByTestId("docket-number").textContent())!.trim();
-  await fresh.getByTestId("docket-edit").click();
+  await fresh.getByTestId("docket-number").click();
   await expect(page).toHaveURL(/\/shop\/orders\/[^/]+$/);
   await expect(page.getByRole("heading", { name: `Order ${number}` })).toBeVisible();
   // (Pages visited before can stay in the document, hidden: everything here is looked for on the page in view.)
@@ -354,7 +354,7 @@ test("the owner changes an order: details and dishes, what was paid, the record,
   await expect(onBoard).toHaveCount(1);
   await expect(onBoard.getByTestId("docket-number")).toContainText(number);
   await expect(onBoard.getByTestId("paid-difference")).toBeVisible();
-  await onBoard.getByTestId("docket-edit").click();
+  await onBoard.getByTestId("docket-number").click();
   await expect(page).toHaveURL(/\/shop\/orders\/[^/]+$/);
   await page.reload();
   await open("record");
@@ -363,7 +363,7 @@ test("the owner changes an order: details and dishes, what was paid, the record,
 
   // A cancelled order is final: its page shows it, and offers no change.
   await screen.getByRole("link", { name: "Back to orders" }).click();
-  await page.locator("section[data-column='preparing'] article").filter({ visible: true }).filter({ hasText: orderLabel(other.number) }).getByTestId("docket-edit").click();
+  await page.locator("section[data-column='preparing'] article").filter({ visible: true }).filter({ hasText: orderLabel(other.number) }).getByTestId("docket-number").click();
   await open("cancel");
   await screen.getByTestId("cancel-start").click();
   await screen.getByTestId("cancel-confirm").click();
@@ -375,7 +375,8 @@ test("the owner changes an order: details and dishes, what was paid, the record,
   await expect(cancelled).toHaveCount(1);
   const id = await cancelled.getAttribute("data-order");
   await cancelled.getByRole("button").first().click();
-  await expect(cancelled.getByTestId("docket-edit")).toHaveCount(0);
+  // Nothing to do to it from its ticket.
+  await expect(cancelled.getByTestId("docket-actions")).toBeHidden();
   await page.goto(`/shop/orders/${id}`);
   await expect(screen.getByTestId("order-cancelled-note")).toHaveText("A cancelled order cannot be changed.");
   // Its record is all the owner can open (DAN-77).
@@ -414,7 +415,7 @@ test("the owner cancels any order from its page: the refund is said first, a car
   const number = (await paid.getByTestId("docket-number").textContent())!.trim();
   await expect(paid.getByTestId("docket-payment")).toHaveText("Paid by card");
   const taken = (await paid.getByTestId("docket-total").textContent())!.trim().split(/\s/)[0];
-  await paid.getByTestId("docket-edit").click();
+  await paid.getByTestId("docket-number").click();
   await open("items");
   const editor = screen.getByTestId("order-editor");
   await editor.locator('[data-testid="edit-line"][data-number="42"]').getByRole("button", { name: "Remove" }).click();
@@ -473,7 +474,7 @@ test("the owner cancels any order from its page: the refund is said first, a car
   // A collected order can be cancelled too. Nothing was paid online, so nothing is refunded.
   const served = board("completed").first();
   const doneNumber = (await served.getByTestId("docket-number").textContent())!.trim();
-  await served.getByTestId("docket-edit").click();
+  await served.getByTestId("docket-number").click();
   await expect(screen.getByRole("heading", { name: `Order ${doneNumber}` })).toBeVisible();
   await open("cancel");
   await expect(cancel.getByTestId("cancel-plan")).toHaveAttribute("data-refund", "none");

@@ -264,16 +264,17 @@ function TicketSlip({ order }: { order: Order }) {
   );
 }
 
-/** Print, on an order's docket: on the board, in the list and on its own page. */
+/** Print, on an order's own page (RK, 20 Dec 2026, DAN-172: no longer on its ticket). */
 export function PrintButton({ order, className = "" }: { order: Order; className?: string }) {
   const { t } = useI18n();
   return (
     <button
       type="button"
-      className={`${buttonClass("neutral", "sm")} ${className}`}
+      className={`${buttonClass("neutral")} ${className}`}
       onClick={() => printOrder(order)}
-      data-testid="docket-print"
+      data-testid="order-print"
     >
+      <Printer className="size-4 shrink-0" aria-hidden />
       {t("print")}
     </button>
   );

@@ -188,17 +188,16 @@ test("options and add-ons: set up by the owner, chosen at the counter, shown on 
   await expect(own.getByTestId("line-details")).toHaveText("Large · + Extra sauce");
   await expect(own.getByTestId("docket-addon")).toHaveText(["Service charge 10%£2.36", "Carrier bag£0.10"]);
   await expect(own.getByTestId("docket-total")).toContainText(bill);
-  // It is the order's page already: no View ticket on it.
-  await expect(own.getByTestId("docket-view")).toHaveCount(0);
+  // It is the order's page already: its number is no link to it.
+  await expect(own.locator("a[data-testid='docket-number']")).toHaveCount(0);
 
   // The board's docket says how the item is taken; the bill's add-ons are the order page's.
   await nav(page, /^Orders/);
   const docket = page.locator(`[data-order-id="${id}"]`).filter({ visible: true }).first();
   await expect(docket.getByTestId("line-details")).toHaveText("Large · + Extra sauce");
   await expect(docket.getByTestId("docket-addon")).toHaveCount(0);
-  // One way to the order's page from the board: Edit (DAN-113).
-  await expect(docket.getByTestId("docket-edit")).toHaveAttribute("href", `/shop/orders/${id}`);
-  await expect(docket.getByTestId("docket-view")).toHaveCount(0);
+  // The way to the order's page from the board: a tap on the ticket, whose number is the link (DAN-172).
+  await expect(docket.getByTestId("docket-number")).toHaveAttribute("href", `/shop/orders/${id}`);
 
   // Afterwards only the owner changes the bill's add-ons: the required charge comes off, and it is recorded.
   await page.goto(`/shop/orders/${id}`);

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ArrowUpRight, BookOpen, CalendarDays, ChartColumn, ChefHat, Gift, LayoutGrid, PanelLeftClose, PanelLeftOpen, ReceiptText, Settings, Stamp, type LucideIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, ViewTransition } from "react";
+import { useEffect, useRef, useState, ViewTransition } from "react";
 import { FEATURES } from "@/lib/features";
 import { FLOOR_ROUTE } from "@/lib/floor";
 import { homeRoute, kindOf, tableFeatures } from "@/lib/flows";
@@ -17,7 +17,7 @@ import { useSessionRedirect, useShop } from "@/lib/shop-context";
 import { SETTINGS_ROUTE } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
 import { writePersisted } from "@/lib/storage";
-import { orderingSiteLink } from "@/lib/tables";
+import { orderingSiteLabel, orderingSiteLink } from "@/lib/tables";
 import { useSetupGate } from "@/lib/use-setup";
 import { useTermsGate } from "@/lib/use-terms-gate";
 import { useKitchen } from "@/lib/use-kitchen";
@@ -36,6 +36,7 @@ import { ClosedBand, OpenSwitch, useLeaveWarning } from "./open-switch";
 import { NoShopYet } from "./no-shop-yet";
 import { useBookingsUnseen } from "./bookings-unseen";
 import { NavCount, PhoneMenu, ProTag } from "./phone-menu";
+import { QrCode } from "./qr-code";
 import { LanguageToggle } from "./language-toggle";
 import { Button, buttonClass, Splash } from "./ui";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
@@ -61,19 +62,21 @@ const ICONS: Record<string, LucideIcon> = {
 const NOT_FOR_VISITORS = [CREATE_ORDER_ROUTE, "/shop/till", "/shop/loyalty", KITCHEN_ROUTE];
 
 /**
- * The shop's ordering site, a press away (RK, 17 Dec 2026): what its customers
- * see, in a new tab. A neutral button, the whole width of the block.
+ * The shop's ordering site, a press away in a phone's menu (RK, 17 Dec 2026):
+ * what its customers see, in a new tab. A neutral button, the whole width of
+ * the block, titled with the address itself (RK, 20 Dec 2026, DAN-172).
  */
-function OrderingSiteLink({ href, label, testId }: { href: string; label: string; testId: string }) {
+function OrderingSiteLink({ href, label, name, testId }: { href: string; label: string; name: string; testId: string }) {
   return (
     <a
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className={`${buttonClass("neutral", "sm")} mt-3 w-full gap-1.5 whitespace-nowrap`}
+      aria-label={`${name}: ${label}`}
+      className={`${buttonClass("neutral", "sm")} mt-3 w-full min-w-0 gap-1.5`}
       data-testid={testId}
     >
-      {label}
+      <span className="min-w-0 truncate">{label}</span>
       <ArrowUpRight className="size-4 shrink-0" aria-hidden />
     </a>
   );
@@ -95,24 +98,34 @@ function RailTip({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Collapses the side menu to a rail of icons, or opens it in full again: a
- * filled button at the menu's foot, the same place in both, so the way back
- * is always one press away. The choice stays on this device.
+ * Collapses the side menu to a rail of icons, or opens it in full again: an
+ * icon button at the menu's top (RK, 20 Dec 2026, DAN-172), on the seal while
+ * the menu is open and right under it on the rail, so the way back is where
+ * the eye already is. The choice stays on this device.
  */
-function MenuToggle({ collapsed, label, onToggle }: { collapsed: boolean; label: string; onToggle: () => void }) {
+function MenuToggle({ collapsed, label, onToggle, refocusRef }: { collapsed: boolean; label: string; onToggle: () => void; /** Set as it is pressed: the toggle that takes its place takes the focus too. */ refocusRef: React.RefObject<boolean> }) {
   const Icon = collapsed ? PanelLeftOpen : PanelLeftClose;
+  const button = useRef<HTMLButtonElement>(null);
+  // The open menu's toggle and the rail's are two buttons in two places: a keyboard keeps its place across the press.
+  useEffect(() => {
+    if (!refocusRef.current) return;
+    refocusRef.current = false;
+    button.current?.focus();
+  }, [refocusRef]);
   return (
     <button
+      ref={button}
       type="button"
       aria-expanded={!collapsed}
       aria-controls={MENU_ID}
-      aria-label={collapsed ? label : undefined}
+      aria-label={label}
+      title={collapsed ? undefined : label}
       onClick={onToggle}
-      className={`group relative inline-flex min-h-control cursor-pointer items-center gap-2.5 rounded-control bg-tint-3 text-sm leading-none font-medium text-ink transition-[background-color,transform] duration-150 hover:bg-tint-4 active:scale-[0.97] active:bg-tint-5 motion-reduce:transition-none ${collapsed ? "size-11 justify-center" : "w-full justify-start px-3"}`}
+      className={`group relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-control transition-[background-color,transform] duration-150 active:scale-[0.97] motion-reduce:transition-none ${collapsed ? "text-ink-soft hover:bg-tint-1 hover:text-ink active:bg-tint-2" : "text-on-seal hover:bg-white/15 active:bg-white/25 focus-visible:outline-on-seal"}`}
       data-testid="menu-toggle"
     >
       <Icon className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />
-      {collapsed ? <RailTip>{label}</RailTip> : <span>{label}</span>}
+      {collapsed ? <RailTip>{label}</RailTip> : null}
     </button>
   );
 }
@@ -129,6 +142,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const { ready, session } = useSessionRedirect("home");
   const pathname = usePathname();
   const [focusOpen, setFocusOpen] = useState(false);
+  // Set as the menu's toggle is pressed, so that the toggle that takes its place takes the focus (DAN-172).
+  const refocusRef = useRef(false);
   const [now, setNow] = useState(() => new Date());
   const router = useRouter();
   // While the shop is open, leaving the dashboard is asked first (DAN-88).
@@ -253,17 +268,22 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const home = homeRoute(kindOf(ordering?.shopType, ordering?.settings ?? { table: false }));
   // The shop's ordering site, when the cloud gave an address a browser may open.
   const site = orderingSiteLink(session);
+  // The address as a customer would type it: the link's title (DAN-172).
+  const siteLabel = orderingSiteLabel(site);
 
   // The side menu tucked into a rail of icons, as this device left it.
   const collapsed = shop.persisted.menuCollapsed;
-  const toggle = () => writePersisted({ menuCollapsed: !collapsed });
+  const toggle = () => {
+    refocusRef.current = true;
+    writePersisted({ menuCollapsed: !collapsed });
+  };
 
   return (
     // --corner: the room the corner tools take, so a page's title does not run under them (DAN-78).
-    // Wider while the light says Connecting…, Reconnecting… or Disconnected (DAN-154).
+    // Wider while the light says Connecting…, Reconnecting… or Disconnected (DAN-154), and from a tablet up, where the clock is in it (DAN-172).
     // --menu: the side menu's width, which a bar fixed along the bottom keeps clear of.
     <div
-      className={`min-h-dvh ${shop.cloud === "connected" ? "[--corner:7rem] md:[--corner:9.5rem]" : "[--corner:12.5rem] md:[--corner:12rem]"} ${collapsed ? "[--menu:4.5rem]" : "[--menu:13.75rem]"} ${whole ? "" : "md:grid md:grid-cols-[var(--menu)_minmax(0,1fr)] md:transition-[grid-template-columns] md:duration-200 md:ease-(--ease-open) md:motion-reduce:transition-none"}`}
+      className={`min-h-dvh ${shop.cloud === "connected" ? "[--corner:7rem] md:[--corner:15rem]" : "[--corner:12.5rem] md:[--corner:17.5rem]"} ${collapsed ? "[--menu:4.5rem]" : "[--menu:13.75rem]"} ${whole ? "" : "md:grid md:grid-cols-[var(--menu)_minmax(0,1fr)] md:transition-[grid-template-columns] md:duration-200 md:ease-(--ease-open) md:motion-reduce:transition-none"}`}
       data-whole={whole ? "true" : undefined}
       data-menu={collapsed ? "collapsed" : "expanded"}
     >
@@ -281,7 +301,10 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                 <DashboardName /> Dan
               </span>
             </Link>
-            <nav className="flex flex-col items-center gap-1 px-2 pt-3 pb-3" aria-label="Dan">
+            <div className="flex justify-center px-2 pt-2">
+              <MenuToggle collapsed label={t("menuExpand")} onToggle={toggle} refocusRef={refocusRef} />
+            </div>
+            <nav className="flex flex-col items-center gap-1 px-2 pt-1 pb-3" aria-label="Dan">
               {links.map((link) => {
                 const Icon = link.icon;
                 return (
@@ -312,8 +335,9 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                 );
               })}
             </nav>
+            {/* The ordering site, at the rail's foot as at the open menu's: no QR code here, which would be too small to scan. */}
             {site ? (
-              <div className="flex justify-center border-t border-rule px-2 pt-3">
+              <div className="mt-auto flex justify-center border-t border-rule px-2 pt-3 pb-4">
                 <a
                   href={site}
                   target="_blank"
@@ -322,13 +346,13 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                   data-testid="rail-view-ordering-site"
                 >
                   <ArrowUpRight className="size-5" strokeWidth={1.75} aria-hidden />
-                  <RailTip>{t("viewOrderingSite")}</RailTip>
+                  <RailTip>
+                    <span className="sr-only">{t("viewOrderingSite")}: </span>
+                    {siteLabel}
+                  </RailTip>
                 </a>
               </div>
             ) : null}
-            <div className="mt-auto flex justify-center px-2 pt-3 pb-4">
-              <MenuToggle collapsed label={t("menuExpand")} onToggle={toggle} />
-            </div>
           </div>
         </aside>
       ) : (
@@ -341,33 +365,32 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         {/* At its full width while the column opens around it, so nothing in it rewraps on the way. */}
         <div className="menu-arrive flex min-h-full w-[calc(13.75rem-1px)] shrink-0 flex-col">
         {/* The seal: white on vermilion, as on the icon, in every theme. */}
-        <Link href={home} className="flex items-center gap-3 bg-seal px-4 py-3 text-on-seal">
-          <DanGlyph height={36} />
-          <span>
-            {/* The dashboard's name over the wordmark (DAN-97). */}
-            <span className="block text-[10px] leading-snug tracking-[0.04em] opacity-90">
-              <DashboardName />
+        <div className="flex items-center bg-seal pr-1.5 text-on-seal">
+          <Link href={home} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4">
+            <DanGlyph height={36} />
+            <span>
+              {/* The dashboard's name over the wordmark (DAN-97). */}
+              <span className="block text-[10px] leading-snug tracking-[0.04em] opacity-90">
+                <DashboardName />
+              </span>
+              <span className="block font-wordmark text-3xl leading-none">Dan</span>
             </span>
-            <span className="block font-wordmark text-3xl leading-none">Dan</span>
-          </span>
-        </Link>
-        {/* Compact (RK, 17 Dec 2026): both names on one line where they fit, who is signed in and the clock on the next. */}
+          </Link>
+          <MenuToggle collapsed={false} label={t("menuCollapse")} onToggle={toggle} refocusRef={refocusRef} />
+        </div>
+        {/* Compact (RK, 17 Dec 2026): both names on one line where they fit, who is signed in on the next. The clock is in the corner (DAN-172). */}
         <div className="border-b border-rule px-4 pt-3 pb-3">
           <p className="flex flex-wrap items-baseline gap-x-2">
             <span className="type-section">{session.shop.name}</span>
             {session.shop.nameZh ? <span className="font-zh text-accent-ink">{session.shop.nameZh}</span> : null}
           </p>
-          <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5 type-hint text-ink-soft" data-testid="signed-in-as">
+          <p className="mt-1 type-hint text-ink-soft" data-testid="signed-in-as">
             {/* Read out in full; on the screen only who: the owner, Dan support by name, or a demo's visitor. */}
             <span className="sr-only">{t("signedInAs")}</span>
             <span className="font-display text-ink">{who}</span>
-            <span aria-hidden>·</span>
-            {/* The clock, where the header had it: a screen that is full has no other. */}
-            <span className="type-tag">{formatStamp(now)}</span>
           </p>
           {/* Open or closed, under the shop's name (DAN-88). */}
           <OpenSwitch place="menu" />
-          {site ? <OrderingSiteLink href={site} label={t("viewOrderingSite")} testId="view-ordering-site" /> : null}
         </div>
         <nav className="flex flex-col gap-0.5 px-3 pt-3 pb-5" aria-label="Dan">
           {links.map((link) => {
@@ -391,9 +414,23 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           })}
         </nav>
         {/* The language is at the top of Settings, and Sign out (Leave the demo) under Settings, Account (RK, 17 Dec 2026, DAN-161). */}
-        <div className="sticky bottom-0 mt-auto border-t border-rule bg-paper px-3 pt-3 pb-4">
-          <MenuToggle collapsed={false} label={t("menuCollapse")} onToggle={toggle} />
-        </div>
+        {/*
+          The shop's ordering site, at the menu's foot (RK, 20 Dec 2026, DAN-172): its QR code, for a
+          customer's phone held up to the screen, over the address itself, which opens it in a new tab.
+        */}
+        {site ? (
+          <div className="mt-auto border-t border-rule px-4 pt-3 pb-4">
+            <a href={site} target="_blank" rel="noopener noreferrer" className="group block rounded-row" aria-label={`${t("viewOrderingSite")}: ${siteLabel}`} data-testid="view-ordering-site">
+              <QrCode text={site} label={t("viewOrderingSite")} className="size-28 rounded-small border border-rule" />
+              <span className="mt-2 flex items-start gap-1 text-sm leading-snug font-medium text-ink">
+                <span className="min-w-0 break-all decoration-1 underline-offset-2 group-hover:underline" data-testid="ordering-site-address">
+                  {siteLabel}
+                </span>
+                <ArrowUpRight className="mt-0.5 size-4 shrink-0 text-ink-soft" aria-hidden />
+              </span>
+            </a>
+          </div>
+        ) : null}
         </div>
       </aside>
       )}
@@ -401,8 +438,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
       <div className="min-w-0">
         {/*
           No header (RK, 1 Dec 2026, DAN-78): a phone taking orders needs the
-          row. What it held is in the corner (connection, focus mode), in the side
-          menu (the shop, the clock) and in the menu behind the round button at a phone's bottom left (DAN-152). The support band (DAN-62) still stays at the top, and the
+          row. What it held is in the corner (the clock, connection, focus mode), in the side
+          menu (the shop) and in the menu behind the round button at a phone's bottom left (DAN-152). The support band (DAN-62) still stays at the top, and the
           corner hangs beneath it.
         */}
         <div className="no-print sticky top-0 z-20">
@@ -411,7 +448,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           <PrintingStrip session={session} />
           <div className="relative h-0">
             <div className="absolute top-1.5 right-1.5 md:top-3 md:right-4">
-              <CornerTools session={session} onFocus={() => setFocusOpen(true)} />
+              <CornerTools session={session} clock={formatStamp(now)} onFocus={() => setFocusOpen(true)} />
             </div>
             {/*
               A new online order: a toast over the corner and the page's title,
@@ -468,7 +505,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
               {t("signedInAs")} {who}
             </p>
             <OpenSwitch place="phone" />
-            {site ? <OrderingSiteLink href={site} label={t("viewOrderingSite")} testId="phone-view-ordering-site" /> : null}
+            {site ? <OrderingSiteLink href={site} label={siteLabel} name={t("viewOrderingSite")} testId="phone-view-ordering-site" /> : null}
           </div>
         }
       />

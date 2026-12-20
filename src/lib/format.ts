@@ -153,6 +153,21 @@ export function inLondonRange(iso: string, range: "today" | "week", now: Date): 
   return key >= weekStartKey(now) && key <= dayKey(now);
 }
 
+/**
+ * When an order was placed, on its ticket (RK, 20 Dec 2026, DAN-172): the time
+ * alone for one placed today, and the day before it for an older one
+ * ("18 Dec 20:14"), by London's day and clock.
+ */
+export function placedAt(iso: string, now: number, locale: string): string {
+  const placed = new Date(iso);
+  const time = formatClock(placed);
+  if (dayKey(placed) === dayKey(new Date(now))) return time;
+  const parts = zonedParts(placed);
+  // Written out for Chinese: a browser's own short date there is 12/18.
+  const day = locale === "zh-Hant" ? `${parts.month}月${parts.day}日` : new Intl.DateTimeFormat("en-GB", { timeZone: LONDON, day: "numeric", month: "short" }).format(placed);
+  return `${day} ${time}`;
+}
+
 /** How long ago, short: "just now", "4m", "2h", "1d" (or 分 / 小時 / 日). */
 export function ago(iso: string, now: number, locale: string, justNow: string) {
   const mins = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));

@@ -38,6 +38,16 @@ test("a tablet locked to the orders board stays locked, and unlocks after a 3 se
   await expect(page.getByRole("link", { name: /^Sales/ })).toHaveCount(0);
   await expect(page.locator("article[data-order-id]").first()).toBeVisible();
 
+  // A tap on a ticket opens its own page, where Print is (RK, 20 Dec 2026, DAN-172); still locked, and Back to orders returns.
+  await page.locator('article[data-order-id="sample-3"]').filter({ visible: true }).locator("ul").first().click();
+  await expect(page).toHaveURL(/\/shop\/orders\/sample-3$/);
+  const own = page.getByTestId("order-screen").filter({ visible: true });
+  await expect(own.getByTestId("order-print")).toBeVisible();
+  await expect(status).toContainText("Orders board");
+  await expect(page.getByRole("link", { name: /^Sales/ })).toHaveCount(0);
+  await own.getByTestId("order-to-orders").click();
+  await expect(page).toHaveURL(/\/shop\/orders$/);
+
   // Another screen goes straight back to the board; a reload stays locked.
   await page.goto("/shop/sales");
   await expect(page).toHaveURL(/\/shop\/orders$/);

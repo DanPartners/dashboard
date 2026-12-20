@@ -51,9 +51,12 @@ test("the first page is the owner's sign-in, and Try the demo opens a demo shop 
   await expect(page.getByTestId("connection-status").filter({ visible: true })).toContainText("Demo");
   await expect(page.getByTestId("visitor-note")).toBeVisible();
   await expect(page.getByTestId("signed-in-as")).toContainText("Demo visitor");
-  // The side menu opens the shop's ordering site, what its customers see, in a new tab (RK, 17 Dec 2026).
+  // The side menu's foot opens the shop's ordering site, what its customers see, in a new tab (RK, 17 Dec 2026):
+  // its QR code over its address, which is the link's title (RK, 20 Dec 2026, DAN-172).
   const site = page.getByTestId("view-ordering-site");
-  await expect(site).toHaveText("View ordering site");
+  await expect(site.getByTestId("ordering-site-address")).toHaveText(/^[^/]+\/demo$/);
+  await expect(site.locator("svg[data-qr]")).toHaveAttribute("data-qr", /\/demo$/);
+  await expect(site).toHaveAccessibleName(/^View ordering site: .+\/demo$/);
   await expect(site).toHaveAttribute("href", /\/demo$/);
   await expect(site).toHaveAttribute("target", "_blank");
   await expect(site).toHaveAttribute("rel", "noopener noreferrer");
@@ -66,7 +69,7 @@ test("the first page is the owner's sign-in, and Try the demo opens a demo shop 
   await expect(page.getByTestId("create-order")).toHaveCount(0);
 
   // A ticket opens its page, with nothing to change on it.
-  await sample(page, 1).getByTestId("docket-view").click();
+  await sample(page, 1).getByTestId("docket-number").click();
   const own = page.getByTestId("order-screen").filter({ visible: true });
   await expect(own).toBeVisible();
   await expect(own.getByTestId("order-actions")).toHaveCount(0);

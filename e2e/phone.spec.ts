@@ -47,6 +47,8 @@ test("a phone has no header: the corner holds the connection and focus mode", as
   await expect(page.getByTestId("phone-menu-shop")).toContainText("Signed in as");
   // And the shop's ordering site, a press away (RK, 17 Dec 2026).
   await expect(page.getByTestId("phone-view-ordering-site")).toHaveAttribute("href", /\/demo$/);
+  // Titled with the address itself (DAN-172).
+  await expect(page.getByTestId("phone-view-ordering-site")).toHaveText(/^[^/]+\/demo$/);
   await expect(page.getByTestId("phone-view-ordering-site")).toHaveAttribute("target", "_blank");
 });
 

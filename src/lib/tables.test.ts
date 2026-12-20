@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TABLES, normalizeOrderingAddress, orderingSiteLink, parseTables, tableCardLink } from "./tables";
+import { MAX_TABLES, normalizeOrderingAddress, orderingSiteLabel, orderingSiteLink, parseTables, tableCardLink } from "./tables";
 
 describe("tables as an owner writes them", () => {
   it("reads numbers, ranges and short names, in order, without repeats", () => {
@@ -61,5 +61,20 @@ describe("the link to the shop's ordering site (RK, 17 Dec 2026)", () => {
     for (const bad of ["javascript:alert(1)", "data:text/html,hello", "http://order.lotus.example", "https://someone:secret@order.lotus.example", "ftp://order.lotus.example"]) {
       expect(orderingSiteLink({ shopAddress: bad })).toBe("");
     }
+  });
+});
+
+describe("the ordering site's address as the side menu writes it (DAN-172)", () => {
+  it("is the address without its https://", () => {
+    expect(orderingSiteLabel("https://order.dan.partners/lotus")).toBe("order.dan.partners/lotus");
+    expect(orderingSiteLabel("https://order.lotus.example")).toBe("order.lotus.example");
+  });
+
+  it("keeps the port of this machine's test site", () => {
+    expect(orderingSiteLabel("http://localhost:3001/lotus")).toBe("localhost:3001/lotus");
+  });
+
+  it("is empty when there is no address", () => {
+    expect(orderingSiteLabel("")).toBe("");
   });
 });

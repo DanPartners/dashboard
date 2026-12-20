@@ -27,7 +27,7 @@ test("the owner cancels a card order: the cloud refunds the card through Stripe,
   const onBoard = (who: string) => page.locator("section[data-column] article").filter({ visible: true }).filter({ hasText: who });
   await expect(onBoard(name)).toBeVisible({ timeout: 20_000 });
   await expect(onBoard(name).getByTestId("docket-payment")).toHaveText("Paid by card");
-  await onBoard(name).getByTestId("docket-edit").click();
+  await onBoard(name).getByTestId("docket-number").click();
 
   // The order's page shows one section at a time (DAN-77).
   const screen = page.getByTestId("order-screen").filter({ visible: true });
@@ -71,7 +71,7 @@ test("the owner cancels a card order: the cloud refunds the card through Stripe,
   await screen.getByRole("link", { name: "Back to orders" }).click();
   await expect(onBoard(second)).toBeVisible({ timeout: 20_000 });
   const number = (await onBoard(second).getByTestId("docket-number").textContent())!.trim();
-  await onBoard(second).getByTestId("docket-edit").click();
+  await onBoard(second).getByTestId("docket-number").click();
   await expect(screen.getByRole("heading", { name: `Order ${number}` })).toBeVisible();
   await open("cancel");
   await cancel.getByTestId("cancel-start").click();

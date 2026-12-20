@@ -90,8 +90,10 @@ test("a closed shop covers the Orders board, and Open the shop clears it", async
   await expect(page.getByTestId("closed-band")).toHaveCount(0);
   await expect(page.getByTestId("board-columns")).toBeVisible();
 
-  // The board underneath does not take a press: Create order stays under the overlay.
+  // The board underneath does not take a press: Create order, the last thing
+  // in New (DAN-172), stays under the overlay once it is scrolled to.
   await expect(page.getByTestId("create-order")).toBeVisible();
+  await page.getByTestId("create-order").scrollIntoViewIfNeeded();
   const blocked = await page.getByTestId("create-order").evaluate((node) => {
     const box = node.getBoundingClientRect();
     const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);

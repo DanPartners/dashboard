@@ -112,7 +112,8 @@ test("capture the sign-in page, the demo picker and the counter", async ({ page 
   await expect(page.locator('[data-testid="demo-shop"]').first()).toBeVisible();
   await shot(page, "demos");
   await page.setViewportSize(BOARD);
-  await openAsVisitor(page, "golden-dragon");
+  // Takoyaki Party, the demo at `demo`: Golden Dragon is no longer one of the cloud's demos.
+  await openAsVisitor(page);
   for (const n of [1, 2, 3, 4] as const) await expect(sample(page, n)).toBeVisible();
   await shot(page, "visitor");
 
@@ -129,7 +130,7 @@ test("capture the sign-in page, the demo picker and the counter", async ({ page 
   await expect(page.getByTestId("list-row").first()).toBeVisible();
   await shot(page, "orders-list");
   await page.getByTestId("orders-layout-board").filter({ visible: true }).click();
-  await page.locator("section[data-column='new'] article", { hasText: "Tom Bradley" }).filter({ visible: true }).getByTestId("docket-edit").click();
+  await page.locator("section[data-column='new'] article", { hasText: "Tom Bradley" }).filter({ visible: true }).getByTestId("docket-number").click();
   // What is on the order is a section of its own on the order's page (DAN-77).
   const screen = page.getByTestId("order-screen").filter({ visible: true });
   await screen.getByTestId("order-open-items").click();

@@ -60,6 +60,15 @@ export function orderingSiteLink(session: Pick<Session, "shopAddress"> | null | 
 }
 
 /**
+ * The ordering site's address as the side menu writes it (RK, 20 Dec 2026,
+ * DAN-172): the link from `orderingSiteLink` without its https://, which is
+ * what a customer would type.
+ */
+export function orderingSiteLabel(link: string): string {
+  return link.replace(/^https?:\/\//, "");
+}
+
+/**
  * An ordering site address as typed: https (or this machine for testing),
  * with its path kept (https://order.dan.partners/goldendragon) and without any
  * query, fragment or trailing slash.

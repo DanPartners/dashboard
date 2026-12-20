@@ -96,7 +96,7 @@ test("a new order plays one 叮 on the Orders page by default, once per device; 
   // page: the same order, so no sound.
   await ticket(second, first).getByRole("button", { name: "Accept", exact: true }).click();
   await expect(second.locator("section[data-column='preparing']").locator(`article[data-order-id="${first}"]`)).toBeVisible();
-  await ticket(second, first).getByTestId("docket-edit").click();
+  await ticket(second, first).getByTestId("docket-number").click();
   const screen = second.getByTestId("order-screen").filter({ visible: true });
   await screen.getByTestId("order-open-move").click();
   const move = screen.getByTestId("order-move");

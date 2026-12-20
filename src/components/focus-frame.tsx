@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { focusRoute, type Focus } from "@/lib/focus";
+import { focusAllows, focusRoute, type Focus } from "@/lib/focus";
 import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { writePersisted } from "@/lib/storage";
@@ -17,7 +17,8 @@ export const HOLD_MS = 3000;
 /**
  * The screen of a tablet locked to one place (New order, the orders board
  * or the kitchen screen): no menu, one job, a line at the top saying so,
- * and a lock in the corner held for 3 seconds to leave.
+ * and a lock in the corner held for 3 seconds to leave. From the board, a
+ * tap on a ticket opens that order's own page, and Back to orders returns.
  */
 export function FocusFrame({ session, focus, children }: { session: Session; focus: Focus; children: React.ReactNode }) {
   const { t } = useI18n();
@@ -37,10 +38,11 @@ export function FocusFrame({ session, focus, children }: { session: Session; foc
     };
   }, [position]);
 
-  // Locked means locked: any other screen goes back to this position's.
+  // Locked means locked: any other screen goes back to this position's. The board's tablet may also open an order (DAN-172).
+  const allowed = focusAllows(focus, pathname);
   useEffect(() => {
-    if (pathname !== route) router.replace(route);
-  }, [pathname, route, router]);
+    if (!allowed) router.replace(route);
+  }, [allowed, route, router]);
 
   return (
     <div className="focus-screen min-h-dvh" data-focus={position}>
@@ -64,6 +66,32 @@ export function FocusFrame({ session, focus, children }: { session: Session; foc
   );
 }
 
+/**
+ * The finger that unlocked is still on the glass, and the corner's focus
+ * button is now under it: lifting it must not press that button and open
+ * the picker again. The one click that follows the lift is dropped.
+ */
+function dropTheLiftsClick() {
+  const drop = (event: Event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const forget = () => window.removeEventListener("click", drop, true);
+  const lifted = () => {
+    window.removeEventListener("pointerup", lifted, true);
+    window.removeEventListener("pointercancel", lifted, true);
+    // The click, when there is one, comes straight after the lift.
+    window.setTimeout(forget, 300);
+  };
+  window.addEventListener("click", drop, { capture: true, once: true });
+  window.addEventListener("pointerup", lifted, true);
+  window.addEventListener("pointercancel", lifted, true);
+  // A lift that never comes must not cost a later press.
+  window.setTimeout(() => {
+    lifted();
+  }, 15_000);
+}
+
 /** The corner lock. A tap only says to hold it; 3 seconds held leaves focus mode. */
 function HoldToUnlock() {
   const { t } = useI18n();
@@ -79,12 +107,13 @@ function HoldToUnlock() {
     return () => window.clearTimeout(hide);
   }, [hint]);
 
-  const start = () => {
+  const start = (byPointer: boolean) => {
     window.clearTimeout(timer.current);
     setHolding(true);
     setHint(false);
     timer.current = window.setTimeout(() => {
       setHolding(false);
+      if (byPointer) dropTheLiftsClick();
       writePersisted({ focus: null });
       router.replace("/shop/orders");
     }, HOLD_MS);
@@ -106,7 +135,7 @@ function HoldToUnlock() {
         className="relative grid size-control cursor-pointer touch-none place-items-center rounded-full bg-control text-ink select-none [-webkit-touch-callout:none]"
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture?.(event.pointerId);
-          start();
+          start(true);
         }}
         onPointerUp={stop}
         onPointerCancel={stop}
@@ -115,7 +144,7 @@ function HoldToUnlock() {
         onKeyDown={(event) => {
           if ((event.key === " " || event.key === "Enter") && !event.repeat) {
             event.preventDefault();
-            start();
+            start(false);
           }
         }}
         onKeyUp={(event) => {

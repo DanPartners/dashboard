@@ -20,6 +20,19 @@ export function focusRoute(focus: Focus): string {
 }
 
 /**
+ * Whether a locked tablet may show `pathname`: its own screen, and for a
+ * tablet locked to the orders board, an order's own page too, which a tap on
+ * its ticket opens and Back to orders leaves (RK, 20 Dec 2026, DAN-172).
+ * Never Create order, nor anything else.
+ */
+export function focusAllows(focus: Focus, pathname: string): boolean {
+  if (pathname === focusRoute(focus)) return true;
+  if (focus.position !== "board") return false;
+  const order = /^\/shop\/orders\/([^/]+)$/.exec(pathname);
+  return Boolean(order) && pathname !== CREATE_ORDER_ROUTE;
+}
+
+/**
  * Reads a saved lock. A tablet locked to a view (the kitchen, the pass, the
  * checkout or an owner's view), or to the kitchen or the pass from before
  * views, stays locked, now to the orders board.

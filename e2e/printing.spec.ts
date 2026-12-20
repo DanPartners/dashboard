@@ -94,7 +94,11 @@ test("Print on an order prints its ticket alone, with prices, and a phone number
   const deliveryId = (await boardOrders(orders.request, shop)).find((order) => order.customerName === "Test" && order.id !== collection.id)!.id;
   await expect(docket(orders, deliveryId)).toBeVisible();
 
-  await docket(orders, collection.id).getByTestId("docket-print").click();
+  // Print is on the order's own page, a tap on its ticket away (RK, 20 Dec 2026, DAN-172).
+  await expect(docket(orders, collection.id).getByTestId("order-print")).toHaveCount(0);
+  await docket(orders, collection.id).getByTestId("docket-number").click();
+  const own = orders.getByTestId("order-screen").filter({ visible: true });
+  await own.getByTestId("order-print").click();
   expect(await printed(orders)).toEqual([
     {
       order: collection.id,
@@ -114,11 +118,13 @@ test("Print on an order prints its ticket alone, with prices, and a phone number
   // Never on screen; out of the page with the next tap.
   await expect(orders.locator("#print-ticket")).toHaveCount(1);
   await expect(orders.locator("#print-ticket")).toBeHidden();
-  await orders.getByRole("heading", { name: "Orders" }).click();
+  await orders.getByRole("heading", { name: `Order ${orderLabel(collection.number)}` }).filter({ visible: true }).click();
   await expect(orders.locator("#print-ticket")).toHaveCount(0);
   expect(await orders.evaluate(() => document.documentElement.classList.contains("printing-ticket"))).toBe(false);
 
-  await docket(orders, deliveryId).getByTestId("docket-print").click();
+  await own.getByTestId("order-to-orders").click();
+  await docket(orders, deliveryId).getByTestId("docket-number").click();
+  await orders.getByTestId("order-screen").filter({ visible: true }).getByTestId("order-print").click();
   expect((await printed(orders))[1]).toMatchObject({
     order: deliveryId,
     alone: true,
@@ -145,7 +151,7 @@ test("a cancelled order still prints, for the shop's records: its ticket says Ca
   await orders.goto(`/shop/orders/${id}`);
   const screen = orders.getByTestId("order-screen").filter({ visible: true });
   await expect(screen.getByTestId("docket-cancelled")).toBeVisible();
-  await screen.getByTestId("docket-print").click();
+  await screen.getByTestId("order-print").click();
   const tickets = await printed(orders);
   expect(tickets).toHaveLength(1);
   expect(tickets[0]).toMatchObject({
@@ -200,9 +206,9 @@ test("a device set to print what it accepts prints an order accepted on the boar
 
   // Moving a New order on from its own page accepts it too. Print is on that page as well.
   const fromPage = await arrive(writer, shop, "Cat");
-  await docket(orders, fromPage).getByTestId("docket-edit").click();
+  await docket(orders, fromPage).getByTestId("docket-number").click();
   const screen = orders.getByTestId("order-screen").filter({ visible: true });
-  await expect(screen.getByTestId("docket-print")).toBeVisible();
+  await expect(screen.getByTestId("order-print")).toBeVisible();
   await screen.getByTestId("order-open-move").click();
   const move = screen.getByTestId("order-move");
   await move.getByTestId("move-column").selectOption("preparing");

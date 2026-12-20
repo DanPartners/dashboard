@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { ArrowLeft, Check, Eye, EyeOff, Kanban, List, Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { isToPay } from "@/lib/paying";
 import { FEATURES } from "@/lib/features";
-import { ago, formatPence, fulfilmentLabel, paymentLabel, orderLabel, phoneDigits, primaryName, secondaryName } from "@/lib/format";
+import { ago, formatPence, fulfilmentLabel, paymentLabel, orderLabel, phoneDigits, placedAt, primaryName, secondaryName } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { useTapGuard, type TapGuard } from "@/lib/tap-guard";
@@ -21,7 +22,7 @@ import { LineDetails, SetParts } from "./line-details";
 import { Button, buttonClass, PageTitle, Pill, Segment, Segmented } from "./ui";
 import { AwaitingTransfers } from "./awaiting-transfers";
 import { NewOrderSoundNotice, NewOrderSoundToggle, useNewOrderSound } from "./new-order-sound";
-import { PrintButton, PrintOnAcceptToggle, printOrder } from "./print-ticket";
+import { PrintOnAcceptToggle, printOrder } from "./print-ticket";
 import { WhereStrip } from "./where-strip";
 import { OrdersList } from "./orders-list";
 import { PaidDifference } from "./paid-difference";
@@ -37,9 +38,10 @@ import { useKitchen, useKitchenProgress } from "@/lib/use-kitchen";
 import { ClosedShopOverlay } from "./closed-shop-overlay";
 
 /**
- * The Orders page: every order, as the board or as a list (kept per device),
- * with Create order beside the choice. A tablet locked to the orders board
- * shows the board, and nothing else.
+ * The Orders page: every order, as the board or as a list (kept per device).
+ * Create order is the last thing in the board's New column, and at the top
+ * right of the list (RK, 20 Dec 2026, DAN-172). A tablet locked to the orders
+ * board shows the board, and an order's own page from it.
  *
  * On a phone the top is one thin row (RK, 1 Dec 2026, DAN-80): Board and
  * List as two icons, then the board's columns, one line of text high. Create
@@ -47,11 +49,11 @@ import { ClosedShopOverlay } from "./closed-shop-overlay";
  * bottom left (DAN-152).
  *
  * The new-order sound plays here and nowhere else (DAN-93). Its mute is in
- * the top row: beside Create order, or in the phone's one row.
+ * the top row, at the right, or in the phone's one row.
  *
  * The board's completed column (Served) can be hidden on this device, by a
- * button beside Board and List (on a phone, an icon in the one row) that
- * always says how many orders it holds.
+ * button at the right of the top row (on a phone, an icon in the one row)
+ * that always says how many orders it holds.
  */
 export function OrdersScreen() {
   const { t, locale } = useI18n();
@@ -112,28 +114,25 @@ export function OrdersScreen() {
                 </Segment>
               ))}
             </Segmented>
-            {/* The list has its own choice of open, completed and cancelled. */}
-            {layout === "board" ? <CompletedToggle /> : null}
           </div>
           <div className="flex items-center gap-3">
             {deviceToggles}
-            {visitor ? null : (
-              <Link
-                href={CREATE_ORDER_ROUTE}
-                className={buttonClass("accent")}
-                data-testid="create-order"
-              >
+            {/* At the right (RK, 20 Dec 2026, DAN-172). The list has its own choice of open, completed and cancelled. */}
+            {layout === "board" ? <CompletedToggle /> : null}
+            {/* On the board, Create order is the last thing in the New column; the list has no columns, so it stays here. */}
+            {layout === "list" && !visitor ? (
+              <Link href={CREATE_ORDER_ROUTE} className={buttonClass("accent")} data-testid="create-order">
                 {t("createOrder")}
               </Link>
-            )}
+            ) : null}
           </div>
         </div>
       )}
       {/* Locked to the board: no top row, so the mute and the print switch stand alone above the board (on a phone they are in the one row). */}
       {locked ? (
         <div className="mb-3 hidden justify-end gap-2 md:flex">
-          <CompletedToggle />
           {deviceToggles}
+          <CompletedToggle />
         </div>
       ) : null}
       {visitor ? (
@@ -158,6 +157,7 @@ export function OrdersScreen() {
           <OrdersList />
         ) : (
           <OrdersBoard
+            createOrder={!locked && !visitor}
             lead={
               <>
                 {locked ? null : iconToggle}
@@ -186,7 +186,7 @@ export function OrdersScreen() {
   );
 }
 
-function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
+function OrdersBoard({ lead = null, createOrder = false }: { lead?: React.ReactNode; /** Create order, the last thing in the New column (DAN-172). */ createOrder?: boolean }) {
   const { t, locale } = useI18n();
   const shop = useShop();
   const board = shop.snapshot?.board ?? DEFAULT_BOARD;
@@ -332,7 +332,7 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
                           </span>
                         </div>
                         <div className="space-y-3">
-                          {here.length === 0 ? <p className="arrive-late type-hint text-ink-soft">{t("emptyColumn")}</p> : null}
+                          {here.length === 0 ? <QuietCard /> : null}
                           {here.map(docket)}
                         </div>
                       </div>
@@ -341,15 +341,40 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {list.length === 0 ? <p className="arrive-late type-hint text-ink-soft">{t("emptyColumn")}</p> : null}
+                  {list.length === 0 ? <QuietCard /> : null}
                   {list.map(docket)}
                 </div>
               )}
+              {/*
+                Create order, the last thing in New and as wide as it, across To pay and Paid
+                (RK, 20 Dec 2026, DAN-172). Not on a phone, where it floats in the thumb's corner.
+              */}
+              {split && createOrder ? (
+                <div className="mt-3 hidden md:block">
+                  <Link href={CREATE_ORDER_ROUTE} className={`${buttonClass("accent")} min-h-14 w-full gap-2`} data-testid="create-order">
+                    <Plus className="size-5 shrink-0" strokeWidth={2.25} aria-hidden />
+                    {t("createOrder")}
+                  </Link>
+                </div>
+              ) : null}
             </section>
           );
         })}
       </div>
     </div>
+  );
+}
+
+/**
+ * A column with nothing in it (RK, 20 Dec 2026, DAN-172): a grey card as wide
+ * as the column, where its first ticket will land.
+ */
+function QuietCard() {
+  const { t } = useI18n();
+  return (
+    <p className="arrive-late grid min-h-20 place-items-center rounded-panel bg-tint-2 type-hint text-ink-soft" data-testid="column-quiet">
+      {t("emptyColumn")}
+    </p>
   );
 }
 
@@ -409,8 +434,7 @@ export function Docket({
   locked,
   guard,
   onError,
-  ticketLink = true,
-  editLink = true,
+  detailsLink = true,
   bill = false,
   stations,
 }: {
@@ -420,14 +444,12 @@ export function Docket({
   colour: string;
   now: number;
   rewardReady: boolean;
-  /** In focus mode: where the food goes, big, at the top; no links away. */
+  /** In focus mode: where the food goes, big, at the top. */
   locked: boolean;
   guard: TapGuard;
   onError: (message: string | null) => void;
-  /** False on the order's own page, which View ticket opens. */
-  ticketLink?: boolean;
-  /** False on the order's own page. */
-  editLink?: boolean;
+  /** False on the order's own page: everywhere else a tap on the ticket opens it (DAN-172). */
+  detailsLink?: boolean;
   /** The bill's charges and discounts above the total: on the order's own page. */
   bill?: boolean;
   /** The kitchen stations with something on the order, and which are done (DAN-133): on the board while it is in the kitchen. */
@@ -437,6 +459,9 @@ export function Docket({
   const shop = useShop();
   // A demo's visitor opens an order to look at it, not to change it (DAN-111).
   const visitor = isVisitor(shop.persisted.session);
+  const router = useRouter();
+  // The order's own page, where it is changed, printed and looked at in full (DAN-172).
+  const details = detailsLink ? `/shop/orders/${order.id}` : null;
   const [busy, setBusy] = useState(false);
   // Reject on a new ticket (DAN-131): asks once, saying what happens to the money.
   const [rejecting, setRejecting] = useState(false);
@@ -453,36 +478,66 @@ export function Docket({
     // A slip of paper: no border, a soft shadow under its torn foot, the column's colour along its top (DAN-113).
     <div className="slip-shadow relative" data-travel={order.id}>
       <article
-        className={`torn border-t-[3px] bg-paper-raised px-3.5 py-3 transition-[border-top-color] delay-500 duration-300 ${problem ? "border-t-accent" : ""}`}
+        className={`group/docket torn border-t-[3px] bg-paper-raised px-3.5 py-3 transition-[border-top-color] delay-500 duration-300 ${problem ? "border-t-accent" : ""} ${details ? "cursor-pointer" : ""}`}
         style={problem ? undefined : { borderTopColor: colour }}
         data-order-id={order.id}
+        // A tap anywhere that is not a button or a link opens the order (RK, 20 Dec 2026, DAN-172); not while text is being picked out.
+        onClick={(event) => {
+          if (!details || event.defaultPrevented) return;
+          if ((event.target as HTMLElement).closest("a, button, input, select, textarea, label")) return;
+          if (window.getSelection()?.toString()) return;
+          router.push(details);
+        }}
       >
         {locked ? (
           <div className="mb-2">
             <WhereStrip order={order} />
           </div>
         ) : null}
-        <div className="flex items-baseline justify-between gap-3">
-          <h3 className="type-number" data-testid="docket-number">
-            {orderLabel(order.number, t("numberWaiting"))}
-            {/* The owner changed it after it was placed: everyone can see that it was. */}
-            {order.status === "cancelled" ? (
-              <Pill tone="strong" className="ml-2 align-middle" data-testid="docket-cancelled">
-                {t(order.rejected ? "statusRejected" : "statusCancelled")}
-              </Pill>
-            ) : order.editCount ? (
-              <Pill className="ml-2 align-middle" data-testid="docket-changed">
-                {t("changedMark")}
-              </Pill>
-            ) : null}
-            {/* A demo's sample order, in this tab only (DAN-111). */}
-            {isSample(order.id) ? (
-              <Pill className="ml-2 align-middle" data-testid="docket-sample">
-                {t("sampleOrder")}
-              </Pill>
-            ) : null}
+        {/*
+          The number, then how it is paid as a badge beside it, with when it
+          was placed at the top right and how long ago in brackets (RK, 20 Dec
+          2026, DAN-172). The time floats, so that on a narrow column a long
+          badge drops under the number and has the ticket's whole width.
+        */}
+        <div className="flow-root" data-testid="docket-head">
+          <h3 className="mr-2 inline align-middle type-number">
+            {details ? (
+              // The way to the order's own page for a keyboard or a screen reader; a tap anywhere on the ticket goes there too.
+              <Link href={details} className="rounded-small decoration-1 underline-offset-4 group-hover/docket:underline" data-testid="docket-number" aria-label={`${t("orderTitle")} ${orderLabel(order.number, t("numberWaiting"))}`}>
+                {orderLabel(order.number, t("numberWaiting"))}
+              </Link>
+            ) : (
+              <span data-testid="docket-number">{orderLabel(order.number, t("numberWaiting"))}</span>
+            )}
           </h3>
-          <p className="shrink-0 type-hint tabular-nums text-ink-soft">{ago(order.createdAt, now, locale, t("justNow"))}</p>
+          <p className="float-right ml-1 pt-1 text-right type-hint whitespace-nowrap tabular-nums text-ink-soft" data-testid="docket-placed">
+            <time dateTime={order.createdAt}>{placedAt(order.createdAt, now, locale)}</time> ({ago(order.createdAt, now, locale, t("justNow"))})
+          </p>
+          {order.payment ? (
+            <span
+              data-testid="docket-payment"
+              className={`my-0.5 mr-2 inline-block rounded-stamp px-1.5 py-0.5 align-middle text-sm leading-tight ${order.payment.status !== "paid" ? "border border-accent font-medium text-accent-ink" : news ? "bg-ink font-semibold text-paper" : "bg-tint-2 font-medium text-ink-soft"}`}
+            >
+              {paymentLabel(order, t)?.text}
+            </span>
+          ) : null}
+          {/* The owner changed it after it was placed: everyone can see that it was. */}
+          {order.status === "cancelled" ? (
+            <Pill tone="strong" className="my-0.5 mr-2 align-middle" data-testid="docket-cancelled">
+              {t(order.rejected ? "statusRejected" : "statusCancelled")}
+            </Pill>
+          ) : order.editCount ? (
+            <Pill className="my-0.5 mr-2 align-middle" data-testid="docket-changed">
+              {t("changedMark")}
+            </Pill>
+          ) : null}
+          {/* A demo's sample order, in this tab only (DAN-111). */}
+          {isSample(order.id) ? (
+            <Pill className="my-0.5 mr-2 align-middle" data-testid="docket-sample">
+              {t("sampleOrder")}
+            </Pill>
+          ) : null}
         </div>
         <p className="mt-2 type-label text-ink-soft">
           {t(order.source === "online" ? "sourceOnline" : order.source === "phone" ? "sourcePhone" : "sourceCounter")}
@@ -491,14 +546,6 @@ export function Docket({
         {order.fulfilment === "eat_in" ? (
           <p data-testid="docket-table" className="mt-1 font-display text-lg leading-tight">
             {fulfilmentLabel(order, t)}
-          </p>
-        ) : null}
-        {order.payment ? (
-          <p
-            data-testid="docket-payment"
-            className={`mt-2 inline-block rounded-stamp px-1.5 py-0.5 text-sm leading-tight ${order.payment.status !== "paid" ? "border border-accent font-medium text-accent-ink" : news ? "bg-ink font-semibold text-paper" : "bg-tint-2 font-medium text-ink-soft"}`}
-          >
-            {paymentLabel(order, t)?.text}
           </p>
         ) : null}
         {/* Every line shares one grid: number, name, quantity, each in its own track. */}
@@ -574,12 +621,24 @@ export function Docket({
           />
         ) : null}
         {/*
-          One row (RK, 12 Dec 2026, DAN-152): what the shop does to the order,
-          then the quiet ways to look at it, then the total at the right. On a
-          narrow column the ways to look and the total go down a line together,
-          so the total is never on a line of its own.
+          One row (RK, 20 Dec 2026, DAN-172): the total at the left, what the
+          shop does to the order at the right, the main step furthest right.
+          Edit and Print are on the order's own page, a tap on the ticket away.
+          The buttons keep their order for a keyboard (the main step first)
+          and are laid out from the right; on a narrow column they stack
+          upwards, so the main step stays in the ticket's bottom right corner.
         */}
-        <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="docket-foot">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2" data-testid="docket-foot">
+          {/* The order's number is the one big figure; the total is plain to read, not a second headline. */}
+          <p className="shrink-0 type-amount" data-testid="docket-total">
+            {formatPence(order.totalPence)}
+            {order.deliveryFeePence ? (
+              <span className="ml-2 font-body text-sm whitespace-nowrap text-ink-soft">
+                {t("deliveryFeeShort")} {formatPence(order.deliveryFeePence)}
+              </span>
+            ) : null}
+          </p>
+          <div className="ml-auto flex flex-row-reverse flex-wrap-reverse items-center gap-2 empty:hidden" data-testid="docket-actions">
           {rejecting && rejectable ? null : (
             <>
               {next ? (
@@ -670,30 +729,6 @@ export function Docket({
               ) : null}
             </>
           )}
-          <div className="flex flex-1 items-center justify-between gap-2">
-            <div className="flex items-center gap-2 empty:hidden">
-              {/* One way to the order's own page (DAN-113): Edit, or for a cancelled order, View ticket. */}
-              {locked ? null : editLink && !visitor && order.status !== "cancelled" ? (
-                <Link href={`/shop/orders/${order.id}`} className={buttonClass("neutral", "sm")} data-testid="docket-edit">
-                  {t("editLink")}
-                </Link>
-              ) : ticketLink || (visitor && editLink) ? (
-                <Link href={`/shop/orders/${order.id}`} className={buttonClass("neutral", "sm")} data-testid="docket-view">
-                  {t("viewTicket")}
-                </Link>
-              ) : null}
-              {/* Every order can be printed through this device's own print dialog (DAN-107), a cancelled one too: its ticket says Cancelled. */}
-              <PrintButton order={order} />
-            </div>
-            {/* The order's number is the one big figure; the total is plain to read, not a second headline. */}
-            <p className="ml-auto shrink-0 text-right type-amount" data-testid="docket-total">
-              {formatPence(order.totalPence)}
-              {order.deliveryFeePence ? (
-                <span className="ml-2 font-body text-sm whitespace-nowrap text-ink-soft">
-                  {t("deliveryFeeShort")} {formatPence(order.deliveryFeePence)}
-                </span>
-              ) : null}
-            </p>
           </div>
         </div>
       </article>

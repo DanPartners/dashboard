@@ -70,6 +70,10 @@ test("on a tablet, a double tap moves an order one step, the lock is held with a
 
   // The same on the locked till, with a dish on the slip. Two orders the same are placed, into Preparing.
   await holdLockWithFinger(page, 3300);
+  // The finger that unlocked lifts over the focus button, now under it: the picker stays shut.
+  await expect(page.getByTestId("focus-button").first()).toBeVisible();
+  await page.waitForTimeout(400);
+  await expect(page.getByTestId("focus-dialog")).toBeHidden();
   await lockTo(page, "till");
   await addDish(page, 81, 1, true);
   await controlsBigEnough(page);
@@ -103,7 +107,7 @@ test("on a tablet, a double tap moves an order one step, the lock is held with a
   await expect(ready).toHaveCount(readyBefore + 2);
 
   // Long-pressing a ticket selects nothing.
-  const heading = ready.first().getByTestId("docket-number");
+  const heading = ready.first().getByTestId("docket-total");
   const text = await centre(page, heading);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [text] });

@@ -27,7 +27,7 @@ import { LineDetails } from "./line-details";
 import { Docket } from "./orders-board";
 import { PaidDifference } from "./paid-difference";
 import { PayButtons } from "./pay-buttons";
-import { printOrder } from "./print-ticket";
+import { PrintButton, printOrder } from "./print-ticket";
 import { Button, buttonClass, IconButton, PageTitle } from "./ui";
 
 /**
@@ -88,15 +88,17 @@ function inputOf(order: Order, draft: Draft, explicit: boolean): OrderEditInput 
 
 const FIELD_LABEL: Record<string, CopyKey> = { customerName: "editName", phone: "editPhone", address: "editAddress", notes: "editNote", table: "table", column: "moveColumn", addons: "editAddons" };
 
-function BackToOrders() {
+/** The way back to the orders, and beside it what the page offers for the whole order (Print, DAN-172). */
+function BackToOrders({ children }: { children?: React.ReactNode }) {
   const { t } = useI18n();
   return (
-    <p className="mb-5">
-      <Link href="/shop/orders" className={buttonClass("neutral")}>
+    <div className="mb-5 flex flex-wrap items-center gap-2">
+      <Link href="/shop/orders" className={buttonClass("neutral")} data-testid="order-to-orders">
         <ArrowLeft className="size-4 shrink-0" aria-hidden />
         {t("createBack")}
       </Link>
-    </p>
+      {children}
+    </div>
   );
 }
 
@@ -164,7 +166,6 @@ export function OrderScreen({ id }: { id: string }) {
 
   const mine = fetched?.id === id ? fetched : null;
   const order = live ?? mine?.order ?? null;
-  const back = <BackToOrders />;
 
   if (!order) {
     return mine ? (
@@ -226,7 +227,10 @@ export function OrderScreen({ id }: { id: string }) {
     <div data-testid="order-screen" data-order={order.id} data-section="order">
       {/* The number is shown once, on the ticket below (DAN-113); the heading still says it to a screen reader. */}
       <PageTitle className="mb-4" title={t("orderTitle")} spoken={orderLabel(order.number, t("numberWaiting"))} gloss={locale === "zh-Hant" ? "Order" : "訂單"} />
-      {back}
+      {/* Print is here, not on the ticket (RK, 20 Dec 2026, DAN-172): this device's own print dialog (DAN-107), a cancelled order too. */}
+      <BackToOrders>
+        <PrintButton order={order} />
+      </BackToOrders>
       {cardError ? (
         <p className="mb-4 notice text-sm" role="alert">
           {cardError}
@@ -243,8 +247,7 @@ export function OrderScreen({ id }: { id: string }) {
             locked={false}
             guard={guard}
             onError={setCardError}
-            ticketLink={false}
-            editLink={false}
+            detailsLink={false}
             bill
           />
         </div>
