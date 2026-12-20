@@ -44,3 +44,24 @@ export function normalizeFocus(value: unknown): Focus | null {
   if (position === "view" || position === "kitchen" || position === "pass") return { position: "board" };
   return null;
 }
+
+/**
+ * Focus mode fills the screen (RK, 20 Dec 2026, DAN-178), where the browser
+ * has full screen: not on an iPhone. A browser only allows it from a tap, so
+ * this is called in the tap that picks what to lock to.
+ */
+export function enterFullscreen() {
+  const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+  const doc = document as Document & { webkitFullscreenElement?: Element | null };
+  if (document.fullscreenElement ?? doc.webkitFullscreenElement) return;
+  if (root.requestFullscreen) void root.requestFullscreen().catch(() => undefined);
+  else root.webkitRequestFullscreen?.();
+}
+
+/** Gives the screen back, when focus mode ends. Nothing to do when the page is not full screen. */
+export function exitFullscreen() {
+  if (typeof document === "undefined") return;
+  const doc = document as Document & { webkitExitFullscreen?: () => void; webkitFullscreenElement?: Element | null };
+  if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  else if (doc.webkitFullscreenElement) doc.webkitExitFullscreen?.();
+}

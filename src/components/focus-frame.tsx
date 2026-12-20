@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { focusAllows, focusRoute, type Focus } from "@/lib/focus";
+import { exitFullscreen, focusAllows, focusRoute, type Focus } from "@/lib/focus";
 import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { writePersisted } from "@/lib/storage";
@@ -114,6 +114,7 @@ function HoldToUnlock() {
     timer.current = window.setTimeout(() => {
       setHolding(false);
       if (byPointer) dropTheLiftsClick();
+      exitFullscreen();
       writePersisted({ focus: null });
       router.replace("/shop/orders");
     }, HOLD_MS);

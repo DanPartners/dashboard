@@ -66,6 +66,32 @@ test("a tablet locked to the orders board stays locked, and unlocks after a 3 se
   await expect(page.getByRole("link", { name: /^Sales/ })).toBeVisible();
 });
 
+test("focus mode fills the screen where the browser can, and gives it back on leaving (RK, 20 Dec 2026, DAN-178)", async ({ page }) => {
+  await openDemo(page);
+  const fullScreen = () => page.evaluate(() => Boolean(document.fullscreenElement));
+  expect(await fullScreen()).toBe(false);
+
+  // The tap that picks what to lock to is the one the browser needs to go full screen.
+  await page.getByTestId("focus-button").first().click();
+  await page.getByTestId("focus-board").click();
+  const status = page.getByTestId("focus-status");
+  await expect(status).toContainText("Orders board");
+  await expect.poll(fullScreen).toBe(true);
+
+  // An order's own page and back again: the same screen, still full.
+  await page.locator('article[data-order-id="sample-3"]').filter({ visible: true }).locator("ul").first().click();
+  await expect(page).toHaveURL(/\/shop\/orders\/sample-3$/);
+  expect(await fullScreen()).toBe(true);
+  await page.getByTestId("order-screen").filter({ visible: true }).getByTestId("order-to-orders").click();
+  await expect(page).toHaveURL(/\/shop\/orders$/);
+  expect(await fullScreen()).toBe(true);
+
+  // Leaving focus mode gives the screen back.
+  await holdLock(page, 3300);
+  await expect(status).toHaveCount(0);
+  await expect.poll(fullScreen).toBe(false);
+});
+
 test("a tablet locked to the kitchen before DAN-93 opens locked to the orders board, and a visitor's lock to New order too", async ({ page }) => {
   await openDemo(page);
   // What a kitchen tablet saved: locked to the kitchen view, with a station filter.

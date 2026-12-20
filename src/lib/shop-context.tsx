@@ -46,6 +46,7 @@ import { ensureSamples, getSamples, getServerSamples, isSample, moveSample, payS
 import { tellBookings } from "./bookings";
 import { tellTimedMenus } from "./timed-menus";
 import { tellFloorPlan } from "./floor";
+import { exitFullscreen } from "./focus";
 import { tellKitchen } from "./kitchen";
 import { tellPrinting } from "./printers";
 import { reloadFor, type ShopEventKind } from "./shop-events";
@@ -524,7 +525,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       logout() {
         const end = endpointFor(getSnapshot().session);
         if (end) void new GraphQLDanClient(end.url, end.token).logout().catch(() => undefined);
-        // Signing out also unlocks the tablet, and leaving a demo takes its samples away.
+        // Signing out also unlocks the tablet (and gives back the screen focus mode filled, DAN-178), and leaving a demo takes its samples away.
+        exitFullscreen();
         writePersisted({ session: null, focus: null });
         writeSamples(null);
         setRemote(null);
