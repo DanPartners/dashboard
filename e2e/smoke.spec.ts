@@ -80,6 +80,11 @@ test("the first page is the owner's sign-in, and Try the demo opens a demo shop 
   await openSettings(page, "account");
   await expect(page.getByTestId("account-password")).toHaveCount(0);
   await expect(page.getByTestId("account-plan")).toHaveCount(0);
+  // A visitor has no account of their own (DAN-176): who they are and the shop, and no email.
+  const info = page.getByTestId("account-info").filter({ visible: true });
+  await expect(info.locator("dt")).toHaveText(["Signed in as", "Shop", "Ordering site"]);
+  await expect(info.getByTestId("account-who")).toHaveText("Demo visitor");
+  await expect(info.getByTestId("account-email")).toHaveCount(0);
   const leave = page.getByTestId("sign-out").filter({ visible: true });
   await expect(leave).toHaveText("Leave the demo");
   await leave.click();

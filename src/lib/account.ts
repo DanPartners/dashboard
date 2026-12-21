@@ -1,5 +1,6 @@
 import { graphql } from "./graphql-client";
 import type { CopyKey } from "./i18n";
+import type { Session } from "./types";
 
 /**
  * Settings, Account (RK, 17 Dec 2026, DAN-161): the owner's password, Dan
@@ -27,4 +28,24 @@ const CHANGE = "mutation ChangePassword($current: String!, $next: String!) { cha
 /** Changes the owner's password. The cloud's refusals come back as a DanError with its code. */
 export async function changePassword(cloudUrl: string, token: string, current: string, next: string): Promise<void> {
   await graphql<{ changePassword: boolean }>(cloudUrl, CHANGE, { current, next }, { token });
+}
+
+const EMAIL = "query AccountEmail { me { email } }";
+
+/**
+ * The email the shop's account signs in with (RK, 20 Dec 2026, DAN-176), from
+ * the shop's owner API: the owner's, also in a Dan support session. Null
+ * where the cloud gives none: a demo's visitor, or a shop with no owner.
+ */
+export async function accountEmail(cloudUrl: string, token: string): Promise<string | null> {
+  const data = await graphql<{ me: { email: string | null } }>(cloudUrl, EMAIL, {}, { token });
+  return data.me.email || null;
+}
+
+/** Who is signed in, for Your account: the owner, Dan support (as the owner, DAN-62) or a demo's visitor. */
+export type AccountWho = { kind: "owner" | "support" | "visitor"; name: string };
+
+export function accountWho(session: Pick<Session, "staff" | "support">): AccountWho {
+  if (session.staff.role === "demo") return { kind: "visitor", name: session.staff.name };
+  return { kind: session.support ? "support" : "owner", name: session.staff.name };
 }

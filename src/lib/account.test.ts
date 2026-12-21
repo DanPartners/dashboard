@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { changePassword, passwordChangeProblem } from "./account";
+import { accountEmail, accountWho, changePassword, passwordChangeProblem } from "./account";
 import { messageForError, english } from "./i18n";
 
 afterEach(() => {
@@ -40,5 +40,42 @@ describe("Settings, Account: the owner changes their password (DAN-161)", () => 
     expect(messageForError("same_password", t)).toBe(english("accountSamePassword"));
     expect(messageForError("password", t)).toBe(english("errPasswordWeak"));
     expect(messageForError("locked", t)).toBe(english("errLocked"));
+  });
+});
+
+describe("Settings, Account: who is signed in (RK, 20 Dec 2026, DAN-176)", () => {
+  function answering(me: unknown) {
+    const calls: { url: string; body: { query: string }; auth: string | null }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        calls.push({ url, body: JSON.parse(String(init.body)), auth: new Headers(init.headers).get("authorization") });
+        return new Response(JSON.stringify({ data: { me } }), { status: 200, headers: { "content-type": "application/json" } });
+      }),
+    );
+    return calls;
+  }
+
+  it("asks the shop's owner API for the email the account signs in with", async () => {
+    const calls = answering({ email: "mei@bakery.example" });
+    expect(await accountEmail("https://cloud.test", "tok")).toBe("mei@bakery.example");
+    expect(calls).toHaveLength(1);
+    expect(calls[0].auth).toBe("Bearer tok");
+    expect(calls[0].body.query).toContain("me { email }");
+  });
+
+  it("has no email where the cloud gives none: a demo's visitor, a shop with no owner", async () => {
+    answering({ email: null });
+    expect(await accountEmail("https://cloud.test", "tok")).toBeNull();
+    answering({ email: "" });
+    expect(await accountEmail("https://cloud.test", "tok")).toBeNull();
+  });
+
+  it("names the owner, Dan support and a demo's visitor", () => {
+    const owner = { staff: { id: "o1", name: "Mei Chan", role: "owner" as const } };
+    expect(accountWho(owner)).toEqual({ kind: "owner", name: "Mei Chan" });
+    // Dan support signs in as the owner, under its own name (DAN-62).
+    expect(accountWho({ staff: { id: "o1", name: "Dan support", role: "owner" }, support: { endsAt: "2026-12-21T10:00:00Z" } })).toEqual({ kind: "support", name: "Dan support" });
+    expect(accountWho({ staff: { id: "v", name: "Demo visitor", role: "demo" } })).toEqual({ kind: "visitor", name: "Demo visitor" });
   });
 });

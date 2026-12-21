@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cloudShopOn, cloudShopSkip, counterOrder, fakeStripe, makeCloudShop, openAsOwner, signInOwner } from "./cloud-shop";
+import { cloudShopOn, cloudShopSkip, counterOrder, customerSite, fakeStripe, makeCloudShop, openAsOwner, signInOwner } from "./cloud-shop";
 import { openSettings } from "./settings";
 
 /**
@@ -18,6 +18,7 @@ async function openShop(page: Page, label: string, { width = 1280, order = false
   const shop = await makeCloudShop(page.request, label);
   if (order) await counterOrder(page.request, shop, { name: "Mr Lee" });
   await openAsOwner(page, shop);
+  return shop;
 }
 
 /** A small logo, drawn in the browser: a red square with a white ring. */
@@ -40,7 +41,7 @@ async function aLogo(page: Page): Promise<Buffer> {
 }
 
 test("the owner finds every setting under Settings, a page per section", async ({ page }) => {
-  await openShop(page, "settings");
+  const shop = await openShop(page, "settings");
   // One Settings link in place of Ordering & payments, Order board, Payments and Tools; no Theme button beside the menu.
   const nav = page.getByRole("navigation", { name: "Dan" }).first();
   for (const gone of [/^Ordering & payments/, /^Order board/, /^Payments/, /^Tools/]) await expect(nav.getByRole("link", { name: gone })).toHaveCount(0);
@@ -58,7 +59,7 @@ test("the owner finds every setting under Settings, a page per section", async (
     /^Activity活動記錄Everything done in the shop/,
     /^Integrations整合服務/,
     /^AI assistantAI 助手/,
-    /^Account帳戶Your password, your Dan Plan, and signing out/,
+    /^Account帳戶Your account, your password, your Dan Plan, and signing out/,
   ]);
   // The language is the first row of Settings, and nowhere in the menu (RK, 17 Dec 2026, DAN-161).
   await expect(nav.getByTestId("language-toggle")).toHaveCount(0);
@@ -134,8 +135,16 @@ test("the owner finds every setting under Settings, a page per section", async (
   // Account (DAN-161): the password, Dan Plan (Dan charges nothing else) and Sign out, which the menu no longer has.
   await openSettings(page, "account");
   const account = page.getByTestId("account").filter({ visible: true });
-  // The three sections' own titles: Dan Plan's deal and terms headings arrive later from the cloud.
-  await expect(account.locator(":scope > section > h2")).toHaveText([/^Password密碼/, /^Dan PlanDan 計劃/, /^Sign out登出/]);
+  // The four sections' own titles: Dan Plan's deal and terms headings arrive later from the cloud.
+  await expect(account.locator(":scope > section > h2")).toHaveText([/^Your account你的帳戶/, /^Password密碼/, /^Dan PlanDan 計劃/, /^Sign out登出/]);
+  // Your account, first (RK, 20 Dec 2026, DAN-176): the email from the cloud, who is signed in, the shop and its ordering address.
+  const info = account.getByTestId("account-info");
+  await expect(info.getByTestId("account-email")).toHaveText(shop.email.toLowerCase());
+  await expect(info.locator("dt")).toHaveText(["Email", "Signed in as", "Shop", "Ordering site"]);
+  await expect(info.getByTestId("account-who")).toHaveText(`${shop.ownerName}Owner`);
+  await expect(info.getByTestId("account-shop")).toContainText(shop.name);
+  await expect(info.getByTestId("account-site")).toHaveText(`${customerSite.replace(/^https?:\/\//, "")}/${shop.address}`);
+  await expect(info.getByTestId("account-site")).toHaveAttribute("href", `${customerSite}/${shop.address}`);
   await expect(account.getByTestId("deal")).toBeVisible();
   await expect(account.getByTestId("account-password-form")).toBeVisible();
   await expect(account.getByTestId("nothing-else")).toHaveText("Dan charges nothing else today.");
