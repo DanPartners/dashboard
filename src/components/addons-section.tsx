@@ -2,9 +2,9 @@
 
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useState } from "react";
-import { amountLabel, categoryExtras, checkAddons, MAX_ADDON_NAME, MAX_ADDONS, newId } from "@/lib/addons";
+import { addonNotes, amountLabel, categoryExtras, checkAddons, MAX_ADDON_NAME, MAX_ADDONS, newId, type AddonNote } from "@/lib/addons";
 import { isDanError } from "@/lib/errors";
-import { parsePoundsToPence, primaryName } from "@/lib/format";
+import { parsePoundsToPence, primaryName, secondaryName } from "@/lib/format";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import type { Addon, Category, MenuItem } from "@/lib/types";
@@ -110,19 +110,95 @@ function valueOf(row: Row): number | null {
   return row.minus ? -size : size;
 }
 
+/** How a charge is used, in the words of its editor. */
+const NOTE_WORDS: Record<AddonNote, CopyKey> = { required: "addonsNoteRequired", auto: "addonsAuto", online: "addonsOnline", local: "addonsLocal" };
+
 /**
- * The catalog page's charges and discounts: named amounts on the whole
- * bill, plus or minus, fixed or a percentage.
+ * The Menu page's charges and discounts: named amounts on the whole bill,
+ * plus or minus, fixed or a percentage. A card in the page's rail (RK,
+ * 20 Dec 2026, DAN-177): it shows what is set, each with its amount and how
+ * it is used, until Edit is pressed; Edit turns it into the editor, and Save
+ * or Cancel turns it back.
  */
 export function AddonsSection() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const shop = useShop();
+  const saved = (shop.snapshot?.addons ?? []).filter((addon) => belongs(addon, BILL));
+  const [editing, setEditing] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
   return (
-    <section aria-labelledby="addons-title" className="mt-section max-w-list border-t border-rule pt-8" data-testid="addons-section">
-      <h2 id="addons-title" className="type-section">
-        {t("addonsTitle")}
-      </h2>
-      <p className="mt-1 mb-4 text-ink-soft">{t("addonsLede")}</p>
-      <AddonsEditor place={BILL} />
+    <section aria-labelledby="addons-title" className="rounded-panel border border-rule bg-paper-raised p-4" data-testid="addons-section" data-mode={editing ? "edit" : "view"}>
+      <div className="flex items-start justify-between gap-3">
+        <h2 id="addons-title" className="type-section">
+          {t("addonsTitle")}
+        </h2>
+        {editing ? null : (
+          <Button
+            type="button"
+            variant="neutral"
+            size="sm"
+            className="shrink-0"
+            aria-label={`${t("menuRailEdit")}: ${t("addonsTitle")}`}
+            onClick={() => {
+              setJustSaved(false);
+              setEditing(true);
+            }}
+            data-testid="addons-edit"
+          >
+            {t("menuRailEdit")}
+          </Button>
+        )}
+      </div>
+      {editing ? (
+        <>
+          <p className="mt-1 mb-4 type-hint text-ink-soft">{t("addonsLede")}</p>
+          <AddonsEditor
+            place={BILL}
+            onSaved={() => {
+              setEditing(false);
+              setJustSaved(true);
+            }}
+            onCancel={() => setEditing(false)}
+          />
+        </>
+      ) : saved.length === 0 ? (
+        <>
+          <p className="mt-1 type-hint text-ink-soft">{t("addonsLede")}</p>
+          <p className="mt-3 border-y border-rule py-4 text-ink-soft" data-testid="addons-none">
+            {t("addonsNone")}
+          </p>
+        </>
+      ) : (
+        <ul className="mt-3 divide-y divide-rule border-y border-rule">
+          {saved.map((addon) => {
+            const other = secondaryName(addon.nameEn, addon.nameZh, locale);
+            const notes = addonNotes(addon);
+            return (
+              <li key={addon.id} className="py-2" data-testid="addon-line" data-addon={addon.id}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0" data-testid="addon-line-name">
+                    {primaryName(addon.nameEn, addon.nameZh, locale)}
+                    {other ? <span className="ml-2 font-zh text-sm text-ink-soft">{other}</span> : null}
+                  </span>
+                  <span className="shrink-0 font-display" data-testid="addon-line-amount">
+                    {amountLabel(addon)}
+                  </span>
+                </div>
+                {notes.length > 0 ? (
+                  <p className="type-hint text-ink-soft" data-testid="addon-line-notes">
+                    {notes.map((note) => t(NOTE_WORDS[note])).join(" · ")}
+                  </p>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {!editing && justSaved ? (
+        <p className="mt-3 type-hint text-ink-soft" role="status" data-testid="addons-status">
+          {t("shopDetailsSaved")}
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -171,9 +247,12 @@ export function CategoryExtras({ category }: { category: Pick<Category, "id"> })
  * The add-ons set up in one place: the bill, a category or an item. For
  * each: its name, its amount, whether it is ticked by default, whether it is
  * required, and where it is used. Saving sends the shop's whole list, with
- * everything set up elsewhere as it was.
+ * everything set up elsewhere as it was. The Menu page's card (DAN-177)
+ * passes `onSaved` and `onCancel`: a save hands back to the card, and Cancel
+ * drops what was typed. Its fields sit two to a row where there is room for
+ * them (in a dialog), one under another where there is not (in the rail).
  */
-function AddonsEditor({ place }: { place: AddonPlace }) {
+function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved?: () => void; onCancel?: () => void }) {
   const { t } = useI18n();
   const shop = useShop();
   const all = shop.snapshot?.addons ?? [];
@@ -231,7 +310,8 @@ function AddonsEditor({ place }: { place: AddonPlace }) {
       .saveAddons(next)
       .then(() => {
         setDraft(null);
-        setMessage({ text: t("shopDetailsSaved"), failed: false });
+        if (onSaved) onSaved();
+        else setMessage({ text: t("shopDetailsSaved"), failed: false });
       })
       .catch(failed)
       .finally(() => setBusy(false));
@@ -241,7 +321,7 @@ function AddonsEditor({ place }: { place: AddonPlace }) {
   const label = "block type-label text-ink-soft";
 
   return (
-    <div data-testid="addons-editor" data-level={place.level}>
+    <div className="@container" data-testid="addons-editor" data-level={place.level}>
       {rows.length === 0 ? (
         <p className="border-y border-rule py-6 text-ink-soft" data-testid="addons-none">
           {t(copy.none)}
@@ -253,7 +333,7 @@ function AddonsEditor({ place }: { place: AddonPlace }) {
             const value = valueOf(row);
             return (
               <li key={row.id ?? `new-${index}`} className="py-4" data-testid="addon-row" data-addon={row.id ?? ""}>
-                <fieldset className="grid gap-3 sm:grid-cols-2">
+                <fieldset className="grid gap-3 @md:grid-cols-2">
                   <legend className="sr-only">{name}</legend>
                   <label>
                     <span className={label}>{t("menuCategoryName")}</span>
@@ -264,7 +344,7 @@ function AddonsEditor({ place }: { place: AddonPlace }) {
                     <input value={row.nameZh} maxLength={MAX_ADDON_NAME} className={`${field} font-zh`} name="addon-name-zh" onChange={(event) => set(index, { nameZh: event.target.value })} />
                   </label>
                   {place.level === "category" ? (
-                    <label className="sm:col-span-2">
+                    <label className="@md:col-span-2">
                       <span className={label}>{t("extrasWhere")}</span>
                       <select
                         value={row.where}
@@ -312,7 +392,7 @@ function AddonsEditor({ place }: { place: AddonPlace }) {
                       <option value="local">{t("addonsLocal")}</option>
                     </select>
                   </label>
-                  <div className="sm:col-span-2">
+                  <div className="@md:col-span-2">
                     {/* Required is always on, so it is ticked by default too: the first box follows the second. */}
                     <label className="flex min-h-control items-center gap-2">
                       <input type="checkbox" name="addon-auto" checked={row.auto || row.required} disabled={row.required} onChange={(event) => set(index, { auto: event.target.checked })} />
@@ -376,6 +456,11 @@ function AddonsEditor({ place }: { place: AddonPlace }) {
         <Button type="button" variant="accent" disabled={busy || draft === null} onClick={save} data-testid="addons-save">
           {t(copy.save)}
         </Button>
+        {onCancel ? (
+          <Button type="button" variant="neutral" disabled={busy} onClick={onCancel} data-testid="addons-cancel">
+            {t("cancel")}
+          </Button>
+        ) : null}
         {draft !== null && !message ? <span className="type-hint text-ink-soft">{t("changesUnsaved")}</span> : null}
         {message ? (
           <p className={`type-hint ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="addons-status">

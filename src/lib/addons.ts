@@ -204,6 +204,22 @@ export function percentText(value: number): string {
   return `${Number((Math.abs(value) / 100).toFixed(2))}%`;
 }
 
+/** What the Menu page's card says about a charge beside its amount (DAN-177). */
+export type AddonNote = "required" | "auto" | "online" | "local";
+
+/**
+ * How a charge or discount is used, in a word or two each: required (which is
+ * ticked by default too, so says so once) or ticked by default, then where it
+ * is used when that is not everywhere.
+ */
+export function addonNotes(addon: Pick<Addon, "required" | "auto" | "channels">): AddonNote[] {
+  const notes: AddonNote[] = [];
+  if (addon.required) notes.push("required");
+  else if (addon.auto) notes.push("auto");
+  if (addon.channels !== "both") notes.push(addon.channels);
+  return notes;
+}
+
 /** An add-on's own amount, before it is applied: "+10%", "-£1.00", "+£0.10". */
 export function amountLabel(addon: Pick<Addon | AppliedAddon, "kind" | "value">): string {
   const sign = addon.value < 0 ? "-" : "+";

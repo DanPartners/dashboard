@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountLabel, billCharges, categoryExtras, checkAddons, checkOptions, checkTargets, itemExtras, percentText, plusPence, pruneAddons, signedPence } from "./addons";
+import { addonNotes, amountLabel, billCharges, categoryExtras, checkAddons, checkOptions, checkTargets, itemExtras, percentText, plusPence, pruneAddons, signedPence } from "./addons";
 import { draftKey, mergeDraft, priceSlip } from "./create-order";
 import { MockDanServer } from "./testing/mock-server";
 import { applyEdit, lineChanges } from "./order-edit";
@@ -209,6 +209,15 @@ describe("the owner's add-ons and a dish's options, checked as the server checks
     expect(percentText(1_250)).toBe("12.5%");
     expect(amountLabel({ kind: "percent", value: -1_000 })).toBe("-10%");
     expect(amountLabel({ kind: "fixed", value: 10 })).toBe("+£0.10");
+  });
+
+  it("says in a word or two how a charge is used, for the Menu page's card (RK, 20 Dec 2026, DAN-177)", () => {
+    // Nothing to say about one that is ticked by hand on every order.
+    expect(addonNotes({ required: false, auto: false, channels: "both" })).toEqual([]);
+    // Required says it once: it is always ticked by default too.
+    expect(addonNotes({ required: true, auto: true, channels: "both" })).toEqual(["required"]);
+    expect(addonNotes({ required: false, auto: true, channels: "online" })).toEqual(["auto", "online"]);
+    expect(addonNotes({ required: false, auto: false, channels: "local" })).toEqual(["local"]);
   });
 });
 

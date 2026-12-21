@@ -97,6 +97,8 @@ async function setAddons(page: Page) {
   await page.getByTestId("dish-form").getByRole("button", { name: "Cancel" }).click();
   const section = page.getByTestId("addons-section").filter({ visible: true });
   await section.scrollIntoViewIfNeeded();
+  // The card shows what is set; Edit turns it into its editor (DAN-177).
+  await section.getByTestId("addons-edit").click();
   while ((await section.getByTestId("addon-row").count()) > 0) await section.getByRole("button", { name: /^Remove:/ }).first().click();
   await addAddon(section, { name: "Service charge", kind: "percent", amount: "10", required: true });
   await addAddon(section, { name: "Carrier bag", amount: "0.10" });
@@ -107,7 +109,10 @@ async function setAddons(page: Page) {
   await expect(section.getByTestId("addon-row").first().locator('input[name="addon-auto"]')).toBeChecked();
   await section.getByTestId("addons-save").click();
   await expect(section.getByTestId("addons-status")).toHaveText("Saved.");
-  await section.getByTestId("addon-row").first().scrollIntoViewIfNeeded();
+  // Saved, the card is back to showing them, each with how it is used.
+  await expect(section.getByTestId("addon-line-amount")).toHaveText(["+10%", "+£0.10", "-5%"]);
+  await expect(section.getByTestId("addon-line-notes")).toHaveText(["Required", "Ticked by default · Online orders only"]);
+  await section.scrollIntoViewIfNeeded();
   await shot(page, "addons");
 }
 
@@ -305,7 +310,9 @@ test("an extra is set on an item or on a category, and is offered there and nowh
   await expect(again.getByTestId("extra-inherited")).toHaveText(["Takeaway box+£0.10"]);
   await page.getByTestId("dish-form").getByRole("button", { name: "Cancel" }).click();
   // None of them is a charge on the bill.
-  await expect(page.getByTestId("addons-section").filter({ visible: true }).getByTestId("addon-row")).toHaveCount(0);
+  const bill = page.getByTestId("addons-section").filter({ visible: true });
+  await expect(bill.getByTestId("addon-line")).toHaveCount(0);
+  await expect(bill.getByTestId("addons-none")).toHaveText("No charges or discounts yet.");
 
   // At the till: the duck (a starter) has the dip and the box; the rice has its egg and the box.
   await nav(page, /^Orders/);

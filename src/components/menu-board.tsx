@@ -81,10 +81,15 @@ export function MenuBoard() {
     [active, shop.snapshot?.items],
   );
 
+  // The page takes the whole width (RK, 20 Dec 2026, DAN-177): the items are the main column, and the
+  // charges and promo codes are cards in a rail beside it. Where the page is too narrow for both, the
+  // rail goes under the items. Measured on the page itself, so the side menu opening and closing counts.
   return (
-    <div>
+    <div className="@container" data-testid="menu-page">
       <PageTitle title={t(usesCatalogue(kindOf(shop.snapshot?.ordering.shopType, shop.snapshot?.ordering.settings ?? { table: false })) ? "catalogueTitle" : "menuTitle")} gloss={t(usesCatalogue(kindOf(shop.snapshot?.ordering.shopType, shop.snapshot?.ordering.settings ?? { table: false })) ? "navCatalogueZh" : "navMenuZh")} />
       <VisitorNote className="mb-4" />
+      <div className="grid gap-section @4xl:grid-cols-[minmax(0,1fr)_22rem] @4xl:items-start @4xl:gap-x-8 @6xl:grid-cols-[minmax(0,1fr)_26rem]">
+      <div className="min-w-0" data-testid="menu-main">
       {drafts > 0 ? (
         <p className="mb-4 max-w-form notice type-hint text-accent-ink" role="status" data-testid="menu-drafts-notice">
           {withCount(t(drafts === 1 ? "menuDraftsNoticeOne" : "menuDraftsNotice"), drafts)}
@@ -288,6 +293,18 @@ export function MenuBoard() {
           </ul>
         </>
       )}
+      </div>
+      {/* A gap, not a margin: a visitor's cards are each inside a read-only box, which has none. */}
+      <aside aria-label={t("menuRailLabel")} className="flex max-w-list flex-col gap-4 @4xl:max-w-none" data-testid="menu-rail">
+        <ReadOnly>
+          <AddonsSection />
+        </ReadOnly>
+        {/* Dan Pro: promo codes (DAN-67), under the charges and discounts. A demo's visitor looks. */}
+        <ReadOnly>
+          <PromoCodesSection />
+        </ReadOnly>
+      </aside>
+      </div>
       {editing ? (
         <DishForm
           key={editing.id}
@@ -314,13 +331,6 @@ export function MenuBoard() {
         />
       ) : null}
       {arranging ? <CategoriesDialog onClose={() => setArranging(false)} /> : null}
-      <ReadOnly>
-        <AddonsSection />
-      </ReadOnly>
-      {/* Dan Pro: promo codes (DAN-67), under the charges and discounts. A demo's visitor looks. */}
-      <ReadOnly>
-        <PromoCodesSection />
-      </ReadOnly>
     </div>
   );
 }

@@ -37,6 +37,11 @@ import { useVisitor } from "./visitor-view";
  * The owner adds a code, changes one, pauses or resumes one, and opens the
  * orders that used it. A code is never deleted. On Dan Basic the section is
  * locked; codes made on Pro are kept and listed. A demo's visitor looks.
+ *
+ * A card in the Menu page's rail (RK, 20 Dec 2026, DAN-177): it shows the
+ * codes as they stand until Edit is pressed. Edit brings out each code's
+ * buttons and Add a code; each change saves by itself, and Done turns the
+ * card back. Locked, there is no Edit.
  */
 export function PromoCodesSection() {
   const { t } = useI18n();
@@ -52,6 +57,7 @@ export function PromoCodesSection() {
   const [viewing, setViewing] = useState<PromoCode | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
+  const [changing, setChanging] = useState(false);
 
   useEffect(() => {
     if (!cloudUrl || !cloudToken || state === "soon") return;
@@ -69,10 +75,11 @@ export function PromoCodesSection() {
   }, [cloudUrl, cloudToken, state]);
 
   // A Pro shop on a cloud from before codes were built: where they will live, as before.
-  if (state === "soon") return <ProFeatureCard feature="PROMO_CODES" className="mt-6 max-w-list" />;
+  if (state === "soon") return <ProFeatureCard feature="PROMO_CODES" />;
   if (!cloudUrl || !cloudToken) return null;
   const cloud = { url: cloudUrl, token: cloudToken };
   const locked = state !== "open";
+  const edit = changing && !locked;
   // A new code is for the ways the shop takes orders online; all three when it takes none yet.
   const shopWays = settings ? FULFILMENTS.filter((way) => wayOn(settings, wayOf(way))) : [];
   const failed = (error: unknown) =>
@@ -88,35 +95,67 @@ export function PromoCodesSection() {
   };
 
   return (
-    <section aria-labelledby="promo-codes-title" className="mt-section max-w-list border-t border-rule pt-8" data-testid="promo-codes" data-state={state}>
-      <h2 id="promo-codes-title" className="flex items-center gap-2 type-section">
-        {locked ? <LockIcon className="text-ink-soft" /> : null}
-        {t("promoTitle")}
-        {locked ? <span className="sr-only">{t("proLocked")}</span> : null}
-      </h2>
-      <p className="mt-1 mb-4 text-ink-soft">{t("promoLede")}</p>
+    <section aria-labelledby="promo-codes-title" className="rounded-panel border border-rule bg-paper-raised p-4" data-testid="promo-codes" data-state={state} data-mode={edit ? "edit" : "view"}>
+      <div className="flex items-start justify-between gap-3">
+        <h2 id="promo-codes-title" className="flex items-center gap-2 type-section">
+          {locked ? <LockIcon className="text-ink-soft" /> : null}
+          {t("promoTitle")}
+          {locked ? <span className="sr-only">{t("proLocked")}</span> : null}
+        </h2>
+        {locked || edit ? null : (
+          <Button
+            type="button"
+            variant="neutral"
+            size="sm"
+            className="shrink-0"
+            disabled={codes === null}
+            aria-label={`${t("menuRailEdit")}: ${t("promoTitle")}`}
+            onClick={() => {
+              setMessage(null);
+              setChanging(true);
+            }}
+            data-testid="promo-edit"
+          >
+            {t("menuRailEdit")}
+          </Button>
+        )}
+      </div>
+      {/* What a code is: said while changing them, while there are none, and while locked. */}
+      {edit || locked || (codes !== null && codes.length === 0) ? <p className="mt-1 type-hint text-ink-soft">{t("promoLede")}</p> : null}
       {locked ? (
-        <p className="mb-4 border-y border-rule py-3 type-hint text-ink-soft" data-testid="promo-codes-locked">
+        <p className="mt-3 border-y border-rule py-3 type-hint text-ink-soft" data-testid="promo-codes-locked">
           {t("promoPro")}
         </p>
       ) : null}
       {codes === null ? null : codes.length === 0 ? (
         locked ? null : (
-          <p className="border-y border-rule py-6 text-ink-soft" data-testid="promo-codes-none">
+          <p className="mt-3 border-y border-rule py-4 text-ink-soft" data-testid="promo-codes-none">
             {t("promoNone")}
           </p>
         )
       ) : (
-        <ul className="divide-y divide-rule border-y border-rule">
+        <ul className="mt-3 divide-y divide-rule border-y border-rule">
           {codes.map((code) => (
-            <PromoRow key={code.id} code={code} shopWays={shopWays} actions={!locked} busy={busy} onChange={() => setEditing(toForm(code, shopWays))} onPause={() => pause(code)} onOrders={() => setViewing(code)} visitor={visitor} />
+            <PromoRow key={code.id} code={code} shopWays={shopWays} actions={edit} busy={busy} onChange={() => setEditing(toForm(code, shopWays))} onPause={() => pause(code)} onOrders={() => setViewing(code)} visitor={visitor} />
           ))}
         </ul>
       )}
-      {locked ? null : (
+      {edit ? (
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button type="button" variant="neutral" disabled={busy || codes === null} onClick={() => setEditing(toForm(null, shopWays))} data-testid="promo-add">
             {t("promoAdd")}
+          </Button>
+          <Button
+            type="button"
+            variant="accent"
+            disabled={busy}
+            onClick={() => {
+              setMessage(null);
+              setChanging(false);
+            }}
+            data-testid="promo-done"
+          >
+            {t("menuRailDone")}
           </Button>
           {message ? (
             <p className={`type-hint ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="promo-status">
@@ -124,7 +163,7 @@ export function PromoCodesSection() {
             </p>
           ) : null}
         </div>
-      )}
+      ) : null}
       {editing ? (
         <PromoCodeForm
           start={editing}
@@ -165,7 +204,7 @@ function PromoRow({
   const terms = codeTerms(code, t, locale, shopWays);
   const live = code.state === "live";
   return (
-    <li className="py-4" data-testid="promo-code" data-code={code.code} data-state={code.state}>
+    <li className="py-3" data-testid="promo-code" data-code={code.code} data-state={code.state}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-display text-lg tracking-wide" data-testid="promo-code-name">
           {code.code}

@@ -51,7 +51,9 @@ async function everyFeature(page: Page, state: "locked" | "soon") {
   const promo = page.getByTestId("promo-codes");
   await expect(promo).toHaveAttribute("data-state", state === "locked" ? "locked" : "open");
   await expect(promo.getByTestId("promo-codes-locked")).toHaveCount(state === "locked" ? 1 : 0);
-  await expect(promo.getByTestId("promo-add")).toHaveCount(state === "locked" ? 0 : 1);
+  // Open, the card has Edit, which brings out Add a code (DAN-177).
+  await expect(promo.getByTestId("promo-edit")).toHaveCount(state === "locked" ? 0 : 1);
+  await expect(promo.getByTestId("promo-add")).toHaveCount(0);
   await openSettings(page, "shop");
   await expect(card(page, "ORDERING_PAGE_CONTENT")).toHaveAttribute("data-state", state);
   await openSettings(page, "ordering");

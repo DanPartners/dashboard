@@ -57,6 +57,7 @@ test("the owner makes promo codes on Dan Pro; an order shows its code, the code 
   await expect(section).toHaveAttribute("data-state", "locked");
   await expect(section.getByTestId("promo-codes-locked")).toHaveText("Part of Dan Pro. Codes made on Dan Pro are kept here, but checkout takes none on Dan Basic.");
   await expect(section.getByTestId("promo-add")).toHaveCount(0);
+  await expect(section.getByTestId("promo-edit")).toHaveCount(0);
   await section.scrollIntoViewIfNeeded();
   await picture(page, "1-promo-codes-basic-locked");
 
@@ -68,6 +69,11 @@ test("the owner makes promo codes on Dan Pro; an order shows its code, the code 
     await expect(page.getByTestId("promo-codes")).toHaveAttribute("data-state", "open", { timeout: 3000 });
   }).toPass({ timeout: 90_000, intervals: [5_000] });
   await expect(section.getByTestId("promo-codes-none")).toHaveText("No codes yet.");
+  // The card shows what is set; Edit brings out Add a code and each code's buttons (DAN-177).
+  await expect(section).toHaveAttribute("data-mode", "view");
+  await expect(section.getByTestId("promo-add")).toHaveCount(0);
+  await section.getByTestId("promo-edit").click();
+  await expect(section).toHaveAttribute("data-mode", "edit");
 
   // A code: 10% off, on £5.00 or more, once per customer. Typed in small letters, kept in capitals.
   await section.getByTestId("promo-add").click();
@@ -109,6 +115,13 @@ test("the owner makes promo codes on Dan Pro; an order shows its code, the code 
   await expect(row(page, "FREE").getByTestId("promo-code-off")).toHaveText("£50.00 off · 5 uses in all");
   await expect(row(page, "FREE").getByTestId("promo-code-used")).toHaveText("Uses: 0 · left: 5");
   await picture(page, "3-promo-codes-list");
+  // Done turns the card back: the codes as they stand, with nothing to press but Edit.
+  await section.getByTestId("promo-done").click();
+  await expect(section).toHaveAttribute("data-mode", "view");
+  await expect(section.getByTestId("promo-code")).toHaveCount(2);
+  await expect(section.getByTestId("promo-add")).toHaveCount(0);
+  await expect(section.getByTestId("promo-pause")).toHaveCount(0);
+  await picture(page, "3b-promo-codes-shown");
 
   // A customer orders two egg fried rice (£7.80) with LUNCH10: 78p off, £7.02 to pay at the counter.
   const stamp = Date.now().toString(36);
@@ -127,6 +140,7 @@ test("the owner makes promo codes on Dan Pro; an order shows its code, the code 
   // The code counts it, and lists the order.
   await openMenu(page);
   await expect(lunch.getByTestId("promo-code-used")).toHaveText("Uses: 1");
+  await section.getByTestId("promo-edit").click();
   await lunch.getByTestId("promo-orders").click();
   const uses = page.getByTestId("promo-code-orders");
   await expect(uses.getByTestId("promo-code-order")).toHaveCount(1);
