@@ -124,7 +124,16 @@ test("the overlay covers the board with the menu collapsed, on a tablet, and on 
 
   await page.getByTestId("menu-toggle").click();
   await expect(page.getByTestId("side-menu")).toHaveAttribute("data-collapsed", "true");
-  await expect.poll(async () => (await page.getByTestId("side-menu").boundingBox())!.width).toBeLessThan(80);
+  // The menu eases closed: it is measured once it has stopped, or the two boxes below are read a frame apart.
+  let before = -1;
+  await expect
+    .poll(async () => {
+      const width = (await page.getByTestId("side-menu").boundingBox())!.width;
+      const stopped = width < 80 && width === before;
+      before = width;
+      return stopped;
+    })
+    .toBe(true);
   const overlay = page.getByTestId("closed-shop-overlay");
   const main = page.locator("#main");
   const [cover, area] = await Promise.all([overlay.boundingBox(), main.boundingBox()]);

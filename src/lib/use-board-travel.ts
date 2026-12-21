@@ -68,8 +68,8 @@ export function placeOn(board: HTMLElement, el: HTMLElement): { x: number; y: nu
   return { x, y };
 }
 
-/** A copy of a ticket to fade out where it stood: no ids, no test hooks, not for assistive tech. */
-function ghostOf(clone: HTMLElement): HTMLElement {
+/** A copy of a ticket, to fade out where it stood or to follow a pointer (DAN-186): no ids, no test hooks, not for assistive tech. */
+export function ghostOf(clone: HTMLElement): HTMLElement {
   for (const node of [clone, ...Array.from(clone.querySelectorAll<HTMLElement>("*"))]) {
     for (const name of node.getAttributeNames()) {
       if (name === "id" || name.startsWith("data-") || name === "aria-live" || name === "role") node.removeAttribute(name);

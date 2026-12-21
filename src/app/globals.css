@@ -260,6 +260,24 @@
   filter: drop-shadow(0 1px 0 rgb(27 25 22 / 0.16)) drop-shadow(0 5px 9px rgb(74 52 28 / 0.09));
 }
 
+/* A ticket carried to another column (DAN-186): nothing on the page is picked
+   out meanwhile, and the pointer holds it. Under a finger a ticket is pressed
+   and held to pick it up, so that press picks out no words and opens no menu. */
+html[data-ticket-drag] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+html[data-ticket-drag] * {
+  cursor: grabbing !important;
+}
+@media (pointer: coarse) {
+  [data-drag="on"] [data-travel] {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
 /* A strip that scrolls sideways (DAN-113): its right edge fades, so a chip
    cut there reads as "more this way", not as cut off. It ends with room past
    its last chip, and a chip scrolled into view stops clear of the fade. */

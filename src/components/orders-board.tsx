@@ -13,13 +13,16 @@ import { useShop } from "@/lib/shop-context";
 import { useTapGuard, type TapGuard } from "@/lib/tap-guard";
 import { useBoardColour } from "@/lib/use-board-colour";
 import { useBoardTravel } from "@/lib/use-board-travel";
+import { dropPlan } from "@/lib/board-drag";
+import { useTicketDrag } from "@/lib/use-ticket-drag";
+import { isAccepting } from "@/lib/printing";
 import { Roll } from "@/stageshow/kit/motion/Roll";
 import { backStep, boardTracks, columnGloss, columnName, columnOf, completedCount, DEFAULT_BOARD, nextStep, shownColumns, waitsToPay, type Board, type BoardColumn, type NextStep } from "@/lib/board";
 import type { Order } from "@/lib/types";
 import { billLines, lineDetails, PROMO_LINE } from "@/lib/ticket";
 import { lineSignature } from "@/lib/pricing";
 import { LineDetails, SetParts } from "./line-details";
-import { Button, buttonClass, PageTitle, Pill, Segment, Segmented } from "./ui";
+import { Button, buttonClass, Dialog, PageTitle, Pill, Segment, Segmented } from "./ui";
 import { AwaitingTransfers } from "./awaiting-transfers";
 import { NewOrderSoundNotice, NewOrderSoundToggle, useNewOrderSound } from "./new-order-sound";
 import { PrintOnAcceptToggle, printOrder } from "./print-ticket";
@@ -194,6 +197,54 @@ function OrdersBoard() {
   const customers = shop.snapshot?.customers ?? [];
   const locked = shop.persisted.focus?.position === "board";
 
+  /*
+    A ticket is carried to another column (RK, 21 Dec 2026, DAN-186): with a
+    mouse, or with press and hold under a finger. Let go over another column,
+    the board asks first ("Move #0006 to Ready?") and nothing moves until
+    Confirm. The owner's move is to any column, as on the order's own page;
+    a demo's visitor moves an order one step on. Not on a phone, which shows
+    one column at a time.
+  */
+  const owner = !isVisitor(shop.persisted.session);
+  const planFor = (id: string, to: string | null) => {
+    const order = orders.find((entry) => entry.id === id);
+    return order ? { order, plan: dropPlan(board, order, to, owner) } : null;
+  };
+  const [asking, setAsking] = useState<{ order: Order; column: BoardColumn; by: "owner" | "step" } | null>(null);
+  const [moving, setMoving] = useState(false);
+  const drag = useTicketDrag(columnsRef, {
+    enabled: wide,
+    allows: (id, to) => planFor(id, to)?.plan.kind === "move",
+    onDrop: (id, to) => {
+      const found = planFor(id, to);
+      if (!found || found.plan.kind === "none") return;
+      if (found.plan.kind === "refused") {
+        setCardError(found.plan.code === "payment_due" ? t("errPaymentDue") : t("dragOneStep"));
+        return;
+      }
+      setCardError(null);
+      setAsking({ order: found.order, column: found.plan.column, by: found.plan.by });
+    },
+  });
+  const confirmMove = () => {
+    if (!asking) return;
+    const { order, column, by } = asking;
+    const done = guard.run(async () => (by === "owner" ? await shop.moveOrderTo(order, column.id) : (await shop.advanceOrder(order), order)));
+    if (!done) return;
+    setMoving(true);
+    // Carried out of New on a device set to print what it accepts: its ticket prints (DAN-107).
+    const printing = shop.persisted.printOnAccept && isAccepting(board, order, column.id);
+    void done
+      .then((moved) => {
+        if (printing) printOrder(moved);
+      })
+      .catch((error: unknown) => setCardError(isDanError(error) ? error.message : t("errGeneric")))
+      .finally(() => {
+        setMoving(false);
+        setAsking(null);
+      });
+  };
+
   return (
     <div>
       {cardError ? (
@@ -252,6 +303,7 @@ function OrdersBoard() {
         style={{ "--tracks": tracks.tracks } as React.CSSProperties}
         data-testid="board-columns"
         data-hide-completed={hideCompleted ? "true" : "false"}
+        data-drag={wide ? "on" : "off"}
       >
         {board.columns.map((column) => {
           const list = inColumn(column.id).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
@@ -267,6 +319,7 @@ function OrdersBoard() {
               guard={guard}
               onError={setCardError}
               stations={progress.get(order.id)}
+              carried={drag.carried === order.id}
             />
           );
           const onShow = columns.includes(column);
@@ -277,11 +330,13 @@ function OrdersBoard() {
             <section
               key={column.id}
               // Not on show, it is a slim strip: only from a tablet up, as a phone has every column.
-              className={`md:relative md:col-(--at) ${onShow ? (focus === column.id ? "" : "hidden md:block") : "hidden md:flex md:flex-col"} ${shifting ? "overflow-hidden" : ""}`}
+              // While a ticket is carried, the column it may be let go over is marked, as tall as the screen allows.
+              className={`rounded-control outline-2 -outline-offset-2 outline-transparent transition-[outline-color,background-color] duration-150 md:relative md:col-(--at) data-[drop=true]:bg-tint-2 data-[drop=true]:outline-accent data-[drop=true]:outline-dashed ${drag.carried ? "md:min-h-[60vh]" : ""} ${onShow ? (focus === column.id ? "" : "hidden md:block") : "hidden md:flex md:flex-col"} ${shifting ? "overflow-hidden" : ""}`}
               style={{ "--at": place } as React.CSSProperties}
               aria-label={columnName(column, locale)}
               data-column={column.id}
               data-shown={onShow ? "true" : "false"}
+              data-drop={drag.over === column.id ? "true" : undefined}
             >
               {!onShow ? <CompletedStrip column={column} /> : null}
               {/* Put away, the column fades as its track closes, then is gone; shown again, it fades in as its track opens. */}
@@ -314,6 +369,40 @@ function OrdersBoard() {
           );
         })}
       </div>
+
+      {asking ? (
+        <Dialog
+          open
+          title={t("dragAsk").replace("{order}", orderLabel(asking.order.number, t("numberWaiting"))).replace("{column}", columnName(asking.column, locale))}
+          onClose={() => {
+            if (!moving) setAsking(null);
+          }}
+          data-testid="move-confirm"
+        >
+          <p className="text-ink-soft">{t("dragAskFrom").replace("{column}", columnName(columnOf(board, asking.order) ?? asking.column, locale))}</p>
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <Button variant="neutral" disabled={moving} onClick={() => setAsking(null)} data-testid="move-cancel">
+              {t("cancel")}
+            </Button>
+            {/*
+              Confirm is the button in hand when the popup opens: the carry was the ask. A popup puts its first
+              button in hand unless one is marked `autofocus` in the page itself, which React's own autoFocus is not.
+            */}
+            <button
+              ref={(button) => {
+                button?.setAttribute("autofocus", "");
+              }}
+              type="button"
+              className={buttonClass("accent")}
+              disabled={moving}
+              onClick={confirmMove}
+              data-testid="move-yes"
+            >
+              {t("dragConfirm")}
+            </button>
+          </div>
+        </Dialog>
+      ) : null}
     </div>
   );
 }
@@ -403,6 +492,7 @@ function Slip({
   detailsLink = true,
   bill = false,
   stations,
+  carried = false,
 }: {
   order: Order;
   board: Board;
@@ -420,6 +510,8 @@ function Slip({
   bill?: boolean;
   /** The kitchen stations with something on the order, and which are done (DAN-133): on the board while it is in the kitchen. */
   stations?: KitchenPart[];
+  /** Being carried to another column (DAN-186): it stays in its place, faded, until the move is confirmed. */
+  carried?: boolean;
 }) {
   const { t, locale } = useI18n();
   const shop = useShop();
@@ -445,7 +537,7 @@ function Slip({
 
   return (
     // A slip of paper: no border, a soft shadow under its torn foot, the column's colour along its top (DAN-113).
-    <div className="slip-shadow relative" data-travel={order.id}>
+    <div className={`slip-shadow relative transition-opacity duration-150 ${carried ? "opacity-40" : ""}`} data-travel={order.id} data-dragging={carried ? "true" : undefined}>
       <article
         className={`group/docket torn border-t-[3px] px-3.5 py-3 transition-[border-top-color,background-color,color] delay-500 duration-300 ${held ? "bg-paper-deep text-ink-soft" : "bg-paper-raised"} ${problem ? "border-t-accent" : held ? "border-t-tint-5" : ""} ${details ? "cursor-pointer" : ""}`}
         style={problem || held ? undefined : { borderTopColor: colour }}

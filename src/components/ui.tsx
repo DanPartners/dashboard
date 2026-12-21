@@ -336,6 +336,7 @@ export function Dialog({
   onClose,
   children,
   full = false,
+  "data-testid": testId,
 }: {
   open: boolean;
   title: string;
@@ -343,6 +344,7 @@ export function Dialog({
   children: React.ReactNode;
   /** The whole page, for a flow shown one section at a time (DAN-77). */
   full?: boolean;
+  "data-testid"?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -371,6 +373,7 @@ export function Dialog({
       ref={ref}
       className={full ? "sheet sheet-full" : "sheet"}
       aria-labelledby={titleId}
+      data-testid={testId}
       onClose={() => {
         if (closingQuietly.current) {
           closingQuietly.current = false;
