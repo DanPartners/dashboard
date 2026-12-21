@@ -59,8 +59,9 @@
   --color-control-hover: color-mix(in srgb, var(--dan-paper-deep), var(--dan-ink) 13%);
   --color-control-press: color-mix(in srgb, var(--dan-paper-deep), var(--dan-ink) 18%);
   --color-ink-hover: color-mix(in srgb, var(--dan-ink) 82%, var(--dan-paper));
-  /* The edge every button has, whatever its fill. */
-  --color-edge: color-mix(in srgb, transparent, var(--dan-ink) 16%);
+  /* The drawn edge of an everyday button (DAN-184), and a darker one under the pointer. A filled button has no edge. */
+  --color-edge: color-mix(in srgb, transparent, var(--dan-ink) 18%);
+  --color-edge-strong: color-mix(in srgb, transparent, var(--dan-ink) 32%);
 
   /*
    * Sizes (DAN-85). The same names and values in the dashboard and the

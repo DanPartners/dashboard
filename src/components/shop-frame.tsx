@@ -16,6 +16,7 @@ import { CREATE_ORDER_ROUTE, KITCHEN_ROUTE, type Focus } from "@/lib/focus";
 import { useSessionRedirect, useShop } from "@/lib/shop-context";
 import { SETTINGS_ROUTE } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
+import { isLargeReading } from "@/lib/reading-size";
 import { writePersisted } from "@/lib/storage";
 import { orderingSiteLabel, orderingSiteLink } from "@/lib/tables";
 import { useSetupGate } from "@/lib/use-setup";
@@ -37,6 +38,7 @@ import { ClosedBand, OpenSwitch, useLeaveWarning, useOpenSwitchShown } from "./o
 import { NoShopYet } from "./no-shop-yet";
 import { useBookingsUnseen } from "./bookings-unseen";
 import { NavCount, PhoneMenu, ProTag } from "./phone-menu";
+import { ReadingSizeButtons } from "./reading-size";
 import { QrCode } from "./qr-code";
 import { LanguageToggle } from "./language-toggle";
 import { Button, buttonClass, Splash } from "./ui";
@@ -100,9 +102,9 @@ function RailTip({ children }: { children: React.ReactNode }) {
 
 /**
  * Collapses the side menu to a rail of icons, or opens it in full again: an
- * icon button at the menu's top (RK, 20 Dec 2026, DAN-172), on the seal while
- * the menu is open and right under it on the rail, so the way back is where
- * the eye already is. The choice stays on this device.
+ * icon button at the menu's top (RK, 20 Dec 2026, DAN-172), on the seal both
+ * while the menu is open and on the rail (RK, 21 Dec 2026, DAN-184), so the
+ * way back is where the eye already is. The choice stays on this device.
  */
 function MenuToggle({ collapsed, label, onToggle, refocusRef }: { collapsed: boolean; label: string; onToggle: () => void; /** Set as it is pressed: the toggle that takes its place takes the focus too. */ refocusRef: React.RefObject<boolean> }) {
   const Icon = collapsed ? PanelLeftOpen : PanelLeftClose;
@@ -122,13 +124,24 @@ function MenuToggle({ collapsed, label, onToggle, refocusRef }: { collapsed: boo
       aria-label={label}
       title={collapsed ? undefined : label}
       onClick={onToggle}
-      className={`group relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-control transition-[background-color,transform] duration-150 active:scale-[0.97] motion-reduce:transition-none ${collapsed ? "text-ink-soft hover:bg-tint-1 hover:text-ink active:bg-tint-2" : "text-on-seal hover:bg-white/15 active:bg-white/25 focus-visible:outline-on-seal"}`}
+      className={`group relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-control transition-[background-color,transform] duration-150 active:scale-[0.97] motion-reduce:transition-none text-on-seal hover:bg-white/15 active:bg-white/25 focus-visible:outline-on-seal`}
       data-testid="menu-toggle"
     >
       <Icon className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />
       {collapsed ? <RailTip>{label}</RailTip> : null}
     </button>
   );
+}
+
+/**
+ * --corner for each state of the corner tools, as classes. From a tablet up
+ * the clock and the reading size are in the corner; with the words enlarged
+ * the clock waits for a wider screen (corner-tools.tsx), and the room it took
+ * goes back to the page's title.
+ */
+function cornerRoom(connected: boolean, large: boolean): string {
+  if (connected) return large ? "[--corner:7rem] md:[--corner:14.5rem] lg:[--corner:20.5rem]" : "[--corner:7rem] md:[--corner:20.5rem]";
+  return large ? "[--corner:12.5rem] md:[--corner:17rem] lg:[--corner:23rem]" : "[--corner:12.5rem] md:[--corner:23rem]";
 }
 
 export function ShopFrame({ children }: { children: React.ReactNode }) {
@@ -281,11 +294,11 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
 
   return (
     // --corner: the room the corner tools take, so a page's title does not run under them (DAN-78).
-    // Wider while the light says Connecting…, Reconnecting… or Disconnected (DAN-154), and from a tablet up, where the clock is in it (DAN-172).
+    // Wider while the light says Connecting…, Reconnecting… or Disconnected (DAN-154), and from a tablet up, where the clock and the reading size are in it (DAN-172, DAN-184).
     // --menu: the side menu's width, which a bar fixed along the bottom keeps clear of.
     // --corner-row: on a phone, how far down the corner tools reach, which a bar stuck to the top of a page keeps under (DAN-183).
     <div
-      className={`min-h-dvh [--corner-row:3.25rem] md:[--corner-row:0px] ${shop.cloud === "connected" ? "[--corner:7rem] md:[--corner:15rem]" : "[--corner:12.5rem] md:[--corner:17.5rem]"} ${collapsed ? "[--menu:4.5rem]" : "[--menu:13.75rem]"} ${whole ? "" : "md:grid md:grid-cols-[var(--menu)_minmax(0,1fr)] md:transition-[grid-template-columns] md:duration-200 md:ease-(--ease-open) md:motion-reduce:transition-none"}`}
+      className={`min-h-dvh [--corner-row:3.25rem] md:[--corner-row:0px] ${cornerRoom(shop.cloud === "connected", isLargeReading(shop.persisted.readingSize))} ${collapsed ? "[--menu:4.5rem]" : "[--menu:13.75rem]"} ${whole ? "" : "md:grid md:grid-cols-[var(--menu)_minmax(0,1fr)] md:transition-[grid-template-columns] md:duration-200 md:ease-(--ease-open) md:motion-reduce:transition-none"}`}
       data-whole={whole ? "true" : undefined}
       data-menu={collapsed ? "collapsed" : "expanded"}
     >
@@ -297,16 +310,17 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           data-collapsed="true"
         >
           <div className="menu-arrive flex min-h-0 flex-1 flex-col">
-            <Link href={home} className="flex items-center justify-center bg-seal py-3 text-on-seal">
-              <DanGlyph height={36} />
-              <span className="sr-only">
-                <DashboardName /> Dan
-              </span>
-            </Link>
-            <div className="flex justify-center px-2 pt-2">
+            {/* The seal, with the way back to the full menu on it (RK, 21 Dec 2026, DAN-184): under it before, on the paper. */}
+            <div className="flex flex-col items-center bg-seal pb-1.5 text-on-seal" data-testid="menu-seal">
+              <Link href={home} className="flex w-full items-center justify-center pt-3 pb-1.5">
+                <DanGlyph height={36} />
+                <span className="sr-only">
+                  <DashboardName /> Dan
+                </span>
+              </Link>
               <MenuToggle collapsed label={t("menuExpand")} onToggle={toggle} refocusRef={refocusRef} />
             </div>
-            <nav className="flex flex-col items-center gap-1 px-2 pt-1 pb-3" aria-label="Dan">
+            <nav className="flex flex-col items-center gap-1 px-2 pt-2 pb-3" aria-label="Dan">
               {links.map((link) => {
                 const Icon = link.icon;
                 return (
@@ -367,7 +381,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         {/* At its full width while the column opens around it, so nothing in it rewraps on the way. */}
         <div className="menu-arrive flex min-h-full w-[calc(13.75rem-1px)] shrink-0 flex-col">
         {/* The seal: white on vermilion, as on the icon, in every theme. */}
-        <div className="flex items-center bg-seal pr-1.5 text-on-seal">
+        <div className="flex items-center bg-seal pr-1.5 text-on-seal" data-testid="menu-seal">
           <Link href={home} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4">
             <DanGlyph height={36} />
             <span>
@@ -520,6 +534,15 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
             {site ? <OrderingSiteLink href={site} label={siteLabel} name={t("viewOrderingSite")} testId="phone-view-ordering-site" /> : null}
           </div>
         }
+        // Reading size (DAN-184): in the corner next to the clock from a tablet up, here on a phone.
+        bottom={() => (
+          <div className="flex items-center justify-between gap-3" data-testid="reading-size">
+            <span className="type-hint text-ink-soft">{t("readingSize")}</span>
+            <span className="flex overflow-hidden rounded-control ring-1 ring-rule [&>button+button]:border-l [&>button+button]:border-rule">
+              <ReadingSizeButtons />
+            </span>
+          </div>
+        )}
       />
 
       <FocusDialog open={focusOpen} kitchen={Boolean(kitchen?.on)} onClose={() => setFocusOpen(false)} />

@@ -1,7 +1,8 @@
 "use client";
 
 import type { ShopPlan } from "./plans";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { READING_STANDARD, readingScale } from "./reading-size";
 import { useRouter } from "next/navigation";
 import { DanError, isDanError } from "./errors";
 import { formatPence, fulfilmentLabel, orderLabel } from "./format";
@@ -444,6 +445,13 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     if (!ready) return;
     document.documentElement.lang = persisted.locale === "zh-Hant" ? "zh-Hant" : "en";
   }, [ready, persisted.locale]);
+
+  // Reading size (DAN-184): the size every rem in the dashboard is measured from, set on the page's root.
+  // Before the browser paints, so a page never shows at one size and then jumps to another.
+  useLayoutEffect(() => {
+    if (!ready) return;
+    document.documentElement.style.fontSize = persisted.readingSize === READING_STANDARD ? "" : `${readingScale(persisted.readingSize)}%`;
+  }, [ready, persisted.readingSize]);
 
   /*
    * A demo's visitor sees the shop's real orders and, in this tab only, three

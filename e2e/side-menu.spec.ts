@@ -133,3 +133,55 @@ test("leaves a phone's menu as it was, even with the side menu collapsed", async
   await page.keyboard.press("Escape");
   await expect(phone).toHaveAttribute("data-open", "false");
 });
+
+/*
+ * The frame's corner and seal (RK, 21 Dec 2026, DAN-184): the menu's button is
+ * on the red block open or collapsed, and the full-screen button is as flat
+ * as the clock beside it. The reading size next to the clock is in
+ * e2e/reading-size.spec.ts.
+ */
+test("the menu's button is on the red block, open or collapsed", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page);
+  const menu = page.getByTestId("side-menu");
+  const seal = menu.getByTestId("menu-seal");
+  const red = await seal.evaluate((element) => getComputedStyle(element).backgroundColor);
+  await expect(seal.getByTestId("menu-toggle")).toBeVisible();
+
+  await seal.getByTestId("menu-toggle").click();
+  await expect(menu).toHaveAttribute("data-collapsed", "true");
+  const railSeal = menu.getByTestId("menu-seal");
+  const toggle = railSeal.getByTestId("menu-toggle");
+  await expect(toggle).toBeVisible();
+  expect(await railSeal.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(red);
+  // White on the red, as the mark above it, and still a full tap.
+  expect(await toggle.evaluate((element) => getComputedStyle(element).color)).toBe(await railSeal.evaluate((element) => getComputedStyle(element).color));
+  const box = (await toggle.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  const block = (await railSeal.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(block.y);
+  expect(box.y + box.height).toBeLessThanOrEqual(block.y + block.height + 0.5);
+  // The pages start under the red block.
+  expect((await menu.getByTestId("rail-link").first().boundingBox())!.y).toBeGreaterThanOrEqual(block.y + block.height);
+});
+
+test("the full-screen button is as flat as the clock beside it", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page);
+  const corner = page.getByTestId("corner-tools");
+  const button = corner.getByTestId("focus-button");
+  const look = await button.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { fill: style.backgroundColor, lift: style.boxShadow };
+  });
+  expect(look.fill).toBe("rgba(0, 0, 0, 0)");
+  expect(look.lift).toBe("none");
+  const [box, pill] = await Promise.all([button.boundingBox(), corner.boundingBox()]);
+  expect(box!.width).toBeGreaterThanOrEqual(44);
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  // Inside the pill, not standing proud of it.
+  expect(box!.y).toBeGreaterThanOrEqual(pill!.y);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(pill!.y + pill!.height);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(pill!.x + pill!.width);
+});

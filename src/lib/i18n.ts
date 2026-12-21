@@ -56,6 +56,10 @@ const en = {
   // The side menu on a tablet or desktop, tucked into a rail of icons and back.
   menuCollapse: "Collapse the menu",
   menuExpand: "Expand the menu",
+  // Reading size (DAN-184): how large the dashboard's words are on this device.
+  readingSize: "Reading size",
+  readingSmaller: "Smaller text",
+  readingLarger: "Larger text",
   navOrders: "Orders",
   navTill: "Till",
   navMenu: "Menu",
@@ -1908,6 +1912,9 @@ const zhHant: { [K in CopyKey]: string } = {
   viewOrderingSite: "查看點餐網站",
   menuCollapse: "收合側邊選單",
   menuExpand: "展開側邊選單",
+  readingSize: "文字大小",
+  readingSmaller: "縮小文字",
+  readingLarger: "放大文字",
   navOrders: "訂單",
   navTill: "收銀",
   navMenu: "餐牌",

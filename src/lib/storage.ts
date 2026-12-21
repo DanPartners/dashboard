@@ -1,5 +1,6 @@
 import { normalizeFocus, type Focus } from "./focus";
 import type { Session } from "./types";
+import { normalizeReadingSize, READING_STANDARD, type ReadingSize } from "./reading-size";
 
 export type Locale = "en" | "zh-Hant";
 
@@ -28,6 +29,8 @@ export type Persisted = {
   screenStations: string[];
   /** The side menu on a tablet or desktop is a slim rail of icons on this device. Open in full until collapsed. */
   menuCollapsed: boolean;
+  /** How large the dashboard's words are on this device (DAN-184). */
+  readingSize: ReadingSize;
 };
 
 export const STORAGE_KEY = "dan.v1";
@@ -51,6 +54,7 @@ export const EMPTY_PERSISTED: Persisted = {
   printOnAccept: false,
   screenStations: [],
   menuCollapsed: false,
+  readingSize: READING_STANDARD,
 };
 
 const listeners = new Set<() => void>();
@@ -142,6 +146,7 @@ export function normalizePersisted(value: unknown): Persisted {
     printOnAccept: record.printOnAccept === true,
     screenStations: Array.isArray(record.screenStations) ? record.screenStations.filter((id): id is string => typeof id === "string" && id.length <= 64).slice(0, 8) : [],
     menuCollapsed: record.menuCollapsed === true,
+    readingSize: normalizeReadingSize(record.readingSize),
   };
 }
 
