@@ -578,6 +578,26 @@ dialog.sheet:not([open])::backdrop {
   animation: 200ms var(--ease-arrive) both dan-page-in;
 }
 
+/*
+ * A ticket opened from the board (or the list) is the same ticket on the
+ * order's page: it travels to its place there as one solid card while the
+ * page crossfades under it, and home again on the way back (RK, 20 Dec 2026,
+ * DAN-179). A trip the owner asked for, so it is quick: 320ms, not a ticket's
+ * 750ms flight between columns. The two pictures of it (as it was, as it is)
+ * change over in the first 110ms, before it has gone far or changed size by
+ * much, each keeping its own shape: together they stay one opaque card.
+ */
+::view-transition-group(.dan-ticket) {
+  animation-duration: 320ms;
+  animation-timing-function: var(--ease-travel);
+}
+
+::view-transition-old(.dan-ticket),
+::view-transition-new(.dan-ticket) {
+  animation-duration: 110ms;
+  animation-timing-function: linear;
+}
+
 @keyframes dan-page-out {
   to {
     opacity: 0;

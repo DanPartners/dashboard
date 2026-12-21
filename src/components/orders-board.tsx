@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ArrowLeft, Check, Eye, EyeOff, Kanban, List, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, ViewTransition } from "react";
 import { isDanError } from "@/lib/errors";
 import { isToPay } from "@/lib/paying";
 import { FEATURES } from "@/lib/features";
@@ -442,7 +442,7 @@ function CompletedToggle() {
 }
 
 /** One order as a docket: on the board, and under its row in the list. */
-export function Docket({
+function Slip({
   order,
   board,
   colour,
@@ -750,6 +750,23 @@ export function Docket({
         </div>
       </article>
     </div>
+  );
+}
+
+/**
+ * One order's ticket, wherever it is drawn: on the board, under its row in
+ * the list, on the order's own page. It is one thing: when the page changes
+ * between two of those the browser carries the ticket across as one solid
+ * card (a shared view transition, named for the order), it does not fade
+ * away and come back (RK, 20 Dec 2026, DAN-179). Nothing else about it
+ * animates this way: a move between columns is the board's own
+ * (`useBoardTravel`).
+ */
+export function Docket(props: Parameters<typeof Slip>[0]) {
+  return (
+    <ViewTransition name={`ticket-${props.order.id}`} share="dan-ticket" default="none">
+      <Slip {...props} />
+    </ViewTransition>
   );
 }
 

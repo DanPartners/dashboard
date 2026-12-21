@@ -489,3 +489,90 @@ test("the owner cancels any order from its page: the refund is said first, a car
   await open("record");
   await expect(record.first()).toContainText("Cancelled (it was in Served)");
 });
+
+/** One page change as the browser ran it: what was on the page when it began to move, and which parts moved. */
+type PageChange = { order: boolean; loading: boolean; moved: string[]; finished?: boolean };
+
+/** Keeps a note of every page change the browser animates (a view transition), for the test below. */
+async function watchPageChanges(page: Page) {
+  await page.addInitScript(() => {
+    const log: PageChange[] = [];
+    (window as unknown as { __changes: PageChange[] }).__changes = log;
+    const start = document.startViewTransition?.bind(document);
+    if (!start) return;
+    document.startViewTransition = ((update: never) => {
+      const transition = start(update);
+      const entry: PageChange = { order: false, loading: false, moved: [] };
+      log.push(entry);
+      void transition.ready.then(
+        () => {
+          entry.order = document.querySelector('[data-testid="order-screen"]') !== null;
+          entry.loading = document.querySelector('[data-testid="order-waiting"]') !== null;
+          // What really moves: React keeps a few zero-length animations of its own on the page change, which are not motion.
+          entry.moved = document
+            .getAnimations()
+            .filter((animation) => Number(animation.effect?.getComputedTiming().activeDuration ?? 0) > 0)
+            .map((animation) => (animation.effect as KeyframeEffect | null)?.pseudoElement ?? "")
+            .filter((part) => part.startsWith("::view-transition"));
+        },
+        () => {},
+      );
+      void transition.finished.then(() => {
+        entry.finished = true;
+      });
+      return transition;
+    }) as typeof document.startViewTransition;
+  });
+  const count = () => page.evaluate(() => (window as unknown as { __changes: PageChange[] }).__changes.length);
+  const since = (from: number) => page.evaluate((at) => (window as unknown as { __changes: PageChange[] }).__changes.slice(at), from);
+  return { count, since };
+}
+
+test("a tap on a ticket is one page change: no Loading in between, and the ticket travels to its place on the order's page and back (RK, 20 Dec 2026, DAN-179)", async ({ page }) => {
+  const changes = await watchPageChanges(page);
+  const shop = await makeCloudShop(page.request, "transit");
+  const order = await counterOrder(page.request, shop);
+  await openShop(page, shop);
+  const ticket = page.locator(`article[data-order-id="${order.id}"]`);
+  await expect(ticket).toBeVisible();
+  const travelling = `::view-transition-group(ticket-${order.id})`;
+  // The board has settled: its tickets have risen in.
+  await page.waitForTimeout(800);
+
+  // To the order's page: once, straight to the order, with the ticket as its own moving part.
+  let from = await changes.count();
+  await ticket.locator("ul").first().click();
+  const screen = page.getByTestId("order-screen").filter({ visible: true });
+  await expect(screen).toBeVisible();
+  await expect.poll(async () => (await changes.since(from)).every((change) => change.finished), { timeout: 5_000 }).toBe(true);
+  await page.waitForTimeout(400);
+  let ran = await changes.since(from);
+  expect(ran).toHaveLength(1);
+  expect(ran[0].order).toBe(true);
+  expect(ran[0].loading).toBe(false);
+  expect(ran[0].moved).toContain(travelling);
+  // The page under it still crossfades as every page does.
+  expect(ran[0].moved.some((part) => part.startsWith("::view-transition-new(") && !part.includes("ticket-"))).toBe(true);
+  // The ticket on the page is the same ticket, whole, with the bill under it.
+  await expect(screen.locator(`article[data-order-id="${order.id}"]`)).toBeVisible();
+
+  // And back: once again, the ticket travelling home.
+  from = await changes.count();
+  await screen.getByTestId("order-to-orders").click();
+  await expect(page).toHaveURL(/\/shop\/orders$/);
+  await expect(ticket).toBeVisible();
+  await expect.poll(async () => (await changes.since(from)).every((change) => change.finished), { timeout: 5_000 }).toBe(true);
+  await page.waitForTimeout(400);
+  ran = await changes.since(from);
+  expect(ran).toHaveLength(1);
+  expect(ran[0].moved).toContain(travelling);
+
+  // With reduced motion nothing travels: the order is simply there.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  from = await changes.count();
+  await ticket.locator("ul").first().click();
+  await expect(screen).toBeVisible();
+  await page.waitForTimeout(400);
+  ran = await changes.since(from);
+  expect(ran.flatMap((change) => change.moved)).toEqual([]);
+});

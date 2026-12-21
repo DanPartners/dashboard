@@ -56,6 +56,9 @@ function ghostOf(clone: HTMLElement): HTMLElement {
     for (const name of node.getAttributeNames()) {
       if (name === "id" || name.startsWith("data-") || name === "aria-live" || name === "role") node.removeAttribute(name);
     }
+    // A copy made while the page was changing would carry the ticket's name for that change (DAN-179): one name, one thing.
+    node.style.removeProperty("view-transition-name");
+    node.style.removeProperty("view-transition-class");
   }
   clone.setAttribute("aria-hidden", "true");
   clone.inert = true;

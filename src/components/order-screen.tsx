@@ -2,7 +2,8 @@
 
 import { ArrowLeft, ChevronRight, Minus, Plus } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useParams } from "next/navigation";
+import { Suspense, useEffect, useEffectEvent, useMemo, useState, ViewTransition } from "react";
 import { columnName, columnOf, DEFAULT_BOARD } from "@/lib/board";
 import { amountLabel, isOn, signedPence } from "@/lib/addons";
 import { dishesFor, draftKey } from "@/lib/create-order";
@@ -110,12 +111,48 @@ function BackToOrders({ children }: { children?: React.ReactNode }) {
 export function OrderWaiting({ children }: { children?: React.ReactNode }) {
   const { t } = useI18n();
   return (
-    <div>
+    <div data-testid="order-waiting">
       <PageTitle className="mb-4" title={t("orderTitle")} />
       <BackToOrders />
       {children ?? <p className="text-ink-soft">{t("orderLoading")}</p>}
     </div>
   );
+}
+
+/**
+ * The order the address names: the whole of the order's page. The address is
+ * read here, in the browser, and not by the page on the server: when the
+ * page is opened from the board the address is already known, so the order
+ * is there in the same moment as the page, one page change and no "Loading"
+ * on the way (RK, 20 Dec 2026, DAN-179).
+ *
+ * The boundary is in here, with the page's code, on purpose. Only a page
+ * opened cold (a reload, a link from outside) waits inside it, showing its
+ * title and "Loading", never nothing, and the order fades in over that as a
+ * page change does (DAN-113). If it were the page's, outside this file, it
+ * would also show "Loading" whenever this file's code was still on its way
+ * (a tap before the browser had fetched it): now the board simply stays
+ * until the code is here.
+ */
+export function OrderByAddress() {
+  return (
+    <Suspense
+      fallback={
+        <ViewTransition exit="dan-page" default="none">
+          <OrderWaiting />
+        </ViewTransition>
+      }
+    >
+      <ViewTransition enter="dan-page" default="none">
+        <OrderAtAddress />
+      </ViewTransition>
+    </Suspense>
+  );
+}
+
+function OrderAtAddress() {
+  const { id } = useParams<{ id: string }>();
+  return <OrderScreen id={id} />;
 }
 
 /**
