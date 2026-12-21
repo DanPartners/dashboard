@@ -63,6 +63,13 @@ test("the owner finds every setting under Settings, a page per section", async (
   // The language is the first row of Settings, and nowhere in the menu (RK, 17 Dec 2026, DAN-161).
   await expect(nav.getByTestId("language-toggle")).toHaveCount(0);
   const language = page.getByTestId("settings-language").filter({ visible: true });
+  // The selector is only as wide as its two choices, at the right of its row (RK, 20 Dec 2026, DAN-174: its track ran on past them).
+  const track = (await language.getByTestId("language-toggle").boundingBox())!;
+  const choices = await Promise.all((await language.getByRole("button").all()).map(async (choice) => (await choice.boundingBox())!));
+  expect(choices).toHaveLength(2);
+  expect(track.width - choices[0].width - choices[1].width).toBeLessThanOrEqual(6);
+  const row = (await language.boundingBox())!;
+  expect(row.x + row.width - (track.x + track.width)).toBeLessThanOrEqual(12);
   await language.getByRole("button", { name: "繁體中文" }).click();
   await expect(page.getByRole("heading", { name: /^設定/ }).filter({ visible: true })).toBeVisible();
   await language.getByRole("button", { name: "English" }).click();

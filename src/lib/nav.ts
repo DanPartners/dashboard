@@ -21,6 +21,9 @@ import { SETTINGS_ROUTE } from "./settings";
  *
  * A Pro feature's link carries a small Pro tag on every plan, and the lock
  * too on Dan Basic (DAN-162).
+ *
+ * `loyalty`: only for a kind of shop that has Loyalty. A stall does not
+ * (RK, 20 Dec 2026, DAN-174); the page itself still opens from an old link.
  */
 export type NavItem = {
   href: string;
@@ -29,6 +32,7 @@ export type NavItem = {
   pro?: ProFeature;
   tables?: boolean;
   kitchen?: boolean;
+  loyalty?: boolean;
   count?: "bookings";
 };
 
@@ -39,15 +43,17 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/shop/bookings", label: "navBookings", gloss: "navBookingsZh", pro: "BOOKINGS", tables: true, count: "bookings" },
   { href: "/shop/menu", label: "navMenu", gloss: "navMenuZh" },
   FEATURES.stamps
-    ? { href: "/shop/loyalty", label: "navStamps", gloss: "navStampsZh" }
-    : { href: "/shop/loyalty", label: "navLoyalty", gloss: "navLoyaltyZh", pro: "LOYALTY" },
+    ? { href: "/shop/loyalty", label: "navStamps", gloss: "navStampsZh", loyalty: true }
+    : { href: "/shop/loyalty", label: "navLoyalty", gloss: "navLoyaltyZh", pro: "LOYALTY", loyalty: true },
   { href: "/shop/sales", label: "navSales", gloss: "navSalesZh" },
   { href: SETTINGS_ROUTE, label: "navSettings", gloss: "navSettingsZh" },
 ];
 
-/** The links a shop sees: table service, kitchen screens, and a demo visitor's limits. */
-export function visibleNav(items: readonly NavItem[], shop: { tables: boolean; kitchen: boolean; visitor?: boolean }, hiddenForVisitor: readonly string[] = []): NavItem[] {
-  return items.filter((item) => (!shop.visitor || !hiddenForVisitor.includes(item.href)) && (!item.tables || shop.tables) && (!item.kitchen || shop.kitchen));
+/** The links a shop sees: table service, kitchen screens, Loyalty for its kind (shown unless told otherwise), and a demo visitor's limits. */
+export function visibleNav(items: readonly NavItem[], shop: { tables: boolean; kitchen: boolean; loyalty?: boolean; visitor?: boolean }, hiddenForVisitor: readonly string[] = []): NavItem[] {
+  return items.filter(
+    (item) => (!shop.visitor || !hiddenForVisitor.includes(item.href)) && (!item.tables || shop.tables) && (!item.kitchen || shop.kitchen) && (!item.loyalty || shop.loyalty !== false),
+  );
 }
 
 /** The tag beside a link: Pro for a Dan Pro feature, on every plan (DAN-162). */

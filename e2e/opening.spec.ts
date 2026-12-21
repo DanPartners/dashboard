@@ -3,8 +3,9 @@ import { cloudOn, cloudSkip, joinNewShop } from "./cloud-join";
 import { cloudShopOn, cloudShopSkip, ownerShop } from "./cloud-shop";
 
 /**
- * Open and closed (DAN-88). The owner closes the shop under its name in the
- * side menu (or at the top of More on a phone, or in Settings, Ordering); every
+ * Open and closed (DAN-88). The owner closes the shop at the foot of the
+ * side menu, over the ordering site's QR code (RK, 20 Dec 2026, DAN-174), or
+ * at the top of the menu on a phone, or in Settings, Ordering; every
  * screen then says so, the Orders board is covered, and Open the shop on the
  * card opens it again. On shops of their own in a local Dan cloud, where the
  * customer's side is closed too. A demo shop's visitor has no switch
@@ -19,9 +20,22 @@ test("the owner closes the shop, every screen says so, and the overlay opens it 
   const side = page.getByTestId("open-switch-menu");
   await expect(side).toHaveAttribute("data-open", "true");
   await expect(page.getByTestId("closed-band")).toHaveCount(0);
+  // At the menu's foot, in one section with the ordering site: under the pages, over the QR code (DAN-174).
+  const menu = page.getByTestId("side-menu");
+  const foot = menu.getByTestId("menu-foot");
+  await expect(foot.getByTestId("open-switch-menu")).toBeVisible();
+  await expect(foot.getByTestId("view-ordering-site")).toBeVisible();
+  const top = async (testId: string) => (await menu.getByTestId(testId).boundingBox())!.y;
+  expect(await top("open-switch-menu")).toBeGreaterThan((await menu.getByRole("link", { name: /^Settings/ }).boundingBox())!.y);
+  expect(await top("open-switch-menu")).toBeLessThan(await top("view-ordering-site"));
+  // It says what open means for a customer.
+  await expect(side).toContainText("Open");
+  await expect(side.getByTestId("open-switch-says")).toHaveText("Customers can order now");
 
   await side.getByTestId("open-switch").click();
   await expect(side).toHaveAttribute("data-open", "false");
+  await expect(side).toContainText("Closed");
+  await expect(side.getByTestId("open-switch-says")).toHaveText("Customers cannot order");
   const overlay = page.getByTestId("closed-shop-overlay");
   await expect(overlay).toBeVisible();
   await expect(overlay).toContainText("Shop is closed");
@@ -49,6 +63,7 @@ test("the owner closes the shop, every screen says so, and the overlay opens it 
   await page.goto("/shop/orders");
   await page.getByTestId("phone-menu-button").click();
   await expect(page.getByTestId("open-switch-phone")).toHaveAttribute("data-open", "false");
+  await expect(page.getByTestId("open-switch-phone").getByTestId("open-switch-says")).toHaveText("Customers cannot order");
   await page.keyboard.press("Escape");
 
   // Open the shop on the overlay opens it again.

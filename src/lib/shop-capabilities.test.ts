@@ -10,6 +10,7 @@ import {
   shownOrderWays,
   showsDelivery,
   showsKitchen,
+  showsLoyalty,
   showsPrinters,
   showsTableService,
   usesCatalogue,
@@ -29,6 +30,11 @@ describe("what each kind of shop shows", () => {
     expect(shownOrderWays("stall", off)).toEqual(["collection"]);
     expect(showsTableService("stall", off)).toBe(false);
     expect(showsDelivery("stall", off)).toBe(false);
+  });
+
+  it("hides Loyalty from a stall, and keeps it for every other kind (RK, 20 Dec 2026, DAN-174)", () => {
+    expect(showsLoyalty("stall")).toBe(false);
+    for (const type of SHOP_TYPES.filter((kind) => kind !== "stall")) expect(showsLoyalty(type)).toBe(true);
   });
 
   it("gives an e-commerce shop collection, the catalogue and payments, hides hospitality features, and starts allergens off", () => {

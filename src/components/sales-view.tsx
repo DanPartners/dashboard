@@ -26,10 +26,12 @@ export function SalesView() {
   const { sales, failed, updatedAt } = useLiveSales(range);
   const board = shop.snapshot?.board ?? DEFAULT_BOARD;
 
+  // The page takes the whole of the content's width (RK, 20 Dec 2026, DAN-174). Pairs sit side by side where the
+  // page itself has 56rem to give them, whatever the side menu is doing, and in one column below that.
   return (
-    <div>
+    <div className="@container">
       <PageTitle title={t("salesTitle")} gloss={locale === "zh-Hant" ? "Sales" : "營業"} />
-      <div className="flex max-w-list flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <Segmented label={t("salesTitle")}>
           <Segment pressed={range === "today"} className="min-w-20" onClick={() => setRange("today")}>
             {t("salesToday")}
@@ -45,7 +47,7 @@ export function SalesView() {
       {sales && sales.placed === 0 ? <p className="mt-section text-ink-soft">{t("salesEmpty")}</p> : null}
       {sales && sales.placed > 0 ? <Figures sales={sales} range={range} board={board} t={t} locale={locale} /> : null}
       {/* Dan Pro (DAN-109): more detail, and downloads, where the sales are. Coming soon. */}
-      <div className="mt-section grid max-w-list gap-3">
+      <div className="mt-section grid gap-3 @4xl:grid-cols-2 @4xl:gap-x-8">
         <ProFeatureCard feature="SALES_ANALYTICS" />
         <ProFeatureCard feature="REPORTS" />
       </div>
@@ -58,65 +60,66 @@ function Figures({ sales, range, board, t, locale }: { sales: LiveSales; range: 
   const maxQty = summary.topItems[0]?.qty ?? 1;
   return (
     <>
-      <dl className="mt-section grid max-w-list gap-6 sm:grid-cols-3" data-testid="sales-figures">
+      <dl className="mt-section grid gap-6 sm:grid-cols-3 @4xl:gap-8" data-testid="sales-figures">
         <LiveStat big label={t("salesTakings")} value={summary.totalPence} show={formatPence} scope={range} />
         <LiveStat label={t("salesOrders")} value={summary.orderCount} show={String} scope={range} note={`${summary.openCount} ${t("salesOpen")}`} />
         <LiveStat label={t("salesAverage")} value={summary.averagePence} show={formatPence} scope={range} rises={false} />
       </dl>
       <TakingsChart bars={sales.bars} range={range} t={t} />
-      <div className="mt-section grid max-w-list gap-section lg:grid-cols-2 lg:gap-8">
+      {/* Two by two where there is room: the rings, then the order split beside Best sellers. */}
+      <div className="mt-section grid gap-section @4xl:grid-cols-2 @4xl:gap-x-8">
         <StatusPie counts={sales.status} total={sales.placed} board={board} t={t} locale={locale} />
         <PaymentPie totals={sales.payment} takings={summary.totalPence} t={t} />
-      </div>
-      <section className="mt-section max-w-form">
-        <h2 className="type-section">{t("salesSplit")}</h2>
-        {/* Quiet shares of one neutral family (DAN-113): the accent is kept for what needs a look. */}
-        <div className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-tint-1" aria-hidden>
-          {[
-            { tone: "bg-ink-soft", count: summary.collectionCount },
-            { tone: "bg-tint-5", count: summary.deliveryCount },
-            { tone: "bg-tint-3", count: summary.eatInCount },
-          ]
-            .filter((share) => share.count > 0)
-            .map((share) => (
-              <span
-                key={share.tone}
-                className={`${share.tone} transition-[flex-basis] ${GROW}`}
-                style={{ flex: `0 1 ${summary.orderCount ? (share.count / summary.orderCount) * 100 : 0}%` }}
-              />
-            ))}
-        </div>
-        <p className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm tabular-nums">
-          <Share tone="bg-ink-soft" label={t("fulfilCollection")} count={summary.collectionCount} />
-          <Share tone="bg-tint-5" label={t("fulfilDelivery")} count={summary.deliveryCount} />
-          <Share tone="bg-tint-3" label={t("fulfilEatIn")} count={summary.eatInCount} />
-        </p>
-      </section>
-      {summary.topItems.length ? (
-        <section className="mt-section max-w-form">
-          <h2 className="type-section">{t("salesTop")}</h2>
-          <ol className="mt-3 divide-y divide-rule border-y border-rule">
-            {summary.topItems.map((item) => (
-              <li key={item.number} className="py-3">
-                <div className="flex items-baseline gap-3">
-                  <span className="w-10 font-display text-accent-ink">{item.number}</span>
-                  <span className="min-w-0 flex-1">
-                    {primaryName(item.nameEn, item.nameZh, locale)}
-                    <span className="ml-2 font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
-                  </span>
-                  <span className="font-display tabular-nums">
-                    ×<Roll>{String(item.qty)}</Roll>
-                  </span>
-                </div>
-                <div className="mt-2 ml-[3.25rem]">
-                  <div className={`h-1 rounded-full bg-tint-4 transition-[width] ${GROW}`} style={{ width: `${Math.max(8, (item.qty / maxQty) * 100)}%` }} />
-                </div>
-                <p className="mt-1 ml-[3.25rem] type-hint text-ink-soft tabular-nums">{formatPence(item.totalPence)}</p>
-              </li>
-            ))}
-          </ol>
+        <section data-testid="sales-split">
+          <h2 className="type-section">{t("salesSplit")}</h2>
+          {/* Quiet shares of one neutral family (DAN-113): the accent is kept for what needs a look. */}
+          <div className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-tint-1" aria-hidden>
+            {[
+              { tone: "bg-ink-soft", count: summary.collectionCount },
+              { tone: "bg-tint-5", count: summary.deliveryCount },
+              { tone: "bg-tint-3", count: summary.eatInCount },
+            ]
+              .filter((share) => share.count > 0)
+              .map((share) => (
+                <span
+                  key={share.tone}
+                  className={`${share.tone} transition-[flex-basis] ${GROW}`}
+                  style={{ flex: `0 1 ${summary.orderCount ? (share.count / summary.orderCount) * 100 : 0}%` }}
+                />
+              ))}
+          </div>
+          <p className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm tabular-nums">
+            <Share tone="bg-ink-soft" label={t("fulfilCollection")} count={summary.collectionCount} />
+            <Share tone="bg-tint-5" label={t("fulfilDelivery")} count={summary.deliveryCount} />
+            <Share tone="bg-tint-3" label={t("fulfilEatIn")} count={summary.eatInCount} />
+          </p>
         </section>
-      ) : null}
+        {summary.topItems.length ? (
+          <section data-testid="sales-top">
+            <h2 className="type-section">{t("salesTop")}</h2>
+            <ol className="mt-3 divide-y divide-rule border-y border-rule">
+              {summary.topItems.map((item) => (
+                <li key={item.number} className="py-3">
+                  <div className="flex items-baseline gap-3">
+                    <span className="w-10 font-display text-accent-ink">{item.number}</span>
+                    <span className="min-w-0 flex-1">
+                      {primaryName(item.nameEn, item.nameZh, locale)}
+                      <span className="ml-2 font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
+                    </span>
+                    <span className="font-display tabular-nums">
+                      ×<Roll>{String(item.qty)}</Roll>
+                    </span>
+                  </div>
+                  <div className="mt-2 ml-[3.25rem]">
+                    <div className={`h-1 rounded-full bg-tint-4 transition-[width] ${GROW}`} style={{ width: `${Math.max(8, (item.qty / maxQty) * 100)}%` }} />
+                  </div>
+                  <p className="mt-1 ml-[3.25rem] type-hint text-ink-soft tabular-nums">{formatPence(item.totalPence)}</p>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ) : null}
+      </div>
     </>
   );
 }
@@ -205,7 +208,7 @@ function TakingsChart({ bars, range, t }: { bars: TakingsBar[]; range: SalesRang
   const labelOf = (bar: TakingsBar, index: number) => (range === "today" ? bar.key.padStart(2, "0") : weekdays[index] ?? bar.key);
   const spokenOf = (bar: TakingsBar, index: number) => (range === "today" ? `${bar.key.padStart(2, "0")}:00` : weekdays[index] ?? bar.key);
   return (
-    <section className="mt-section max-w-list" data-testid="sales-chart">
+    <section className="mt-section" data-testid="sales-chart">
       <div className="flex items-baseline justify-between gap-4">
         <h2 className="type-section">{title}</h2>
         <p className="text-sm text-ink-soft tabular-nums" aria-hidden>
@@ -221,7 +224,7 @@ function TakingsChart({ bars, range, t }: { bars: TakingsBar[]; range: SalesRang
               <span className={`h-5 text-[0.6875rem] leading-5 whitespace-nowrap tabular-nums sm:text-xs ${bar.current ? "font-medium text-accent-ink" : "text-transparent"}`} aria-hidden>
                 {bar.current && bar.pence > 0 ? <ChartValue pence={bar.pence} /> : "·"}
               </span>
-              <span className="relative flex w-full max-w-12 items-end border-b border-rule" title={`${spokenOf(bar, index)} · ${formatPence(bar.pence)}`}>
+              <span className="relative flex w-full max-w-12 items-end border-b border-rule @4xl:max-w-16" title={`${spokenOf(bar, index)} · ${formatPence(bar.pence)}`}>
                 <span
                   aria-hidden
                   className={`block w-full rounded-t-[4px] transition-[height,background-color] ${GROW} ${bar.ahead ? "bg-transparent" : tone}`}
@@ -299,7 +302,8 @@ function Donut({ slices, centre, centreLabel, label }: { slices: Slice[]; centre
 function Legend({ slices, testId }: { slices: Slice[]; testId: string }) {
   const shares = percentages(slices.map((slice) => slice.value));
   return (
-    <ul className="grid min-w-0 flex-1 content-center gap-1.5 text-sm" data-testid={testId}>
+    // One column that may shrink, so a long name is cut short rather than pushing the figures off the page.
+    <ul className="grid min-w-0 flex-1 grid-cols-1 content-center gap-1.5 text-sm" data-testid={testId}>
       {slices.map((slice, index) => (
         <li key={slice.id} data-share={slice.id} className={`flex items-center gap-2 transition-opacity duration-300 ${slice.value > 0 ? "" : "opacity-45"}`}>
           <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: slice.colour }} />

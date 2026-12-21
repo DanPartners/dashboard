@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cloud, cloudGraphql, cloudShopOn, cloudShopSkip, customerSite, makeCloudShop, signInOwner, type CloudShop } from "./cloud-shop";
+import { cloud, cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, customerSite, makeCloudShop, signInOwner, type CloudShop } from "./cloud-shop";
 
 /**
  * The dashboard against a real Dan cloud, not the demo: the owner's own
@@ -103,10 +103,52 @@ test("an order from a table's link shows its table and is marked served", async 
   await expect(page.locator("section[data-column='completed'] article", { hasText: customer })).toBeVisible();
 });
 
-test("the day's sales count the orders taken", async ({ page }) => {
+test("the day's sales count the orders taken", async ({ page, request }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInOwner(page, shop);
   await page.getByRole("link", { name: /^Sales/ }).click();
   // The two orders above, one egg fried rice each.
   await expect(page.locator("dt", { hasText: "Takings" }).locator("xpath=following-sibling::dd")).toHaveText("£7.80");
+
+  // The page takes the whole of the content's width (RK, 20 Dec 2026, DAN-174: it stopped at 48rem before).
+  type Box = { x: number; y: number; width: number; height: number };
+  const box = async (testId: string, nth = 0): Promise<Box> => (await page.getByTestId(testId).filter({ visible: true }).nth(nth).boundingBox())!;
+  const rightOf = (b: Box) => b.x + b.width;
+  const main = (await page.getByRole("main").boundingBox())!;
+  // The page's own edge: the frame pads the content by 2rem from a tablet up.
+  const edge = main.x + main.width - 32;
+  for (const whole of ["sales-figures", "sales-chart"]) expect(edge - rightOf(await box(whole))).toBeLessThanOrEqual(2);
+  // Side by side: the two rings, the order split beside Best sellers, and the two Dan Pro cards.
+  const pairs: [Box, Box][] = [
+    [await box("sales-status"), await box("sales-payment")],
+    [await box("sales-split"), await box("sales-top")],
+    [await box("pro-feature", 0), await box("pro-feature", 1)],
+  ];
+  for (const [left, right] of pairs) {
+    expect(Math.abs(left.y - right.y)).toBeLessThanOrEqual(1);
+    expect(right.x).toBeGreaterThanOrEqual(rightOf(left));
+    expect(edge - rightOf(right)).toBeLessThanOrEqual(2);
+  }
+  // On a small laptop with a busy day's figures (a big order at the counter, counted live), the page has
+  // less than 56rem beside the side menu: the pairs go to one column, and nothing runs off the right edge
+  // (a ring's key did before).
+  await counterOrder(request, shop, { lines: [{ number: 81, qty: 40 }] });
+  await expect(page.locator("dt", { hasText: "Takings" }).locator("xpath=following-sibling::dd")).toHaveText("£163.80");
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await expect(page.getByTestId("side-menu")).toBeVisible();
+  await expect.poll(async () => (await box("sales-payment")).y).toBeGreaterThan((await box("sales-status")).y);
+  expect(rightOf(await box("sales-payment-legend"))).toBeLessThanOrEqual(1024 - 32);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1024);
+  // On a phone, one column, and nothing wider than the screen.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId("phone-menu-button")).toBeVisible();
+  for (const [first, second] of [
+    [await box("sales-status"), await box("sales-payment")],
+    [await box("sales-split"), await box("sales-top")],
+    [await box("pro-feature", 0), await box("pro-feature", 1)],
+  ]) {
+    expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
+    expect(Math.abs(second.x - first.x)).toBeLessThanOrEqual(1);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

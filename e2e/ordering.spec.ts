@@ -130,6 +130,9 @@ test("the kind of shop changes the dashboard: New order follows it, and Settings
   await openSettings(page, "ordering");
   await expect(kindOfShop).toHaveAttribute("data-type", "takeaway");
   await expect(page.getByTestId("shop-type-takeaway").getByRole("radio")).toBeChecked();
+  // A takeaway's menu has Loyalty.
+  const loyaltyLink = page.getByTestId("side-menu").getByRole("link", { name: /^Loyalty/ });
+  await expect(loyaltyLink).toHaveCount(1);
   await newOrderKinds(["Collection"]);
 
   // A stall: asked first, then saved, and New order still takes collection, as a takeaway's does.
@@ -143,6 +146,9 @@ test("the kind of shop changes the dashboard: New order follows it, and Settings
   await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
   await page.reload();
   await expect(kindOfShop).toHaveAttribute("data-type", "stall");
+  // A stall's menu has no Loyalty (RK, 20 Dec 2026, DAN-174).
+  await expect(page.getByTestId("side-menu").getByRole("link", { name: /^Settings/ })).toBeVisible();
+  await expect(loyaltyLink).toHaveCount(0);
   await expect(sw(page, "collection")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("switch-table")).toHaveCount(0);
   await expect(page.getByTestId("switch-delivery")).toHaveCount(0);
@@ -155,6 +161,8 @@ test("the kind of shop changes the dashboard: New order follows it, and Settings
   await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
   await page.reload();
   await expect(kindOfShop).toHaveAttribute("data-type", "retail");
+  // An e-commerce shop keeps Loyalty.
+  await expect(loyaltyLink).toHaveCount(1);
   await expect(sw(page, "collection")).toHaveAttribute("aria-checked", "true");
   await newOrderKinds(["Collection"]);
 

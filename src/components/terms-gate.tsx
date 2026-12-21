@@ -82,7 +82,7 @@ export function TermsGateScreen({
           <span className="truncate font-display text-lg">{shopName}</span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <div className="w-36">{languageToggle}</div>
+          {languageToggle}
           <Button variant="neutral" onClick={onSignOut} data-testid="sign-out">
             {t("signOut")}
           </Button>

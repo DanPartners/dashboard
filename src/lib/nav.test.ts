@@ -47,4 +47,15 @@ describe("the dashboard menu", () => {
     expect(tagged).toEqual(["/shop/bookings", "/shop/loyalty"]);
     expect(navTag(NAV_ITEMS.find((item) => item.href === "/shop/orders")!)).toBeNull();
   });
+
+  it("hides Loyalty from a kind of shop that does not have it: a stall (RK, 20 Dec 2026, DAN-174)", () => {
+    const loyalty = NAV_ITEMS.find((item) => item.href === "/shop/loyalty")!;
+    expect(loyalty.loyalty).toBe(true);
+    const stall = visibleNav(NAV_ITEMS, { tables: false, kitchen: true, loyalty: false }).map((item) => item.href);
+    expect(stall).not.toContain("/shop/loyalty");
+    expect(stall).toEqual(["/shop/orders", KITCHEN_ROUTE, "/shop/menu", "/shop/sales", "/shop/settings"]);
+    // Every other kind keeps it, and a caller that does not say keeps it too.
+    expect(visibleNav(NAV_ITEMS, { tables: false, kitchen: false, loyalty: true }).map((item) => item.href)).toContain("/shop/loyalty");
+    expect(visibleNav(NAV_ITEMS, { tables: false, kitchen: false }).map((item) => item.href)).toContain("/shop/loyalty");
+  });
 });

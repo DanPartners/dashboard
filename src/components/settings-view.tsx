@@ -51,7 +51,7 @@ export function SettingsIndex() {
           <span className="type-sub leading-tight">{t("settingsLanguage")}</span>
           <span className="font-zh text-sm text-ink-soft">{t("settingsLanguageZh")}</span>
         </span>
-        <LanguageToggle className="grid w-full grid-cols-2 sm:w-64" />
+        <LanguageToggle />
       </div>
       <VisitorNote className="mb-6" />
       {visitor ? null : <ProNote />}

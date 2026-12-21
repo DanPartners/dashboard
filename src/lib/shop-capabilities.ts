@@ -26,14 +26,16 @@ export type ShopCapabilities = {
   allergensDefaultOn: boolean;
   /** Catalogue wording for an e-commerce shop, instead of Menu. */
   catalogue: boolean;
+  /** The Loyalty link in the menus. Not for a stall (RK, 20 Dec 2026, DAN-174). */
+  loyalty: boolean;
 };
 
 export const SHOP_CAPABILITIES: Record<ShopType, ShopCapabilities> = {
-  stall: { tableService: false, delivery: false, eatIn: false, kitchen: true, printers: true, allergensDefaultOn: true, catalogue: false },
-  retail: { tableService: false, delivery: false, eatIn: false, kitchen: false, printers: false, allergensDefaultOn: false, catalogue: true },
-  takeaway: { tableService: false, delivery: true, eatIn: false, kitchen: true, printers: true, allergensDefaultOn: true, catalogue: false },
-  cafe: { tableService: false, delivery: false, eatIn: true, kitchen: true, printers: true, allergensDefaultOn: true, catalogue: false },
-  restaurant: { tableService: true, delivery: true, eatIn: true, kitchen: true, printers: true, allergensDefaultOn: true, catalogue: false },
+  stall: { tableService: false, delivery: false, eatIn: false, kitchen: true, printers: true, allergensDefaultOn: true, catalogue: false, loyalty: false },
+  retail: { tableService: false, delivery: false, eatIn: false, kitchen: false, printers: false, allergensDefaultOn: false, catalogue: true, loyalty: true },
+  takeaway: { tableService: false, delivery: true, eatIn: false, kitchen: true, printers: true, allergensDefaultOn: true, catalogue: false, loyalty: true },
+  cafe: { tableService: false, delivery: false, eatIn: true, kitchen: true, printers: true, allergensDefaultOn: true, catalogue: false, loyalty: true },
+  restaurant: { tableService: true, delivery: true, eatIn: true, kitchen: true, printers: true, allergensDefaultOn: true, catalogue: false, loyalty: true },
 };
 
 export function capabilitiesOf(type: ShopType): ShopCapabilities {
@@ -68,6 +70,11 @@ export function allergensDefaultOn(type: ShopType): boolean {
 
 export function usesCatalogue(type: ShopType): boolean {
   return capabilitiesOf(type).catalogue;
+}
+
+/** Whether the menus offer Loyalty: every kind but a stall. The page still opens from an old link. */
+export function showsLoyalty(type: ShopType): boolean {
+  return capabilitiesOf(type).loyalty;
 }
 
 /** Settings asks before a change of kind: the first pick in the setup does not. */

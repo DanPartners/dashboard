@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, ViewTransition } from "react";
 import { FEATURES } from "@/lib/features";
 import { FLOOR_ROUTE } from "@/lib/floor";
 import { homeRoute, kindOf, tableFeatures } from "@/lib/flows";
-import { usesCatalogue } from "@/lib/shop-capabilities";
+import { showsLoyalty, usesCatalogue } from "@/lib/shop-capabilities";
 import { NAV_ITEMS, navCount, navTag, visibleNav } from "@/lib/nav";
 import { featureState } from "@/lib/plans";
 import { formatStamp } from "@/lib/format";
@@ -32,7 +32,7 @@ import { FocusFrame } from "./focus-frame";
 import { DashboardName } from "./brand-header";
 import { DanGlyph } from "./mark";
 import { LockIcon, usePlan } from "./pro-feature";
-import { ClosedBand, OpenSwitch, useLeaveWarning } from "./open-switch";
+import { ClosedBand, OpenSwitch, useLeaveWarning, useOpenSwitchShown } from "./open-switch";
 import { NoShopYet } from "./no-shop-yet";
 import { useBookingsUnseen } from "./bookings-unseen";
 import { NavCount, PhoneMenu, ProTag } from "./phone-menu";
@@ -148,6 +148,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   // While the shop is open, leaving the dashboard is asked first (DAN-88).
   useLeaveWarning();
+  // Whether the menu's foot has the Open switch: not for a demo's visitor.
+  const openSwitch = useOpenSwitchShown();
   // The owner accepts Dan's terms before anything else (RK, 30 Nov 2026, DAN-73).
   const terms = useTermsGate();
   // Nothing but the guided setup until it is finished (RK, 29 Nov 2026).
@@ -215,9 +217,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
             <span className="truncate font-display text-lg">{shop.snapshot?.shop.name ?? ""}</span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <div className="w-36">
-              <LanguageToggle />
-            </div>
+            <LanguageToggle />
             <Button variant="neutral" onClick={() => shop.logout()} data-testid="sign-out">
               {t("signOut")}
             </Button>
@@ -247,7 +247,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const tables = tableFeatures(shop.snapshot?.ordering?.settings ?? { table: false });
   const kind = kindOf(shop.snapshot?.ordering?.shopType, shop.snapshot?.ordering?.settings ?? { table: false });
   const catalogue = usesCatalogue(kind);
-  const links: Shown[] = visibleNav(NAV_ITEMS, { tables, kitchen: Boolean(kitchen?.on), visitor }, NOT_FOR_VISITORS).map((link) => ({
+  const links: Shown[] = visibleNav(NAV_ITEMS, { tables, kitchen: Boolean(kitchen?.on), loyalty: showsLoyalty(kind), visitor }, NOT_FOR_VISITORS).map((link) => ({
     href: link.href,
     name: catalogue && link.href === "/shop/menu" ? t("navCatalogue") : t(link.label),
     gloss: catalogue && link.href === "/shop/menu" ? t("navCatalogueZh") : t(link.gloss),
@@ -389,8 +389,6 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
             <span className="sr-only">{t("signedInAs")}</span>
             <span className="font-display text-ink">{who}</span>
           </p>
-          {/* Open or closed, under the shop's name (DAN-88). */}
-          <OpenSwitch place="menu" />
         </div>
         <nav className="flex flex-col gap-0.5 px-3 pt-3 pb-5" aria-label="Dan">
           {links.map((link) => {
@@ -415,20 +413,32 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         </nav>
         {/* The language is at the top of Settings, and Sign out (Leave the demo) under Settings, Account (RK, 17 Dec 2026, DAN-161). */}
         {/*
-          The shop's ordering site, at the menu's foot (RK, 20 Dec 2026, DAN-172): its QR code, for a
-          customer's phone held up to the screen, over the address itself, which opens it in a new tab.
+          The menu's foot, one section. Open or closed first (RK, 20 Dec 2026, DAN-174; under the shop's
+          name before, DAN-88), saying what it means for a customer. Then the shop's ordering site
+          (RK, 20 Dec 2026, DAN-172): its QR code, for a customer's phone held up to the screen, over the
+          address itself, which opens it in a new tab.
         */}
-        {site ? (
-          <div className="mt-auto border-t border-rule px-4 pt-3 pb-4">
-            <a href={site} target="_blank" rel="noopener noreferrer" className="group block rounded-row" aria-label={`${t("viewOrderingSite")}: ${siteLabel}`} data-testid="view-ordering-site">
-              <QrCode text={site} label={t("viewOrderingSite")} className="size-28 rounded-small border border-rule" />
-              <span className="mt-2 flex items-start gap-1 text-sm leading-snug font-medium text-ink">
-                <span className="min-w-0 break-all decoration-1 underline-offset-2 group-hover:underline" data-testid="ordering-site-address">
-                  {siteLabel}
+        {openSwitch || site ? (
+          <div className="mt-auto border-t border-rule px-4 pt-3 pb-4" data-testid="menu-foot">
+            <OpenSwitch place="menu" />
+            {site ? (
+              <a
+                href={site}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`group block rounded-row ${openSwitch ? "mt-3" : ""}`}
+                aria-label={`${t("viewOrderingSite")}: ${siteLabel}`}
+                data-testid="view-ordering-site"
+              >
+                <QrCode text={site} label={t("viewOrderingSite")} className="size-28 rounded-small border border-rule" />
+                <span className="mt-2 flex items-start gap-1 text-sm leading-snug font-medium text-ink">
+                  <span className="min-w-0 break-all decoration-1 underline-offset-2 group-hover:underline" data-testid="ordering-site-address">
+                    {siteLabel}
+                  </span>
+                  <ArrowUpRight className="mt-0.5 size-4 shrink-0 text-ink-soft" aria-hidden />
                 </span>
-                <ArrowUpRight className="mt-0.5 size-4 shrink-0 text-ink-soft" aria-hidden />
-              </span>
-            </a>
+              </a>
+            ) : null}
           </div>
         ) : null}
         </div>
