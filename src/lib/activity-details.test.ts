@@ -22,7 +22,7 @@ describe("detailWords", () => {
 
   it("names the column a moved order went to as the board does (DAN-133)", () => {
     expect(detailWords("order_moved", "ready", en)).toBe("Ready");
-    expect(detailWords("order_moved", "completed", en)).toBe("Served");
+    expect(detailWords("order_moved", "completed", en)).toBe("Completed");
     expect(detailWords("order_moved", "preparing", zh, "zh-Hant")).toBe("製作中");
     expect(detailWords("order_moved", "elsewhere", en)).toBe("elsewhere");
   });

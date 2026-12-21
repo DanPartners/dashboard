@@ -4,14 +4,14 @@ import { orderLabel } from "../src/lib/format";
 
 /*
  * The one board every shop has (RK, 3 Dec 2026, DAN-118): New, Preparing,
- * Ready, Served, with New split into To pay and Paid. An order to pay at the
- * counter waits under To pay until it is marked Paid; the cloud refuses to
- * move it on before then. On a shop of the spec's own in a local Dan cloud
- * (e2e/cloud-shop.ts).
+ * Ready, Completed. New is one column (RK, 21 Dec 2026, DAN-183): an order
+ * to pay at the counter waits there, greyed, until it is marked Paid; the
+ * cloud refuses to move it on before then. On a shop of the spec's own in a
+ * local Dan cloud (e2e/cloud-shop.ts).
  */
 test.skip(!cloudShopOn, cloudShopSkip);
 
-test("New splits To pay and Paid; an order to pay waits until it is Paid, and there is no column setting", async ({ page }) => {
+test("New is one column; an order to pay waits there greyed until it is Paid, and there is no column setting", async ({ page }) => {
   const shop = await makeCloudShop(page.request, "board");
   // A customer's order to pay at the counter, and one the owner took at the counter Not paid yet.
   const online = await customerOrder(page.request, shop.address, { name: "Counter Customer" });
@@ -19,13 +19,18 @@ test("New splits To pay and Paid; an order to pay waits until it is Paid, and th
   await openAsOwner(page, shop);
 
   const headings = page.locator("section[data-column] h2");
-  await expect(headings).toHaveText([/^New/, /^Preparing/, /^Ready/, /^Served/]);
+  await expect(headings).toHaveText([/^New/, /^Preparing/, /^Ready/, /^Completed/]);
   const newColumn = page.locator("section[data-column='new']");
-  await expect(newColumn.getByTestId("split-title")).toHaveText(["To pay", "Paid"]);
+  // No To pay and Paid halves any more.
+  await expect(page.getByTestId("split-title")).toHaveCount(0);
+  await expect(newColumn.locator("[data-split]")).toHaveCount(0);
 
-  // The customer's order waits under To pay, with Paid and no Accept.
+  // The customer's order waits in New, marked as to pay, with Mark Paid and no Accept.
   const ticket = page.locator("article[data-order-id]", { hasText: orderLabel(online) });
-  await expect(newColumn.locator("[data-split='to_pay'] article", { hasText: orderLabel(online) })).toBeVisible();
+  await expect(newColumn.locator("article[data-to-pay='true']", { hasText: orderLabel(online) })).toBeVisible();
+  await expect(ticket.getByTestId("docket-payment")).toHaveText("To pay");
+  await expect(ticket.getByTestId("docket-payment")).toHaveAttribute("data-paid", "false");
+  await expect(ticket.getByTestId("docket-paid")).toHaveText("Mark Paid");
   await expect(ticket.getByRole("button", { name: "Accept" })).toHaveCount(0);
   // The cloud refuses to move it on, by any way of moving it.
   const id = (await boardOrders(page.request, shop)).find((order) => order.number === online)!.id;
@@ -35,13 +40,17 @@ test("New splits To pay and Paid; an order to pay waits until it is Paid, and th
   });
   expect(((await early.json()) as { errors?: { extensions?: { code?: string } }[] }).errors?.[0]?.extensions?.code).toBe("payment_due");
 
-  // The owner took the other at the counter: it starts in Preparing, and is not held.
-  await expect(page.locator("section[data-column='preparing'] article", { hasText: orderLabel(counter.number) })).toBeVisible();
+  // The owner took the other at the counter: it starts in Preparing, is not held, and is not greyed though it is still to pay.
+  const taken = page.locator("section[data-column='preparing'] article", { hasText: orderLabel(counter.number) });
+  await expect(taken).toBeVisible();
+  await expect(taken).toHaveAttribute("data-to-pay", "false");
+  await expect(taken.getByTestId("docket-payment")).toHaveText("To pay");
 
-  // Marked Paid: across to Paid, then accepted into Preparing.
+  // Marked Paid: no longer greyed, the badge says Paid, then accepted into Preparing.
   await ticket.getByTestId("docket-paid").click();
-  await expect(newColumn.locator("[data-split='paid'] article", { hasText: orderLabel(online) })).toBeVisible();
+  await expect(newColumn.locator("article[data-to-pay='false']", { hasText: orderLabel(online) })).toBeVisible();
   await expect(ticket.getByTestId("docket-payment")).toHaveText("Paid");
+  await expect(ticket.getByTestId("docket-payment")).toHaveAttribute("data-paid", "true");
   await ticket.getByRole("button", { name: "Accept" }).click();
   await expect(page.locator("section[data-column='preparing'] article", { hasText: orderLabel(online) })).toBeVisible();
 
@@ -52,23 +61,62 @@ test("New splits To pay and Paid; an order to pay waits until it is Paid, and th
   await expect(page).toHaveURL(/\/shop\/orders$/);
 });
 
-test("on a phone New's tab counts both, and To pay sits above Paid", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+test("on a phone the four columns are tabs fixed at the top, Completed always among them, and the ticket's foot is one row (RK, 21 Dec 2026, DAN-183)", async ({ page }) => {
+  // A short phone, so three tickets are enough to scroll the page.
+  await page.setViewportSize({ width: 390, height: 560 });
   const shop = await makeCloudShop(page.request, "board-phone");
   const first = await customerOrder(page.request, shop.address, { name: "First" });
+  for (let i = 0; i < 2; i += 1) await paidCardOrder(page.request, shop, `Card ${i}`, [{ number: 81, qty: 1 }]);
+  // Completed was put away on this device at a wider width: a phone shows it all the same.
+  await page.addInitScript(() => {
+    const saved = JSON.parse(localStorage.getItem("dan.v1") ?? "{}");
+    localStorage.setItem("dan.v1", JSON.stringify({ ...saved, hideCompleted: true }));
+  });
   await openAsOwner(page, shop);
-  await expect(page.locator("[data-testid='column-tab'][data-column='new']").filter({ visible: true }).getByTestId("tab-count")).toHaveText("1");
-  const toPay = page.locator("section[data-column='new'] [data-split='to_pay']").filter({ visible: true });
-  const paid = page.locator("section[data-column='new'] [data-split='paid']").filter({ visible: true });
-  await expect(toPay.locator("article", { hasText: orderLabel(first) })).toBeVisible();
-  const [above, below] = await Promise.all([toPay.boundingBox(), paid.boundingBox()]);
-  expect(above!.y + above!.height).toBeLessThanOrEqual(below!.y);
+
+  const tabs = page.locator("[data-testid='column-tab']").filter({ visible: true });
+  await expect(tabs).toHaveCount(4);
+  await expect(tabs.locator("span").first()).toHaveText("New");
+  await expect(tabs.nth(3)).toContainText("Completed");
+  await expect(page.locator("[data-testid='column-tab'][data-column='new']").filter({ visible: true }).getByTestId("tab-count")).toHaveText("3");
+  await expect(page.getByTestId("toggle-completed").filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByTestId("completed-strip")).toBeHidden();
+  const box = async (locator: ReturnType<typeof page.locator>) => (await locator.boundingBox())!;
+
+  // Four tabs of one width across the screen, nothing cut off.
+  const widths = await Promise.all([0, 1, 2, 3].map(async (index) => (await box(tabs.nth(index))).width));
+  for (const width of widths) expect(Math.abs(width - widths[0])).toBeLessThanOrEqual(1);
+  const row = page.getByTestId("orders-row").filter({ visible: true });
+  expect((await box(row)).width).toBeLessThanOrEqual(390);
+  for (const index of [0, 1, 2, 3]) expect(await tabs.nth(index).locator("span").first().evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+  // Board and List, with words, and the device's switches are at the right of the row above, as on a computer.
+  const board = page.getByTestId("orders-layout-board").filter({ visible: true });
+  const list = page.getByTestId("orders-layout-list").filter({ visible: true });
+  await expect(board).toHaveText("Board");
+  await expect(list).toHaveText("List");
+  const [mute, listBox, rowBox] = await Promise.all([box(page.getByTestId("sounds-mute").filter({ visible: true })), box(list), box(row)]);
+  expect(390 - (listBox.x + listBox.width)).toBeLessThanOrEqual(16);
+  expect(mute.x + mute.width).toBeLessThanOrEqual((await box(board)).x);
+  expect(listBox.y + listBox.height).toBeLessThanOrEqual(rowBox.y + 1);
+
+  // The tabs stay at the top as the page scrolls, under the clock's row.
+  await page.mouse.wheel(0, 900);
+  await expect(async () => {
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+    const [fixed, corner] = await Promise.all([box(row), box(page.getByTestId("corner-tools"))]);
+    expect(fixed.y).toBeGreaterThanOrEqual(corner.y + corner.height - 1);
+    expect(fixed.y).toBeLessThanOrEqual(80);
+  }).toPass();
+  await page.screenshot({ path: test.info().outputPath("phone-tabs-scrolled.png") });
+  await page.evaluate(() => window.scrollTo(0, 0));
 
   // The ticket's foot is one row (RK, 20 Dec 2026, DAN-172): the total at the left, then what the shop does, the main step furthest right.
-  const ticket = toPay.locator("article", { hasText: orderLabel(first) });
+  const ticket = page.locator("section[data-column='new'] article[data-to-pay='true']", { hasText: orderLabel(first) }).filter({ visible: true });
+  await ticket.scrollIntoViewIfNeeded();
   const place = async (testId: string) => {
-    const box = (await ticket.getByTestId(testId).boundingBox())!;
-    return { middle: box.y + box.height / 2, left: box.x, right: box.x + box.width };
+    const part = (await ticket.getByTestId(testId).boundingBox())!;
+    return { middle: part.y + part.height / 2, left: part.x, right: part.x + part.width };
   };
   const [total, reject, paidButton] = await Promise.all(["docket-total", "docket-reject", "docket-paid"].map(place));
   for (const part of [reject, paidButton]) expect(Math.abs(part.middle - total.middle)).toBeLessThanOrEqual(2);
@@ -80,10 +128,15 @@ test("on a phone New's tab counts both, and To pay sits above Paid", async ({ pa
   // Edit and Print are on the order's own page, a tap on the ticket away.
   await expect(ticket.getByTestId("docket-edit")).toHaveCount(0);
   await expect(ticket.getByTestId("order-print")).toHaveCount(0);
+
+  // A tap on Completed's tab shows that column (empty here), and New's tickets go.
+  await tabs.nth(3).click();
+  await expect(tabs.nth(3)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("section[data-column='new']")).toBeHidden();
+  await expect(ticket).toBeHidden();
 });
 
-test("below 1536px wide To pay sits above Paid in one column; from 1536px they sit side by side", async ({ page }) => {
-  // A tablet beside the sidebar first: New is one column wide, like the others.
+test("New is one column wide at every width, to pay and paid together, the order to pay greyed (RK, 21 Dec 2026, DAN-183)", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   const shop = await makeCloudShop(page.request, "board-widths");
   const toPayOrder = await customerOrder(page.request, shop.address, { name: "To Pay Customer" });
@@ -94,46 +147,34 @@ test("below 1536px wide To pay sits above Paid in one column; from 1536px they s
   const columns = page.getByTestId("board-columns");
   const newColumn = page.locator("section[data-column='new']");
   const preparing = page.locator("section[data-column='preparing']");
-  const toPay = newColumn.locator("[data-split='to_pay']");
-  const paid = newColumn.locator("[data-split='paid']");
-  await expect(toPay.locator("article", { hasText: orderLabel(toPayOrder) })).toBeVisible();
-  await expect(paid.locator("article", { hasText: "Card Customer" })).toBeVisible();
+  const toPay = newColumn.locator("article[data-to-pay='true']", { hasText: orderLabel(toPayOrder) });
+  const paid = newColumn.locator("article[data-to-pay='false']", { hasText: "Card Customer" });
+  await expect(toPay).toBeVisible();
+  await expect(paid).toBeVisible();
   await expect(preparing.locator("article")).toHaveCount(1);
+  // Greyed, and its badge in the warning colour; the paid one is not.
+  const paper = (locator: typeof toPay) => locator.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(await paper(toPay)).not.toBe(await paper(paid));
+  expect(await paper(toPay.getByTestId("docket-payment"))).not.toBe(await paper(paid.getByTestId("docket-payment")));
 
-  const layout = async () => {
-    const [n, p, a, b, docket] = await Promise.all([newColumn.boundingBox(), preparing.boundingBox(), toPay.boundingBox(), paid.boundingBox(), page.locator("article[data-order-id]").first().boundingBox()]);
-    return { newWidth: n!.width, preparingWidth: p!.width, toPay: a!, paid: b!, docketWidth: docket!.width };
-  };
   const scrollsSideways = () => columns.evaluate((element) => element.scrollWidth > element.clientWidth + 1);
-
-  for (const width of [1024, 1280]) {
+  for (const width of [1024, 1280, 1536, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(async () => {
-      const { newWidth, preparingWidth, toPay: above, paid: below, docketWidth } = await layout();
-      expect(Math.abs(newWidth - preparingWidth)).toBeLessThanOrEqual(2);
-      expect(above.y + above.height).toBeLessThanOrEqual(below.y);
-      expect(Math.abs(above.x - below.x)).toBeLessThanOrEqual(1);
+      const [n, p, a, b] = await Promise.all([newColumn.boundingBox(), preparing.boundingBox(), toPay.boundingBox(), paid.boundingBox()]);
+      expect(Math.abs(n!.width - p!.width)).toBeLessThanOrEqual(2);
+      // One above the other, in one line.
+      expect(Math.abs(a!.x - b!.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(a!.width - b!.width)).toBeLessThanOrEqual(1);
       // Room to read a docket, with no sideways scroll.
-      expect(docketWidth).toBeGreaterThanOrEqual(160);
+      expect(a!.width).toBeGreaterThanOrEqual(160);
     }).toPass();
     expect(await scrollsSideways()).toBe(false);
     await page.screenshot({ path: test.info().outputPath(`board-${width}.png`) });
   }
-
-  // A wide screen: New is two columns wide, To pay and Paid side by side.
-  await page.setViewportSize({ width: 1536, height: 900 });
-  await expect(async () => {
-    const { newWidth, preparingWidth, toPay: left, paid: right, docketWidth } = await layout();
-    expect(newWidth).toBeGreaterThan(preparingWidth * 2);
-    expect(Math.abs(left.y - right.y)).toBeLessThanOrEqual(1);
-    expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
-    expect(docketWidth).toBeGreaterThanOrEqual(200);
-  }).toPass();
-  expect(await scrollsSideways()).toBe(false);
-  await page.screenshot({ path: test.info().outputPath("board-1536.png") });
 });
 
-test("the eye in Served's title hides Served on this device: it becomes a slim strip with its count, and the others widen (RK, 20 Dec 2026, DAN-175)", async ({ page }) => {
+test("the eye in Completed's title hides Completed on this device: it becomes a slim strip with its count, and the others widen (RK, 20 Dec 2026, DAN-175; a narrow ghost icon, 21 Dec 2026, DAN-183)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const shop = await makeCloudShop(page.request, "board-hide");
   const done = await counterOrder(page.request, shop);
@@ -149,11 +190,16 @@ test("the eye in Served's title hides Served on this device: it becomes a slim s
   const ticket = served.locator("article", { hasText: orderLabel(done.number) });
   const box = async (locator: ReturnType<typeof page.locator>) => (await locator.boundingBox())!;
 
-  // An icon with no words, in Served's title beside its count, and nowhere else.
+  // An icon with no words, in Completed's title beside its count, and nowhere else.
   await expect(eye).toHaveCount(1);
   await expect(served.getByTestId("toggle-completed")).toBeVisible();
   await expect(eye).toHaveAttribute("aria-label", "Hide completed");
   await expect(eye).toHaveText("");
+  // A narrow mark with no fill, in a button a full tap wide (DAN-183, DAN-78).
+  const mark = eye.getByTestId("toggle-completed-mark");
+  expect((await mark.boundingBox())!.width).toBeLessThanOrEqual(32);
+  expect((await eye.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+  expect(await mark.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
   await expect(served.getByTestId("column-count")).toHaveText("1");
   // (Polled: a notice above the board may still be closing.)
   await expect(async () => {
@@ -169,7 +215,7 @@ test("the eye in Served's title hides Served on this device: it becomes a slim s
   await expect(ticket).toBeVisible();
   const before = (await box(ready)).width;
 
-  // Hidden: Served is a slim strip at the board's right edge, with its count and the eye; its tickets are out of sight.
+  // Hidden: Completed is a slim strip at the board's right edge, with its count and the eye; its tickets are out of sight.
   await eye.click();
   await expect(strip).toBeVisible();
   await expect(strip).toHaveAttribute("aria-label", "Show completed (1)");
@@ -192,20 +238,18 @@ test("the eye in Served's title hides Served on this device: it becomes a slim s
   await expect(strip).toBeVisible();
   await expect(ticket).toBeHidden();
 
-  // A tap on the strip brings Served back.
+  // A tap on the strip brings Completed back.
   await strip.click();
   await expect(ticket).toBeVisible();
   await expect(strip).toBeHidden();
   await eye.click();
   await expect(strip).toBeVisible();
 
-  // On a phone: no strip, its tab is gone too, and the icon in the one row brings it back.
+  // On a phone nothing is put away: no strip, no eye, and Completed keeps its tab.
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(strip).toBeHidden();
-  const tabs = page.locator("[data-testid='column-tab']").filter({ visible: true });
-  await expect(tabs).toHaveCount(3);
-  await page.getByTestId("toggle-completed-icon").click();
-  await expect(tabs).toHaveCount(4);
+  await expect(page.getByTestId("toggle-completed").filter({ visible: true })).toHaveCount(0);
+  await expect(page.locator("[data-testid='column-tab']").filter({ visible: true })).toHaveCount(4);
 
   // In Traditional Chinese.
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -214,9 +258,10 @@ test("the eye in Served's title hides Served on this device: it becomes a slim s
     localStorage.setItem("dan.v1", JSON.stringify({ ...saved, locale: "zh-Hant" }));
   });
   await page.reload();
-  await expect(eye).toHaveAttribute("aria-label", "隱藏已完成");
-  await eye.click();
+  // (Still put away from before the phone.)
   await expect(strip).toHaveAttribute("aria-label", "顯示已完成 (1)");
+  await strip.click();
+  await expect(eye).toHaveAttribute("aria-label", "隱藏已完成");
 });
 
 test("the board's layout (DAN-172, DAN-175): an empty column stays empty, Create order at the left of the top row, Board and List at its right, the ticket's top and foot, and a tap that opens the order", async ({ page }) => {
@@ -228,7 +273,6 @@ test("the board's layout (DAN-172, DAN-175): an empty column stays empty, Create
   const newColumn = page.locator("section[data-column='new']");
 
   // Nothing yet: an empty column just stays empty. Nothing says Quiet (RK, 20 Dec 2026, DAN-175).
-  await expect(newColumn.getByTestId("split-title")).toHaveText(["To pay", "Paid"]);
   await expect(page.getByTestId("column-quiet")).toHaveCount(0);
   await expect(page.getByTestId("board-columns")).not.toContainText("Quiet");
 
@@ -256,7 +300,7 @@ test("the board's layout (DAN-172, DAN-175): an empty column stays empty, Create
   await expect(ticket).toBeVisible();
   const head = ticket.getByTestId("docket-head");
   await expect(head.getByTestId("docket-number")).toHaveText(orderLabel(order.number));
-  await expect(head.getByTestId("docket-payment")).toHaveText("Paid by card");
+  await expect(head.getByTestId("docket-payment")).toHaveText("Paid");
   await expect(head.getByTestId("docket-placed")).toHaveText(/^\d{2}:\d{2} \((Just now|\d+m)\)$/);
   const [card, number, placed, payment, source] = await Promise.all([ticket, head.getByTestId("docket-number"), head.getByTestId("docket-placed"), head.getByTestId("docket-payment"), ticket.getByText("Online", { exact: false }).first()].map(box));
   expect(card.x + card.width - (placed.x + placed.width)).toBeLessThanOrEqual(24);
@@ -381,13 +425,13 @@ test("a ticket moved to another column travels there from where it stood, and on
   const inReady = await settled();
   expect(inReady.x).toBeGreaterThan(inPreparing.x + 200);
 
-  // Served put away: a ticket marked served leaves the board, and its copy fades out where it stood, not somewhere else.
+  // Completed put away: a ticket marked served leaves the board, and its copy fades out where it stood, not somewhere else.
   await page.getByTestId("toggle-completed").filter({ visible: true }).click();
   await expect(page.getByTestId("completed-strip")).toBeVisible();
   const before = await settled();
   await forget();
   await moveTo(page.request, shop, order.id, "completed");
-  // (Its ticket is still on the page, in Served, out of sight.)
+  // (Its ticket is still on the page, in Completed, out of sight.)
   await expect(ticket).toBeHidden();
   const left = (await moves()).filter((move) => move.copy);
   expect(left).toHaveLength(1);

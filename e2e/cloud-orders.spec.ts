@@ -57,7 +57,7 @@ test("an online order reaches an open tablet live, with no refresh, numbered at 
   // No reload, no waiting for a timer: the cloud pushes it.
   const docket = page.locator("article", { hasText: customer });
   await expect(docket).toBeVisible({ timeout: 10_000 });
-  await expect(docket.getByTestId("docket-payment")).toContainText("To pay at the shop");
+  await expect(docket.getByTestId("docket-payment")).toHaveText("To pay");
   // The cloud numbers an order as it is placed (DAN-94).
   await expect(docket.getByTestId("docket-number")).toHaveText(/^#\d+$/);
 });
@@ -93,7 +93,7 @@ test("an order from a table's link shows its table and is marked served", async 
   // A table pays at the counter first (DAN-118): no Accept until it is marked Paid.
   await expect(docket.getByRole("button", { name: "Accept", exact: true })).toHaveCount(0);
   await docket.getByTestId("docket-paid").click();
-  await expect(page.locator("[data-split='paid'] article", { hasText: customer })).toBeVisible();
+  await expect(page.locator("section[data-column='new'] article[data-to-pay='false']", { hasText: customer })).toBeVisible();
   await docket.getByRole("button", { name: "Accept", exact: true }).click();
   // A person's pause: taps in the moment after a change count as a double tap.
   await page.waitForTimeout(1500);

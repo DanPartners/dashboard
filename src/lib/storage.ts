@@ -16,7 +16,7 @@ export type Persisted = {
   soundMuted: boolean;
   /** How this device shows the Orders page: the board, or the list. */
   ordersLayout: "board" | "list";
-  /** The board on this device leaves out its completed column (Served). Shown until hidden. */
+  /** The board on this device leaves out its completed column (Completed). Shown until hidden. */
   hideCompleted: boolean;
   /**
    * This device prints the orders accepted on it (DAN-107): Accept on the

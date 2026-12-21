@@ -4,12 +4,14 @@ import type { Order, OrderSource, OrderStatus } from "./types";
 
 /**
  * The orders board: the same four columns for every shop, left to right
- * (RK, 3 Dec 2026, DAN-118): New, Preparing, Ready, Served. There are no
- * presets and no column editor; the cloud's `board` says the same.
+ * (RK, 3 Dec 2026, DAN-118): New, Preparing, Ready, Completed (named Served
+ * until 21 Dec 2026, DAN-183). There are no presets and no column editor;
+ * the cloud's `board` says the same.
  *
- * New is split in two on screen: To pay (an order to pay at the counter,
- * not yet marked Paid) and Paid. An order to pay leaves New only once it is
- * Paid: paid first, the cloud's rule (`payment_due`).
+ * New is one column (RK, 21 Dec 2026, DAN-183: it was split into To pay and
+ * Paid). An order to pay at the counter, not yet marked Paid, waits in it,
+ * drawn muted: it leaves New only once it is Paid, the cloud's rule
+ * (`payment_due`).
  *
  * An order's status is the role of the furthest column it has reached; its
  * `column` is where it sits. One without a column sits in the first column
@@ -35,7 +37,7 @@ export const DEFAULT_BOARD: Board = {
     { id: "new", nameEn: "New", nameZh: "新單", role: "incoming", colour: "#1f9d55" },
     { id: "preparing", nameEn: "Preparing", nameZh: "製作中", role: "in_progress", colour: "#2f6fdb" },
     { id: "ready", nameEn: "Ready", nameZh: "可取", role: "ready", colour: "#c8402f" },
-    { id: "completed", nameEn: "Served", nameZh: "已出餐", role: "completed", colour: "#8a8a8a" },
+    { id: "completed", nameEn: "Completed", nameZh: "已完成", role: "completed", colour: "#8a8a8a" },
   ],
 };
 
@@ -111,7 +113,7 @@ export function columnGloss(column: BoardColumn, locale: string): string {
 /**
  * The next step for a ticket: the column it moves to and what the button
  * says. Accept from incoming; Mark ready into a ready column; Collected,
- * Delivered or Served into completed; otherwise Move to the column's name.
+ * Delivered or Served into the completed column; otherwise Move to the column's name.
  */
 export type NextStep = { column: BoardColumn; kind: "accept" | "ready" | "done" | "move" };
 
@@ -130,7 +132,7 @@ export function nextStep(board: Board, order: Order): NextStep | null {
 
 /**
  * Paid first (RK, 3 Dec 2026, DAN-118): an order to pay at the counter waits
- * in New, under To pay, until the shop marks it Paid. The cloud refuses to
+ * in New until the shop marks it Paid. The cloud refuses to
  * move it on before then (`payment_due`). An order the shop took itself
  * starts in Preparing and is not held.
  */
@@ -138,7 +140,7 @@ export function waitsToPay(board: Board, order: Pick<Order, "status" | "column" 
   return isToPay(order) && columnOf(board, order)?.role === "incoming";
 }
 
-/** The columns a board on this device shows: every one, or all but the completed one (Served) when this device hides it. */
+/** The columns a board on this device shows: every one, or all but the completed one when this device hides it. */
 export function shownColumns(board: Board, hideCompleted: boolean): BoardColumn[] {
   if (!hideCompleted) return board.columns;
   const shown = board.columns.filter((column) => column.role !== "completed");
@@ -152,7 +154,7 @@ export function completedCount(board: Board, orders: Pick<Order, "status" | "col
 
 const TRACK = "minmax(8rem,1fr)";
 const NO_TRACK = "minmax(0rem,0fr)";
-/** A column put away behind its own title: as wide as one control (RK, 20 Dec 2026, DAN-175). */
+/** A column put away behind its own title: as wide as one narrow icon (RK, 21 Dec 2026, DAN-183; one control wide before). */
 const STRIP = "minmax(2.75rem,0fr)";
 const GAP = "var(--board-gap)";
 const NO_GAP = "0rem";
@@ -161,37 +163,28 @@ const NO_GAP = "0rem";
  * The board's grid from a tablet up: a track per column and one per gap
  * between them, so a hidden column and its gap close to nothing and the
  * columns on show share the room. Every board has the same tracks whatever
- * is hidden, so the browser can ease from one to the other. `wide` is from
- * 1536px, where the first column (New, split in two) takes two tracks.
- * Each column's place is a `grid-column` value for each.
+ * is hidden, so the browser can ease from one to the other. Each column's
+ * place is a `grid-column` value.
  *
  * `strips` are the columns not on show that keep a slim strip on the board,
  * with the gap before it, in place of closing to nothing.
  */
-export function boardTracks(board: Board, shown: BoardColumn[], strips: BoardColumn[] = []): { tracks: string; wide: string; places: Map<string, { at: string; wide: string }> } {
+export function boardTracks(board: Board, shown: BoardColumn[], strips: BoardColumn[] = []): { tracks: string; places: Map<string, string> } {
   const on = new Set(shown.map((column) => column.id));
   const thin = new Set(strips.map((column) => column.id));
   const tracks: string[] = [];
-  const wide: string[] = [];
-  const places = new Map<string, { at: string; wide: string }>();
+  const places = new Map<string, string>();
   let seenOne = false;
   for (const column of board.columns) {
     const strip = thin.has(column.id) && !on.has(column.id);
     const visible = on.has(column.id) || strip;
     // A gap only between two columns on show.
-    if (tracks.length > 0) {
-      const gap = visible && seenOne ? GAP : NO_GAP;
-      tracks.push(gap);
-      wide.push(gap);
-    }
-    const size = strip ? STRIP : visible ? TRACK : NO_TRACK;
-    const split = column.role === "incoming";
-    places.set(column.id, { at: `${tracks.length + 1} / span 1`, wide: `${wide.length + 1} / span ${split ? 3 : 1}` });
-    tracks.push(size);
-    wide.push(...(split ? [size, visible ? GAP : NO_GAP, size] : [size]));
+    if (tracks.length > 0) tracks.push(visible && seenOne ? GAP : NO_GAP);
+    places.set(column.id, `${tracks.length + 1} / span 1`);
+    tracks.push(strip ? STRIP : visible ? TRACK : NO_TRACK);
     seenOne ||= visible;
   }
-  return { tracks: tracks.join(" "), wide: wide.join(" "), places };
+  return { tracks: tracks.join(" "), places };
 }
 
 /** The column a ticket may be sent back to: the one before, when it is the same stage. */

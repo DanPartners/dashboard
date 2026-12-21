@@ -8,8 +8,9 @@ import { boardOrders, caller, cloud, cloudCommand, cloudShopOn, cloudShopSkip, c
  * and sees what it takes off and asks of an order. A customer's order with
  * the code shows "Code LUNCH10" after the add-ons on its page, and the code
  * counts the use; the owner opens the orders that used it, and pauses it. A
- * code that takes the bill to £0 makes a free order: "Free order" on the
- * board, and nothing to mark as not paid. Settings, Activity says what was
+ * code that takes the bill to £0 makes a free order: Paid on the board
+ * (a ticket's badge says only To pay or Paid, DAN-183), and nothing to mark
+ * as not paid. Settings, Activity says what was
  * done. Codes live in Dan, never in Stripe.
  * DAN_PICTURES=<folder> also saves pictures of each step there.
  */
@@ -155,13 +156,13 @@ test("the owner makes promo codes on Dan Pro; an order shows its code, the code 
   await expect(lunch.getByTestId("promo-code-state")).toHaveText("Paused");
   await expect(lunch.getByTestId("promo-pause")).toHaveText("Resume");
 
-  // A free order: on the board at once, paid, "Free order", and nothing to mark as not paid.
+  // A free order: on the board at once, Paid, and nothing to mark as not paid.
   const free = await codedOrder(request, shop, `Free ${stamp}`, "FREE", "07700 900456", [{ number: 81, qty: 1 }]);
   expect(free.totalPence).toBe(0);
   const freeId = (await boardOrders(request, shop)).find((order) => order.customerName === `Free ${stamp}`)!.id;
   await page.goto("/shop/orders");
   const ticket = page.locator("section[data-column] article").filter({ visible: true }).filter({ hasText: `Free ${stamp}` });
-  await expect(ticket.getByTestId("docket-payment")).toHaveText("Free order", { timeout: 20_000 });
+  await expect(ticket.getByTestId("docket-payment")).toHaveText("Paid", { timeout: 20_000 });
   await picture(page, "6-free-order-on-the-board");
   await page.goto(`/shop/orders/${freeId}`);
   await expect(screen.getByTestId("docket-promo")).toContainText("-£3.90");

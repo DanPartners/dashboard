@@ -46,7 +46,7 @@ describe("the orders board", () => {
       ["new", "New", "incoming"],
       ["preparing", "Preparing", "in_progress"],
       ["ready", "Ready", "ready"],
-      ["completed", "Served", "completed"],
+      ["completed", "Completed", "completed"],
     ]);
     expect(startFor(DEFAULT_BOARD, "counter").id).toBe("preparing");
   });
@@ -98,27 +98,30 @@ describe("hiding the completed column on a device", () => {
   it("gives every column a track and every gap its own, the same tracks shown or hidden", () => {
     const all = boardTracks(DEFAULT_BOARD, shownColumns(DEFAULT_BOARD, false));
     expect(all.tracks).toBe("minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr)");
-    // From 1536px New is two tracks wide, with a gap between its To pay and Paid.
-    expect(all.wide).toBe("minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr)");
-    expect(all.places.get("new")).toEqual({ at: "1 / span 1", wide: "1 / span 3" });
-    expect(all.places.get("preparing")).toEqual({ at: "3 / span 1", wide: "5 / span 1" });
-    expect(all.places.get("completed")).toEqual({ at: "7 / span 1", wide: "9 / span 1" });
+    // New is one column like the rest, at every width (RK, 21 Dec 2026, DAN-183).
+    expect(all.places.get("new")).toBe("1 / span 1");
+    expect(all.places.get("preparing")).toBe("3 / span 1");
+    expect(all.places.get("completed")).toBe("7 / span 1");
 
     // Hidden: the completed track and the gap before it close to nothing, and nothing else moves.
     const hidden = boardTracks(DEFAULT_BOARD, shownColumns(DEFAULT_BOARD, true));
     expect(hidden.tracks).toBe("minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) 0rem minmax(0rem,0fr)");
-    expect(hidden.wide.split(" ")).toHaveLength(all.wide.split(" ").length);
     expect(hidden.places).toEqual(all.places);
   });
 
   it("keeps a column as a slim strip, with its gap, when it is hidden behind its own title (DAN-175)", () => {
     const all = boardTracks(DEFAULT_BOARD, shownColumns(DEFAULT_BOARD, false));
-    const served = DEFAULT_BOARD.columns.filter((column) => column.role === "completed");
-    const strip = boardTracks(DEFAULT_BOARD, shownColumns(DEFAULT_BOARD, true), served);
-    // Served's track is as wide as one control, and the gap before it stays open.
+    const completed = DEFAULT_BOARD.columns.filter((column) => column.role === "completed");
+    const strip = boardTracks(DEFAULT_BOARD, shownColumns(DEFAULT_BOARD, true), completed);
+    // Completed's track is as wide as one narrow icon, and the gap before it stays open.
     expect(strip.tracks).toBe("minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(2.75rem,0fr)");
-    expect(strip.wide).toBe("minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(2.75rem,0fr)");
     expect(strip.places).toEqual(all.places);
+  });
+
+  it("names its last column Completed in both languages (RK, 21 Dec 2026, DAN-183)", () => {
+    const last = DEFAULT_BOARD.columns[3];
+    expect(columnName(last, "en")).toBe("Completed");
+    expect(columnName(last, "zh-Hant")).toBe("已完成");
   });
 
   it("leaves one gap between the columns either side of a hidden one", () => {

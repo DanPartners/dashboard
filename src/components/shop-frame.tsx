@@ -27,6 +27,7 @@ import { PrintingStrip } from "./printing-strip";
 import { SupportBanner } from "./support-banner";
 import { TermsGateScreen } from "./terms-gate";
 import { CornerTools } from "./corner-tools";
+import { watchTopBand } from "@/lib/top-band";
 import { FocusDialog } from "./focus-dialog";
 import { FocusFrame } from "./focus-frame";
 import { DashboardName } from "./brand-header";
@@ -282,8 +283,9 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
     // --corner: the room the corner tools take, so a page's title does not run under them (DAN-78).
     // Wider while the light says Connecting…, Reconnecting… or Disconnected (DAN-154), and from a tablet up, where the clock is in it (DAN-172).
     // --menu: the side menu's width, which a bar fixed along the bottom keeps clear of.
+    // --corner-row: on a phone, how far down the corner tools reach, which a bar stuck to the top of a page keeps under (DAN-183).
     <div
-      className={`min-h-dvh ${shop.cloud === "connected" ? "[--corner:7rem] md:[--corner:15rem]" : "[--corner:12.5rem] md:[--corner:17.5rem]"} ${collapsed ? "[--menu:4.5rem]" : "[--menu:13.75rem]"} ${whole ? "" : "md:grid md:grid-cols-[var(--menu)_minmax(0,1fr)] md:transition-[grid-template-columns] md:duration-200 md:ease-(--ease-open) md:motion-reduce:transition-none"}`}
+      className={`min-h-dvh [--corner-row:3.25rem] md:[--corner-row:0px] ${shop.cloud === "connected" ? "[--corner:7rem] md:[--corner:15rem]" : "[--corner:12.5rem] md:[--corner:17.5rem]"} ${collapsed ? "[--menu:4.5rem]" : "[--menu:13.75rem]"} ${whole ? "" : "md:grid md:grid-cols-[var(--menu)_minmax(0,1fr)] md:transition-[grid-template-columns] md:duration-200 md:ease-(--ease-open) md:motion-reduce:transition-none"}`}
       data-whole={whole ? "true" : undefined}
       data-menu={collapsed ? "collapsed" : "expanded"}
     >
@@ -452,7 +454,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           menu (the shop) and in the menu behind the round button at a phone's bottom left (DAN-152). The support band (DAN-62) still stays at the top, and the
           corner hangs beneath it.
         */}
-        <div className="no-print sticky top-0 z-20">
+        <div className="no-print sticky top-0 z-20" ref={watchTopBand}>
           <SupportBanner session={session} />
           {/* Kitchen printers that need someone, and tickets they gave up on (DAN-129). */}
           <PrintingStrip session={session} />

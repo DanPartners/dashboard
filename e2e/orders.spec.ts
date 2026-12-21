@@ -236,7 +236,7 @@ test("the owner changes an order: details and dishes, what was paid, the record,
   ]);
   await openShop(page, shop);
   const fresh = page.locator("section[data-column='new'] article").first();
-  await expect(fresh.getByTestId("docket-payment")).toHaveText("Paid by card");
+  await expect(fresh.getByTestId("docket-payment")).toHaveText("Paid");
   await expect(fresh.getByTestId("docket-changed")).toHaveCount(0);
   const number = (await fresh.getByTestId("docket-number").textContent())!.trim();
   await fresh.getByTestId("docket-number").click();
@@ -334,7 +334,7 @@ test("the owner changes an order: details and dishes, what was paid, the record,
   await toOrder();
   await open("record");
   await expect(record).toHaveCount(3);
-  await expect(record.first()).toHaveText(/Moved: New → Served/);
+  await expect(record.first()).toHaveText(/Moved: New → Completed/);
   await toOrder();
   await open("move");
   await expect(move.getByTestId("move-column")).toHaveValue("completed");
@@ -344,7 +344,7 @@ test("the owner changes an order: details and dishes, what was paid, the record,
   await toOrder();
   await open("record");
   await expect(record).toHaveCount(4);
-  await expect(record.first()).toHaveText(/Moved: Served → Ready/);
+  await expect(record.first()).toHaveText(/Moved: Completed → Ready/);
   await toOrder();
   await expect(docket.getByRole("button", { name: "Collected", exact: true })).toBeVisible();
 
@@ -413,7 +413,7 @@ test("the owner cancels any order from its page: the refund is said first, a car
   // An online order paid by card. Its bill is changed first, so what was taken and the bill differ.
   const paid = board("new").first();
   const number = (await paid.getByTestId("docket-number").textContent())!.trim();
-  await expect(paid.getByTestId("docket-payment")).toHaveText("Paid by card");
+  await expect(paid.getByTestId("docket-payment")).toHaveText("Paid");
   const taken = (await paid.getByTestId("docket-total").textContent())!.trim().split(/\s/)[0];
   await paid.getByTestId("docket-number").click();
   await open("items");
@@ -487,7 +487,7 @@ test("the owner cancels any order from its page: the refund is said first, a car
   await expect(screen.getByTestId("order-cancelled-note")).toHaveText("A cancelled order cannot be changed.");
   await expect(screen.getByTestId("refund-note")).toHaveCount(0);
   await open("record");
-  await expect(record.first()).toContainText("Cancelled (it was in Served)");
+  await expect(record.first()).toContainText("Cancelled (it was in Completed)");
 });
 
 /** One page change as the browser ran it: what was on the page when it began to move, and which parts moved. */

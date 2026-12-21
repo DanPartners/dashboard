@@ -54,6 +54,21 @@ export function paymentLabel(
   return { text: `${due} · ${formatPence(order.totalPence)}`, paid: false };
 }
 
+/**
+ * A ticket's payment badge (RK, 21 Dec 2026, DAN-183): only To pay or Paid,
+ * however it is paid. A free order has nothing to collect, so it is Paid.
+ * The full words (by card, at the shop, the amount) are `paymentLabel`'s,
+ * for the list, the printed ticket and the order's own page.
+ */
+export function paymentBadge(
+  order: { payment?: { status: string; method?: string; paidWith?: string | null; free?: boolean } | null },
+  t: (key: "toPay" | "paidShort") => string,
+): { text: string; paid: boolean } | null {
+  if (!order.payment) return null;
+  const paid = order.payment.status === "paid";
+  return { text: t(paid ? "paidShort" : "toPay"), paid };
+}
+
 export function formatPence(pence: number): string {
   return gbp.format(pence / 100);
 }

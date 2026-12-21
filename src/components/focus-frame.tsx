@@ -10,6 +10,7 @@ import type { Session } from "@/lib/types";
 import { AiAssistant } from "./ai-assistant";
 import { ConnectionStatus } from "./connection-status";
 import { NoShopYet } from "./no-shop-yet";
+import { watchTopBand } from "@/lib/top-band";
 
 /** How long the lock must be held to leave focus mode. */
 export const HOLD_MS = 3000;
@@ -47,7 +48,7 @@ export function FocusFrame({ session, focus, children }: { session: Session; foc
   return (
     <div className="focus-screen min-h-dvh" data-focus={position}>
       {/* On a phone the lock and the light take the top row (lock in the corner), the line goes under. */}
-      <header className="chrome-sm no-print sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule bg-paper/95 py-2 pr-2 pl-4 text-ink backdrop-blur md:pl-6">
+      <header ref={watchTopBand} className="chrome-sm no-print sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule bg-paper/95 py-2 pr-2 pl-4 text-ink backdrop-blur md:pl-6">
         <p className="order-2 min-w-0 basis-full pb-1 font-display text-base leading-tight sm:order-1 sm:flex-1 sm:basis-0 sm:pb-0 md:text-lg" data-testid="focus-status" role="status">
           <span className="text-accent-ink">{t("focusOn")}:</span> {name}
           <span className="text-ink-soft"> · {t("focusHold")}</span>

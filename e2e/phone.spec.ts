@@ -130,22 +130,22 @@ test("on a phone the pages are behind a round button at the bottom left, each wi
   expect(above.y + above.height).toBeLessThanOrEqual(bar.y);
 });
 
-test("on a phone the Orders page starts with one thin row; a demo's visitor has no Create order", async ({ page }) => {
+test("on a phone the Orders page has its switches at the right, then the columns as tabs; a demo's visitor has no Create order", async ({ page }) => {
   test.skip(!demoOn, demoSkip);
   await openAsVisitor(page);
-  // Board or List as two icons, then the board's columns, each a name and its count on one line (DAN-80).
+  // Board or List in words at the right (RK, 21 Dec 2026, DAN-183), then the board's four columns as tabs, each a name over its count.
   const row = page.getByTestId("orders-row");
-  // One line: every button's middle at the same height (a switch's segments sit 2px in, on its track, DAN-113).
+  // One line: every tab's middle at the same height.
   const places = await row.getByRole("button").evaluateAll((buttons) =>
     buttons.map((button) => ({ middle: Math.round(button.getBoundingClientRect().top + button.getBoundingClientRect().height / 2), height: Math.round(button.getBoundingClientRect().height) })),
   );
-  expect(places.length).toBeGreaterThanOrEqual(6);
+  expect(places.length).toBe(4);
   expect(new Set(places.map((place) => place.middle)).size).toBe(1);
   expect(Math.max(...places.map((place) => place.height))).toBeLessThanOrEqual(46);
-  await expect(page.getByTestId("orders-layout-icon-board")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("orders-layout-board")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("orders-layout-board")).toHaveText("Board");
   await expect(row.getByTestId("column-tab").first()).toHaveText(/^New\s*\d+$/);
-  // The words, the button in the row and the column's heading are the tablet's and the desktop's.
-  await expect(page.getByTestId("orders-layout-board")).toBeHidden();
+  // The button in the row and the column's heading are the tablet's and the desktop's.
   await expect(page.getByTestId("create-order")).toBeHidden();
   await expect(page.locator("main section h2").filter({ visible: true })).toHaveCount(0);
 
@@ -160,11 +160,11 @@ test("on a phone the Orders page starts with one thin row; a demo's visitor has 
   await expect(last).toBeInViewport({ ratio: 0.98 });
   await expectFits(page);
 
-  // The list, by its icon; the two icons stay above it.
-  await page.getByTestId("orders-layout-icon-list").click();
+  // The list, by its word; Board and List stay above it.
+  await page.getByTestId("orders-layout-list").click();
   await expect(page.locator("[data-orders-layout='list']")).toBeVisible();
-  await expect(page.getByTestId("orders-layout-icon-list")).toHaveAttribute("aria-pressed", "true");
-  await page.getByTestId("orders-layout-icon-board").click();
+  await expect(page.getByTestId("orders-layout-list")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("orders-layout-board").click();
 
   // New order is the owner's (DAN-111): no floating Create order. The phone's menu never has it (DAN-152).
   await expect(page.getByTestId("create-order-fab")).toHaveCount(0);

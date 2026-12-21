@@ -26,7 +26,7 @@ test("the owner cancels a card order: the cloud refunds the card through Stripe,
   await signInOwner(page, shop);
   const onBoard = (who: string) => page.locator("section[data-column] article").filter({ visible: true }).filter({ hasText: who });
   await expect(onBoard(name)).toBeVisible({ timeout: 20_000 });
-  await expect(onBoard(name).getByTestId("docket-payment")).toHaveText("Paid by card");
+  await expect(onBoard(name).getByTestId("docket-payment")).toHaveText("Paid");
   await onBoard(name).getByTestId("docket-number").click();
 
   // The order's page shows one section at a time (DAN-77).

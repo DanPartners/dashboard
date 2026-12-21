@@ -3,7 +3,7 @@ import { MockDanServer } from "./testing/mock-server";
 import { DEFAULT_ORDERING, type OrderingSettings } from "./ordering";
 import { choiceFilter } from "./history";
 import { isPaidInPerson, isToPay, mayPayLater, staffPayment, wayOf } from "./paying";
-import { paymentLabel } from "./format";
+import { paymentBadge, paymentLabel } from "./format";
 import { english } from "./i18n";
 import { summarizeSales } from "./sales";
 import type { Order } from "./types";
@@ -57,6 +57,18 @@ describe("paying in person (DAN-75)", () => {
     expect(isPaidInPerson({ ...free, payment: { method: "at_shop", status: "paid" } })).toBe(true);
     expect(paymentLabel(free, english)).toEqual({ text: "Free order", paid: true });
     expect(paymentLabel({ ...free, payment: { method: "at_shop", status: "paid" } }, english)?.text).toBe("Paid");
+  });
+
+  it("says only To pay or Paid on a ticket's badge, however it is paid (RK, 21 Dec 2026, DAN-183)", () => {
+    expect(paymentBadge({ payment: { method: "at_shop", status: "due" } }, english)).toEqual({ text: "To pay", paid: false });
+    expect(paymentBadge({ payment: { method: "bank_transfer", status: "due" } }, english)).toEqual({ text: "To pay", paid: false });
+    expect(paymentBadge({ payment: { method: "at_shop", status: "paid" } }, english)).toEqual({ text: "Paid", paid: true });
+    expect(paymentBadge({ payment: { method: "card", status: "paid" } }, english)).toEqual({ text: "Paid", paid: true });
+    expect(paymentBadge({ payment: { method: "bank_transfer", status: "paid" } }, english)).toEqual({ text: "Paid", paid: true });
+    // A free order has nothing to collect: Paid.
+    expect(paymentBadge({ payment: { method: "at_shop", status: "paid", free: true } }, english)).toEqual({ text: "Paid", paid: true });
+    // An order from before payments were kept has no badge.
+    expect(paymentBadge({ payment: null }, english)).toBeNull();
   });
 });
 

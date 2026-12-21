@@ -266,7 +266,7 @@ test("a customer's delivery paid by bank transfer waits until the owner marks it
   await expect(waiting).toHaveCount(0);
   const docket = page.locator("article", { hasText: who });
   await expect(docket).toBeVisible({ timeout: 20_000 });
-  await expect(docket.getByTestId("docket-payment")).toHaveText("Paid by bank transfer");
+  await expect(docket.getByTestId("docket-payment")).toHaveText("Paid");
   await expect(docket).toContainText("Delivery · Shop delivery");
   await expect(docket).toContainText("incl. delivery £2.50");
   await expect(customer.getByTestId("bank-transfer")).toHaveCount(0, { timeout: 20_000 });

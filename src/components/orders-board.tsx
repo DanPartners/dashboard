@@ -1,20 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Check, Eye, EyeOff, Kanban, List, Plus } from "lucide-react";
+import { ArrowLeft, Check, Eye, EyeOff, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, ViewTransition } from "react";
 import { isDanError } from "@/lib/errors";
 import { isToPay } from "@/lib/paying";
 import { FEATURES } from "@/lib/features";
-import { ago, formatPence, fulfilmentLabel, paymentLabel, orderLabel, phoneDigits, placedAt, primaryName, secondaryName } from "@/lib/format";
+import { ago, formatPence, fulfilmentLabel, paymentBadge, orderLabel, phoneDigits, placedAt, primaryName, secondaryName } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { useTapGuard, type TapGuard } from "@/lib/tap-guard";
 import { useBoardColour } from "@/lib/use-board-colour";
 import { useBoardTravel } from "@/lib/use-board-travel";
 import { Roll } from "@/stageshow/kit/motion/Roll";
-import { backStep, boardTracks, columnGloss, columnName, columnOf, completedCount, DEFAULT_BOARD, nextStep, shownColumns, type Board, type BoardColumn, type NextStep } from "@/lib/board";
+import { backStep, boardTracks, columnGloss, columnName, columnOf, completedCount, DEFAULT_BOARD, nextStep, shownColumns, waitsToPay, type Board, type BoardColumn, type NextStep } from "@/lib/board";
 import type { Order } from "@/lib/types";
 import { billLines, lineDetails, PROMO_LINE } from "@/lib/ticket";
 import { lineSignature } from "@/lib/pricing";
@@ -35,6 +35,7 @@ import { isSample } from "@/lib/samples";
 import { isVisitor } from "@/lib/visitor";
 import type { KitchenPart } from "@/lib/kitchen";
 import { useKitchen, useKitchenProgress } from "@/lib/use-kitchen";
+import { useWide } from "@/lib/use-wide";
 import { ClosedShopOverlay } from "./closed-shop-overlay";
 
 /**
@@ -44,18 +45,20 @@ import { ClosedShopOverlay } from "./closed-shop-overlay";
  * DAN-175). A tablet locked to the orders board shows the board, and an
  * order's own page from it.
  *
- * On a phone the top is one thin row (RK, 1 Dec 2026, DAN-80): Board and
- * List as two icons, then the board's columns, one line of text high. Create
- * order floats at the bottom right, level with the menu button at the
- * bottom left (DAN-152).
+ * On a phone (RK, 21 Dec 2026, DAN-183) the same row is there, at the right
+ * as on a computer, with Board and List in words. Under it the board's
+ * columns are a bar of tabs that stays at the top of the screen as the
+ * tickets scroll. Create order floats at the bottom right, level with the
+ * menu button at the bottom left (DAN-152).
  *
  * The new-order sound plays here and nowhere else (DAN-93). Its mute is in
- * the top row, at the right, or in the phone's one row.
+ * the top row, at the right.
  *
- * The board's completed column (Served) can be hidden on this device, by an
- * eye in its own title beside its count (on a phone, an icon in the one
- * row). Hidden, it is a slim strip at the board's right edge that still says
- * how many orders it holds, and a tap on the strip brings it back (DAN-175).
+ * From a tablet up the board's completed column can be hidden on this
+ * device, by an eye in its own title beside its count. Hidden, it is a slim
+ * strip at the board's right edge that still says how many orders it holds,
+ * and a tap on the strip brings it back (DAN-175). A phone always has it,
+ * as one of the tabs.
  */
 export function OrdersScreen() {
   const { t, locale } = useI18n();
@@ -82,41 +85,25 @@ export function OrdersScreen() {
     crossfade(view.current, () => writePersisted({ ordersLayout: choice }));
   };
 
-  // Board or list on a phone: two icons, so the columns have the rest of the row.
-  const iconToggle = (
-    <Segmented label={t("ordersLayout")} className="shrink-0">
-      {(["board", "list"] as const).map((choice) => (
-        <Segment
-          key={choice}
-          pressed={layout === choice}
-          aria-label={t(choice === "board" ? "ordersBoard" : "ordersList")}
-          title={t(choice === "board" ? "ordersBoard" : "ordersList")}
-          className="grid size-control place-content-center px-0"
-          onClick={() => choose(choice)}
-          data-testid={`orders-layout-icon-${choice}`}
-        >
-          {choice === "board" ? <Kanban className="size-5" aria-hidden /> : <List className="size-5" aria-hidden />}
-        </Segment>
-      ))}
-    </Segmented>
-  );
-
   return (
     // Room under the last ticket on a phone, so the floating button does not sit on its buttons.
     <div className={`relative isolate pb-14 md:pb-0 ${closed ? "min-h-[calc(100dvh-8rem)]" : ""}`} data-orders-layout={layout} data-shop-closed={closed ? "true" : "false"}>
       <div inert={closed || undefined}>
-      {locked ? null : <PageTitle className="mb-4" title={t("ordersTitle")} gloss={locale === "zh-Hant" ? "Orders" : "訂單"} />}
+      {/* (Lifted over the paper a phone's tabs hold behind the corner tools, DAN-183.) */}
+      {locked ? null : <PageTitle className="relative z-[11] mb-4" title={t("ordersTitle")} gloss={locale === "zh-Hant" ? "Orders" : "訂單"} />}
       {locked ? null : (
-        <div className="mb-5 hidden flex-wrap items-center justify-between gap-3 md:flex">
-          {/* Create order, at the left for the board and the list (RK, 20 Dec 2026, DAN-175: it was the last thing in New). A demo's visitor has none. */}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3 md:mb-5">
+          {/* Create order, at the left for the board and the list (RK, 20 Dec 2026, DAN-175: it was the last thing in New). A demo's visitor has none; a phone has it floating in the corner. */}
           {visitor ? null : (
-            <Link href={CREATE_ORDER_ROUTE} className={buttonClass("accent")} data-testid="create-order">
-              <Plus className="size-5 shrink-0" strokeWidth={2.25} aria-hidden />
-              {t("createOrder")}
-            </Link>
+            <div className="hidden md:block">
+              <Link href={CREATE_ORDER_ROUTE} className={buttonClass("accent")} data-testid="create-order">
+                <Plus className="size-5 shrink-0" strokeWidth={2.25} aria-hidden />
+                {t("createOrder")}
+              </Link>
+            </div>
           )}
-          {/* At the right: what this device does as orders come in, then Board or List. */}
-          <div className="ml-auto flex flex-wrap items-center gap-3">
+          {/* At the right, on a phone too (RK, 21 Dec 2026, DAN-183): what this device does as orders come in, then Board or List, in words. */}
+          <div className="ml-auto flex items-center gap-2 md:gap-3">
             {deviceToggles}
             <Segmented label={t("ordersLayout")}>
               {(["board", "list"] as const).map((choice) => (
@@ -128,8 +115,8 @@ export function OrdersScreen() {
           </div>
         </div>
       )}
-      {/* Locked to the board: no top row, so the mute and the print switch stand alone above the board (on a phone they are in the one row). */}
-      {locked ? <div className="mb-3 hidden justify-end gap-2 md:flex">{deviceToggles}</div> : null}
+      {/* Locked to the board: no top row, so the mute and the print switch stand alone above the board. */}
+      {locked ? <div className="mb-3 flex justify-end gap-2">{deviceToggles}</div> : null}
       {visitor ? (
         <p className="mb-5 max-w-form type-hint text-ink-soft" data-testid="visitor-note">
           {t("ordersVisitorNote")}
@@ -141,26 +128,7 @@ export function OrdersScreen() {
       <RefundFailures orders={shop.snapshot?.orders ?? []} />
       {/* What crosses over when Board or List is chosen (DAN-113): the top row stays as it is. */}
       <div ref={view}>
-        {/* On a phone the list has the two icons above it; the board takes them into its own row of tabs. */}
-        {layout === "list" && !locked ? (
-          <div className="mb-3 flex gap-1 md:hidden">
-            {iconToggle}
-            {deviceToggles}
-          </div>
-        ) : null}
-        {layout === "list" ? (
-          <OrdersList />
-        ) : (
-          <OrdersBoard
-            lead={
-              <>
-                {locked ? null : iconToggle}
-                <CompletedToggle />
-                {deviceToggles}
-              </>
-            }
-          />
-        )}
+        {layout === "list" ? <OrdersList /> : <OrdersBoard />}
       </div>
       {/* On a phone, Create order floats in the thumb's corner, level with the menu button (DAN-152). */}
       {!locked && !visitor && !closed ? (
@@ -180,12 +148,15 @@ export function OrdersScreen() {
   );
 }
 
-function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
+function OrdersBoard() {
   const { t, locale } = useI18n();
   const shop = useShop();
   const board = shop.snapshot?.board ?? DEFAULT_BOARD;
   const shown = useBoardColour();
-  const columns = shownColumns(board, shop.persisted.hideCompleted);
+  // Putting the completed column away is for a tablet and up; a phone always has it, as a tab (RK, 21 Dec 2026, DAN-183).
+  const wide = useWide();
+  const hideCompleted = wide && shop.persisted.hideCompleted;
+  const columns = shownColumns(board, hideCompleted);
   // From a tablet up, a column that is not on show keeps a slim strip (DAN-175).
   const tracks = boardTracks(
     board,
@@ -193,8 +164,8 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
     board.columns.filter((column) => !columns.includes(column)),
   );
   // While a column is shown or hidden: the tracks ease over SHIFT_MS, and the column fades.
-  const [shift, setShift] = useState({ hidden: shop.persisted.hideCompleted, moving: false });
-  if (shift.hidden !== shop.persisted.hideCompleted) setShift({ hidden: shop.persisted.hideCompleted, moving: true });
+  const [shift, setShift] = useState({ hidden: hideCompleted, moving: false });
+  if (shift.hidden !== hideCompleted) setShift({ hidden: hideCompleted, moving: true });
   useEffect(() => {
     if (!shift.moving) return;
     const timer = window.setTimeout(() => setShift((now) => ({ ...now, moving: false })), SHIFT_MS + 50);
@@ -232,48 +203,55 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
       ) : null}
 
       {/*
-        A phone's one row (DAN-80): Board or List, then the columns, each a
-        name and its count on one line, as the light switch (DAN-113). It
-        scrolls sideways when they do not all fit.
+        A phone's tabs (RK, 21 Dec 2026, DAN-183): New, Preparing, Ready and
+        Completed, every one always there, each with its count under its
+        name. The bar stays at the top of the screen while the tickets scroll
+        under it: below whatever band is stuck there (--band) and the corner
+        tools (--corner-row). Paper is held behind the corner tools' row
+        (fixed, so it takes no room and covers nothing in the page's own
+        flow but what scrolls up there), so no ticket shows through beside
+        the corner; the page's title is lifted over it.
       */}
-      <div className="-mx-1 mb-3 flex items-center gap-1 scroll-fade pl-1 md:hidden" data-testid="orders-row">
-        {lead}
-        <Segmented label={t("ordersTitle")} className="min-w-max flex-1">
-          {columns.map((column) => (
-            <Segment
-              key={column.id}
-              pressed={focus === column.id}
-              className="inline-flex flex-1 shrink-0 items-center justify-center gap-1 px-2.5 text-sm leading-none whitespace-nowrap"
-              onClick={(event) => {
-                setFocus(column.id);
-                event.currentTarget.scrollIntoView({ inline: "nearest", block: "nearest" });
-              }}
-              data-testid="column-tab"
-              data-column={column.id}
-            >
-              {columnName(column, locale)}
-              <span className="tabular-nums" data-testid="tab-count">
-                <Roll>{String(inColumn(column.id).length)}</Roll>
-              </span>
-            </Segment>
-          ))}
-        </Segmented>
-      </div>
+      {/* (Only made on a phone: a count made while out of sight would have no size when it came into sight.) */}
+      {wide ? null : (
+        <div
+          className="sticky top-[calc(var(--band,0px)+var(--corner-row,0px))] z-10 -mx-3 mb-3 bg-paper px-3 pt-1 pb-2 before:fixed before:inset-x-0 before:top-(--band,0px) before:h-[calc(var(--corner-row,0px)+1px)] before:bg-paper md:hidden"
+          data-testid="orders-row"
+        >
+          <Segmented label={t("ordersTitle")} className="flex w-full">
+            {columns.map((column) => (
+              <Segment
+                key={column.id}
+                pressed={focus === column.id}
+                className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5! leading-none"
+                onClick={() => setFocus(column.id)}
+                data-testid="column-tab"
+                data-column={column.id}
+              >
+                <span className="max-w-full truncate text-[0.8125rem] leading-tight">{columnName(column, locale)}</span>
+                <span className="text-xs tabular-nums" data-testid="tab-count">
+                  <Roll>{String(inColumn(column.id).length)}</Roll>
+                </span>
+              </Segment>
+            ))}
+          </Segmented>
+        </div>
+      )}
 
       {/*
-        A track per column. From 1536px wide, New takes two, To pay and Paid side by side (RK, 3 Dec
-        2026, DAN-118); below that, on a tablet or a small laptop beside the sidebar, To pay sits above
-        Paid in one track, so every docket keeps room to be read. Closer gaps below a wide screen.
-        Never narrower than a docket can be read: it scrolls sideways instead.
-        The completed column hidden, its track closes to a slim strip and the
-        others widen into the room, all easing together (boardTracks).
+        A track per column, New one column like the rest (RK, 21 Dec 2026,
+        DAN-183; it was split into To pay and Paid). Closer gaps below a wide
+        screen. Never narrower than a docket can be read: it scrolls sideways
+        instead. The completed column hidden, its track closes to a slim
+        strip and the others widen into the room, all easing together
+        (boardTracks).
       */}
       <div
         ref={columnsRef}
-        className="relative md:grid md:grid-cols-(--tracks) md:overflow-x-auto md:transition-[grid-template-columns] md:duration-300 md:ease-travel md:[--board-gap:1rem] motion-reduce:transition-none xl:[--board-gap:1.5rem] 2xl:grid-cols-(--tracks-wide)"
-        style={{ "--tracks": tracks.tracks, "--tracks-wide": tracks.wide } as React.CSSProperties}
+        className="relative md:grid md:grid-cols-(--tracks) md:overflow-x-auto md:transition-[grid-template-columns] md:duration-300 md:ease-travel md:[--board-gap:1rem] motion-reduce:transition-none xl:[--board-gap:1.5rem]"
+        style={{ "--tracks": tracks.tracks } as React.CSSProperties}
         data-testid="board-columns"
-        data-hide-completed={shop.persisted.hideCompleted ? "true" : "false"}
+        data-hide-completed={hideCompleted ? "true" : "false"}
       >
         {board.columns.map((column) => {
           const list = inColumn(column.id).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
@@ -291,7 +269,6 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
               stations={progress.get(order.id)}
             />
           );
-          const split = isIncoming(column);
           const onShow = columns.includes(column);
           const completed = column.role === "completed";
           const shifting = shift.moving && completed;
@@ -299,9 +276,9 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
           return (
             <section
               key={column.id}
-              // Not on show, it is a slim strip from a tablet up, and nothing on a phone, whose tab is gone too.
-              className={`md:relative md:col-(--at) 2xl:col-(--at-wide) ${onShow ? (focus === column.id ? "" : "hidden md:block") : "hidden md:flex md:flex-col"} ${shifting ? "overflow-hidden" : ""}`}
-              style={{ "--at": place?.at, "--at-wide": place?.wide } as React.CSSProperties}
+              // Not on show, it is a slim strip: only from a tablet up, as a phone has every column.
+              className={`md:relative md:col-(--at) ${onShow ? (focus === column.id ? "" : "hidden md:block") : "hidden md:flex md:flex-col"} ${shifting ? "overflow-hidden" : ""}`}
+              style={{ "--at": place } as React.CSSProperties}
               aria-label={columnName(column, locale)}
               data-column={column.id}
               data-shown={onShow ? "true" : "false"}
@@ -314,8 +291,8 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
               >
                 {/*
                   Not on a phone: the tab above says the column and its count. A quiet rule: the colour is the
-                  tickets' (DAN-113). As high as one control, so the eye in Served's title leaves every title
-                  on the same line.
+                  tickets' (DAN-113). As high as one control, so the eye in the completed column's title leaves
+                  every title on the same line.
                 */}
                 <div className="mb-3 hidden items-center justify-between gap-2 border-b border-rule px-0.5 pb-1.5 md:flex">
                   <h2 className="type-sub leading-none">
@@ -330,29 +307,8 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
                   </span>
                 </div>
                 {/* An empty column just stays empty (RK, 20 Dec 2026, DAN-175). */}
-                {split ? (
-                  // To pay, then Paid: stacked below 1536px wide, side by side from there.
-                  <div className="grid gap-6 2xl:grid-cols-2">
-                    {(["to_pay", "paid"] as const).map((part) => {
-                      const here = list.filter((order) => isToPay(order) === (part === "to_pay"));
-                      return (
-                        <div key={part} data-column={`${column.id}-${part}`} data-split={part} aria-label={t(part === "to_pay" ? "toPay" : "paidShort")} role="group">
-                          <div className="mb-3 flex items-baseline justify-between px-0.5">
-                            <h3 className="type-label text-ink-soft" data-testid="split-title">
-                              {t(part === "to_pay" ? "toPay" : "paidShort")}
-                            </h3>
-                            <span className="text-sm font-medium tabular-nums text-ink-soft" data-testid="split-count">
-                              <Roll>{String(here.length)}</Roll>
-                            </span>
-                          </div>
-                          <div className="space-y-3">{here.map(docket)}</div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="space-y-3">{list.map(docket)}</div>
-                )}
+                {/* To pay and paid together, newest first; a ticket still to pay is drawn muted (RK, 21 Dec 2026, DAN-183). */}
+                <div className="space-y-3">{list.map(docket)}</div>
               </div>
             </section>
           );
@@ -361,9 +317,6 @@ function OrdersBoard({ lead = null }: { lead?: React.ReactNode }) {
     </div>
   );
 }
-
-/** The first column, split into To pay and Paid (DAN-118). */
-const isIncoming = (column: BoardColumn) => column.role === "incoming";
 
 /** How long the board's columns take to widen or close up as the completed column is hidden or shown: the board's duration-300. */
 const SHIFT_MS = 300;
@@ -379,23 +332,39 @@ function useCompleted() {
   return { hidden, count: completedCount(board, shop.snapshot?.orders ?? []), toggle: () => writePersisted({ hideCompleted: !hidden }) };
 }
 
-/** Hides the completed column: an eye with no words, in the column's own title beside its count (RK, 20 Dec 2026, DAN-175). */
+/**
+ * Hides the completed column: an eye with no words, in the column's own
+ * title beside its count (RK, 20 Dec 2026, DAN-175). A narrow, quiet icon
+ * with no fill until the pointer is on it (RK, 21 Dec 2026, DAN-183): it is
+ * a tidy-up, not one of the board's actions.
+ */
 function CompletedEye() {
   const { t } = useI18n();
   const completed = useCompleted();
   const label = t("hideCompleted");
   return (
-    <Button variant="neutral" size="icon" aria-label={label} title={label} onClick={completed.toggle} data-testid="toggle-completed" data-hidden="false">
-      <EyeOff className="size-5 shrink-0" aria-hidden />
-    </Button>
+    // A full tap (DAN-78) around a narrow mark: the button is a control wide, reaching back towards the count so it takes little more than a narrow icon's room, and only the narrow mark at its right shows under the pointer.
+    <button type="button" aria-label={label} title={label} className="group -ml-2 inline-grid size-control shrink-0 cursor-pointer items-center justify-items-end" onClick={completed.toggle} data-testid="toggle-completed" data-hidden="false">
+      <span className={`${GHOST_MARK} h-control w-8`} data-testid="toggle-completed-mark">
+        <EyeOff className="size-[1.125rem] shrink-0" aria-hidden />
+      </span>
+    </button>
   );
 }
 
+/** A quiet button: no fill and no edge until the pointer is on it or it is pressed. */
+const GHOST =
+  "inline-grid cursor-pointer place-items-center rounded-small text-ink-soft transition-[background-color,color] duration-150 hover:bg-tint-2 hover:text-ink active:bg-tint-4 motion-reduce:transition-none";
+/** The same, as the mark inside a button wider than it looks (the button is the `group`). */
+const GHOST_MARK =
+  "inline-grid place-items-center rounded-small text-ink-soft transition-[background-color,color] duration-150 group-hover:bg-tint-2 group-hover:text-ink group-active:bg-tint-4 motion-reduce:transition-none";
+
 /**
- * The completed column put away (RK, 20 Dec 2026, DAN-175): a strip as wide as
- * one control, the board's height, with the eye where it was in the title,
- * the count in strong ink, so what is out of sight is still plain, and the
- * column's name down its length. The whole strip brings the column back.
+ * The completed column put away (RK, 20 Dec 2026, DAN-175): a narrow strip,
+ * the board's height, with the eye where it was in the title, the count in
+ * strong ink, so what is out of sight is still plain, and the column's name
+ * down its length. As quiet as the eye that put it away (DAN-183). The whole
+ * strip brings the column back.
  */
 function CompletedStrip({ column }: { column: BoardColumn }) {
   const { t, locale } = useI18n();
@@ -406,38 +375,18 @@ function CompletedStrip({ column }: { column: BoardColumn }) {
       type="button"
       aria-label={label}
       title={label}
-      className="hidden min-h-40 w-full flex-1 cursor-pointer flex-col items-center gap-3 rounded-control border border-edge bg-control py-3 text-ink shadow-button transition-[background-color,opacity] duration-150 hover:bg-control-hover active:bg-control-press motion-reduce:transition-none md:flex md:starting:opacity-0"
+      className={`${GHOST} hidden min-h-40 w-full flex-1 content-start justify-items-center gap-3 border-l border-rule py-3 md:grid md:starting:opacity-0`}
       onClick={completed.toggle}
       data-testid="completed-strip"
     >
-      <Eye className="size-5 shrink-0" aria-hidden />
+      <Eye className="size-[1.125rem] shrink-0" aria-hidden />
       <span className="inline-grid min-w-6 place-items-center rounded-full bg-ink px-1.5 text-sm leading-6 font-medium tabular-nums text-paper" data-testid="completed-count">
         <Roll>{String(completed.count)}</Roll>
       </span>
-      <span className="type-label text-ink-soft [writing-mode:vertical-rl]" aria-hidden>
+      <span className="type-label [writing-mode:vertical-rl]" aria-hidden>
         {columnName(column, locale)}
       </span>
     </button>
-  );
-}
-
-/** A phone's way to show or hide the completed column: an icon in its one row, with the count on its corner. */
-function CompletedToggle() {
-  const { t } = useI18n();
-  const completed = useCompleted();
-  const label = t(completed.hidden ? "showCompleted" : "hideCompleted");
-  const Icon = completed.hidden ? Eye : EyeOff;
-  return (
-    <Button variant="neutral" size="icon" title={`${label} (${completed.count})`} className="relative" onClick={completed.toggle} data-testid="toggle-completed-icon" data-hidden={completed.hidden ? "true" : "false"}>
-      <Icon className="size-5 shrink-0" aria-hidden />
-      <span className="sr-only">{label}</span>
-      <span
-        className={`absolute -top-1 -right-1 inline-grid min-w-5 place-items-center rounded-full px-1 text-xs leading-5 font-medium tabular-nums shadow-knob transition-colors duration-150 ${completed.hidden ? "bg-ink text-paper" : "bg-paper-raised text-ink-soft"}`}
-        data-testid="completed-count"
-      >
-        <Roll>{String(completed.count)}</Roll>
-      </span>
-    </Button>
   );
 }
 
@@ -488,16 +437,20 @@ function Slip({
   // Moving an order back is the owner's: the cloud refuses a visitor's (DAN-105).
   const back = visitor ? null : backStep(board, order);
   const problem = Boolean(order.courier?.problem);
-  // Still news (in the first column): "Paid by card" is ink. Once the shop has it in hand, a quiet tint (the hero demo).
+  // Still news (in the first column): Paid is ink. Once the shop has it in hand, a quiet tint (the hero demo).
   const news = order.status !== "cancelled" && columnOf(board, order)?.role === "incoming";
+  // Waiting in New to be paid (RK, 21 Dec 2026, DAN-183): the ticket is muted, on grey, until it is. Its buttons stay as they are.
+  const held = waitsToPay(board, order);
+  const badge = paymentBadge(order, t);
 
   return (
     // A slip of paper: no border, a soft shadow under its torn foot, the column's colour along its top (DAN-113).
     <div className="slip-shadow relative" data-travel={order.id}>
       <article
-        className={`group/docket torn border-t-[3px] bg-paper-raised px-3.5 py-3 transition-[border-top-color] delay-500 duration-300 ${problem ? "border-t-accent" : ""} ${details ? "cursor-pointer" : ""}`}
-        style={problem ? undefined : { borderTopColor: colour }}
+        className={`group/docket torn border-t-[3px] px-3.5 py-3 transition-[border-top-color,background-color,color] delay-500 duration-300 ${held ? "bg-paper-deep text-ink-soft" : "bg-paper-raised"} ${problem ? "border-t-accent" : held ? "border-t-tint-5" : ""} ${details ? "cursor-pointer" : ""}`}
+        style={problem || held ? undefined : { borderTopColor: colour }}
         data-order-id={order.id}
+        data-to-pay={held ? "true" : "false"}
         // A tap anywhere that is not a button or a link opens the order (RK, 20 Dec 2026, DAN-172); not while text is being picked out.
         onClick={(event) => {
           if (!details || event.defaultPrevented) return;
@@ -531,12 +484,14 @@ function Slip({
           <p className="float-right ml-1 pt-1 text-right type-hint whitespace-nowrap tabular-nums text-ink-soft" data-testid="docket-placed">
             <time dateTime={order.createdAt}>{placedAt(order.createdAt, now, locale)}</time> ({ago(order.createdAt, now, locale, t("justNow"))})
           </p>
-          {order.payment ? (
+          {/* To pay or Paid, and nothing more (RK, 21 Dec 2026, DAN-183): To pay in the warning colour, wherever the ticket is. */}
+          {badge ? (
             <span
               data-testid="docket-payment"
-              className={`my-0.5 mr-2 inline-block rounded-stamp px-1.5 py-0.5 align-middle text-sm leading-tight ${order.payment.status !== "paid" ? "border border-accent font-medium text-accent-ink" : news ? "bg-ink font-semibold text-paper" : "bg-tint-2 font-medium text-ink-soft"}`}
+              data-paid={badge.paid ? "true" : "false"}
+              className={`my-0.5 mr-2 inline-block rounded-stamp px-1.5 py-0.5 align-middle text-sm leading-tight ${!badge.paid ? "bg-warn font-semibold text-on-warn" : news ? "bg-ink font-semibold text-paper" : "bg-tint-2 font-medium text-ink-soft"}`}
             >
-              {paymentLabel(order, t)?.text}
+              {badge.text}
             </span>
           ) : null}
           {/* The owner changed it after it was placed: everyone can see that it was. */}
@@ -699,7 +654,7 @@ function Slip({
                   {columnName(back, locale)}
                 </Button>
               ) : null}
-              {/* Still to pay in person: Paid, with one tap, on the card itself (DAN-91). */}
+              {/* Still to pay in person: Mark Paid, with one tap, on the card itself (DAN-91). */}
               {isToPay(order) ? (
                 <Button
                   variant="ok"

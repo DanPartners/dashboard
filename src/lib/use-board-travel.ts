@@ -128,7 +128,7 @@ export function useBoardTravel(root: RefObject<HTMLElement | null>): void {
 
       const from = visual ?? (before ? { x: before.x, y: before.y } : null);
       if (from) {
-        // Still in its column and not mid-trip, a step sideways is the column itself moving (Served put away or
+        // Still in its column and not mid-trip, a step sideways is the column itself moving (Completed put away or
         // brought back, the window resized): the columns ease that themselves, and the ticket goes with its column.
         const dx = !visual && before?.column === column ? 0 : from.x - at.x;
         const dy = from.y - at.y;
@@ -229,7 +229,7 @@ export function useBoardTravel(root: RefObject<HTMLElement | null>): void {
 
   // The board can shift with no render of its own (the fonts arriving, the
   // window resized, a ticket opening a panel, the columns easing wider as
-  // Served is put away): keep each ticket's place up to date, so the next
+  // Completed is put away): keep each ticket's place up to date, so the next
   // change starts from where it really is, not from a stale place that would
   // make everything drift.
   const watched = useRef<{ observer: ResizeObserver; columns: WeakSet<Element> } | null>(null);

@@ -42,6 +42,8 @@
   --color-bad: #d7372a;
   /* White on ok and bad clears 4.5:1 (5.0 and 4.7). */
   --color-on-status: #ffffff;
+  /* Words on the warning colour (a ticket's To pay badge, DAN-183): dark, as white does not read on amber. */
+  --color-on-warn: #1f1a17;
   --color-ok-deep: color-mix(in srgb, #2f7d4f 82%, #000000);
   --color-bad-deep: color-mix(in srgb, #d7372a 82%, #000000);
 

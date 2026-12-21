@@ -121,7 +121,7 @@ export function mergeOrders(fetched: Order[], live: Order[]): Order[] {
 
 /**
  * Where an order stands, as the board shows it (DAN-118): New split into To
- * pay and the rest, then Preparing, Ready and Served, and Cancelled, off the
+ * pay and the rest, then Preparing, Ready and Completed, and Cancelled, off the
  * board.
  */
 export const STATUS_SHARES = ["to_pay", "new", "preparing", "ready", "completed", "cancelled"] as const;

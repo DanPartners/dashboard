@@ -181,7 +181,7 @@ describe("the demo keeps the record as the cloud does", () => {
     expect(record.map((entry) => entry.kind)).toEqual(["edit", "move", "move", "move"]);
     expect(record[0].changes[0]).toMatchObject({ field: "customerName", after: "Changed Name" });
     expect(record[1].changes).toEqual([{ field: "column", before: "Preparing", after: "New" }]);
-    expect(record[3].changes).toEqual([{ field: "column", before: "Served", after: "Ready" }]);
+    expect(record[3].changes).toEqual([{ field: "column", before: "Completed", after: "Ready" }]);
     expect((await server.getOrder(order.id)).status).toBe("ready");
     await expect(server.moveOrderTo(order.id, "attic")).rejects.toMatchObject({ code: "not_found" });
     await expect(server.getOrder("nope")).rejects.toMatchObject({ code: "not_found" });
@@ -256,7 +256,7 @@ describe("cancelling an order, and money already paid online", () => {
     expect(gone.status).toBe("cancelled");
     expect(gone.refund ?? null).toBeNull();
     expect(gone.rejected ?? false).toBe(false);
-    expect((await server.getOrderEdits(done.id))[0].changes).toEqual([{ field: "status", before: "Served", after: "Cancelled" }]);
+    expect((await server.getOrderEdits(done.id))[0].changes).toEqual([{ field: "status", before: "Completed", after: "Cancelled" }]);
   });
 
   it("rejects only an order still new (DAN-131)", async () => {

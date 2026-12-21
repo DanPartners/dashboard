@@ -88,7 +88,7 @@ test("a new order plays one 叮 on the Orders page by default, once per device; 
 
   // Marked Paid on the other tab (paid first, DAN-118): the same order, still in New, so no sound.
   await ticket(second, first).getByTestId("docket-paid").click();
-  await expect(second.locator("[data-split='paid']").locator(`article[data-order-id="${first}"]`)).toBeVisible();
+  await expect(second.locator(`section[data-column='new'] article[data-to-pay="false"][data-order-id="${first}"]`)).toBeVisible();
   await orders.waitForTimeout(1500);
   expect(await ours(orders, second)).toEqual(both);
 
@@ -155,10 +155,10 @@ test("muting on this device plays nothing and survives a reload; turning it on a
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test("the mute is in the Orders page's one row, big enough to tap", async ({ page }) => {
+  test("the mute is in the Orders page's top row, big enough to tap", async ({ page }) => {
     test.setTimeout(120_000);
     await openOrders(page, "mutephone");
-    const mute = page.getByTestId("orders-row").getByTestId("sounds-mute").filter({ visible: true });
+    const mute = page.getByTestId("sounds-mute").filter({ visible: true });
     await expect(mute).toBeVisible();
     const box = (await mute.boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(44);
