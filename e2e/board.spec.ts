@@ -317,3 +317,80 @@ test("the board's layout (DAN-172, DAN-175): an empty column stays empty, Create
   await expect(menu.getByTestId("rail-view-ordering-site")).toHaveAttribute("href", address);
   expect((await box(menu.getByTestId("rail-view-ordering-site"))).y).toBeGreaterThan((await box(menu.getByTestId("rail-link").last())).y);
 });
+
+/** One move the board gave a ticket, as it asked the browser for it: where the ticket stood at that moment, and the move. */
+type Move = { id: string | null; copy: boolean; left: number; top: number; frames: Record<string, string | number>[] };
+
+test("a ticket moved to another column travels there from where it stood, and one that leaves the board fades out where it stood (RK, 21 Dec 2026, DAN-181)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // Every move a ticket (or the copy left behind by one that is gone) is given, noted as the board asks for it.
+  await page.addInitScript(() => {
+    const log: Move[] = [];
+    (window as unknown as { __moves: Move[] }).__moves = log;
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (this: Element, keyframes: Keyframe[] | PropertyIndexedKeyframes | null, options?: number | KeyframeAnimationOptions) {
+      const el = this as HTMLElement;
+      const board = el.closest<HTMLElement>('[data-testid="board-columns"]');
+      const copy = el.parentElement === board && el.getAttribute("aria-hidden") === "true";
+      if (board && (el.dataset.travel || copy) && Array.isArray(keyframes)) {
+        const rect = el.getBoundingClientRect();
+        log.push({ id: el.dataset.travel ?? null, copy, left: rect.left, top: rect.top, frames: JSON.parse(JSON.stringify(keyframes)) });
+      }
+      return animate.call(this, keyframes, options);
+    };
+  });
+  const shop = await makeCloudShop(page.request, "board-travel");
+  const order = await counterOrder(page.request, shop);
+  await moveTo(page.request, shop, order.id, "preparing");
+  // Another above it in each column it passes through would not change the trip: one ticket, alone in its column.
+  await openAsOwner(page, shop);
+
+  const ticket = page.locator(`[data-travel="${order.id}"]`);
+  const column = (id: string) => page.locator(`section[data-column='${id}']`);
+  const moves = () => page.evaluate(() => (window as unknown as { __moves: Move[] }).__moves);
+  const forget = () => page.evaluate(() => void ((window as unknown as { __moves: Move[] }).__moves.length = 0));
+  /** Where it stands once the board is still. */
+  const settled = async () => {
+    let last = { x: -1, y: -1 };
+    await expect(async () => {
+      const box = (await ticket.boundingBox())!;
+      const same = Math.abs(box.x - last.x) < 0.5 && Math.abs(box.y - last.y) < 0.5;
+      last = box;
+      expect(same).toBe(true);
+    }).toPass({ intervals: [300] });
+    return last;
+  };
+
+  await expect(column("preparing").locator(`[data-travel="${order.id}"]`)).toBeVisible();
+  const inPreparing = await settled();
+  await forget();
+
+  // On to Ready: one trip, begun where the ticket stood in Preparing and ended in its place in Ready.
+  await moveTo(page.request, shop, order.id, "ready");
+  await expect(column("ready").locator(`[data-travel="${order.id}"]`)).toBeVisible();
+  const trip = (await moves()).filter((move) => move.id === order.id && move.frames.some((frame) => "translate" in frame));
+  expect(trip).toHaveLength(1);
+  const [dx, dy] = String(trip[0].frames[0].translate).split(" ").map((part) => parseFloat(part));
+  expect(String(trip[0].frames.at(-1)!.translate)).toBe("0 0");
+  // (The move is asked for with the ticket already laid out in Ready, so that place plus the first step is where it starts.)
+  expect(Math.abs(trip[0].left + dx - inPreparing.x)).toBeLessThanOrEqual(2);
+  expect(Math.abs(trip[0].top + dy - inPreparing.y)).toBeLessThanOrEqual(2);
+  // A column away, not a pixel or two: it is lifted on the way.
+  expect(Math.abs(dx)).toBeGreaterThan(200);
+  expect((await moves()).some((move) => move.id === order.id && move.frames.some((frame) => "scale" in frame))).toBe(true);
+  const inReady = await settled();
+  expect(inReady.x).toBeGreaterThan(inPreparing.x + 200);
+
+  // Served put away: a ticket marked served leaves the board, and its copy fades out where it stood, not somewhere else.
+  await page.getByTestId("toggle-completed").filter({ visible: true }).click();
+  await expect(page.getByTestId("completed-strip")).toBeVisible();
+  const before = await settled();
+  await forget();
+  await moveTo(page.request, shop, order.id, "completed");
+  // (Its ticket is still on the page, in Served, out of sight.)
+  await expect(ticket).toBeHidden();
+  const left = (await moves()).filter((move) => move.copy);
+  expect(left).toHaveLength(1);
+  expect(Math.abs(left[0].left - before.x)).toBeLessThanOrEqual(2);
+  expect(Math.abs(left[0].top - before.y)).toBeLessThanOrEqual(2);
+});

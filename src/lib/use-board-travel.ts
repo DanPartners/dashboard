@@ -21,7 +21,8 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
  * Works on what is drawn, not on the orders: every element marked
  * `data-travel="<id>"` inside `root` is followed from one render to the next
  * (its place before, its place now), so the board's own code stays a plain
- * list. `root` must be positioned (the tickets' offset parent). Sections marked `data-column` say which tickets are newly on show.
+ * list. `root` must be positioned; the boxes between it and a ticket may be too
+ * (`placeOn`). Sections marked `data-column` say which tickets are newly on show.
  * With reduced motion nothing travels: every change is simply there.
  */
 const TRAVEL = "cubic-bezier(0.45, 0, 0.1, 1)";
@@ -50,6 +51,23 @@ export function travelMs(distance: number): number {
   return Math.round(750 + far * 150);
 }
 
+/**
+ * Where a ticket is laid out on the board, whatever is moving it at this
+ * moment: offsets ignore every running animation. Added up through every
+ * positioned box between the two, so it does not matter which of them is the
+ * ticket's offset parent. A column is one since DAN-175, and a place measured
+ * inside its column says nothing of a move to the next column (DAN-181).
+ */
+export function placeOn(board: HTMLElement, el: HTMLElement): { x: number; y: number } {
+  let x = el.offsetLeft;
+  let y = el.offsetTop;
+  for (let box = el.offsetParent as HTMLElement | null; box && box !== board && board.contains(box); box = box.offsetParent as HTMLElement | null) {
+    x += box.offsetLeft + box.clientLeft;
+    y += box.offsetTop + box.clientTop;
+  }
+  return { x, y };
+}
+
 /** A copy of a ticket to fade out where it stood: no ids, no test hooks, not for assistive tech. */
 function ghostOf(clone: HTMLElement): HTMLElement {
   for (const node of [clone, ...Array.from(clone.querySelectorAll<HTMLElement>("*"))]) {
@@ -76,9 +94,7 @@ export function useBoardTravel(root: RefObject<HTMLElement | null>): void {
     if (!board) return;
     const still = reduced();
     const origin = board.getBoundingClientRect();
-    // Where the ticket is laid out, whatever is moving it at this moment: the
-    // board is its offset parent, so these ignore every running animation.
-    const laidOut = (el: HTMLElement) => ({ x: el.offsetLeft, y: el.offsetTop });
+    const laidOut = (el: HTMLElement) => placeOn(board, el);
     // Where it is drawn right now, in the same terms: by its centre, so a lift (a slight scale) does not shift it.
     const drawn = (el: HTMLElement) => {
       const rect = el.getBoundingClientRect();
@@ -112,7 +128,9 @@ export function useBoardTravel(root: RefObject<HTMLElement | null>): void {
 
       const from = visual ?? (before ? { x: before.x, y: before.y } : null);
       if (from) {
-        const dx = from.x - at.x;
+        // Still in its column and not mid-trip, a step sideways is the column itself moving (Served put away or
+        // brought back, the window resized): the columns ease that themselves, and the ticket goes with its column.
+        const dx = !visual && before?.column === column ? 0 : from.x - at.x;
         const dy = from.y - at.y;
         if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
         // Crossing to another column, it passes over the tickets on its way.
@@ -210,9 +228,11 @@ export function useBoardTravel(root: RefObject<HTMLElement | null>): void {
   });
 
   // The board can shift with no render of its own (the fonts arriving, the
-  // window resized, a ticket opening a panel): keep each ticket's place up to
-  // date, so the next change starts from where it really is, not from a stale
-  // place that would make everything drift.
+  // window resized, a ticket opening a panel, the columns easing wider as
+  // Served is put away): keep each ticket's place up to date, so the next
+  // change starts from where it really is, not from a stale place that would
+  // make everything drift.
+  const watched = useRef<{ observer: ResizeObserver; columns: WeakSet<Element> } | null>(null);
   useEffect(() => {
     const board = root.current;
     if (!board || typeof ResizeObserver === "undefined") return;
@@ -220,15 +240,29 @@ export function useBoardTravel(root: RefObject<HTMLElement | null>): void {
       for (const el of board.querySelectorAll<HTMLElement>("[data-travel]")) {
         const before = el.dataset.travel ? seen.current.get(el.dataset.travel) : undefined;
         if (!before || el.offsetParent === null) continue;
-        before.x = el.offsetLeft;
-        before.y = el.offsetTop;
+        Object.assign(before, placeOn(board, el));
         before.width = el.offsetWidth;
         before.height = el.offsetHeight;
       }
     };
     const observer = new ResizeObserver(refresh);
     observer.observe(board);
+    watched.current = { observer, columns: new WeakSet() };
     void document.fonts?.ready.then(refresh);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      watched.current = null;
+    };
   }, [root]);
+  // A column changing width moves its tickets, and the ones in the columns after it: watch every column the board has now.
+  useEffect(() => {
+    const board = root.current;
+    const watching = watched.current;
+    if (!board || !watching) return;
+    for (const section of board.querySelectorAll<HTMLElement>("[data-column]")) {
+      if (watching.columns.has(section)) continue;
+      watching.columns.add(section);
+      watching.observer.observe(section);
+    }
+  });
 }
