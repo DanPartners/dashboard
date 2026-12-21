@@ -110,45 +110,63 @@ test("the day's sales count the orders taken", async ({ page, request }) => {
   // The two orders above, one egg fried rice each.
   await expect(page.locator("dt", { hasText: "Takings" }).locator("xpath=following-sibling::dd")).toHaveText("£7.80");
 
-  // The page takes the whole of the content's width (RK, 20 Dec 2026, DAN-174: it stopped at 48rem before).
+  // The page takes the whole of the content's width (RK, 20 Dec 2026, DAN-174: it stopped at 48rem before),
+  // as a main column and a rail (RK, 21 Dec 2026, DAN-185): the figures, the chart, the rings and the order
+  // split are the main column; the rail starts at Best sellers, with the two Dan Pro cards under it.
   type Box = { x: number; y: number; width: number; height: number };
   const box = async (testId: string, nth = 0): Promise<Box> => (await page.getByTestId(testId).filter({ visible: true }).nth(nth).boundingBox())!;
   const rightOf = (b: Box) => b.x + b.width;
-  const main = (await page.getByRole("main").boundingBox())!;
-  // The page's own edge: the frame pads the content by 2rem from a tablet up.
-  const edge = main.x + main.width - 32;
-  for (const whole of ["sales-figures", "sales-chart"]) expect(edge - rightOf(await box(whole))).toBeLessThanOrEqual(2);
-  // Side by side: the two rings, the order split beside Best sellers, and the two Dan Pro cards.
-  const pairs: [Box, Box][] = [
-    [await box("sales-status"), await box("sales-payment")],
-    [await box("sales-split"), await box("sales-top")],
-    [await box("pro-feature", 0), await box("pro-feature", 1)],
-  ];
-  for (const [left, right] of pairs) {
-    expect(Math.abs(left.y - right.y)).toBeLessThanOrEqual(1);
-    expect(right.x).toBeGreaterThanOrEqual(rightOf(left));
-    expect(edge - rightOf(right)).toBeLessThanOrEqual(2);
+  const bottomOf = (b: Box) => b.y + b.height;
+  const content = (await page.getByRole("main").boundingBox())!;
+  // The page's own edges: the frame pads the content by 2rem from a tablet up.
+  const edge = content.x + content.width - 32;
+  const main = await box("sales-main");
+  const rail = await box("sales-rail");
+  expect(Math.abs(main.x - (content.x + 32))).toBeLessThanOrEqual(2);
+  expect(rail.x).toBeGreaterThanOrEqual(rightOf(main));
+  expect(Math.abs(rail.y - main.y)).toBeLessThanOrEqual(1);
+  expect(edge - rightOf(rail)).toBeLessThanOrEqual(2);
+  expect(main.width).toBeGreaterThan(rail.width);
+  // The main column, top to bottom, each part as wide as the column.
+  const inMain = ["sales-figures", "sales-chart", "sales-status", "sales-payment", "sales-split"];
+  for (const id of inMain) await expect(page.getByTestId("sales-main").getByTestId(id)).toBeVisible();
+  for (const whole of ["sales-figures", "sales-chart", "sales-split"]) expect(rightOf(main) - rightOf(await box(whole))).toBeLessThanOrEqual(2);
+  for (let at = 1; at < inMain.length; at += 1) expect((await box(inMain[at])).y).toBeGreaterThanOrEqual(bottomOf(await box(inMain[at - 1])));
+  // The rail: Best sellers at its top, then the two Dan Pro cards, one under the other.
+  const railOf = page.getByTestId("sales-rail");
+  await expect(railOf.getByTestId("sales-top")).toBeVisible();
+  await expect(railOf.getByTestId("pro-feature")).toHaveCount(2);
+  await expect(page.getByTestId("sales-main").getByTestId("sales-top")).toHaveCount(0);
+  const best = await box("sales-top");
+  expect(Math.abs(best.y - rail.y)).toBeLessThanOrEqual(1);
+  expect((await box("pro-feature", 0)).y).toBeGreaterThanOrEqual(bottomOf(best));
+  expect((await box("pro-feature", 1)).y).toBeGreaterThanOrEqual(bottomOf(await box("pro-feature", 0)));
+  for (const card of [best, await box("pro-feature", 0), await box("pro-feature", 1)]) {
+    expect(card.x).toBeGreaterThanOrEqual(rail.x - 1);
+    expect(rightOf(card)).toBeLessThanOrEqual(rightOf(rail) + 1);
   }
   // On a small laptop with a busy day's figures (a big order at the counter, counted live), the page has
-  // less than 56rem beside the side menu: the pairs go to one column, and nothing runs off the right edge
-  // (a ring's key did before).
+  // less than 56rem beside the side menu: the rail goes under the main column, and nothing runs off the
+  // right edge (a ring's key did before).
   await counterOrder(request, shop, { lines: [{ number: 81, qty: 40 }] });
   await expect(page.locator("dt", { hasText: "Takings" }).locator("xpath=following-sibling::dd")).toHaveText("£163.80");
   await page.setViewportSize({ width: 1024, height: 900 });
   await expect(page.getByTestId("side-menu")).toBeVisible();
-  await expect.poll(async () => (await box("sales-payment")).y).toBeGreaterThan((await box("sales-status")).y);
+  await expect.poll(async () => (await box("sales-rail")).y).toBeGreaterThanOrEqual(bottomOf(await box("sales-main")));
+  expect(Math.abs((await box("sales-rail")).x - (await box("sales-main")).x)).toBeLessThanOrEqual(1);
+  expect((await box("sales-payment")).y).toBeGreaterThan((await box("sales-status")).y);
   expect(rightOf(await box("sales-payment-legend"))).toBeLessThanOrEqual(1024 - 32);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1024);
-  // On a phone, one column, and nothing wider than the screen.
+  // On a phone, one column in the same order, and nothing wider than the screen.
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByTestId("phone-menu-button")).toBeVisible();
-  for (const [first, second] of [
-    [await box("sales-status"), await box("sales-payment")],
-    [await box("sales-split"), await box("sales-top")],
-    [await box("pro-feature", 0), await box("pro-feature", 1)],
-  ]) {
-    expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
+  const down = ["sales-figures", "sales-chart", "sales-status", "sales-payment", "sales-split", "sales-top"];
+  for (let at = 1; at < down.length; at += 1) {
+    const [first, second] = [await box(down[at - 1]), await box(down[at])];
+    expect(second.y).toBeGreaterThanOrEqual(bottomOf(first));
     expect(Math.abs(second.x - first.x)).toBeLessThanOrEqual(1);
   }
+  expect((await box("pro-feature", 0)).y).toBeGreaterThanOrEqual(bottomOf(await box("sales-top")));
+  expect((await box("pro-feature", 1)).y).toBeGreaterThanOrEqual(bottomOf(await box("pro-feature", 0)));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

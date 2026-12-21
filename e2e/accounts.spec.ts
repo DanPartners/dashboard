@@ -302,6 +302,9 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await stranger.goto("/shop/orders");
   await expect(stranger.getByRole("heading", { name: "Orders" })).toBeVisible({ timeout: 20_000 });
   await openSettings(stranger, "account");
+  // The fields stay shut until they are asked for (DAN-185).
+  const passwordCard = stranger.getByTestId("account-password").filter({ visible: true });
+  await passwordCard.getByTestId("account-password-open").click();
   const change = stranger.getByTestId("account-password-form").filter({ visible: true });
   await change.getByLabel("Current password").fill("not my password at all");
   await change.getByLabel("New password", { exact: true }).fill("five quite new words");
@@ -314,8 +317,13 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await expect(change.getByTestId("account-password-error")).toContainText("do not match");
   await change.getByLabel("Type it again").fill("five quite new words");
   await change.getByRole("button", { name: "Change password" }).click();
-  await expect(change.getByTestId("account-password-changed")).toContainText("Password changed");
+  // Changed: the fields shut, the card says so, and they open empty.
+  await expect(passwordCard.getByTestId("account-password-changed")).toContainText("Password changed");
+  await expect(change).toHaveCount(0);
+  await passwordCard.getByTestId("account-password-open").click();
   await expect(change.getByLabel("Current password")).toHaveValue("");
+  await expect(passwordCard.getByTestId("account-password-changed")).toHaveCount(0);
+  await change.getByRole("button", { name: "Cancel" }).click();
   const ended = await request.post(`${cloud}/graphql`, {
     headers: { origin: "http://localhost:3000", authorization: `Bearer ${elsewhere}` },
     data: { query: "{ me { name } }" },

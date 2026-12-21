@@ -1,14 +1,14 @@
 "use client";
 
 import { ArrowUpRight, LogOut } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { accountEmail, accountWho, changePassword, MIN_PASSWORD, passwordChangeProblem } from "@/lib/account";
 import { isDanError } from "@/lib/errors";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { orderingSiteLabel, orderingSiteLink } from "@/lib/tables";
 import { SubscriptionView } from "./payments-view";
-import { Button, Notice, TextField } from "./ui";
+import { Button, buttonClass, Notice, TextField } from "./ui";
 import { useVisitor } from "./visitor-view";
 
 /**
@@ -18,19 +18,28 @@ import { useVisitor } from "./visitor-view";
  * out. A demo's visitor finds who they are, the shop and Leave the demo, and
  * nothing else. A Dan support session sees the plan, but cannot change the
  * owner's password.
+ *
+ * Each is a card of its own (RK, 21 Dec 2026, DAN-185: the page was one long
+ * run of words and fields, and unclear): a title, a line on what it is, and
+ * the one thing to press. The password's fields stay shut until they are
+ * asked for.
  */
+const CARD = "rounded-panel border border-rule bg-paper-raised p-4 sm:p-5";
+/** A card that is a title and a line with one button beside them: the button drops under on a phone. */
+const CARD_HEAD = "flex flex-wrap items-center justify-between gap-x-4 gap-y-3";
+
 export function AccountView() {
   const visitor = useVisitor();
   if (visitor) {
     return (
-      <div className="max-w-read space-y-section">
+      <div className="flex max-w-read flex-col gap-4">
         <AccountInfoSection />
         <SignOutSection visitor />
       </div>
     );
   }
   return (
-    <div className="max-w-read space-y-section" data-testid="account">
+    <div className="flex max-w-read flex-col gap-4" data-testid="account">
       <AccountInfoSection />
       <PasswordSection />
       <DanPlanSection />
@@ -84,16 +93,18 @@ function AccountInfoSection() {
 
   if (!session || !who) return null;
   const site = orderingSiteLink(session);
-  const row = "flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3";
+  // The name of each fact down the left, in soft ink, and the fact beside it; one under the other on a phone.
+  const row = "grid gap-x-4 gap-y-0.5 py-3 last:pb-0 sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-baseline";
+  const name = "type-hint text-ink-soft";
   // A shop with no owner (a demo opened by Dan support) has no email to show.
   const showsEmail = asksEmail && !(email.state === "ready" && !email.email);
   return (
-    <section aria-labelledby="account-info-title" data-testid="account-info">
+    <section aria-labelledby="account-info-title" className={CARD} data-testid="account-info">
       <SectionTitle id="account-info-title" title={t("accountInfo")} gloss={t("accountInfoZh")} />
-      <dl className="mt-3 max-w-form divide-y divide-rule border-y border-rule">
+      <dl className="mt-1 divide-y divide-rule">
         {showsEmail ? (
           <div className={row}>
-            <dt className="type-sub">{t(who.kind === "support" ? "accountOwnerEmail" : "accountEmail")}</dt>
+            <dt className={name}>{t(who.kind === "support" ? "accountOwnerEmail" : "accountEmail")}</dt>
             {email.state === "ready" ? (
               <dd className="min-w-0 break-words" data-testid="account-email">
                 {email.email}
@@ -106,7 +117,7 @@ function AccountInfoSection() {
           </div>
         ) : null}
         <div className={row}>
-          <dt className="type-sub">{t("signedInAs")}</dt>
+          <dt className={name}>{t("signedInAs")}</dt>
           <dd className="flex min-w-0 flex-wrap items-baseline gap-x-2" data-testid="account-who">
             {who.kind === "visitor" ? (
               <span>{t("roleVisitor")}</span>
@@ -119,7 +130,7 @@ function AccountInfoSection() {
           </dd>
         </div>
         <div className={row}>
-          <dt className="type-sub">{t("accountShop")}</dt>
+          <dt className={name}>{t("accountShop")}</dt>
           <dd className="flex min-w-0 flex-wrap items-baseline gap-x-2" data-testid="account-shop">
             <span className="break-words">{session.shop.name}</span>
             {session.shop.nameZh ? <span className="font-zh text-accent-ink">{session.shop.nameZh}</span> : null}
@@ -127,9 +138,9 @@ function AccountInfoSection() {
         </div>
         {site ? (
           <div className={row}>
-            <dt className="type-sub">{t("accountSite")}</dt>
+            <dt className={name}>{t("accountSite")}</dt>
             <dd className="min-w-0">
-              <a href={site} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 break-all text-accent-ink underline" data-testid="account-site">
+              <a href={site} target="_blank" rel="noopener noreferrer" className="-my-2.5 inline-flex min-h-11 items-center gap-1 break-all text-accent-ink underline" data-testid="account-site">
                 {orderingSiteLabel(site)}
                 <ArrowUpRight className="size-4 shrink-0" aria-hidden />
               </a>
@@ -153,6 +164,24 @@ function PasswordSection() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  // The three fields stay shut until they are asked for (DAN-185).
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  // Shut again: back to the button that opened them, so a keyboard is not left nowhere.
+  useEffect(() => {
+    if (wasOpen.current && !open) opener.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
+
+  function shut() {
+    // The page can stay in memory after it is left: the passwords do not stay with it.
+    setCurrent("");
+    setNext("");
+    setAgain("");
+    setError(null);
+    setOpen(false);
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -164,10 +193,7 @@ function PasswordSection() {
     setError(null);
     try {
       await changePassword(cloudUrl, cloudToken, current, next);
-      // The page can stay in memory after it is left: the passwords do not stay with it.
-      setCurrent("");
-      setNext("");
-      setAgain("");
+      shut();
       setDone(true);
     } catch (caught) {
       const code = isDanError(caught) ? caught.code : undefined;
@@ -178,16 +204,40 @@ function PasswordSection() {
   }
 
   return (
-    <section aria-labelledby="account-password-title" data-testid="account-password">
-      <SectionTitle id="account-password-title" title={t("accountPassword")} gloss={t("accountPasswordZh")} />
+    <section aria-labelledby="account-password-title" className={CARD} data-testid="account-password">
+      <div className={CARD_HEAD}>
+        <div className="min-w-0 flex-1 basis-64">
+          <SectionTitle id="account-password-title" title={t("accountPassword")} gloss={t("accountPasswordZh")} />
+          {session?.support ? null : <p className="mt-1 type-hint text-ink-soft">{t("accountPasswordLede")}</p>}
+        </div>
+        {session?.support || open ? null : (
+          <button
+            type="button"
+            ref={opener}
+            className={buttonClass("neutral")}
+            onClick={() => {
+              setDone(false);
+              setOpen(true);
+            }}
+            data-testid="account-password-open"
+          >
+            {t("accountChangePassword")}
+          </button>
+        )}
+      </div>
       {session?.support ? (
         // Dan support acts as the owner, except for the owner's own sign-in (DAN-62).
         <p className="mt-3 max-w-form notice" role="note" data-testid="account-password-owner-only">
           {t("accountPasswordOwnerOnly")}
         </p>
-      ) : (
-        <form className="mt-3 max-w-form space-y-stack" onSubmit={submit} data-testid="account-password-form">
-          <p className="text-ink-soft">{t("accountPasswordLede")}</p>
+      ) : null}
+      {done && !open ? (
+        <Notice tone="ok" className="mt-3 type-hint" data-testid="account-password-changed">
+          {t("accountPasswordChanged")}
+        </Notice>
+      ) : null}
+      {open && !session?.support ? (
+        <form className="mt-4 max-w-form space-y-stack border-t border-rule pt-4" onSubmit={submit} data-testid="account-password-form">
           <TextField
             label={t("accountCurrentPassword")}
             id="account-current-password"
@@ -196,6 +246,7 @@ function PasswordSection() {
             autoComplete="current-password"
             value={current}
             onChange={(event) => setCurrent(event.target.value)}
+            autoFocus
             required
           />
           <TextField
@@ -225,19 +276,17 @@ function PasswordSection() {
               {error}
             </Notice>
           ) : null}
-          {done ? (
-            <Notice tone="ok" className="type-hint" data-testid="account-password-changed">
-              {t("accountPasswordChanged")}
-            </Notice>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" variant="accent" disabled={busy} data-testid="account-password-submit">
               {busy ? t("accountChangingPassword") : t("accountChangePassword")}
             </Button>
-            <span className="type-hint text-ink-soft">{t("accountPasswordForgot")}</span>
+            <Button type="button" variant="neutral" disabled={busy} onClick={shut}>
+              {t("cancel")}
+            </Button>
           </div>
+          <p className="type-hint text-ink-soft">{t("accountPasswordForgot")}</p>
         </form>
-      )}
+      ) : null}
     </section>
   );
 }
@@ -245,25 +294,25 @@ function PasswordSection() {
 function DanPlanSection() {
   const { t } = useI18n();
   return (
-    <section aria-labelledby="account-plan-title" className="space-y-3" data-testid="account-plan">
+    <section aria-labelledby="account-plan-title" className={CARD} data-testid="account-plan">
       <SectionTitle id="account-plan-title" title={t("accountPlan")} gloss={t("accountPlanZh")} />
-      <SubscriptionView />
+      <div className="mt-3">
+        <SubscriptionView />
+      </div>
     </section>
   );
 }
 
-/**
- * Signing out, or a demo's visitor leaving the demo: the same thing (DAN-111).
- * A visitor's comes straight after the account's facts, whose last line
- * already divides the two, so it draws no line of its own (DAN-176).
- */
+/** Signing out, or a demo's visitor leaving the demo: the same thing (DAN-111). A card of one line and its button. */
 function SignOutSection({ visitor }: { visitor: boolean }) {
   const { t } = useI18n();
   const shop = useShop();
   return (
-    <section aria-labelledby="account-sign-out-title" className={visitor ? "space-y-3" : "space-y-3 border-t border-rule pt-6"} data-testid="account-sign-out">
-      <SectionTitle id="account-sign-out-title" title={visitor ? t("leaveDemo") : t("accountSignOut")} gloss={t(visitor ? "accountLeaveDemoZh" : "accountSignOutZh")} />
-      <p className="text-ink-soft">{t(visitor ? "accountLeaveDemoHint" : "accountSignOutHint")}</p>
+    <section aria-labelledby="account-sign-out-title" className={`${CARD} ${CARD_HEAD}`} data-testid="account-sign-out">
+      <div className="min-w-0 flex-1 basis-64">
+        <SectionTitle id="account-sign-out-title" title={visitor ? t("leaveDemo") : t("accountSignOut")} gloss={t(visitor ? "accountLeaveDemoZh" : "accountSignOutZh")} />
+        <p className="mt-1 type-hint text-ink-soft">{t(visitor ? "accountLeaveDemoHint" : "accountSignOutHint")}</p>
+      </div>
       <Button variant="neutral" onClick={() => shop.logout()} data-testid="sign-out">
         <LogOut className="size-4" aria-hidden />
         {visitor ? t("leaveDemo") : t("signOut")}

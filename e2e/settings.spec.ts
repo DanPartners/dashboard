@@ -136,7 +136,7 @@ test("the owner finds every setting under Settings, a page per section", async (
   await openSettings(page, "account");
   const account = page.getByTestId("account").filter({ visible: true });
   // The four sections' own titles: Dan Plan's deal and terms headings arrive later from the cloud.
-  await expect(account.locator(":scope > section > h2")).toHaveText([/^Your account你的帳戶/, /^Password密碼/, /^Dan PlanDan 計劃/, /^Sign out登出/]);
+  await expect(account.locator("h2")).toHaveText([/^Your account你的帳戶/, /^Password密碼/, /^Dan PlanDan 計劃/, /^Sign out登出/]);
   // Your account, first (RK, 20 Dec 2026, DAN-176): the email from the cloud, who is signed in, the shop and its ordering address.
   const info = account.getByTestId("account-info");
   await expect(info.getByTestId("account-email")).toHaveText(shop.email.toLowerCase());
@@ -146,9 +146,42 @@ test("the owner finds every setting under Settings, a page per section", async (
   await expect(info.getByTestId("account-site")).toHaveText(`${customerSite.replace(/^https?:\/\//, "")}/${shop.address}`);
   await expect(info.getByTestId("account-site")).toHaveAttribute("href", `${customerSite}/${shop.address}`);
   await expect(account.getByTestId("deal")).toBeVisible();
-  await expect(account.getByTestId("account-password-form")).toBeVisible();
   await expect(account.getByTestId("nothing-else")).toHaveText("Dan charges nothing else today.");
   await expect(account.getByTestId("sign-out")).toHaveText("Sign out");
+  // The page is four cards, one under another and apart (RK, 21 Dec 2026, DAN-185: it was one long run of words).
+  const cards = account.locator(":scope > section");
+  await expect(cards).toHaveCount(4);
+  const edges = await cards.evaluateAll((sections) =>
+    sections.map((section) => ({ top: section.getBoundingClientRect().top, bottom: section.getBoundingClientRect().bottom, line: getComputedStyle(section).borderTopWidth })),
+  );
+  for (const [at, card] of edges.entries()) {
+    expect(card.line).toBe("1px");
+    if (at > 0) expect(card.top - edges[at - 1].bottom).toBeGreaterThanOrEqual(12);
+  }
+  // The password's three fields stay shut until they are asked for, and Cancel shuts them again.
+  const password = account.getByTestId("account-password");
+  await expect(password.getByTestId("account-password-form")).toHaveCount(0);
+  await expect(password.locator("input")).toHaveCount(0);
+  await password.getByTestId("account-password-open").click();
+  await expect(password.getByTestId("account-password-open")).toHaveCount(0);
+  await expect(password.getByTestId("account-password-form").locator("input")).toHaveCount(3);
+  await expect(password.getByLabel("Current password")).toBeFocused();
+  await password.getByLabel("Current password").fill("typed, then left");
+  await password.getByRole("button", { name: "Cancel" }).click();
+  await expect(password.getByTestId("account-password-form")).toHaveCount(0);
+  await password.getByTestId("account-password-open").click();
+  await expect(password.getByLabel("Current password")).toHaveValue("");
+  await password.getByRole("button", { name: "Cancel" }).click();
+  // Dan Plan says the plan first, then the deal on card payments and Dan's terms.
+  const plan = account.getByTestId("account-plan");
+  const topOf = async (id: string) => (await plan.getByTestId(id).boundingBox())!.y;
+  await expect(plan.getByTestId("plan-name")).toHaveText("Dan Basic");
+  await expect(plan.getByTestId("dan-terms")).toBeVisible();
+  expect(await topOf("plan-name")).toBeLessThan(await topOf("deal"));
+  expect(await topOf("deal")).toBeLessThan(await topOf("dan-terms"));
+  expect(await topOf("dan-terms")).toBeLessThan(await topOf("nothing-else"));
+  // Inside the card its parts have smaller headings than the card's own.
+  await expect(plan.locator("h3")).toHaveText(["Dan's deal with your shop", "Dan's terms for shops"]);
   await expect(nav.getByTestId("sign-out")).toHaveCount(0);
   // The old address forwards here.
   await page.goto("/shop/settings/subscription");

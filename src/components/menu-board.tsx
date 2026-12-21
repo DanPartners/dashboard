@@ -22,6 +22,7 @@ import { MenuImportDialog } from "./menu-import-dialog";
 import { MenuLanguagesDialog } from "./menu-languages-dialog";
 import { getMenuLanguages, LANGUAGE_NAME, languagesMissing, newNames, type MenuLanguage, type NameFilter } from "@/lib/menu-languages";
 import { featureState } from "@/lib/plans";
+import { ALL_CATEGORIES, activeTab, menuSections } from "@/lib/menu-tabs";
 import { leftOf, readRemaining } from "@/lib/stock";
 import { LockIcon, usePlan } from "./pro-feature";
 import { PromoCodesSection } from "./promo-codes-section";
@@ -38,7 +39,8 @@ export function MenuBoard() {
   // What an item carries, named from the shop's groups of constraints (DAN-69): allergens first.
   const groups = shop.snapshot?.constraints ?? [];
   const carriedNames = (item: MenuItem) => labels(carried(item), groups, locale);
-  const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
+  // The tab that is open (RK, 21 Dec 2026, DAN-185): All to begin with, which lists the whole menu.
+  const [chosen, setChosen] = useState(ALL_CATEGORIES);
   const [editing, setEditing] = useState<MenuItem | null>(null);
   const [adding, setAdding] = useState(false);
   const [arranging, setArranging] = useState(false);
@@ -73,12 +75,13 @@ export function MenuBoard() {
   const timedOffered = timedMenusBuilt(plan) && !usesCatalogue(kindOf(shop.snapshot?.ordering.shopType, shop.snapshot?.ordering.settings ?? { table: false }));
   // In use: what is not served now is marked, for the owner and a demo's visitor alike.
   const serving = timed.menus?.on ? timed.menus : null;
-  // The chosen category, or the first one if it has gone.
-  const active = categories.some((category) => category.id === categoryId) ? categoryId : categories[0]?.id;
+  // The chosen category's tab, or All once that category has gone.
+  const tab = activeTab(categories, chosen);
+  const all = tab === ALL_CATEGORIES;
   const drafts = countDrafts(items);
-  const visible = useMemo(
-    () => (shop.snapshot?.items ?? []).filter((item) => item.categoryId === active).sort((a, b) => a.number - b.number),
-    [active, shop.snapshot?.items],
+  const sections = useMemo(
+    () => menuSections(shop.snapshot?.categories ?? [], shop.snapshot?.items ?? [], tab),
+    [tab, shop.snapshot?.categories, shop.snapshot?.items],
   );
 
   // The page takes the whole width (RK, 20 Dec 2026, DAN-177): the items are the main column, and the
@@ -183,10 +186,15 @@ export function MenuBoard() {
         </div>
       ) : (
         <>
-          {/* On a phone the strip scrolls, fading at the edge; wider, every category is in sight (DAN-113). */}
-          <div className="mb-5 flex gap-2 pb-1 max-md:scroll-fade md:flex-wrap" data-testid="menu-categories">
+          {/* The categories are tabs over the items (RK, 21 Dec 2026, DAN-185): All first, then one for each.
+              The strip's rule is the top of the list, and the open tab's line sits on it. On a phone the
+              strip scrolls, fading at the edge; wider, every category is in sight (DAN-113). */}
+          <div className="flex gap-x-1 shadow-[inset_0_-1px_0_var(--color-rule)] max-md:scroll-fade md:flex-wrap" data-testid="menu-categories">
+            <button type="button" aria-pressed={all} className={MENU_TAB} onClick={() => setChosen(ALL_CATEGORIES)} data-testid="menu-tab-all">
+              {t("menuTabAll")}
+            </button>
             {categories.map((category) => (
-              <Toggle key={category.id} pressed={category.id === active} className="shrink-0" onClick={() => setCategoryId(category.id)}>
+              <button type="button" key={category.id} aria-pressed={category.id === tab} className={MENU_TAB} onClick={() => setChosen(category.id)}>
                 <span>{primaryName(category.nameEn, category.nameZh, locale)}</span>
                 <span className="ml-2 font-zh text-sm">{secondaryName(category.nameEn, category.nameZh, locale)}</span>
                 {serving?.notServed.includes(category.id) ? (
@@ -195,17 +203,35 @@ export function MenuBoard() {
                     <span className="sr-only">{t("timedNotNow")}</span>
                   </>
                 ) : null}
-              </Toggle>
+              </button>
             ))}
           </div>
-          {serving && active ? <CategoryServed categoryId={active} serving={serving} /> : null}
-          {visible.length === 0 ? (
-            <p className="border-y border-rule py-8 text-center text-ink-soft" data-testid="category-empty">
+          {serving && !all ? <CategoryServed categoryId={tab} serving={serving} /> : null}
+          {all && sections.length === 0 ? (
+            <p className="border-b border-rule py-8 text-center text-ink-soft" data-testid="menu-all-empty">
+              {t("menuAllEmpty")}
+            </p>
+          ) : null}
+          {!all && sections.every((section) => section.items.length === 0) ? (
+            <p className="border-b border-rule py-8 text-center text-ink-soft" data-testid="category-empty">
               {t("menuCategoryEmpty")}
             </p>
           ) : null}
-          <ul className={visible.length > 0 ? "divide-y divide-rule border-y border-rule" : undefined}>
-            {visible.map((item) => (
+          {sections.map(({ category, items: listed }) => (
+          <section key={category.id} data-testid="menu-section" data-category={category.nameEn}>
+          {all ? (
+            <h2 className="flex items-baseline gap-2 border-b border-rule pt-6 pb-2">
+              <span className="type-section">{primaryName(category.nameEn, category.nameZh, locale)}</span>
+              <span className="font-zh text-sm text-ink-soft">{secondaryName(category.nameEn, category.nameZh, locale)}</span>
+              {serving?.notServed.includes(category.id) ? (
+                <Pill tone="accent" className="ml-1 self-center">
+                  {t("timedNotNow")}
+                </Pill>
+              ) : null}
+            </h2>
+          ) : null}
+          <ul className={listed.length > 0 ? "divide-y divide-rule border-b border-rule" : undefined}>
+            {listed.map((item) => (
               <li key={item.id} className={item.soldOut ? "opacity-70" : undefined}>
                 {/* On a phone the name and price take the row, and the switches sit beneath them (DAN-78). */}
                 <div className="flex flex-wrap items-start gap-x-3 gap-y-1 py-3 sm:flex-nowrap">
@@ -291,6 +317,8 @@ export function MenuBoard() {
               </li>
             ))}
           </ul>
+          </section>
+          ))}
         </>
       )}
       </div>
@@ -317,16 +345,17 @@ export function MenuBoard() {
           }}
         />
       ) : null}
-      {adding && active ? (
+      {adding && categories.length > 0 ? (
         <DishForm
           item={null}
-          categoryId={active}
+          categoryId={all ? categories[0].id : tab}
           nextNumber={nextFreeNumber(items)}
           onClose={() => setAdding(false)}
           onDone={(done) => {
             setAdding(false);
             say(done.message, done.missing);
-            if (done.categoryId) setCategoryId(done.categoryId);
+            // From a category's tab, follow the new item to where it went. All already shows it.
+            if (done.categoryId && !all) setChosen(done.categoryId);
           }}
         />
       ) : null}
@@ -335,13 +364,20 @@ export function MenuBoard() {
   );
 }
 
+/**
+ * One of the Menu page's tabs (DAN-185): a full 44px tap, the words in soft ink until it is open, and the
+ * open one marked by ink and a line under it in the accent, so it does not rest on colour alone.
+ */
+const MENU_TAB =
+  "flex h-control shrink-0 cursor-pointer items-center rounded-t-control border-b-2 border-transparent px-3.5 whitespace-nowrap text-ink-soft transition-colors hover:bg-tint-1 hover:text-ink active:bg-tint-2 aria-pressed:border-accent aria-pressed:text-ink";
+
 /** When the chosen category is served (DAN-166): the menus it is on, or all day; and whether guests can order it now. */
 function CategoryServed({ categoryId, serving }: { categoryId: string; serving: TimedMenus }) {
   const { t, locale } = useI18n();
   const on = menusFor(categoryId, serving.menus);
   const notNow = serving.notServed.includes(categoryId);
   return (
-    <p className="-mt-2 mb-4 flex flex-wrap items-center gap-2 type-hint text-ink-soft" data-testid="category-served" data-served={!notNow}>
+    <p className="flex flex-wrap items-center gap-2 border-b border-rule py-2.5 type-hint text-ink-soft" data-testid="category-served" data-served={!notNow}>
       <span>{on.length > 0 ? t("timedMenusOf").replace("{menus}", on.map((menu) => primaryName(menu.nameEn, menu.nameZh, locale)).join(" · ")) : t("timedAllDay")}</span>
       {notNow ? (
         <Pill tone="accent" data-testid="category-not-now">

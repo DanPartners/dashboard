@@ -64,7 +64,7 @@ export function usePaymentsStatus() {
  * owner carries on; here it is only on record. Nothing is shown when the
  * server cannot say (an older Dan cloud).
  */
-function TermsSection({ cloudUrl, cloudToken }: { cloudUrl: string; cloudToken: string }) {
+function TermsSection({ cloudUrl, cloudToken, sub = false }: { cloudUrl: string; cloudToken: string; sub?: boolean }) {
   const { t, locale } = useI18n();
   const [found, setFound] = useState<DanTerms | null>(null);
   useEffect(() => {
@@ -82,9 +82,9 @@ function TermsSection({ cloudUrl, cloudToken }: { cloudUrl: string; cloudToken: 
   const { terms, accepted } = found;
   return (
     <section className="space-y-stack" aria-labelledby="terms-title" data-testid="dan-terms">
-      <h2 id="terms-title" className="type-section">
+      <PartTitle id="terms-title" sub={sub}>
         {t("dealTermsTitle")}
-      </h2>
+      </PartTitle>
       <p data-testid="dan-terms-accepted">
         {accepted
           ? t("termsAcceptedLine")
@@ -226,12 +226,16 @@ export function StripeIntegration() {
  * Dan Plan, under Settings, Account (DAN-161; it was Subscription): what the shop has agreed with Dan. That is the deal on card
  * payments and Dan's terms; Dan charges nothing else (RK, 27 Nov 2026). There
  * is no shop server to buy (RK, 1 Dec 2026, DAN-94).
+ *
+ * It is the inside of a card (RK, 21 Dec 2026, DAN-185: the page was unclear): the plan first, then the
+ * deal, the terms and what else Dan charges, a rule between each, under headings smaller than the card's.
  */
 export function SubscriptionView() {
   const { t } = useI18n();
   const { status, setStatus, error, why, cloudUrl, cloudToken } = usePaymentsStatus();
   return (
-    <div className="max-w-read space-y-stack" data-testid="subscription">
+    <div className="divide-y divide-rule *:py-4 *:first:pt-0 *:last:pb-0" data-testid="subscription">
+      <PlanSection />
       {why ? (
         <p className="text-ink-soft">{t(why)}</p>
       ) : !status ? (
@@ -239,24 +243,38 @@ export function SubscriptionView() {
       ) : (
         <>
           {status.accountReady && !status.cardPayments ? (
-            <p className="notice-strong" data-testid="payments-waiting-terms">
-              {t("dealCardsWait")}
-            </p>
+            <div>
+              <p className="notice-strong" data-testid="payments-waiting-terms">
+                {t("dealCardsWait")}
+              </p>
+            </div>
           ) : null}
-          {cloudUrl && cloudToken ? <DealSection status={status} onAccepted={setStatus} cloudUrl={cloudUrl} cloudToken={cloudToken} /> : null}
-          {cloudUrl && cloudToken ? <TermsSection cloudUrl={cloudUrl} cloudToken={cloudToken} /> : null}
+          {cloudUrl && cloudToken ? <DealSection sub status={status} onAccepted={setStatus} cloudUrl={cloudUrl} cloudToken={cloudToken} /> : null}
+          {cloudUrl && cloudToken ? <TermsSection sub cloudUrl={cloudUrl} cloudToken={cloudToken} /> : null}
         </>
       )}
-      <p className="font-display text-lg" data-testid="nothing-else">
+      <p className="type-sub" data-testid="nothing-else">
         {t("subscriptionNothingElse")}
       </p>
-      <PlanSection />
       {error ? (
         <p className="notice type-hint text-accent-ink" role="alert">
           {error}
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** A part's heading: a section's own on a page of its own, or a smaller one a level down inside a card. */
+function PartTitle({ id, sub, children }: { id: string; sub: boolean; children: React.ReactNode }) {
+  return sub ? (
+    <h3 id={id} className="type-sub">
+      {children}
+    </h3>
+  ) : (
+    <h2 id={id} className="type-section">
+      {children}
+    </h2>
   );
 }
 
@@ -279,11 +297,14 @@ export function DealSection({
   onAccepted,
   cloudUrl,
   cloudToken,
+  sub = false,
 }: {
   status: PaymentsStatus;
   onAccepted: (next: PaymentsStatus) => void;
   cloudUrl: string;
   cloudToken: string;
+  /** Inside a card that has its own title (Settings, Account): a smaller heading, one level down. */
+  sub?: boolean;
 }) {
   const { t, locale } = useI18n();
   const [name, setName] = useState("");
@@ -296,9 +317,9 @@ export function DealSection({
     // there is nothing to accept, so say so instead of showing nothing.
     return (
       <section className="space-y-stack" aria-labelledby="deal-title" data-testid="deal-not-ready">
-        <h2 id="deal-title" className="type-section">
+        <PartTitle id="deal-title" sub={sub}>
           {t("dealTitle")}
-        </h2>
+        </PartTitle>
         <p className="notice-strong">{t("dealNotReady")}</p>
       </section>
     );
@@ -328,9 +349,9 @@ export function DealSection({
 
   return (
     <section className="space-y-stack" aria-labelledby="deal-title" data-testid="deal">
-      <h2 id="deal-title" className="type-section">
+      <PartTitle id="deal-title" sub={sub}>
         {t("dealTitle")}
-      </h2>
+      </PartTitle>
       <p data-testid="deal-words">{dealWords(deal, t, offerEnds)}</p>
       <p className="type-hint text-ink-soft">{t("dealNoFee")}</p>
       {deal.freeCardOrders > 0 ? (

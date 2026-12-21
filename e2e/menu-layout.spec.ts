@@ -9,6 +9,10 @@ import { cloudShopOn, cloudShopSkip, makeCloudShop, openAsOwner, openAsVisitor }
  * an Edit button; Edit turns the card into its editor, and Save or Cancel
  * turns it back. On a narrower screen the rail sits under the items.
  * Promo codes on Dan Pro are in e2e/promo-codes.spec.ts.
+ *
+ * The categories are tabs over the items (RK, 21 Dec 2026, DAN-185): All
+ * first, which lists the whole menu under each category's name, then one tab
+ * for each category.
  */
 test.skip(!cloudShopOn, cloudShopSkip);
 
@@ -148,4 +152,61 @@ test("a demo's visitor sees the two cards as they stand, with Edit switched off"
   await expect(charges).toHaveAttribute("data-mode", "view");
   await expect(charges.getByTestId("addons-edit")).toBeDisabled();
   await cardsApart(page);
+});
+
+test("the categories are tabs over the items: All first, listing the whole menu, then one for each category", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const shop = await makeCloudShop(page.request, "menu-tabs");
+  await openAsOwner(page, shop);
+  await openMenu(page);
+
+  const tabs = page.getByTestId("menu-categories").filter({ visible: true });
+  const tab = (name: RegExp) => tabs.getByRole("button", { name });
+  const sections = page.getByTestId("menu-section").filter({ visible: true });
+  const rows = page.getByTestId("menu-row-open").filter({ visible: true });
+  // All is first and is the one open; then the categories in the menu's order.
+  await expect(tabs.getByRole("button")).toHaveText(["All", "Appetisers小食", "Beef牛", "Rice飯"]);
+  await expect(page.getByTestId("menu-tab-all")).toHaveAttribute("aria-pressed", "true");
+  // All lists every item, under its category's name.
+  await expect(sections).toHaveCount(3);
+  await expect(sections.getByRole("heading")).toHaveText(["Appetisers小食", "Beef牛", "Rice飯"]);
+  await expect(rows).toHaveCount(6);
+  await expect(sections.nth(2).getByTestId("menu-row-open")).toHaveCount(2);
+  // The tabs sit straight on top of the items: nothing between them.
+  const strip = (await tabs.boundingBox())!;
+  const first = (await sections.first().boundingBox())!;
+  expect(first.y - (strip.y + strip.height)).toBeGreaterThanOrEqual(0);
+  expect(first.y - (strip.y + strip.height)).toBeLessThan(8);
+  // The open tab is marked with more than its colour: a line under it.
+  expect(await page.getByTestId("menu-tab-all").evaluate((element) => getComputedStyle(element).borderBottomWidth)).toBe("2px");
+
+  // A category's tab lists that category alone, with no heading over it.
+  await tab(/^Rice/).click();
+  await expect(tab(/^Rice/)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("menu-tab-all")).toHaveAttribute("aria-pressed", "false");
+  await expect(sections).toHaveCount(1);
+  await expect(sections.getByRole("heading")).toHaveCount(0);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("Boiled rice");
+  // A new item made from a category's tab starts in that category.
+  await page.getByRole("button", { name: "Add item" }).click();
+  await expect(page.getByTestId("dish-form").locator('select[name="dish-category"] option:checked')).toHaveText(/Rice/);
+  await page.getByTestId("dish-form").getByRole("button", { name: "Cancel" }).click();
+
+  // Back to All: the whole menu again. A new item made from All starts in the first category.
+  await page.getByTestId("menu-tab-all").click();
+  await expect(rows).toHaveCount(6);
+  await page.getByRole("button", { name: "Add item" }).click();
+  await expect(page.getByTestId("dish-form").locator('select[name="dish-category"] option:checked')).toHaveText(/Appetisers/);
+  await page.getByTestId("dish-form").getByRole("button", { name: "Cancel" }).click();
+
+  // A phone: the tabs are one row that scrolls, and the page is no wider than the screen.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(async () => {
+    const tops = await tabs.getByRole("button").evaluateAll((buttons) => buttons.map((button) => Math.round(button.getBoundingClientRect().top)));
+    expect(new Set(tops).size).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }).toPass({ timeout: 5000 });
+  await expect(rows).toHaveCount(6);
 });

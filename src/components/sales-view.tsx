@@ -26,10 +26,13 @@ export function SalesView() {
   const { sales, failed, updatedAt } = useLiveSales(range);
   const board = shop.snapshot?.board ?? DEFAULT_BOARD;
 
-  // The page takes the whole of the content's width (RK, 20 Dec 2026, DAN-174). Pairs sit side by side where the
-  // page itself has 56rem to give them, whatever the side menu is doing, and in one column below that.
+  // The page takes the whole of the content's width (RK, 20 Dec 2026, DAN-174), as a main column and a rail
+  // (RK, 21 Dec 2026, DAN-185), like the Menu page: the figures, the chart, the rings and the order split are
+  // the main column, and the rail starts at Best sellers. Side by side where the page itself has 56rem to
+  // give them, whatever the side menu is doing; below that the rail goes under the main column.
+  const figures = sales && sales.placed > 0 ? sales : null;
   return (
-    <div className="@container">
+    <div className="@container" data-testid="sales-page">
       <PageTitle title={t("salesTitle")} gloss={locale === "zh-Hant" ? "Sales" : "營業"} />
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <Segmented label={t("salesTitle")}>
@@ -43,13 +46,18 @@ export function SalesView() {
         <LiveLight link={shop.cloud} updatedAt={updatedAt} t={t} />
       </div>
       {failed ? <p className="mt-4 notice text-accent-ink">{t("errGeneric")}</p> : null}
-      {!sales && !failed ? <p className="mt-section text-ink-soft">{t("salesLoading")}</p> : null}
-      {sales && sales.placed === 0 ? <p className="mt-section text-ink-soft">{t("salesEmpty")}</p> : null}
-      {sales && sales.placed > 0 ? <Figures sales={sales} range={range} board={board} t={t} locale={locale} /> : null}
-      {/* Dan Pro (DAN-109): more detail, and downloads, where the sales are. Coming soon. */}
-      <div className="mt-section grid gap-3 @4xl:grid-cols-2 @4xl:gap-x-8">
-        <ProFeatureCard feature="SALES_ANALYTICS" />
-        <ProFeatureCard feature="REPORTS" />
+      <div className="mt-section grid gap-section @4xl:grid-cols-[minmax(0,1fr)_22rem] @4xl:items-start @4xl:gap-x-8 @6xl:grid-cols-[minmax(0,1fr)_26rem]">
+        <div className="@container/main min-w-0" data-testid="sales-main">
+          {!sales && !failed ? <p className="text-ink-soft">{t("salesLoading")}</p> : null}
+          {sales && sales.placed === 0 ? <p className="text-ink-soft">{t("salesEmpty")}</p> : null}
+          {figures ? <Figures sales={figures} range={range} board={board} t={t} locale={locale} /> : null}
+        </div>
+        <aside aria-label={t("salesRailLabel")} className="flex min-w-0 flex-col gap-4" data-testid="sales-rail">
+          {figures ? <BestSellers items={figures.summary.topItems} locale={locale} t={t} /> : null}
+          {/* Dan Pro (DAN-109): more detail, and downloads, where the sales are. Coming soon. */}
+          <ProFeatureCard feature="SALES_ANALYTICS" />
+          <ProFeatureCard feature="REPORTS" />
+        </aside>
       </div>
     </div>
   );
@@ -57,20 +65,19 @@ export function SalesView() {
 
 function Figures({ sales, range, board, t, locale }: { sales: LiveSales; range: SalesRange; board: Board; t: T; locale: string }) {
   const { summary } = sales;
-  const maxQty = summary.topItems[0]?.qty ?? 1;
   return (
     <>
-      <dl className="mt-section grid gap-6 sm:grid-cols-3 @4xl:gap-8" data-testid="sales-figures">
+      <dl className="grid gap-6 sm:grid-cols-3 @4xl:gap-8" data-testid="sales-figures">
         <LiveStat big label={t("salesTakings")} value={summary.totalPence} show={formatPence} scope={range} />
         <LiveStat label={t("salesOrders")} value={summary.orderCount} show={String} scope={range} note={`${summary.openCount} ${t("salesOpen")}`} />
         <LiveStat label={t("salesAverage")} value={summary.averagePence} show={formatPence} scope={range} rises={false} />
       </dl>
       <TakingsChart bars={sales.bars} range={range} t={t} />
-      {/* Two by two where there is room: the rings, then the order split beside Best sellers. */}
-      <div className="mt-section grid gap-section @4xl:grid-cols-2 @4xl:gap-x-8">
+      {/* The rings are side by side where the main column itself has room for two, and one under the other below that. */}
+      <div className="mt-section grid gap-section @[54rem]/main:grid-cols-2 @[54rem]/main:gap-x-8">
         <StatusPie counts={sales.status} total={sales.placed} board={board} t={t} locale={locale} />
         <PaymentPie totals={sales.payment} takings={summary.totalPence} t={t} />
-        <section data-testid="sales-split">
+        <section className="@[54rem]/main:col-span-2" data-testid="sales-split">
           <h2 className="type-section">{t("salesSplit")}</h2>
           {/* Quiet shares of one neutral family (DAN-113): the accent is kept for what needs a look. */}
           <div className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-tint-1" aria-hidden>
@@ -94,33 +101,42 @@ function Figures({ sales, range, board, t, locale }: { sales: LiveSales; range: 
             <Share tone="bg-tint-3" label={t("fulfilEatIn")} count={summary.eatInCount} />
           </p>
         </section>
-        {summary.topItems.length ? (
-          <section data-testid="sales-top">
-            <h2 className="type-section">{t("salesTop")}</h2>
-            <ol className="mt-3 divide-y divide-rule border-y border-rule">
-              {summary.topItems.map((item) => (
-                <li key={item.number} className="py-3">
-                  <div className="flex items-baseline gap-3">
-                    <span className="w-10 font-display text-accent-ink">{item.number}</span>
-                    <span className="min-w-0 flex-1">
-                      {primaryName(item.nameEn, item.nameZh, locale)}
-                      <span className="ml-2 font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
-                    </span>
-                    <span className="font-display tabular-nums">
-                      ×<Roll>{String(item.qty)}</Roll>
-                    </span>
-                  </div>
-                  <div className="mt-2 ml-[3.25rem]">
-                    <div className={`h-1 rounded-full bg-tint-4 transition-[width] ${GROW}`} style={{ width: `${Math.max(8, (item.qty / maxQty) * 100)}%` }} />
-                  </div>
-                  <p className="mt-1 ml-[3.25rem] type-hint text-ink-soft tabular-nums">{formatPence(item.totalPence)}</p>
-                </li>
-              ))}
-            </ol>
-          </section>
-        ) : null}
       </div>
     </>
+  );
+}
+
+/**
+ * Best sellers, at the top of the rail (DAN-185): the items sold most in the range, each with how many
+ * and what they took. A card, like the rail's others. Nothing sold yet: no card.
+ */
+function BestSellers({ items, locale, t }: { items: LiveSales["summary"]["topItems"]; locale: string; t: T }) {
+  const maxQty = items[0]?.qty ?? 1;
+  if (items.length === 0) return null;
+  return (
+    <section className="rounded-panel border border-rule bg-paper-raised p-4" data-testid="sales-top">
+      <h2 className="type-section">{t("salesTop")}</h2>
+      <ol className="mt-2 divide-y divide-rule">
+        {items.map((item) => (
+          <li key={item.number} className="py-3 last:pb-0">
+            <div className="flex items-baseline gap-3">
+              <span className="w-10 font-display text-accent-ink">{item.number}</span>
+              <span className="min-w-0 flex-1">
+                {primaryName(item.nameEn, item.nameZh, locale)}
+                <span className="ml-2 font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
+              </span>
+              <span className="font-display tabular-nums">
+                ×<Roll>{String(item.qty)}</Roll>
+              </span>
+            </div>
+            <div className="mt-2 ml-[3.25rem]">
+              <div className={`h-1 rounded-full bg-tint-4 transition-[width] ${GROW}`} style={{ width: `${Math.max(8, (item.qty / maxQty) * 100)}%` }} />
+            </div>
+            <p className="mt-1 ml-[3.25rem] type-hint text-ink-soft tabular-nums">{formatPence(item.totalPence)}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
