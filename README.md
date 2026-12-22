@@ -121,7 +121,7 @@ Prices are integer pence. Times are ISO-8601. The sales day and week are calenda
 
 ### The e2e suites
 
-The Playwright suites in `e2e/` are 120 tests in 45 files against a local Dan cloud (counted 22 Dec 2026), plus 15 that need none: the 5 in `e2e/ai-assistant.spec.ts`, which stands in for the shop (it needs `npm run dev`: a production build ignores the stand-in and those 5 fail), the 3 in `e2e/closed-overlay.spec.ts`, which do the same on either build, and the 7 in `e2e/side-menu.spec.ts`, which put an owner's sign-in in storage and point it at a cloud that never answers. Since DAN-111 there is no demo in the browser to test on. A test that lacks what it needs skips itself and says why, so `npx playwright test` with nothing set runs only those 15.
+The Playwright suites in `e2e/` are 120 tests in 45 files against a local Dan cloud (counted 22 Dec 2026), plus 15 that need none: the 5 in `e2e/ai-assistant.spec.ts`, which stands in for the shop (it needs `npm run dev`: a production build ignores the stand-in and those 5 fail), the 3 in `e2e/closed-overlay.spec.ts`, which do the same on either build, and the 7 in `e2e/side-menu.spec.ts`, which put an owner's sign-in in storage and point it at a cloud that never answers. Since DAN-111 there is no demo in the browser to test on. A test that lacks what it needs skips itself and says why, so `npx playwright test` with nothing set runs only those 15. On 22 Dec 2026 (DAN-190 and DAN-191 together) all 135 passed: 130 on a production build with every stand-in running, and the assistant's 5 on a development server. Run them in parts, with the cloud restarted between: it lets one address sign in 20 times in 5 minutes, and the whole suite at once is more.
 
 | Group | Needs | Tests |
 |---|---|---|
