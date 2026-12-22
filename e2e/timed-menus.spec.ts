@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { checkoutTo, cloudCommand, cloudGraphql, cloudShopOn, cloudShopSkip, makeCloudShop, orderingSite, signInOwner, tableService, type CloudShop } from "./cloud-shop";
+import { checkoutTo, checkoutToPay, cloudCommand, cloudGraphql, cloudShopOn, cloudShopSkip, makeCloudShop, orderingSite, signInOwner, tableService, type CloudShop } from "./cloud-shop";
 import { addDish } from "./create-order";
 
 /**
@@ -55,18 +55,6 @@ async function moveToPro(page: Page, shop: CloudShop) {
     const data = await cloudGraphql<{ plan: { plan: string } }>(page.request, "{ plan { plan } }", {}, shop.token);
     expect(data.plan.plan).toBe("PRO");
   }).toPass({ timeout: 90_000, intervals: [3_000] });
-}
-
-/** From the bill to its last step, to pay at the shop: the allergens confirmed, the way to pay chosen, the name and phone given. */
-async function toLastStep(guest: Page, name: string) {
-  await checkoutTo(guest, "check-allergens");
-  await guest.getByTestId("allergen-confirm").check();
-  await checkoutTo(guest, "method");
-  await guest.getByTestId("pay-at_shop").check();
-  await checkoutTo(guest, "details");
-  await guest.getByLabel("Name").fill(name);
-  await guest.getByLabel("Phone").fill(`07700 9${String(Date.now()).slice(-5)}`);
-  await checkoutTo(guest, "pay");
 }
 
 /** The Menu page's "Menus by time of day", open. */
@@ -178,6 +166,8 @@ test("locked on Dan Basic; on Pro the owner makes Breakfast and Dinner, guests s
   await expect(guest.getByTestId("nothing-served")).toContainText("Nothing is being served right now.");
   await expect(guest.getByTestId("ordering-starts")).toHaveText(off.from === "18:00" ? "Ordering starts again at 18:00." : "Ordering starts again tomorrow at 00:00.");
   await expect(guest.getByTestId("open-now")).toHaveCount(0);
+  // The bar at the top does not offer collection over it.
+  await expect(guest.getByTestId("ordering-for").filter({ visible: true })).toHaveText("Nothing served now");
   await page.getByRole("link", { name: "Back to orders" }).click();
   await nav(page, /^Menu/);
   await expect(page.getByTestId("timed-nothing")).toHaveText(off.from === "18:00" ? "Nothing is being served right now. Next: Dinner at 18:00." : "Nothing is being served right now. Next: Dinner tomorrow at 00:00.");
@@ -198,7 +188,7 @@ test("an order sent after an item's hours ended loses the item and says which; t
   await guest.getByRole("button", { name: "Add: 42 Crispy chilli beef", exact: true }).click();
   await guest.getByRole("button", { name: "Add: 81 Egg fried rice", exact: true }).click();
   await guest.goto(`${site}/checkout`);
-  await toLastStep(guest, "Ada");
+  await checkoutToPay(guest, "Ada", "at_shop");
 
   // Lunch's hours end (the owner moves them, which is the same to the cloud as the clock passing them).
   await saveMenu(page, shop, { id: lunch, nameEn: "Lunch", nameZh: "午餐", hours: everyDay(away()), categories: [ids.Beef] });
