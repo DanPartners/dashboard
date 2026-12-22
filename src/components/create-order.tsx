@@ -234,7 +234,7 @@ export function CreateOrder() {
   }
 
   const problem = error ? (
-    <p className="mt-3 notice text-sm" role="alert" data-testid="create-error">
+    <p className="mt-3 notice-bad text-sm" role="alert" data-testid="create-error">
       {error}
     </p>
   ) : null;
@@ -283,7 +283,7 @@ export function CreateOrder() {
   // The slip: what is on the order, the add-ons on the bill, and what it comes to.
   const slipLines = (
     <>
-        <ul className="divide-y divide-rule border-b border-rule">
+        <ul className="divide-y divide-rule-faint border-b border-rule-faint">
           {lines.length === 0 ? <li className="py-4 text-ink-soft">{t("tillEmpty")}</li> : null}
           {slip.rows.map(({ key, draft, item, line, problem: wrong }) => (
             <li key={key} className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 py-3" data-testid="slip-line" data-number={draft.number}>
@@ -293,7 +293,7 @@ export function CreateOrder() {
                 {item ? <span className="font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span> : null}
                 {line ? <LineDetails details={lineDetails(line)} /> : null}
                 {wrong ? (
-                  <span className="block type-hint text-accent-ink" role="alert">
+                  <span className="block type-hint text-accent-deep" role="alert">
                     {messageForError(wrong.code, t, wrong.message)}
                   </span>
                 ) : null}
@@ -368,7 +368,7 @@ export function CreateOrder() {
   // A phone's bill: the whole slip, torn at the foot.
   const slipBlock = (
     <div className="torn-wrap">
-      <section className="torn border border-b-0 border-rule bg-paper-raised p-4" data-testid="order-slip">
+      <section className="torn rounded-t-panel bg-paper-raised px-5 pt-3" data-testid="order-slip">
         {slipLines}
         {slipTotal}
       </section>
@@ -423,12 +423,12 @@ export function CreateOrder() {
   const SentNumber = wide ? "h2" : "h1";
   const sentBlock = sent ? (
     // Room at the top on a phone: the words are centred, and the corner tools are there.
-    <section className={wide ? "rounded-panel border border-rule bg-paper-raised px-4 py-8 text-center" : "mx-auto w-full max-w-form pt-14 pb-6 text-center"} data-testid="order-sent" role="status">
+    <section className={wide ? "card px-6 py-10 text-center" : "mx-auto w-full max-w-form pt-14 pb-6 text-center"} data-testid="order-sent" role="status">
       <p className="type-label text-ink-soft">{t("createPlaced")}</p>
       <SentNumber className="mt-2 font-display text-6xl leading-none">{orderLabel(sent.number, t("numberWaiting"))}</SentNumber>
-      <p className="mt-4 font-display text-3xl">{formatPence(sent.totalPence)}</p>
+      <p className="mt-4 type-figure">{formatPence(sent.totalPence)}</p>
       {sentPaid ? (
-        <p className={`mt-3 inline-block rounded-stamp px-3 py-1 font-display text-lg ${sentPaid.paid ? "bg-ink text-paper" : "border border-accent text-accent-ink"}`} data-testid="order-sent-payment">
+        <p className={`mt-3 inline-block rounded-small px-4 py-1.5 text-lg leading-snug font-semibold ${sentPaid.paid ? "bg-ok-soft text-ok-ink" : "bg-warn-soft text-warn-ink"}`} data-testid="order-sent-payment">
           {sentPaid.paid ? sentPaid.text : t("toPay")}
         </p>
       ) : null}
@@ -494,11 +494,14 @@ export function CreateOrder() {
           >
             {sentBlock ?? (
               <>
-                <div ref={slipScroll} className="min-h-0 flex-1 overflow-y-auto rounded-panel border border-rule bg-paper-raised px-4 pb-2" data-testid="order-slip">
-                  {slipLines}
-                  {extraBlock}
+                {/* One card: what is on the order, which scrolls, and what it comes to, which stays. */}
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden card">
+                  <div ref={slipScroll} className="min-h-0 flex-1 overflow-y-auto px-5 pt-1 pb-3" data-testid="order-slip">
+                    {slipLines}
+                    {extraBlock}
+                  </div>
+                  <div className="mx-2 mb-2 shrink-0 tile px-4 py-3">{slipTotal}</div>
                 </div>
-                <div className="shrink-0 border-x border-b border-rule bg-paper-raised px-4 py-3">{slipTotal}</div>
                 <div className="shrink-0 pt-3">
                   {problem}
                   {payBlock}
@@ -645,10 +648,10 @@ function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { 
           {t("timedNotNowStaff")}
         </p>
       ) : null}
-      {items.length === 0 ? <p className="mt-4 text-ink-soft">{t("createNoItems")}</p> : shown.length === 0 ? <p className="mt-4 text-ink-soft">{t("createNoDishes")}</p> : null}
+      {items.length === 0 || shown.length === 0 ? <p className="mt-4 card px-6 py-10 text-center text-ink-soft">{t(items.length === 0 ? "createNoItems" : "createNoDishes")}</p> : null}
       {grid ? (
         // As many tiles to a row as fit, none narrower than a name needs.
-        <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2" data-testid="menu-picker-tiles">
+        <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3" data-testid="menu-picker-tiles">
           {shown.map((item) => (
             <li key={item.id} className="flex">
               <DishTile item={item} inSlip={lines.filter((line) => line.number === item.number).reduce((sum, line) => sum + line.qty, 0)} onPick={onPick} left={leftOf(item, counting)} notNow={notNow(item)} />
@@ -656,7 +659,7 @@ function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { 
           ))}
         </ul>
       ) : (
-      <ul className="mt-3 divide-y divide-rule border-y border-rule">
+      <ul className="mt-3 list-card empty:hidden">
         {shown.map((item) => {
           const inSlip = lines.filter((line) => line.number === item.number).reduce((sum, line) => sum + line.qty, 0);
           return (
@@ -665,7 +668,7 @@ function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { 
                 type="button"
                 disabled={item.soldOut}
                 onClick={() => onPick(item)}
-                className="flex min-h-control w-full cursor-pointer items-center gap-3 rounded-row px-2 py-2 text-left transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2 disabled:hover:bg-transparent disabled:cursor-not-allowed disabled:opacity-50"
+                className="list-row flex min-h-control cursor-pointer items-center gap-3 py-2 text-left disabled:hover:bg-transparent disabled:cursor-not-allowed disabled:opacity-50"
                 data-testid="menu-picker-dish"
                 data-number={item.number}
               >
@@ -676,7 +679,7 @@ function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { 
                   <span className="font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
                 </span>
                 {inSlip > 0 ? (
-                  <span className="rounded-stamp bg-ink px-1.5 py-0.5 font-display text-sm text-paper" aria-label={`${t("createInSlip")} ${inSlip}`}>
+                  <span className="rounded-[0.375rem] bg-ink px-2 py-0.5 font-display text-sm text-paper" aria-label={`${t("createInSlip")} ${inSlip}`}>
                     ×{inSlip}
                   </span>
                 ) : null}
@@ -713,7 +716,7 @@ function DishTile({ item, inSlip, onPick, left, notNow = false }: { item: MenuIt
       type="button"
       disabled={item.soldOut}
       onClick={() => onPick(item)}
-      className={`flex min-h-28 w-full cursor-pointer flex-col gap-1 rounded-control border bg-paper-raised p-2.5 text-left transition-[transform,background-color] duration-150 hover:bg-paper-raised-tint active:scale-[0.98] active:bg-tint-2 disabled:cursor-not-allowed disabled:opacity-50 ${inSlip > 0 ? "border-ink" : "border-rule"}`}
+      className={`flex min-h-28 w-full cursor-pointer flex-col gap-1 rounded-tile bg-paper-raised p-3.5 text-left transition-[transform,background-color,box-shadow] duration-150 hover:bg-paper-raised-tint active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${inSlip > 0 ? "ring-2 ring-ink" : "shadow-card"}`}
       data-testid="menu-picker-dish"
       data-number={item.number}
     >
@@ -741,7 +744,7 @@ function DishTile({ item, inSlip, onPick, left, notNow = false }: { item: MenuIt
           </span>
         ) : null}
         {inSlip > 0 ? (
-          <span className="rounded-stamp bg-ink px-1.5 py-0.5 font-display text-sm leading-none text-paper" aria-label={`${t("createInSlip")} ${inSlip}`} data-testid="tile-count">
+          <span className="rounded-[0.375rem] bg-ink px-2 py-1 font-display text-sm leading-none text-paper" aria-label={`${t("createInSlip")} ${inSlip}`} data-testid="tile-count">
             ×{inSlip}
           </span>
         ) : null}

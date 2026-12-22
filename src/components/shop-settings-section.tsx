@@ -48,7 +48,7 @@ export function ShopDetailsSection() {
   }
 
   return (
-    <section aria-labelledby="shop-details-title" className="no-print mt-section max-w-list border-t border-rule pt-8" data-testid="shop-details">
+    <section aria-labelledby="shop-details-title" className="no-print section-card" data-testid="shop-details">
       <h2 id="shop-details-title" className="type-section">
         {t("shopDetailsTitle")}
       </h2>

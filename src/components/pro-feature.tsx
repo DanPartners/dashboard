@@ -76,7 +76,7 @@ export function ProFeatureCard({ feature, className = "" }: { feature: ProFeatur
   const noteId = useId();
   const words = WORDS[feature];
   return (
-    <section className={`rounded-panel border border-dashed border-rule bg-paper-raised p-4 ${className}`} data-testid="pro-feature" data-feature={feature} data-state={state}>
+    <section className={`tile p-5 ${className}`} data-testid="pro-feature" data-feature={feature} data-state={state}>
       <button
         type="button"
         className="flex w-full min-h-control cursor-pointer items-start justify-between gap-3 text-left"
@@ -92,7 +92,7 @@ export function ProFeatureCard({ feature, className = "" }: { feature: ProFeatur
           </span>
           <span className="mt-1 block type-hint text-ink-soft">{t(words.body)}</span>
         </span>
-        <Pill className="shrink-0" data-testid="pro-coming-soon">
+        <Pill tone="raised" className="shrink-0" data-testid="pro-coming-soon">
           {built ? t("planPro") : t("proComingSoon")}
         </Pill>
       </button>

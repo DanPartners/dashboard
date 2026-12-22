@@ -60,7 +60,7 @@ export function OrderingStep({ flow }: { flow: SetupFlow }) {
           </div>
         ) : null}
       </fieldset>
-      <section className="space-y-2">
+      <section className="section-card space-y-2">
         <h3 className="type-sub">{t("waysPayTitle")}</h3>
         <p className="type-hint text-ink-soft">{t("waysPayLede")}</p>
         <WayPaymentsFields
@@ -116,7 +116,7 @@ export function PaymentsStep({ flow }: { flow: SetupFlow }) {
         </p>
         {cloudUrl && cloudToken ? <DealSection status={status} onAccepted={setStatus} cloudUrl={cloudUrl} cloudToken={cloudToken} /> : null}
         {status.needsAcceptance ? null : stripeReady ? (
-          <p className="notice border-ok" data-testid="setup-stripe-ready">
+          <p className="notice-ok" data-testid="setup-stripe-ready">
             {t("setupPaymentsReady")}
           </p>
         ) : (
@@ -134,7 +134,7 @@ export function PaymentsStep({ flow }: { flow: SetupFlow }) {
     <StepFrame step="payments" title={t("setupPaymentsTitle")} lede={t("setupPaymentsLede")} flow={flow} onContinue={() => void flow.run(() => flow.leave("continue"))} canContinue={ready}>
       {body}
       {error ? (
-        <p className="notice type-hint" role="alert">
+        <p className="notice-bad type-hint" role="alert">
           {error}
         </p>
       ) : null}
@@ -156,11 +156,11 @@ export function ItemsStep({ flow }: { flow: SetupFlow }) {
   return (
     <StepFrame step="items" title={t("setupItemsTitle")} lede={t("setupItemsLede")} flow={flow} onContinue={() => void flow.run(() => flow.leave("continue"))}>
       {items.length === 0 ? (
-        <p className="border-y border-rule py-6 text-ink-soft" data-testid="setup-items-empty">
+        <p className="card px-6 py-10 text-center text-ink-soft" data-testid="setup-items-empty">
           {t("setupItemsEmpty")}
         </p>
       ) : (
-        <div className="border-y border-rule py-4">
+        <div className="card p-5">
           <p className="type-sub" role="status" data-testid="setup-items-count">
             {t("setupItemsCount")
               .replace("{published}", String(items.length - drafts))

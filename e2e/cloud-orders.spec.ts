@@ -110,6 +110,32 @@ test("the day's sales count the orders taken", async ({ page, request }) => {
   // The two orders above, one egg fried rice each.
   await expect(page.locator("dt", { hasText: "Takings" }).locator("xpath=following-sibling::dd")).toHaveText("£7.80");
 
+  // The chart reads out one hour's takings: this hour's, until another is picked with a pointer or the arrow keys (DAN-191).
+  const hours = page.getByTestId("sales-chart-scrub");
+  const readOut = page.getByTestId("sales-chart-read");
+  const current = page.locator("[data-testid='sales-chart'] li[data-current='true']");
+  await expect(current).toHaveAttribute("data-read", "true");
+  await expect(hours).toHaveAttribute("aria-valuetext", /^\d{2}:00: £\d+\.\d{2}$/);
+  const thisHour = (await hours.getAttribute("aria-valuetext"))!;
+  const at = Number(await hours.getAttribute("aria-valuenow"));
+  await expect(readOut).toContainText(thisHour.slice(0, 5));
+  // An hour still to come cannot be picked.
+  await hours.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(hours).toHaveAttribute("aria-valuetext", thisHour);
+  // Just after midnight there is no hour before to pick.
+  if (at > 0) {
+    await page.keyboard.press("ArrowLeft");
+    await expect(hours).toHaveAttribute("aria-valuenow", String(at - 1));
+    await expect(readOut).toContainText(`${String(Number(thisHour.slice(0, 2)) - 1).padStart(2, "0")}:00`);
+    await expect(current).not.toHaveAttribute("data-read", "true");
+    // The mouse picks the bar it is over, and gives the figure back to this hour when it leaves.
+    await hours.hover({ position: { x: 6, y: 80 } });
+    await expect(hours).toHaveAttribute("aria-valuenow", "0");
+    await page.getByRole("heading", { name: /^Sales/ }).filter({ visible: true }).hover();
+    await expect(hours).toHaveAttribute("aria-valuetext", thisHour);
+  }
+
   // The page takes the whole of the content's width (RK, 20 Dec 2026, DAN-174: it stopped at 48rem before),
   // as a main column and a rail (RK, 21 Dec 2026, DAN-185): the figures, the chart, the rings and the order
   // split are the main column; the rail starts at Best sellers, with the two Dan Pro cards under it.

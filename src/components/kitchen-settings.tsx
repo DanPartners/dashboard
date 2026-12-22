@@ -79,7 +79,7 @@ export function KitchenSettings() {
     return (
       <div className="max-w-read" data-testid="kitchen-settings">
         {error ? (
-          <p className="notice type-hint text-accent-ink" role="alert" data-testid="kitchen-settings-error">
+          <p className="notice-bad type-hint" role="alert" data-testid="kitchen-settings-error">
             {error}
           </p>
         ) : (
@@ -112,10 +112,10 @@ export function KitchenSettings() {
   };
 
   return (
-    <div className="max-w-read space-y-section" data-testid="kitchen-settings" data-state={state}>
+    <div className="max-w-read space-y-4" data-testid="kitchen-settings" data-state={state}>
       <p className="max-w-form text-ink-soft">{t("kitchenLede")}</p>
       {locked ? (
-        <p className="flex max-w-form items-start gap-2 border-y border-rule py-3 type-hint" data-testid="kitchen-settings-locked">
+        <p className="flex items-start gap-2 notice type-hint" data-testid="kitchen-settings-locked">
           <LockIcon className="mt-1 text-ink-soft" />
           <span>
             {t("kitchenProLocked")}
@@ -124,7 +124,7 @@ export function KitchenSettings() {
         </p>
       ) : null}
       {error ? (
-        <p className="notice type-hint text-accent-ink" role="alert" data-testid="kitchen-settings-error">
+        <p className="notice-bad type-hint" role="alert" data-testid="kitchen-settings-error">
           {error}
         </p>
       ) : null}
@@ -133,7 +133,7 @@ export function KitchenSettings() {
           {note}
         </p>
       ) : null}
-      <section aria-labelledby="kitchen-stations-title" className="space-y-3">
+      <section aria-labelledby="kitchen-stations-title" className="space-y-3 section-card">
         <h2 id="kitchen-stations-title" className="type-section">
           {t("kitchenStations")}
         </h2>
@@ -142,7 +142,7 @@ export function KitchenSettings() {
             {t("kitchenStationsNone")}
           </p>
         ) : (
-          <ul className="divide-y divide-rule border-y border-rule">
+          <ul className="divide-y divide-rule-faint *:first:pt-0">
             {kitchen.stations.map((station) => (
               <StationRow key={station.id} station={station} locked={locked} onEdit={() => open(station)} />
             ))}
@@ -162,7 +162,7 @@ export function KitchenSettings() {
           </div>
         )}
       </section>
-      <section aria-labelledby="kitchen-delay-title" className="max-w-form space-y-2">
+      <section aria-labelledby="kitchen-delay-title" className="space-y-3 section-card">
         <h2 id="kitchen-delay-title" className="type-section">
           {t("kitchenDelay")}
         </h2>
@@ -212,7 +212,7 @@ function StationRow({ station, locked, onEdit }: { station: KitchenStation; lock
           .map((category) => (locale === "zh-Hant" ? category.nameZh || category.nameEn : category.nameEn || category.nameZh))
           .join(", ");
   return (
-    <li className="flex flex-wrap items-center gap-3 px-2 py-3" data-testid="kitchen-station" data-station={station.id}>
+    <li className="flex flex-wrap items-center gap-3 py-3" data-testid="kitchen-station" data-station={station.id}>
       <span className="min-w-0 flex-1">
         <span className="block type-sub leading-tight" data-testid="kitchen-station-name">
           {station.name}
@@ -319,7 +319,7 @@ function StationEditor({
           )}
         </div>
         {error ? (
-          <p className="notice type-hint text-accent-ink" role="alert" data-testid="kitchen-station-error">
+          <p className="notice-bad type-hint" role="alert" data-testid="kitchen-station-error">
             {error}
           </p>
         ) : null}
@@ -338,7 +338,7 @@ function StationEditor({
               }}
               data-testid="kitchen-station-remove"
             >
-              {t("printerRemove")}
+              {t("kitchenStationRemove")}
             </Button>
           ) : null}
         </div>

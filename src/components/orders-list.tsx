@@ -146,17 +146,17 @@ export function OrdersList() {
       </div>
 
       {cardError ? (
-        <p className="mb-4 notice text-sm" role="alert">
+        <p className="mb-4 notice-bad text-sm" role="alert">
           {cardError}
         </p>
       ) : null}
       {current?.error ? (
-        <p className="mb-4 notice" role="alert" data-testid="list-error">
+        <p className="mb-4 notice-bad" role="alert" data-testid="list-error">
           {current.error}
         </p>
       ) : null}
 
-      <div className={`hidden border-b border-rule px-2 pb-2 type-label text-ink-soft md:grid md:gap-3 ${COLUMNS}`} aria-hidden="true">
+      <div className={`hidden px-5 pb-2 type-label text-ink-soft md:grid md:gap-3 ${COLUMNS}`} aria-hidden="true">
         <span>{t("listColNumber")}</span>
         <span>{t("listColTime")}</span>
         <span>{t("listColCustomer")}</span>
@@ -165,8 +165,8 @@ export function OrdersList() {
         <span>{t("listColPayment")}</span>
         <span className="text-right">{t("listColTotal")}</span>
       </div>
-      {/* Each row draws its own rule, so a row folding away takes its line with it. */}
-      <ul aria-busy={!current} data-testid="list-rows">
+      {/* One card (DAN-191). Each row draws its own faint line over it, so a row folding away takes its line with it. */}
+      <ul className="card px-5 py-2 empty:hidden" aria-busy={!current} data-testid="list-rows">
         {shownRows.map(({ item: order, arriving, leaving }) => (
           <Row
             key={order.id}
@@ -256,20 +256,23 @@ function Row({
   const customer = [order.customerName, order.phone].filter(Boolean).join(" · ");
   const type = fulfilmentLabel(order, t);
   const source = t(order.source === "online" ? "sourceOnline" : order.source === "phone" ? "sourcePhone" : "sourceCounter");
-  const payment = paymentLabel(order, t)?.text ?? "";
+  const paying = paymentLabel(order, t);
+  const payment = paying?.text ?? "";
+  // Still to pay stands out from the rest (DAN-191); a cancelled order has nothing to collect.
+  const paid = paying?.paid !== false || order.status === "cancelled";
   const time = listTime(order.createdAt, now, locale);
   const number = orderLabel(order.number, t("numberWaiting"));
   const takenBy = takenByName(order, shop.persisted.session?.staff);
 
   return (
-    <li data-testid={leaving ? "list-row-leaving" : "list-row"} data-order={order.id} data-status={order.status} inert={leaving || undefined}>
+    <li className="group/row" data-testid={leaving ? "list-row-leaving" : "list-row"} data-order={order.id} data-status={order.status} inert={leaving || undefined}>
       <Collapse open={entered && !leaving}>
-        <div className="border-b border-rule">
+        <div className="border-t border-rule-faint group-first/row:border-t-0">
           <button
             type="button"
             aria-expanded={open}
             onClick={onToggle}
-            className={`grid min-h-control w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 rounded-row px-2 py-3 text-left transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2 md:gap-3 ${COLUMNS} ${order.status === "cancelled" ? "text-ink-soft" : ""}`}
+            className={`list-row grid min-h-control cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 py-3 text-left md:gap-3 ${COLUMNS} ${order.status === "cancelled" ? "text-ink-soft" : ""}`}
           >
             <span className={`type-sub leading-none ${order.status === "cancelled" ? "line-through" : ""}`} data-testid="list-number">
               {number}
@@ -291,10 +294,10 @@ function Row({
               ) : null}
             </span>
             <span className="order-2 min-w-0 truncate md:order-none" data-testid="list-where">
-              <span className="mr-2 inline-block size-2.5 rounded-full align-middle" style={{ backgroundColor: colour }} aria-hidden="true" />
+              <span className="stage-dot mr-2 align-[0.0625rem]" style={{ "--stage": colour } as React.CSSProperties} aria-hidden="true" />
               {where}
             </span>
-            <span className="order-7 col-span-3 min-w-0 truncate text-sm text-ink-soft md:order-none md:col-span-1">{payment}</span>
+            <span className={`order-7 col-span-3 min-w-0 truncate text-sm md:order-none md:col-span-1 ${paid ? "text-ink-soft" : "font-medium text-warn-ink"}`}>{payment}</span>
             <span className="order-3 text-right font-display md:order-none" data-testid="list-total">
               {formatPence(order.totalPence)}
             </span>
@@ -302,8 +305,10 @@ function Row({
           {/* The docket arrives whole from just above, and the rows below move down for it. */}
           <Collapse open={open} reveal="drop">
             {open ? (
-              <div className="max-w-md px-2 pb-4" data-testid="list-docket">
+              <div className="-mx-3 mb-3 tile p-3 sm:p-4" data-testid="list-docket">
+                <div className="max-w-md">
                 <Docket order={order} board={board} colour={colour === "transparent" ? "var(--color-rule)" : colour} now={now.getTime()} rewardReady={false} locked={false} guard={guard} onError={onError} />
+                </div>
               </div>
             ) : null}
           </Collapse>

@@ -104,7 +104,7 @@ export function SetupScreen() {
         <PageTitle title={t("setupTitle")} />
         {loadError ? (
           <div className="space-y-stack">
-            <p className="notice" role="alert">
+            <p className="notice-bad" role="alert">
               {cloudMessage(loadError, t)}
             </p>
             <Button
@@ -191,7 +191,7 @@ export function SetupScreen() {
               <li
                 key={step}
                 aria-current={step === view ? "step" : undefined}
-                className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${index <= steps.indexOf(view) ? "bg-ink-soft" : "bg-tint-3"}`}
+                className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${index < steps.indexOf(view) ? "bg-ok" : index === steps.indexOf(view) ? "bg-accent" : "bg-tint-3"}`}
               />
             ))}
           </ol>
@@ -207,7 +207,7 @@ export function SetupScreen() {
         {view === "done" ? <DoneStep flow={flow} skipped={skipped} onFinish={() => void finish()} /> : null}
       </div>
       {error ? (
-        <p className="mt-4 notice type-hint" role="alert" data-testid="setup-error">
+        <p className="mt-4 notice-bad type-hint" role="alert" data-testid="setup-error">
           {error}
         </p>
       ) : null}
@@ -273,22 +273,22 @@ function TypeStep({ flow }: { flow: SetupFlow }) {
           return (
             <label
               key={option.type}
-              className={`flex cursor-pointer flex-col rounded-panel border bg-paper-raised p-4 transition-[border-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${on ? "border-ink ring-1 ring-ink" : "border-rule hover:border-ink-soft"}`}
+              className={`flex cursor-pointer flex-col rounded-panel bg-paper-raised p-5 transition-[background-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${on ? "ring-2 ring-ink" : "shadow-card hover:bg-paper-raised-tint"}`}
               data-testid={`setup-type-${option.type}`}
             >
               <span className="flex items-center gap-3 type-sub leading-tight">
                 <input type="radio" name="setup-type" value={option.type} checked={on} onChange={() => setChoice(option.type)} className="size-5 shrink-0" />
                 {t(option.label)}
               </span>
-              <span className="my-2 block text-ink-soft">{t(option.hint)}</span>
+              <span className="mt-2 mb-3 block text-ink-soft">{t(option.hint)}</span>
               {/* What it starts with, set apart: the part owners choose by. */}
-              <span className="mt-auto block border-t border-rule pt-2 type-hint">{t(option.starts)}</span>
+              <span className="mt-auto block rounded-row bg-tint-1 px-3.5 py-2.5 type-hint">{t(option.starts)}</span>
             </label>
           );
         })}
       </div>
       {loadError ? (
-        <p className="notice type-hint" role="alert">
+        <p className="notice-bad type-hint" role="alert">
           {cloudMessage(loadError, t)}
         </p>
       ) : null}
@@ -322,7 +322,7 @@ function DetailsStep({ flow }: { flow: SetupFlow }) {
 
   return (
     <StepFrame step="details" title={t("setupDetailsTitle")} lede={t("setupDetailsLede")} flow={flow} onContinue={() => void save()} form>
-      <div className="grid gap-stack sm:grid-cols-2">
+      <div className="section-card grid gap-stack sm:grid-cols-2">
         <TextField name="setup-name" label={t("shopDetailsName")} value={name} maxLength={80} onChange={(event) => setName(event.target.value)} required />
         <TextField name="setup-name-zh" label={t("shopDetailsNameZh")} value={nameZh} maxLength={40} onChange={(event) => setNameZh(event.target.value)} />
         <TextField name="setup-address" label={t("shopDetailsAddress")} value={address} maxLength={200} autoComplete="street-address" onChange={(event) => setAddress(event.target.value)} />
@@ -393,13 +393,13 @@ function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: Setup
           <h3 id="setup-next" className="step-arrive type-label text-ink-soft" style={delay(0)}>
             {t("setupDoneNext")}
           </h3>
-          <ol className="mt-2 space-y-2">
+          <ol className="mt-2 space-y-3">
             {steps.map((step, index) => (
-              <li key={step.id} className="step-arrive rounded-panel border border-rule bg-paper-raised p-4" style={delay(index + 1)} data-testid={`next-${step.id}`} data-state={step.state}>
+              <li key={step.id} className="step-arrive card p-5" style={delay(index + 1)} data-testid={`next-${step.id}`} data-state={step.state}>
                 <div className="flex items-start gap-3">
                   {/* A tick for what works now; a ring for what is still to do. */}
                   <span
-                    className={`mt-1 grid size-6 shrink-0 place-items-center rounded-full text-xs ${step.state === "ready" ? "bg-tint-3 text-ink" : "border-2 border-accent text-accent"}`}
+                    className={`mt-1 grid size-6 shrink-0 place-items-center rounded-full text-xs ${step.state === "ready" ? "bg-ok text-on-status" : "border-2 border-accent text-accent"}`}
                     aria-hidden
                   >
                     {step.state === "ready" ? <Check className="size-3.5" strokeWidth={3} /> : null}
@@ -409,7 +409,7 @@ function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: Setup
                     <p className="mt-1 text-ink-soft">{t(step.body)}</p>
                     {step.id === "link" ? (
                       <div className="mt-3 flex flex-wrap items-center gap-2">
-                        <span className="min-w-0 flex-1 basis-full border border-rule bg-paper px-3 py-2 font-mono text-sm break-all select-all sm:basis-0" data-testid="next-link-address">
+                        <span className="min-w-0 flex-1 basis-full rounded-field bg-tint-1 px-4 py-3 font-mono text-sm break-all select-all sm:basis-0" data-testid="next-link-address">
                           {address.replace(/^https?:\/\//, "")}
                         </span>
                         <a
@@ -442,19 +442,19 @@ function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: Setup
       {later.length > 0 ? (
         <div className="step-arrive" style={delay(steps.length + 1)} data-testid="setup-later">
           <p className="type-sub">{t("setupDoneLater")}</p>
-          <ul className="mt-2 divide-y divide-rule border-y border-rule">
+          <ul className="mt-2 list-card">
             {later.map((step) => (
               <li key={step}>
-                <Link href={LATER[step].href} className="flex min-h-control items-center justify-between gap-3 py-2 text-accent-ink underline">
+                <Link href={LATER[step].href} className="list-row flex min-h-control items-center justify-between gap-3 py-2.5">
                   <span>{t(LATER[step].label)}</span>
-                  <ChevronRight className="size-4 shrink-0" aria-hidden />
+                  <ChevronRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
                 </Link>
               </li>
             ))}
           </ul>
         </div>
       ) : null}
-      <div className="flex flex-col-reverse gap-3 border-t border-rule pt-6 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
         <Button type="button" variant="neutral" disabled={flow.busy} onClick={() => void flow.run(flow.back)} data-testid="setup-back">
           {t("setupBack")}
         </Button>

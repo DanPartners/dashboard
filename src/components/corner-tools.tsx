@@ -18,10 +18,10 @@ import { ReadingSizeButtons } from "./reading-size";
  * reading size (RK, 21 Dec 2026, DAN-184), which a phone has in its menu.
  * Focus mode is the full-screen mark: the screen given over to one job.
  *
- * One flat strip (DAN-184): the full-screen button is drawn as the clock and
- * the light are, a part of the strip with a rule between, not a filled
- * button standing in it. The strip's edge is a ring, so its parts are a full
- * 44px tall inside it.
+ * One flat strip (DAN-184, DAN-191): the full-screen button is drawn as the
+ * clock and the light are, a part of the strip, not a filled button standing
+ * in it. Space parts them, not lines. The strip's edge is its shadow, so its
+ * parts are a full 44px tall inside it.
  */
 export function CornerTools({ session, clock, onFocus }: { session: Session; /** The time in London, as the corner writes it ("Sun 20:31"). */ clock: string; onFocus: () => void }) {
   const { t } = useI18n();
@@ -30,14 +30,14 @@ export function CornerTools({ session, clock, onFocus }: { session: Session; /**
   const large = isLargeReading(shop.persisted.readingSize);
 
   return (
-    <div className="chrome-sm flex items-center rounded-control bg-paper-raised/95 text-ink ring-1 ring-rule backdrop-blur" data-testid="corner-tools">
-      <p className={`hidden border-r border-rule px-2.5 type-tag whitespace-nowrap tabular-nums ${large ? "lg:block" : "md:block"}`} data-testid="corner-clock">
+    <div className="chrome-sm flex items-center rounded-control bg-paper-raised/95 text-ink shadow-knob backdrop-blur" data-testid="corner-tools">
+      <p className={`hidden pr-1 pl-4 type-tag whitespace-nowrap tabular-nums ${large ? "lg:block" : "md:block"}`} data-testid="corner-clock">
         {clock}
       </p>
-      <div className={`hidden overflow-hidden border-r border-rule md:flex ${large ? "rounded-l-control lg:rounded-none" : ""}`} role="group" aria-label={t("readingSize")} data-testid="reading-size">
+      <div className={`hidden md:flex ${large ? "pl-1 lg:pl-0" : ""}`} role="group" aria-label={t("readingSize")} data-testid="reading-size">
         <ReadingSizeButtons />
       </div>
-      <div className="px-2.5">
+      <div className="pr-0.5 pl-3 md:px-2">
         <ConnectionStatus session={session} mini />
       </div>
       <button
@@ -45,7 +45,7 @@ export function CornerTools({ session, clock, onFocus }: { session: Session; /**
         aria-label={t("focusButton")}
         title={t("focusButton")}
         onClick={onFocus}
-        className="grid size-control shrink-0 cursor-pointer place-items-center rounded-r-control border-l border-rule text-ink-soft transition-colors duration-150 hover:bg-tint-1 hover:text-ink active:bg-tint-2"
+        className="grid size-control shrink-0 cursor-pointer place-items-center rounded-control text-ink-soft transition-colors duration-150 hover:bg-tint-1 hover:text-ink active:bg-tint-2"
         data-testid="focus-button"
       >
         <Maximize className="size-[1.125rem]" aria-hidden />

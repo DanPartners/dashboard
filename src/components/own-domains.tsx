@@ -90,7 +90,7 @@ export function OwnDomains({ addresses, cloudUrl, cloudToken, onChange }: { addr
     );
 
   return (
-    <section aria-labelledby="domain-own" className="space-y-4" data-testid="own-domains">
+    <section aria-labelledby="domain-own" className="space-y-4 section-card" data-testid="own-domains">
       <h2 id="domain-own" className="type-section">
         {t("domainOwnTitle")}
       </h2>
@@ -98,13 +98,13 @@ export function OwnDomains({ addresses, cloudUrl, cloudToken, onChange }: { addr
       {addresses.domains.length > 0 ? (
         <div className="space-y-2">
           <p className="text-ink-soft">{t("domainOwnLede")}</p>
-          <ul className="divide-y divide-rule border-y border-rule" data-testid="domain-own-list">
+          <ul className="divide-y divide-rule-faint" data-testid="domain-own-list">
             {addresses.domains.map((address) => {
               const domain = domainInput(address);
               return (
                 <li key={address} className="flex flex-wrap items-center gap-3 py-3" data-testid="own-domain-live" data-domain={domain}>
                   <span className="min-w-0 flex-1 break-all">{address}</span>
-                  <Pill tone="strong">{t("domainLive")}</Pill>
+                  <Pill tone="ok">{t("domainLive")}</Pill>
                   {removeControl(domain, true)}
                 </li>
               );
@@ -116,7 +116,7 @@ export function OwnDomains({ addresses, cloudUrl, cloudToken, onChange }: { addr
       {requests.length > 0 ? (
         <ul className="space-y-3" data-testid="own-domain-requests">
           {requests.map((request) => (
-            <li key={request.domain} className="space-y-3 rounded-panel border border-rule bg-paper-raised p-4" data-testid="own-domain-request" data-domain={request.domain} data-status={request.status}>
+            <li key={request.domain} className="space-y-3 tile p-4 sm:p-5" data-testid="own-domain-request" data-domain={request.domain} data-status={request.status}>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="min-w-0 type-sub break-all">{request.domain}</span>
                 <Pill tone={request.status === "refused" ? "accent" : "quiet"} data-testid="own-domain-status">
@@ -176,7 +176,7 @@ export function OwnDomains({ addresses, cloudUrl, cloudToken, onChange }: { addr
         </ul>
       ) : null}
 
-      <form onSubmit={add} className="space-y-3 rounded-panel border border-dashed border-rule p-4" data-testid="own-domain-add">
+      <form onSubmit={add} className="space-y-3 tile p-4 sm:p-5" data-testid="own-domain-add">
         <h3 className="type-sub">{t("domainAddTitle")}</h3>
         <p className="type-hint text-ink-soft">{t("domainAddLede").replace("{max}", String(max))}</p>
         {room ? (
@@ -212,7 +212,7 @@ export function OwnDomains({ addresses, cloudUrl, cloudToken, onChange }: { addr
         </p>
       ) : null}
       {error ? (
-        <p className="notice type-hint text-accent-ink" role="alert" data-testid="own-domain-error">
+        <p className="notice-bad type-hint" role="alert" data-testid="own-domain-error">
           {error}
         </p>
       ) : null}
@@ -233,7 +233,7 @@ function RecordTable({ request, copied, onCopy }: { request: DomainRequest; copi
   return (
     <div className="space-y-2">
       <p>{company ? t("domainRecordAt").replace("{company}", company) : t("domainRecordAtUnknown")}</p>
-      <dl className="divide-y divide-rule border-y border-rule" data-testid="own-domain-record">
+      <dl className="rounded-row bg-paper-raised px-4 py-1 *:not-first:border-t *:not-first:border-rule-faint" data-testid="own-domain-record">
         {rows.map((row) => (
           <div key={row.label} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
             <dt className="w-16 shrink-0 type-hint text-ink-soft">{t(row.label)}</dt>

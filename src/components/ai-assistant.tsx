@@ -313,12 +313,12 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
           role="dialog"
           aria-labelledby={titleId}
           data-testid="ai-panel"
-          className="no-print fixed inset-0 z-40 flex flex-col bg-paper text-ink shadow-float md:inset-y-0 md:right-0 md:left-auto md:w-[24rem] md:border-l md:border-rule"
+          className="no-print fixed inset-0 z-40 flex flex-col overflow-hidden bg-paper-raised text-ink shadow-float md:inset-y-3 md:right-3 md:left-auto md:w-[24rem] md:rounded-panel"
         >
-          <header className="flex shrink-0 items-center justify-between gap-3 border-b border-rule px-4 py-3">
+          <header className="flex shrink-0 items-center justify-between gap-3 px-5 pt-4 pb-2">
             <h2 id={titleId} className="flex items-baseline gap-2 type-section">
               {t("aiChatTitle")}
-              <span className="font-zh text-sm text-accent-ink">{t("aiChatGloss")}</span>
+              <span className="font-zh text-sm text-ink-soft">{t("aiChatGloss")}</span>
             </h2>
             <IconButton label={t("aiClose")} onClick={() => setOpenOn(null)} data-testid="ai-close">
               <X className="size-5" aria-hidden />
@@ -335,10 +335,10 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
             />
           ) : (
             <>
-              <div ref={scroller} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4" data-testid="ai-transcript">
+              <div ref={scroller} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-3" data-testid="ai-transcript">
                 {turns.length === 0 ? <p className="type-hint text-ink-soft">{t("aiChatHint")}</p> : null}
                 {turns.map((turn) => (
-                  <div key={turn.id} className={turn.role === "owner" ? "ml-8 rounded-panel bg-tint-2 px-3 py-2" : "mr-6"}>
+                  <div key={turn.id} className={turn.role === "owner" ? "ml-8 rounded-tile bg-tint-2 px-4 py-2.5" : "mr-6"}>
                     {turn.text ? <p className="whitespace-pre-wrap">{turn.text}</p> : busy && turn.role === "assistant" ? <p className="text-ink-soft">{t("aiChatSending")}</p> : null}
                     {turn.actions.length > 0 ? (
                       <ul className="mt-2 flex flex-wrap gap-2">
@@ -355,7 +355,7 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
                           const toMenu = action.tool === IMPORT_TOOL && action.ok;
                           const chip = (
                             <Pill
-                              tone={action.ok ? "accent" : "quiet"}
+                              tone={action.ok ? "ok" : "quiet"}
                               wrap
                               className="text-left"
                               data-testid="ai-action"
@@ -386,7 +386,7 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
                 ) : null}
               </div>
               <form
-                className="shrink-0 border-t border-rule px-4 py-3"
+                className="shrink-0 px-4 pt-2 pb-4"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void send(draft);
@@ -411,6 +411,9 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
                     type="file"
                     accept="image/jpeg,image/png,image/webp,application/pdf,text/plain"
                     className="sr-only"
+                    // Opened by the button beside it, which is what a keyboard and a screen reader meet.
+                    tabIndex={-1}
+                    aria-hidden
                     data-testid="ai-attach-input"
                     onChange={(event) => {
                       takeFile(event.target.files?.[0] ?? null);
@@ -489,9 +492,9 @@ function ChangeCard({ action, view, onDecide }: { action: AiAction; view: Change
   const note = view?.note ?? "";
   const open = state === "waiting" || state === "working";
   return (
-    <div className="rounded-panel border border-rule bg-paper-raised px-3 py-2.5" data-testid="ai-change" data-tool={action.tool} data-state={state}>
+    <div className="tile px-4 py-3.5" data-testid="ai-change" data-tool={action.tool} data-state={state}>
       {state === "done" ? (
-        <p className="flex items-start gap-1.5 font-medium text-accent-ink" data-testid="ai-change-note" role="status">
+        <p className="flex items-start gap-1.5 font-medium text-ok-ink" data-testid="ai-change-note" role="status">
           <Check className="mt-0.5 size-4 shrink-0" aria-hidden />
           {note}
         </p>

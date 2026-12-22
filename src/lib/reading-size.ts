@@ -29,3 +29,15 @@ export function normalizeReadingSize(value: unknown): ReadingSize {
 export function isLargeReading(size: ReadingSize): boolean {
   return size > READING_STANDARD;
 }
+
+/**
+ * Rolling figures (the kit's `Roll`) hold the width they measured when they
+ * last changed. When the reading size changes under them they keep it, and
+ * the end of the figure is cut off: takings of £147.90 read "£147.9" (found
+ * 22 Dec 2026). So each lets its width go, and is as wide as its words until
+ * they next change. It is not measured here, as the ordering site's is not:
+ * with less motion asked for, a width read at once is still the old size's.
+ */
+export function refitRollingWords(root: ParentNode = document) {
+  for (const box of root.querySelectorAll<HTMLElement>(".ss-roll__mid")) box.style.width = "";
+}

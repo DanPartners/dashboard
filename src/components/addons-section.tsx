@@ -127,7 +127,7 @@ export function AddonsSection() {
   const [editing, setEditing] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   return (
-    <section aria-labelledby="addons-title" className="rounded-panel border border-rule bg-paper-raised p-4" data-testid="addons-section" data-mode={editing ? "edit" : "view"}>
+    <section aria-labelledby="addons-title" className="card p-5" data-testid="addons-section" data-mode={editing ? "edit" : "view"}>
       <div className="flex items-start justify-between gap-3">
         <h2 id="addons-title" className="type-section">
           {t("addonsTitle")}
@@ -164,17 +164,17 @@ export function AddonsSection() {
       ) : saved.length === 0 ? (
         <>
           <p className="mt-1 type-hint text-ink-soft">{t("addonsLede")}</p>
-          <p className="mt-3 border-y border-rule py-4 text-ink-soft" data-testid="addons-none">
+          <p className="mt-3 notice text-ink-soft" data-testid="addons-none">
             {t("addonsNone")}
           </p>
         </>
       ) : (
-        <ul className="mt-3 divide-y divide-rule border-y border-rule">
+        <ul className="mt-1 divide-y divide-rule-faint *:last:pb-0">
           {saved.map((addon) => {
             const other = secondaryName(addon.nameEn, addon.nameZh, locale);
             const notes = addonNotes(addon);
             return (
-              <li key={addon.id} className="py-2" data-testid="addon-line" data-addon={addon.id}>
+              <li key={addon.id} className="py-2.5" data-testid="addon-line" data-addon={addon.id}>
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="min-w-0" data-testid="addon-line-name">
                     {primaryName(addon.nameEn, addon.nameZh, locale)}
@@ -213,12 +213,14 @@ export function ItemExtras({ item }: { item: Pick<MenuItem, "id" | "categoryId">
   return (
     <section data-testid="item-extras">
       <p className="mb-4 text-ink-soft">{t("extrasItemLede")}</p>
-      <AddonsEditor place={{ level: "item", item }} />
+      <div className="section-card">
+        <AddonsEditor place={{ level: "item", item }} />
+      </div>
       {inherited.length > 0 ? (
         <div className="mt-section" data-testid="extras-from-category">
           <h3 className="type-sub">{t("extrasFromCategory")}</h3>
           <p className="mt-1 type-hint text-ink-soft">{t("extrasFromCategoryHint")}</p>
-          <ul className="mt-2 divide-y divide-rule border-y border-rule">
+          <ul className="mt-2 list-card">
             {inherited.map((addon) => (
               <li key={addon.id} className="flex min-h-control items-center justify-between gap-3 py-2" data-testid="extra-inherited" data-addon={addon.id}>
                 <span>{primaryName(addon.nameEn, addon.nameZh, locale)}</span>
@@ -236,7 +238,7 @@ export function ItemExtras({ item }: { item: Pick<MenuItem, "id" | "categoryId">
 export function CategoryExtras({ category }: { category: Pick<Category, "id"> }) {
   const { t } = useI18n();
   return (
-    <div className="mt-3 border-l-2 border-rule pl-3" data-testid="category-extras">
+    <div className="mt-3 tile p-4" data-testid="category-extras">
       <p className="mb-3 type-hint text-ink-soft">{t("extrasCategoryLede")}</p>
       <AddonsEditor place={{ level: "category", category }} />
     </div>
@@ -323,11 +325,11 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
   return (
     <div className="@container" data-testid="addons-editor" data-level={place.level}>
       {rows.length === 0 ? (
-        <p className="border-y border-rule py-6 text-ink-soft" data-testid="addons-none">
+        <p className="notice text-ink-soft" data-testid="addons-none">
           {t(copy.none)}
         </p>
       ) : (
-        <ul className="divide-y divide-rule border-y border-rule">
+        <ul className="divide-y divide-rule-faint *:first:pt-0">
           {rows.map((row, index) => {
             const name = row.nameEn || row.nameZh || t(copy.fresh);
             const value = valueOf(row);

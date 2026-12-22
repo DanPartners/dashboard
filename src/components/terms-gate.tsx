@@ -10,7 +10,7 @@ import { Button, TextField } from "./ui";
 /** Dan's terms in a box the owner can scroll, as on Settings, Account, Dan Plan. */
 export function TermsBox({ text, label }: { text: string; label: string }) {
   return (
-    <div className="max-h-80 overflow-y-auto rounded-control border border-rule bg-paper-raised p-3 type-hint whitespace-pre-line" tabIndex={0} data-testid="terms-text" aria-label={label}>
+    <div className="max-h-80 overflow-y-auto tile p-4 type-hint whitespace-pre-line" tabIndex={0} data-testid="terms-text" aria-label={label}>
       {text}
     </div>
   );
@@ -76,7 +76,7 @@ export function TermsGateScreen({
 
   return (
     <div className="min-h-dvh bg-paper text-ink" data-testid="terms-gate">
-      <header className="flex items-center justify-between gap-3 border-b border-rule px-4 py-3 sm:px-6">
+      <header className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <DanGlyph />
           <span className="truncate font-display text-lg">{shopName}</span>
@@ -89,7 +89,7 @@ export function TermsGateScreen({
         </div>
       </header>
       <main id="main" className="mx-auto w-full max-w-read px-4 py-8 sm:px-6 sm:py-12">
-        <form className="space-y-stack" onSubmit={accept}>
+        <form className="section-card space-y-stack" onSubmit={accept}>
           <h1 className="type-page">{t("dealTermsTitle")}</h1>
           <p className="type-lede text-ink-soft" data-testid="terms-gate-lede">
             {shown.accepted ? t("termsGateChanged").replace("{version}", shown.accepted.termsVersion) : t("termsGateFirst")}
@@ -106,7 +106,7 @@ export function TermsGateScreen({
             <span>{t("termsAgree")}</span>
           </label>
           {message ? (
-            <p className="notice type-hint" role="alert" data-testid="terms-gate-message">
+            <p className="notice-bad type-hint" role="alert" data-testid="terms-gate-message">
               {message}
             </p>
           ) : null}

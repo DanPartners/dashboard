@@ -89,7 +89,7 @@ export function OptionsEditor({ rows, onChange, groups }: { rows: GroupRow[]; on
       <legend className={label}>{t("optionsTitle")}</legend>
       <p className="mt-1 type-hint text-ink-soft">{t("optionsLede")}</p>
       {rows.map((group, at) => (
-        <div key={group.id ?? `new-${at}`} className="mt-3 rounded-panel border border-rule p-3" data-testid="option-group">
+        <div key={group.id ?? `new-${at}`} className="mt-3 tile p-4" data-testid="option-group">
           <div className="grid gap-3 sm:grid-cols-2">
             <label>
               <span className={label}>{t("optionsGroupName")}</span>
@@ -108,7 +108,7 @@ export function OptionsEditor({ rows, onChange, groups }: { rows: GroupRow[]; on
               {group.kind === "one" ? <span className="mt-1 block type-hint text-ink-soft">{t("optionsFirstDefault")}</span> : null}
             </label>
           </div>
-          <ul className="mt-3 divide-y divide-rule border-y border-rule">
+          <ul className="mt-3 divide-y divide-rule-faint">
             {group.choices.map((choice, choiceAt) => (
               <li key={choice.id ?? `new-${choiceAt}`} className="py-3" data-testid="option-choice">
                 <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem]">

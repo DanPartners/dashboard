@@ -176,7 +176,7 @@ export function BookingForm({
         </div>
         <TextField label={t("bookingsNote")} name="booking-note" value={note} maxLength={200} autoComplete="off" onChange={(event) => setNote(event.target.value)} data-testid="booking-note" />
         {error ? (
-          <p className="notice type-hint text-accent-ink" role="alert" data-testid="booking-error">
+          <p className="notice-bad type-hint" role="alert" data-testid="booking-error">
             {error}
           </p>
         ) : null}

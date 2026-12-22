@@ -50,7 +50,7 @@ export function WayPaymentsFields({
   }
 
   return (
-    <div className="divide-y divide-rule border-y border-rule" data-testid={`${idPrefix}-ways`}>
+    <div className="divide-y divide-rule-faint *:last:pb-0" data-testid={`${idPrefix}-ways`}>
       {on.map((way) => {
         const takes = payments[way];
         const usable = usableNow(takes, cardReady, bankReady);

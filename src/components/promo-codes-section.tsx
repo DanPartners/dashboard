@@ -95,7 +95,7 @@ export function PromoCodesSection() {
   };
 
   return (
-    <section aria-labelledby="promo-codes-title" className="rounded-panel border border-rule bg-paper-raised p-4" data-testid="promo-codes" data-state={state} data-mode={edit ? "edit" : "view"}>
+    <section aria-labelledby="promo-codes-title" className="card p-5" data-testid="promo-codes" data-state={state} data-mode={edit ? "edit" : "view"}>
       <div className="flex items-start justify-between gap-3">
         <h2 id="promo-codes-title" className="flex items-center gap-2 type-section">
           {locked ? <LockIcon className="text-ink-soft" /> : null}
@@ -123,18 +123,18 @@ export function PromoCodesSection() {
       {/* What a code is: said while changing them, while there are none, and while locked. */}
       {edit || locked || (codes !== null && codes.length === 0) ? <p className="mt-1 type-hint text-ink-soft">{t("promoLede")}</p> : null}
       {locked ? (
-        <p className="mt-3 border-y border-rule py-3 type-hint text-ink-soft" data-testid="promo-codes-locked">
+        <p className="mt-3 notice type-hint text-ink-soft" data-testid="promo-codes-locked">
           {t("promoPro")}
         </p>
       ) : null}
       {codes === null ? null : codes.length === 0 ? (
         locked ? null : (
-          <p className="mt-3 border-y border-rule py-4 text-ink-soft" data-testid="promo-codes-none">
+          <p className="mt-3 notice text-ink-soft" data-testid="promo-codes-none">
             {t("promoNone")}
           </p>
         )
       ) : (
-        <ul className="mt-3 divide-y divide-rule border-y border-rule">
+        <ul className="mt-1 divide-y divide-rule-faint *:last:pb-0">
           {codes.map((code) => (
             <PromoRow key={code.id} code={code} shopWays={shopWays} actions={edit} busy={busy} onChange={() => setEditing(toForm(code, shopWays))} onPause={() => pause(code)} onOrders={() => setViewing(code)} visitor={visitor} />
           ))}
@@ -209,7 +209,7 @@ function PromoRow({
         <span className="font-display text-lg tracking-wide" data-testid="promo-code-name">
           {code.code}
         </span>
-        <Pill tone={live ? "accent" : "quiet"} data-testid="promo-code-state">
+        <Pill tone={live ? "ok" : "quiet"} data-testid="promo-code-state">
           {stateText(code, t, locale)}
         </Pill>
       </div>
@@ -370,7 +370,7 @@ function PromoCodeForm({
           </span>
         </div>
         {problem ? (
-          <p className="notice text-accent-ink sm:col-span-2" role="alert" data-testid="promo-problem">
+          <p className="notice-bad sm:col-span-2" role="alert" data-testid="promo-problem">
             {problem}
           </p>
         ) : null}
@@ -404,15 +404,15 @@ function PromoCodeOrders({ code, load, onClose }: { code: PromoCode; load: () =>
       <div data-testid="promo-code-orders">
         <p className="type-hint text-ink-soft">{t("promoOrdersLede")}</p>
         {failed ? (
-          <p className="mt-3 notice text-accent-ink" role="alert">
+          <p className="mt-3 notice-bad" role="alert">
             {failed}
           </p>
         ) : uses === null ? null : uses.length === 0 ? (
-          <p className="mt-3 border-y border-rule py-6 text-ink-soft" data-testid="promo-code-orders-none">
+          <p className="mt-3 notice text-ink-soft" data-testid="promo-code-orders-none">
             {t("promoOrdersNone")}
           </p>
         ) : (
-          <ul className="mt-3 divide-y divide-rule border-y border-rule">
+          <ul className="mt-2 divide-y divide-rule-faint">
             {uses.map((use) => (
               <li key={use.orderId} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3" data-testid="promo-code-order" data-cancelled={use.cancelled ? "true" : "false"}>
                 <span className="min-w-0">

@@ -96,7 +96,7 @@ export function ClosedBand() {
   return (
     <Collapse open={closed} className="no-print">
       {opening && closed ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule bg-paper-deep py-2 pr-[calc(var(--corner)+0.75rem)] pl-3 md:pl-8" role="status" data-testid="closed-band" data-reason={opening.reason}>
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-paper-deep py-2 pr-[calc(var(--corner)+0.75rem)] pl-3 md:pl-8" role="status" data-testid="closed-band" data-reason={opening.reason}>
           <p className="min-w-0">
             <span className="type-tag text-accent-ink">{t("shopClosed")}</span> <span>{t("closedBand")}</span>
             {opening.reason === "no_dashboard" ? (

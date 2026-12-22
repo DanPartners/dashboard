@@ -19,7 +19,7 @@ export function RefundNote({ order, className = "" }: { order: Pick<Order, "stat
   const urgent = refund.state === "failed" || refund.state === "bank";
   return (
     <p
-      className={`${urgent ? "notice-strong" : "notice border-rule"} px-2 py-1 text-sm leading-snug ${className}`}
+      className={`${urgent ? "notice-bad" : "notice"} px-3 py-2 text-sm leading-snug ${className}`}
       role={refund.state === "failed" ? "alert" : undefined}
       data-testid="refund-note"
       data-refund={refund.state}
@@ -47,7 +47,7 @@ export function RefundFailures({ orders }: { orders: Order[] }) {
   const failed = orders.filter((order) => order.status === "cancelled" && order.refund === "failed");
   if (failed.length === 0) return null;
   return (
-    <p className="mb-4 notice text-sm" role="alert" data-testid="refund-failed">
+    <p className="mb-4 notice-bad text-sm" role="alert" data-testid="refund-failed">
       {t("refundFailedFor")} {failed.map((order) => orderLabel(order.number, order.customerName)).join(", ")}
     </p>
   );

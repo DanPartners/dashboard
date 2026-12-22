@@ -248,7 +248,7 @@ function OrdersBoard() {
   return (
     <div>
       {cardError ? (
-        <p className="mb-4 notice text-sm" role="alert">
+        <p className="mb-4 notice-bad text-sm" role="alert">
           {cardError}
         </p>
       ) : null}
@@ -280,8 +280,11 @@ function OrdersBoard() {
                 data-column={column.id}
               >
                 <span className="max-w-full truncate text-[0.8125rem] leading-tight">{columnName(column, locale)}</span>
-                <span className="text-xs tabular-nums" data-testid="tab-count">
-                  <Roll>{String(inColumn(column.id).length)}</Roll>
+                <span className="flex items-center gap-1 text-xs">
+                  <span aria-hidden className="stage-dot size-1.5" style={{ "--stage": shown(column.colour) } as React.CSSProperties} />
+                  <span className="tabular-nums" data-testid="tab-count">
+                    <Roll>{String(inColumn(column.id).length)}</Roll>
+                  </span>
                 </span>
               </Segment>
             ))}
@@ -331,7 +334,7 @@ function OrdersBoard() {
               key={column.id}
               // Not on show, it is a slim strip: only from a tablet up, as a phone has every column.
               // While a ticket is carried, the column it may be let go over is marked, as tall as the screen allows.
-              className={`rounded-control outline-2 -outline-offset-2 outline-transparent transition-[outline-color,background-color] duration-150 md:relative md:col-(--at) data-[drop=true]:bg-tint-2 data-[drop=true]:outline-accent data-[drop=true]:outline-dashed ${drag.carried ? "md:min-h-[60vh]" : ""} ${onShow ? (focus === column.id ? "" : "hidden md:block") : "hidden md:flex md:flex-col"} ${shifting ? "overflow-hidden" : ""}`}
+              className={`rounded-panel outline-2 -outline-offset-2 outline-transparent transition-[outline-color,background-color] duration-150 md:relative md:col-(--at) data-[drop=true]:bg-tint-2 data-[drop=true]:outline-accent data-[drop=true]:outline-dashed ${drag.carried ? "md:min-h-[60vh]" : ""} ${onShow ? (focus === column.id ? "" : "hidden md:block") : "hidden md:flex md:flex-col"} ${shifting ? "overflow-hidden" : ""}`}
               style={{ "--at": place } as React.CSSProperties}
               aria-label={columnName(column, locale)}
               data-column={column.id}
@@ -345,14 +348,18 @@ function OrdersBoard() {
                 inert={!onShow || undefined}
               >
                 {/*
-                  Not on a phone: the tab above says the column and its count. A quiet rule: the colour is the
-                  tickets' (DAN-113). As high as one control, so the eye in the completed column's title leaves
-                  every title on the same line.
+                  Not on a phone: the tab above says the column and its count. The dot is the stage's, the same
+                  one its tickets carry (RK, 22 Dec 2026, DAN-191). As high as one control, so the eye in the
+                  completed column's title leaves every title on the same line.
                 */}
-                <div className="mb-3 hidden items-center justify-between gap-2 border-b border-rule px-0.5 pb-1.5 md:flex">
-                  <h2 className="type-sub leading-none">
-                    {columnName(column, locale)}
-                    {columnGloss(column, locale) ? <span className="ml-2 font-zh text-sm font-normal text-ink-soft">{columnGloss(column, locale)}</span> : null}
+                <div className="mb-1 hidden items-center justify-between gap-2 px-0.5 md:flex xl:px-1">
+                  {/* One line: where a narrow column has no room for the second name, it drops under the first, out of sight. */}
+                  <h2 className="flex h-7 min-w-0 flex-wrap items-center gap-x-2 overflow-hidden type-sub text-base leading-7 xl:text-lg">
+                    <span className="flex max-w-full items-center gap-1.5 xl:gap-2">
+                      <span aria-hidden className="stage-dot" style={{ "--stage": shown(column.colour) } as React.CSSProperties} />
+                      {columnName(column, locale)}
+                    </span>
+                    {columnGloss(column, locale) ? <span className="font-zh text-sm leading-7 font-normal whitespace-nowrap text-ink-soft">{columnGloss(column, locale)}</span> : null}
                   </h2>
                   <span className="flex min-h-control shrink-0 items-center gap-2">
                     <span className="text-sm font-medium tabular-nums text-ink-soft" data-testid="column-count">
@@ -363,7 +370,7 @@ function OrdersBoard() {
                 </div>
                 {/* An empty column just stays empty (RK, 20 Dec 2026, DAN-175). */}
                 {/* To pay and paid together, newest first; a ticket still to pay is drawn muted (RK, 21 Dec 2026, DAN-183). */}
-                <div className="space-y-3">{list.map(docket)}</div>
+                <div className="space-y-4">{list.map(docket)}</div>
               </div>
             </section>
           );
@@ -441,12 +448,12 @@ function CompletedEye() {
   );
 }
 
-/** A quiet button: no fill and no edge until the pointer is on it or it is pressed. */
+/** A quiet button: no edge, and a fill only when the pointer is on it or it is pressed. */
 const GHOST =
-  "inline-grid cursor-pointer place-items-center rounded-small text-ink-soft transition-[background-color,color] duration-150 hover:bg-tint-2 hover:text-ink active:bg-tint-4 motion-reduce:transition-none";
+  "inline-grid cursor-pointer place-items-center rounded-control text-ink-soft transition-[background-color,color] duration-150 hover:bg-tint-2 hover:text-ink active:bg-tint-4 motion-reduce:transition-none";
 /** The same, as the mark inside a button wider than it looks (the button is the `group`). */
 const GHOST_MARK =
-  "inline-grid place-items-center rounded-small text-ink-soft transition-[background-color,color] duration-150 group-hover:bg-tint-2 group-hover:text-ink group-active:bg-tint-4 motion-reduce:transition-none";
+  "inline-grid place-items-center rounded-full text-ink-soft transition-[background-color,color] duration-150 group-hover:bg-tint-2 group-hover:text-ink group-active:bg-tint-4 motion-reduce:transition-none";
 
 /**
  * The completed column put away (RK, 20 Dec 2026, DAN-175): a narrow strip,
@@ -464,7 +471,7 @@ function CompletedStrip({ column }: { column: BoardColumn }) {
       type="button"
       aria-label={label}
       title={label}
-      className={`${GHOST} hidden min-h-40 w-full flex-1 content-start justify-items-center gap-3 border-l border-rule py-3 md:grid md:starting:opacity-0`}
+      className={`${GHOST} hidden min-h-40 w-full flex-1 content-start justify-items-center gap-3 bg-tint-1 py-3 md:grid md:starting:opacity-0`}
       onClick={completed.toggle}
       data-testid="completed-strip"
     >
@@ -496,7 +503,7 @@ function Slip({
 }: {
   order: Order;
   board: Board;
-  /** The column's colour: the docket's top border. */
+  /** The column's colour: the docket's dot. */
   colour: string;
   now: number;
   rewardReady: boolean;
@@ -529,18 +536,20 @@ function Slip({
   // Moving an order back is the owner's: the cloud refuses a visitor's (DAN-105).
   const back = visitor ? null : backStep(board, order);
   const problem = Boolean(order.courier?.problem);
-  // Still news (in the first column): Paid is ink. Once the shop has it in hand, a quiet tint (the hero demo).
-  const news = order.status !== "cancelled" && columnOf(board, order)?.role === "incoming";
-  // Waiting in New to be paid (RK, 21 Dec 2026, DAN-183): the ticket is muted, on grey, until it is. Its buttons stay as they are.
+  // Where the order is, as a dot in its column's colour (RK, 22 Dec 2026, DAN-191); a cancelled one is nowhere.
+  const stage = order.status === "cancelled" ? null : columnOf(board, order);
+  // Waiting in New to be paid (RK, 21 Dec 2026, DAN-183): the ticket is muted, flat on grey, until it is. Its buttons stay as they are.
   const held = waitsToPay(board, order);
   const badge = paymentBadge(order, t);
+  const placed = placedAt(order.createdAt, now, locale);
+  // Placed on another day: the day is with the time, which then needs more room.
+  const dated = placed.length > 5;
 
   return (
-    // A slip of paper: no border, a soft shadow under its torn foot, the column's colour along its top (DAN-113).
-    <div className={`slip-shadow relative transition-opacity duration-150 ${carried ? "opacity-40" : ""}`} data-travel={order.id} data-dragging={carried ? "true" : undefined}>
+    // A slip of paper: no border, a card's corners at the top, a soft shadow under its torn foot (DAN-113, DAN-191).
+    <div className={`relative transition-opacity duration-150 ${held ? "" : "slip-shadow"} ${carried ? "opacity-40" : ""}`} data-travel={order.id} data-dragging={carried ? "true" : undefined}>
       <article
-        className={`group/docket torn border-t-[3px] px-3.5 py-3 transition-[border-top-color,background-color,color] delay-500 duration-300 ${held ? "bg-paper-deep text-ink-soft" : "bg-paper-raised"} ${problem ? "border-t-accent" : held ? "border-t-tint-5" : ""} ${details ? "cursor-pointer" : ""}`}
-        style={problem || held ? undefined : { borderTopColor: colour }}
+        className={`group/docket @container/docket torn rounded-t-panel px-4 pt-4 transition-[background-color,color] delay-500 duration-300 ${held ? "bg-paper-deep text-ink-soft" : "bg-paper-raised"} ${details ? "cursor-pointer" : ""}`}
         data-order-id={order.id}
         data-to-pay={held ? "true" : "false"}
         // A tap anywhere that is not a button or a link opens the order (RK, 20 Dec 2026, DAN-172); not while text is being picked out.
@@ -561,30 +570,31 @@ function Slip({
           was placed at the top right and how long ago in brackets (RK, 20 Dec
           2026, DAN-172). The time floats, so that on a narrow column a long
           badge drops under the number and has the ticket's whole width.
+          Narrower still, or with a date, the badge stays with the number and
+          the time has a line of its own.
         */}
-        <div className="flow-root" data-testid="docket-head">
-          <h3 className="mr-2 inline align-middle type-number">
+        <div className={`flow-root ${dated ? "@max-[17rem]:flex @max-[17rem]:flex-wrap @max-[17rem]:items-center" : "@max-[11rem]:flex @max-[11rem]:flex-wrap @max-[11rem]:items-center"}`} data-testid="docket-head">
+          <h3 className="mr-2.5 inline align-middle type-number snug:mr-1.5 snug:text-[1.375rem]">
             {details ? (
               // The way to the order's own page for a keyboard or a screen reader; a tap anywhere on the ticket goes there too.
-              <Link href={details} className="rounded-small decoration-1 underline-offset-4 group-hover/docket:underline" data-testid="docket-number" aria-label={`${t("orderTitle")} ${orderLabel(order.number, t("numberWaiting"))}`}>
+              <Link href={details} className="rounded-small decoration-2 underline-offset-4 group-hover/docket:underline" data-testid="docket-number" aria-label={`${t("orderTitle")} ${orderLabel(order.number, t("numberWaiting"))}`}>
                 {orderLabel(order.number, t("numberWaiting"))}
               </Link>
             ) : (
               <span data-testid="docket-number">{orderLabel(order.number, t("numberWaiting"))}</span>
             )}
           </h3>
-          <p className="float-right ml-1 pt-1 text-right type-hint whitespace-nowrap tabular-nums text-ink-soft" data-testid="docket-placed">
-            <time dateTime={order.createdAt}>{placedAt(order.createdAt, now, locale)}</time> ({ago(order.createdAt, now, locale, t("justNow"))})
+          <p
+            className={`float-right ml-1 pt-1 text-right type-hint whitespace-nowrap tabular-nums text-ink-soft snug:text-[0.8125rem] ${dated ? "@max-[17rem]:order-last @max-[17rem]:ml-0 @max-[17rem]:w-full @max-[17rem]:text-left @max-[17rem]:whitespace-normal" : "@max-[11rem]:order-last @max-[11rem]:ml-0 @max-[11rem]:w-full @max-[11rem]:text-left @max-[11rem]:whitespace-normal"}`}
+            data-testid="docket-placed"
+          >
+            <time dateTime={order.createdAt}>{placed}</time> ({ago(order.createdAt, now, locale, t("justNow"))})
           </p>
-          {/* To pay or Paid, and nothing more (RK, 21 Dec 2026, DAN-183): To pay in the warning colour, wherever the ticket is. */}
+          {/* To pay or Paid, and nothing more (RK, 21 Dec 2026, DAN-183): amber until it is paid, then green (DAN-191), wherever the ticket is. */}
           {badge ? (
-            <span
-              data-testid="docket-payment"
-              data-paid={badge.paid ? "true" : "false"}
-              className={`my-0.5 mr-2 inline-block rounded-stamp px-1.5 py-0.5 align-middle text-sm leading-tight ${!badge.paid ? "bg-warn font-semibold text-on-warn" : news ? "bg-ink font-semibold text-paper" : "bg-tint-2 font-medium text-ink-soft"}`}
-            >
+            <Pill tone={badge.paid ? "ok" : "warn"} className="my-0.5 mr-2 align-middle last:mr-0 snug:mr-1 snug:px-2 snug:text-[0.8125rem]" data-testid="docket-payment" data-paid={badge.paid ? "true" : "false"}>
               {badge.text}
-            </span>
+            </Pill>
           ) : null}
           {/* The owner changed it after it was placed: everyone can see that it was. */}
           {order.status === "cancelled" ? (
@@ -603,23 +613,34 @@ function Slip({
             </Pill>
           ) : null}
         </div>
-        <p className="mt-2 type-label text-ink-soft">
+        <p className="mt-1.5 type-hint text-ink-soft">
+          {/* The order's stage, in its column's colour (DAN-191). On the order's own page no column names it, so the word is beside it. */}
+          {stage ? (
+            <span
+              aria-hidden
+              className="stage-dot mr-1.5 align-[0.0625rem] delay-500"
+              style={{ "--stage": problem ? "var(--color-accent)" : held ? "var(--color-warn)" : colour } as React.CSSProperties}
+              data-testid="docket-stage"
+            />
+          ) : null}
+          {stage && !details ? <span className="font-medium text-ink">{columnName(stage, locale)} · </span> : null}
           {t(order.source === "online" ? "sourceOnline" : order.source === "phone" ? "sourcePhone" : "sourceCounter")}
           {order.fulfilment === "eat_in" ? null : ` · ${fulfilmentLabel(order, t)}`}
         </p>
         {order.fulfilment === "eat_in" ? (
-          <p data-testid="docket-table" className="mt-1 font-display text-lg leading-tight">
+          <p data-testid="docket-table" className="type-sub leading-tight">
             {fulfilmentLabel(order, t)}
           </p>
         ) : null}
         {/* Every line shares one grid: number, name, quantity, each in its own track. */}
-        <ul className="mt-3 space-y-1.5">
+        <ul className="mt-3.5 space-y-2 snug:mt-2.5 snug:space-y-1.5">
           {order.lines.map((line) => (
-            <li key={lineSignature(line)} className="grid grid-cols-[1.75rem_minmax(0,1fr)_1.5rem] gap-x-1.5 text-sm leading-snug">
-              <span className="font-display tabular-nums text-accent-ink">{line.number}</span>
+            <li key={lineSignature(line)} className="grid grid-cols-[1.75rem_minmax(0,1fr)_1.5rem] gap-x-1.5 text-[0.9375rem] leading-snug snug:grid-cols-[1.625rem_minmax(0,1fr)_1.25rem] snug:text-sm">
+              <span className={`font-display tabular-nums ${held ? "text-accent-deep" : "text-accent-ink"}`}>{line.number}</span>
               <span className="min-w-0">
-                {primaryName(line.nameEn, line.nameZh, locale)}
-                <span className="ml-2 font-zh text-ink-soft">{secondaryName(line.nameEn, line.nameZh, locale)}</span>
+                <span className={`mr-2 font-medium snug:mr-1.5 ${held ? "" : "text-ink"}`}>{primaryName(line.nameEn, line.nameZh, locale)}</span>
+                {/* The other language keeps together: beside the name where there is room, else on a line of its own. */}
+                <span className="inline-block font-zh text-sm text-ink-soft">{secondaryName(line.nameEn, line.nameZh, locale)}</span>
                 <SetParts parts={line.components} className="text-ink-soft" />
                 <LineDetails details={lineDetails(line)} className="text-ink-soft" />
               </span>
@@ -628,11 +649,11 @@ function Slip({
           ))}
         </ul>
         {stations && stations.length > 0 ? (
-          <p className="mt-2 flex flex-wrap gap-1.5" data-testid="docket-stations">
+          <p className="mt-3 flex flex-wrap gap-1.5" data-testid="docket-stations">
             {stations.map((part) => (
               <span
                 key={part.stationId}
-                className={`inline-flex items-center gap-1 rounded-stamp px-1.5 py-0.5 text-sm leading-tight ${part.done ? "bg-tint-2 font-medium text-ink" : "border border-rule text-ink-soft"}`}
+                className={`inline-flex items-center gap-1 rounded-small px-2.5 py-1 text-sm leading-5 font-medium transition-[background-color,color] duration-300 ${part.done ? "bg-ok-soft text-ok-ink" : "bg-tint-2 text-ink-soft"}`}
                 data-testid="docket-station"
                 data-done={part.done ? "true" : "false"}
               >
@@ -644,7 +665,7 @@ function Slip({
           </p>
         ) : null}
         {order.customerName || order.phone ? (
-          <p className="mt-3 text-sm">
+          <p className="mt-3.5 text-sm">
             {order.customerName}
             {order.phone ? <span className="text-ink-soft"> · {order.phone}</span> : null}
           </p>
@@ -689,10 +710,12 @@ function Slip({
           shop does to the order at the right, the main step furthest right.
           Edit and Print are on the order's own page, a tap on the ticket away.
           The buttons keep their order for a keyboard (the main step first)
-          and are laid out from the right; on a narrow column they stack
-          upwards, so the main step stays in the ticket's bottom right corner.
+          and are laid out from the right; on a narrow column they go under
+          the total and share its width, and stack upwards if they must, so the
+          main step stays in the ticket's bottom right corner.
         */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2" data-testid="docket-foot">
+        <div className="@container mt-4 snug:mt-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5" data-testid="docket-foot">
           {/* The order's number is the one big figure; the total is plain to read, not a second headline. */}
           <p className="shrink-0 type-amount" data-testid="docket-total">
             {formatPence(order.totalPence)}
@@ -702,7 +725,7 @@ function Slip({
               </span>
             ) : null}
           </p>
-          <div className="ml-auto flex flex-row-reverse flex-wrap-reverse items-center gap-2 empty:hidden" data-testid="docket-actions">
+          <div className="ml-auto flex flex-row-reverse flex-wrap-reverse items-center gap-2 empty:hidden @max-[17rem]:grow @max-[17rem]:*:grow @max-[17rem]:*:px-3.5 @max-[14.5rem]:*:px-3" data-testid="docket-actions">
           {rejecting && rejectable ? null : (
             <>
               {next ? (
@@ -795,6 +818,7 @@ function Slip({
           )}
           </div>
         </div>
+        </div>
       </article>
     </div>
   );
@@ -826,7 +850,7 @@ function RejectConfirm({ order, busy, onReject, onKeep }: { order: Order; busy: 
   const { t } = useI18n();
   const plan = cancelPlan(order);
   return (
-    <div className="mt-3 notice border-rule px-2 py-2 text-sm leading-snug" role="group" aria-label={t("rejectOrder")} data-testid="reject-confirm" data-refund={plan.kind}>
+    <div className="-mx-2 mt-3 tile p-3 text-sm leading-snug" role="group" aria-label={t("rejectOrder")} data-testid="reject-confirm" data-refund={plan.kind}>
       <p>
         {plan.kind === "card" ? (
           <>
@@ -842,7 +866,7 @@ function RejectConfirm({ order, busy, onReject, onKeep }: { order: Order; busy: 
       </p>
       {courierBooked(order) ? <p>{t("cancelCallsOffCourier")}</p> : null}
       <p className="text-ink-soft">{t("rejectTold")}</p>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button variant="danger" disabled={busy} onClick={onReject} data-testid="reject-yes">
           {t("rejectYes")} {orderLabel(order.number, t("numberWaiting"))}
           {plan.kind === "card" ? ` ${t("cancelAndRefund")} ${formatPence(plan.pence)}` : ""}

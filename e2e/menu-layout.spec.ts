@@ -177,9 +177,12 @@ test("the categories are tabs over the items: All first, listing the whole menu,
   const strip = (await tabs.boundingBox())!;
   const first = (await sections.first().boundingBox())!;
   expect(first.y - (strip.y + strip.height)).toBeGreaterThanOrEqual(0);
-  expect(first.y - (strip.y + strip.height)).toBeLessThan(8);
-  // The open tab is marked with more than its colour: a line under it.
-  expect(await page.getByTestId("menu-tab-all").evaluate((element) => getComputedStyle(element).borderBottomWidth)).toBe("2px");
+  expect(first.y - (strip.y + strip.height)).toBeLessThan(16);
+  // The open tab is marked with more than its words' colour: it is raised, which the others are not (DAN-191).
+  const lift = (locator: typeof tabs) => locator.evaluate((element) => ({ fill: getComputedStyle(element).backgroundColor, shadow: getComputedStyle(element).boxShadow }));
+  const [open, shut] = [await lift(page.getByTestId("menu-tab-all")), await lift(tab(/^Rice/))];
+  expect(open.fill).not.toBe(shut.fill);
+  expect(open.shadow).not.toBe(shut.shadow);
 
   // A category's tab lists that category alone, with no heading over it.
   await tab(/^Rice/).click();

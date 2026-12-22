@@ -94,7 +94,7 @@ export function BrandSection() {
   };
 
   return (
-    <section aria-labelledby="brand-title" className="no-print mt-section max-w-list border-t border-rule pt-8" data-testid="brand-section">
+    <section aria-labelledby="brand-title" className="no-print section-card" data-testid="brand-section">
       <h2 id="brand-title" className="type-section">
         {t("brandTitle")}
       </h2>
@@ -104,7 +104,7 @@ export function BrandSection() {
           {t("brandNeedsCloud")}
         </p>
       ) : (
-        <div className="grid gap-section md:grid-cols-2">
+        <div className="grid gap-6 md:grid-cols-2">
           <div className="space-y-stack">
             <div>
               <label htmlFor="brand-colour" className="block type-label text-ink-soft">
@@ -144,11 +144,11 @@ export function BrandSection() {
           </div>
 
           {/* A sample of the ordering site: Dan's look, with the shop's colour and logo. */}
-          <div className="rounded-panel border border-rule p-4" style={{ background: sample.paper, color: sample.ink }} aria-hidden data-testid="brand-sample">
+          <div className="self-start rounded-tile p-5" style={{ background: sample.paper, color: sample.ink }} aria-hidden data-testid="brand-sample">
             <div className="flex items-center gap-3">
               {/* The cloud's own photo address, already sized: not through Next's image optimiser, as the item photos. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {logo ? <img src={logo} alt="" className="size-12 shrink-0 border border-rule bg-white object-contain" /> : null}
+              {logo ? <img src={logo} alt="" className="size-12 shrink-0 rounded-small bg-white object-contain" /> : null}
               <div className="min-w-0">
                 <p className="font-display text-xl leading-tight">{session.shop.name}</p>
                 <p className="font-zh text-sm" style={{ color: sample["accent-ink"] }}>
@@ -156,7 +156,7 @@ export function BrandSection() {
                 </p>
               </div>
             </div>
-            <span className="mt-4 inline-flex min-h-control items-center px-4 font-display" style={{ background: sample.accent, color: sample["on-accent"] }}>
+            <span className="mt-4 inline-flex min-h-control items-center rounded-control px-4.5 font-semibold" style={{ background: sample.accent, color: sample["on-accent"] }}>
               {t("brandPreviewButton")}
             </span>
           </div>
@@ -167,13 +167,14 @@ export function BrandSection() {
               <div className="mt-2 flex flex-wrap items-center gap-4">
                 {logo ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={logo} alt={t("brandLogo")} className="size-20 border border-rule bg-white object-contain" data-testid="brand-logo" />
+                  <img src={logo} alt={t("brandLogo")} className="size-20 rounded-small border border-rule bg-white object-contain" data-testid="brand-logo" />
                 ) : (
                   <p className="text-ink-soft" data-testid="brand-logo-none">
                     {t("brandLogoNone")}
                   </p>
                 )}
-                <input ref={file} type="file" accept="image/*" className="sr-only" id="brand-logo-file" onChange={(event) => upload(event.target.files?.[0])} data-testid="brand-logo-file" />
+                {/* Chosen with the button beside it, which is what a keyboard and a screen reader meet. */}
+                <input ref={file} type="file" accept="image/*" className="sr-only" id="brand-logo-file" tabIndex={-1} aria-hidden onChange={(event) => upload(event.target.files?.[0])} data-testid="brand-logo-file" />
                 <Button variant="neutral" disabled={brand === undefined || logoState.busy} onClick={() => file.current?.click()} data-testid="brand-logo-upload">
                   {t(brand?.logo ? "brandLogoReplace" : "brandLogoUpload")}
                 </Button>

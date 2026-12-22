@@ -164,7 +164,7 @@ export function AiSettings() {
 
   if (loadError) {
     return (
-      <p className="max-w-form notice text-accent-ink" role="alert">
+      <p className="max-w-form notice-bad" role="alert">
         {cloudMessage(new DanError(loadError, loadError), t)}
       </p>
     );
@@ -181,7 +181,7 @@ export function AiSettings() {
   }
   if (!pro) {
     return (
-      <div className="max-w-form space-y-4" data-testid="ai-pro">
+      <div className="max-w-form space-y-4 section-card" data-testid="ai-pro">
         <p className="type-section">{t("aiProTitle")}</p>
         <p className="text-ink-soft">{t("aiProBody")}</p>
         <Link
@@ -196,7 +196,7 @@ export function AiSettings() {
   }
 
   return (
-    <div className="max-w-form space-y-10" data-testid="ai-settings">
+    <div className="max-w-read space-y-4" data-testid="ai-settings">
       <p className="text-ink-soft">{t("aiSettingsLede")}</p>
       {note ? (
         <Notice tone={note.tone === "ok" ? "ok" : "problem"} data-testid="ai-note">
@@ -204,7 +204,7 @@ export function AiSettings() {
         </Notice>
       ) : null}
 
-      <section className="space-y-4" data-testid="ai-key-form">
+      <section className="space-y-4 section-card" data-testid="ai-key-form">
         <h2 className="type-section">{t("aiKeyTitle")}</h2>
         <p className="type-hint text-ink-soft">{t("aiKeyBilling")}</p>
         {settings?.last4 ? (
@@ -268,13 +268,13 @@ export function AiSettings() {
         </div>
       </section>
 
-      <section className="space-y-4" data-testid="ai-mcp">
+      <section className="space-y-4 section-card" data-testid="ai-mcp">
         <h2 className="type-section">{t("aiMcpTitle")}</h2>
         <p className="text-ink-soft">{t("aiMcpLede")}</p>
         <div>
           <p className="type-label text-ink-soft">{t("aiMcpUrl")}</p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-control border border-rule bg-paper-raised px-3 py-2" data-testid="ai-mcp-url">
+            <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-field bg-tint-1 px-3.5 py-2.5" data-testid="ai-mcp-url">
               {url}
             </code>
             <Button type="button" variant="neutral" onClick={() => void copy()} data-testid="ai-mcp-copy">
@@ -303,7 +303,7 @@ export function AiSettings() {
               {t("aiMcpNone")}
             </p>
           ) : (
-            <ul className="mt-2 divide-y divide-rule border-y border-rule">
+            <ul className="mt-1 divide-y divide-rule-faint *:last:pb-0">
               {connections.map((row) => (
                 <li key={row.id} className="flex items-center justify-between gap-3 py-3" data-testid="ai-mcp-connection">
                   <span className="min-w-0">

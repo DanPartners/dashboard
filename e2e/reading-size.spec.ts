@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cloudShopOn, cloudShopSkip, makeCloudShop, openAsOwner, type CloudShop } from "./cloud-shop";
+import { cloudShopOn, cloudShopSkip, counterOrder, makeCloudShop, openAsOwner, type CloudShop } from "./cloud-shop";
 
 /*
  * Reading size (RK, 21 Dec 2026, DAN-184): two buttons next to the clock make
@@ -102,4 +102,22 @@ test("a phone has the reading size in its menu, where the corner has no room", a
   await phone.getByTestId("reading-larger").click();
   expect(await rootSize(page)).toBe("20px");
   expect(await fits(page)).toBe(true);
+});
+
+test("a figure that rolls is whole at every size, not cut at the width it had before", async ({ page, request }) => {
+  await counterOrder(request, shop, { lines: [{ number: 1, qty: 12 }] });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openAsOwner(page, shop);
+  await page.goto("/shop/sales");
+  // Every rolling figure in sight, and the most that is cut from the end of one, in pixels.
+  const rolling = () =>
+    page.evaluate(() => {
+      const figures = [...document.querySelectorAll<HTMLElement>(".ss-roll__mid")].filter((box) => box.checkVisibility() && box.querySelector("[data-live]"));
+      return { count: figures.length, cut: Math.max(0, ...figures.map((box) => box.querySelector("[data-live]")!.getBoundingClientRect().width - box.getBoundingClientRect().width)) };
+    });
+  await expect.poll(async () => (await rolling()).count).toBeGreaterThan(0);
+  for (const press of ["reading-larger", "reading-larger", "reading-smaller", "reading-smaller"]) {
+    await page.getByTestId("corner-tools").getByTestId(press).click();
+    await expect.poll(async () => (await rolling()).cut).toBeLessThan(1);
+  }
 });

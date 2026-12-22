@@ -26,19 +26,18 @@ export function FocusDialog({ open, kitchen = false, onClose }: { open: boolean;
   };
 
   const choice = (testId: string, name: string, hint: string, focus: Focus) => (
-    <div key={testId} className="rounded-panel border border-rule bg-paper-raised p-3">
-      <button
-        type="button"
-        className="flex min-h-control w-full cursor-pointer flex-col items-start text-left transition-transform duration-75 active:scale-[0.99]"
-        onClick={() => lock(focus)}
-        data-testid={testId}
-      >
-        <span className="type-sub leading-tight">
-          {t("focusStart")} {name}
-        </span>
-        <span className="type-hint text-ink-soft">{hint}</span>
-      </button>
-    </div>
+    <button
+      key={testId}
+      type="button"
+      className="flex min-h-control w-full cursor-pointer flex-col items-start gap-0.5 rounded-tile bg-tint-1 px-4 py-3.5 text-left transition-colors duration-150 hover:bg-tint-2 active:bg-tint-3"
+      onClick={() => lock(focus)}
+      data-testid={testId}
+    >
+      <span className="type-sub leading-tight">
+        {t("focusStart")} {name}
+      </span>
+      <span className="type-hint text-ink-soft">{hint}</span>
+    </button>
   );
 
   return (

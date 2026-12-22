@@ -7,7 +7,8 @@ import { openSettings } from "./settings";
  * Pro, and Settings says what Dan Pro adds. Against a local Dan cloud
  * (e2e/cloud-shop.ts) started with DAN_DNS_URL at the stand-in for DNS over
  * HTTPS (the admin app's e2e/stand-ins/dns.mjs), whose address goes in
- * DAN_E2E_DNS, and DAN_OWN_DOMAIN_CNAME=b9873fdfead3f38d.vercel-dns-017.com.
+ * DAN_E2E_DNS, DAN_OWN_DOMAIN_CNAME=b9873fdfead3f38d.vercel-dns-017.com and
+ * DAN_OWN_DOMAIN_A=216.198.79.1.
  */
 test.skip(!cloudShopOn || !process.env.DAN_E2E_DNS, `${cloudShopSkip} Own domains also need DAN_E2E_DNS (README).`);
 
@@ -28,7 +29,7 @@ test("on Dan Pro the owner adds their own domain, adds the record shown, and Dan
   // Dan Basic: one line at the top of Settings says what Pro adds, and leads to Account, Dan Plan (DAN-161).
   await page.getByRole("link", { name: /^Settings/ }).first().click();
   const note = page.getByTestId("settings-pro-note").filter({ visible: true });
-  await expect(note).toHaveText("Dan Pro adds your own address, and more as it arrives. Ask Dan to move your shop to Pro.");
+  await expect(note).toHaveText("Dan Pro adds your own address and an AI assistant, and more as it arrives. Ask Dan to move your shop to Pro.");
   await note.click();
   await expect(page.getByTestId("plan-name").filter({ visible: true })).toHaveText("Dan Basic");
 
@@ -39,7 +40,7 @@ test("on Dan Pro the owner adds their own domain, adds the record shown, and Dan
     await expect(page.getByTestId("plan-name").filter({ visible: true })).toHaveText("Dan Pro", { timeout: 3000 });
   }).toPass({ timeout: 90_000, intervals: [5_000] });
   await page.getByRole("link", { name: /^Settings/ }).first().click();
-  await expect(note).toHaveText("Your shop is on Dan Pro. Your own address is in Settings, Domain.");
+  await expect(note).toHaveText("Your shop is on Dan Pro. Your own address is in Settings, Domain. The AI assistant is in Settings, AI assistant.");
   await expect(note).toHaveAttribute("href", /\/shop\/settings\/account$/);
 
   // Their domain is at Cloudflare, with no record for Dan yet.
