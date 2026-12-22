@@ -142,7 +142,8 @@ test("locked on Dan Basic; on Pro the owner makes Breakfast and Dinner, guests s
   await expect(guest.getByRole("button", { name: "Add: 2 Mini vegetable spring rolls", exact: true })).toBeVisible();
   await expect(guest.getByRole("button", { name: "Add: 81 Egg fried rice", exact: true })).toBeVisible();
   await expect(guest.getByText("Crispy chilli beef")).toHaveCount(0);
-  await expect(guest.getByTestId("serving-menu")).toHaveText([`Breakfast until ${on.to}`]);
+  // The end of the day is said as a word, not as 24:00.
+  await expect(guest.getByTestId("serving-menu")).toHaveText([`Breakfast until ${on.to === "24:00" ? "midnight" : on.to}`]);
 
   // Staff are not held to the hours: New order marks Beef, and still adds it.
   await page.goto("/shop/orders/new");
