@@ -20,8 +20,10 @@
 //   WebSocket, which such a session cannot open: "Connecting…" is expected.
 //
 // One look at a time: several browsers at once make Vercel, which serves the
-// dashboard, answer with its own check for robots in the dashboard's place
-// (DAN-190).
+// dashboard, answer with its own check for robots in the dashboard's place, or
+// turn single files of the page away (403), and a page without its code never
+// starts (DAN-190). The script says which it was, and stops. Leave it a while
+// then: do not work round it.
 import { chromium } from "@playwright/test";
 
 const SITE = "https://online.dan.partners";
@@ -47,12 +49,32 @@ try {
     for (const error of body?.errors ?? []) refused.push(error.message);
   });
 
+  // The page's own files that did not arrive, each with what was answered. One that comes on a second try is not lost.
+  const lost = new Map();
+  const file = (address) => (address.startsWith(`${SITE}/_next/`) ? new URL(address).pathname.split("/").pop() : null);
+  page.on("response", (response) => {
+    const name = file(response.url());
+    if (!name) return;
+    if (response.status() < 400) lost.delete(name);
+    else lost.set(name, String(response.status()));
+  });
+  page.on("requestfailed", (request) => {
+    const name = file(request.url());
+    if (name && !lost.has(name)) lost.set(name, request.failure()?.errorText ?? "failed");
+  });
+  const names = () => [...lost].map(([name, answer]) => `${name}: ${answer}`).join(", ");
+
   const url = new URL(path, SITE);
   url.searchParams.set("demo", demo);
   await page.goto(url.href, { waitUntil: "domcontentloaded" });
-  const turnedAway = page.getByText("Failed to verify your browser");
-  await page.getByTestId("menu-toggle").or(turnedAway).first().waitFor({ timeout: 60_000 });
-  if (await turnedAway.isVisible()) throw new Error("Vercel's check for robots answered, not the dashboard. Look with one browser at a time, and try again later.");
+  const turnedAway = page.getByText("Failed to verify your browser").filter({ visible: true });
+  const neverStarted = page.getByTestId("slow-to-open").or(page.getByText(/This page couldn.t load/)).filter({ visible: true });
+  await page.getByTestId("menu-toggle").filter({ visible: true }).or(turnedAway).or(neverStarted).first().waitFor({ timeout: 60_000 });
+  const later = "Look with one browser at a time, and try again later.";
+  if (await turnedAway.count()) throw new Error(`Vercel's check for robots answered, not the dashboard. ${later}`);
+  if (await neverStarted.count()) {
+    throw new Error(`The dashboard never started: ${lost.size ? `files of the page did not arrive (${names()})` : "its code did not arrive in time"}. ${later}`);
+  }
   await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
 
   const counts = await page.evaluate(() => {
@@ -68,6 +90,10 @@ try {
   if (picture) {
     await page.screenshot({ path: picture });
     console.log(`Picture: ${picture}`);
+  }
+  if (lost.size) {
+    console.log(`The page opened, but some of its files did not arrive, so the picture may be off (${names()})`);
+    process.exitCode = 1;
   }
   if (refused.length) {
     console.log(`The cloud refused ${refused.length} call(s):`);

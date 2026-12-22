@@ -3,6 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { buttonClass, type ButtonSize, type ButtonTone } from "./button-style";
 import { DanMark } from "./mark";
+import { SlowToOpen } from "./slow-to-open";
 
 export { buttonClass, type ButtonSize, type ButtonTone };
 
@@ -13,6 +14,7 @@ export function Splash() {
         <DanMark size={44} />
         <p className="font-wordmark text-4xl leading-none">Dan</p>
       </div>
+      <SlowToOpen />
     </div>
   );
 }

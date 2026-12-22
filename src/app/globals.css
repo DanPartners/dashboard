@@ -570,6 +570,23 @@ dialog.sheet:not([open])::backdrop {
 }
 
 /*
+ * The words for a page whose own code does not arrive (SlowToOpen, DAN-190):
+ * nothing on it can run, so CSS alone brings them up. After 12 seconds, so that
+ * the frame, which speaks after 10 when the cloud is silent (DAN-154), goes
+ * first. It is a wait and not a motion, so it stays for someone who asked for
+ * less of that.
+ */
+.slow-to-open {
+  animation: slow-to-open 0s 12s backwards;
+}
+
+@keyframes slow-to-open {
+  from {
+    visibility: hidden;
+  }
+}
+
+/*
  * A page change keeps the frame and crossfades the body (DAN-113): the old
  * body fades as the new one fades in, rising 8px, over 200ms. The frame (the
  * side menu, the bars, the corner) simply changes. Taps go straight through

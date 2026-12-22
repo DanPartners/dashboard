@@ -107,6 +107,8 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await page.getByLabel("Choose a password").fill(password);
   await page.getByTestId("step-next").click();
   await expect(page.getByTestId("join")).toHaveAttribute("data-step", "shop");
+  // Sent by a password manager, past the page's own code, a password goes in the post and not in the address (DAN-190).
+  await expect(page.getByTestId("join")).toHaveAttribute("method", "post");
   await page.getByLabel("Shop name").fill(shopName);
   await expect(page.getByLabel("Address name")).toHaveValue(address);
   await expect(page.getByTestId("join-address")).toHaveAttribute("data-available", "true");
@@ -274,6 +276,7 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   const reset = linkIn(danCloud("shop", "reset-link", email), "reset");
   await stranger.goto(reset);
   await expect(stranger.getByTestId("new-password")).toContainText(email);
+  await expect(stranger.getByTestId("new-password")).toHaveAttribute("method", "post");
   await stranger.getByLabel("New password").fill("four brand new words");
   await stranger.getByLabel("Type it again").fill("four brand new wordz");
   await stranger.getByRole("button", { name: "Save and sign in" }).click();
@@ -306,6 +309,7 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   const passwordCard = stranger.getByTestId("account-password").filter({ visible: true });
   await passwordCard.getByTestId("account-password-open").click();
   const change = stranger.getByTestId("account-password-form").filter({ visible: true });
+  await expect(change).toHaveAttribute("method", "post");
   await change.getByLabel("Current password").fill("not my password at all");
   await change.getByLabel("New password", { exact: true }).fill("five quite new words");
   await change.getByLabel("Type it again").fill("five quite new words");

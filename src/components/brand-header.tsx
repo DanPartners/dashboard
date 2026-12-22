@@ -1,7 +1,9 @@
 "use client";
 
 import { useI18n } from "@/lib/i18n";
+import { useShop } from "@/lib/shop-context";
 import { DanMark } from "./mark";
+import { SlowToOpen } from "./slow-to-open";
 
 /** The dashboard's address and its Chinese name (RK, 2 Dec 2026, DAN-97). The same in both languages. */
 export const DASHBOARD_ADDRESS = "online.dan.partners";
@@ -72,11 +74,13 @@ function CompanyLine() {
 
 /** The page frame signed-out pages share: one narrow column, centred. */
 export function SignedOutPage({ children }: { children: React.ReactNode }) {
+  const { ready } = useShop();
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-0.375rem)] w-full max-w-md flex-col justify-center px-5 py-12">
       <BrandHeader />
       {children}
       <CompanyLine />
+      {ready ? null : <SlowToOpen />}
     </div>
   );
 }

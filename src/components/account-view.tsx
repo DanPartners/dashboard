@@ -237,7 +237,7 @@ function PasswordSection() {
         </Notice>
       ) : null}
       {open && !session?.support ? (
-        <form className="mt-4 max-w-form space-y-stack border-t border-rule pt-4" onSubmit={submit} data-testid="account-password-form">
+        <form method="post" className="mt-4 max-w-form space-y-stack border-t border-rule pt-4" onSubmit={submit} data-testid="account-password-form">
           <TextField
             label={t("accountCurrentPassword")}
             id="account-current-password"

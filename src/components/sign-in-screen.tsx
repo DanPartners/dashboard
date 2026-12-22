@@ -53,14 +53,18 @@ export function SignInScreen() {
     setError(code === "unauthorized" ? t(wrong) : messageForError(code, t, caught instanceof Error ? caught.message : undefined));
   };
 
-  async function signIn(event: React.FormEvent) {
+  async function signIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    if (!email.includes("@")) return setError(t("signInEmailInvalid"));
-    if (!password) return setError(t("loginPasswordRequired"));
+    // What the fields hold, and not only what this page heard typed: some of it can be from before its code was there.
+    const typed = new FormData(event.currentTarget);
+    const address = String(typed.get("email") ?? "").trim();
+    const secret = String(typed.get("password") ?? "");
+    if (!address.includes("@")) return setError(t("signInEmailInvalid"));
+    if (!secret) return setError(t("loginPasswordRequired"));
     setBusy(true);
     try {
-      const cloud = await cloudLogin(email.trim(), password);
+      const cloud = await cloudLogin(address, secret);
       await shop.adoptCloudSession(cloud);
       // The page can stay in memory after it is left: the password does not stay with it.
       setPassword("");
@@ -112,7 +116,10 @@ export function SignInScreen() {
     <SignedOutPage>
       <p className="mt-4 type-lede text-ink-soft">{t("signInLede")}</p>
 
-      <form className="mt-section border-t border-rule pt-6" onSubmit={signIn} data-testid="sign-in">
+      {/* This form is in the page before the page's code is. Until that runs, the browser would send the form itself, and
+          put the password in the address: so the button waits for it, and whatever is sent goes in the post (DAN-190).
+          The fields keep their own text (defaultValue): given a value, they would be emptied of what was typed by then. */}
+      <form method="post" className="mt-section border-t border-rule pt-6" onSubmit={signIn} data-testid="sign-in">
         <Kicker>{t("signInKicker")}</Kicker>
         <h1 className="mt-1 type-page">{t("signInTitle")}</h1>
         <div className="mt-4 space-y-stack">
@@ -122,7 +129,7 @@ export function SignInScreen() {
             name="email"
             type="email"
             autoComplete="username"
-            value={email}
+            defaultValue={email}
             onChange={(event) => setEmail(event.target.value)}
             required
           />
@@ -132,7 +139,7 @@ export function SignInScreen() {
             name="password"
             type="password"
             autoComplete="current-password"
-            value={password}
+            defaultValue={password}
             onChange={(event) => setPassword(event.target.value)}
             hint={t("signInForgot")}
             required
@@ -143,7 +150,7 @@ export function SignInScreen() {
             {error}
           </p>
         ) : null}
-        <Button type="submit" variant="accent" className="mt-4 w-full" disabled={busy}>
+        <Button type="submit" variant="accent" className="mt-4 w-full" disabled={busy || !ready}>
           {busy ? t("loginSubmitting") : t("loginSubmit")}
         </Button>
       </form>

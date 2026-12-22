@@ -48,7 +48,7 @@ function NewPasswordForm({ token, email }: { token: string; email: string }) {
   }
 
   return (
-    <form className="mt-section border-t border-rule pt-6" onSubmit={submit} data-testid="new-password">
+    <form method="post" className="mt-section border-t border-rule pt-6" onSubmit={submit} data-testid="new-password">
       <Kicker>{t("signInKicker")}</Kicker>
       <h1 className="mt-1 type-page">{t("newPasswordTitle")}</h1>
       <p className="mt-3 text-ink-soft">

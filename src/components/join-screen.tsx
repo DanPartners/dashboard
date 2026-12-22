@@ -168,7 +168,7 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
   }
 
   return (
-    <form className="mt-section border-t border-rule pt-6" onSubmit={submit} data-testid="join" data-step={step}>
+    <form method="post" className="mt-section border-t border-rule pt-6" onSubmit={submit} data-testid="join" data-step={step}>
       <div className="flex min-h-control items-center justify-between gap-3">
         {before ? (
           <Button type="button" variant="neutral" onClick={() => go(before)} data-testid="step-back">
