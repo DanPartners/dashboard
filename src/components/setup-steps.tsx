@@ -160,7 +160,7 @@ export function ItemsStep({ flow }: { flow: SetupFlow }) {
           {t("setupItemsEmpty")}
         </p>
       ) : (
-        <div className="card p-5">
+        <div className="card p-card">
           <p className="type-sub" role="status" data-testid="setup-items-count">
             {t("setupItemsCount")
               .replace("{published}", String(items.length - drafts))

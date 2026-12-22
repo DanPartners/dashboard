@@ -79,12 +79,12 @@ export function ProFeatureCard({ feature, className = "" }: { feature: ProFeatur
     <section className={`tile p-5 ${className}`} data-testid="pro-feature" data-feature={feature} data-state={state}>
       <button
         type="button"
-        className="flex w-full min-h-control cursor-pointer items-start justify-between gap-3 text-left"
+        className="flex w-full min-h-control cursor-pointer flex-wrap items-start justify-between gap-x-3 gap-y-2 text-left"
         aria-expanded={told}
         aria-controls={noteId}
         onClick={() => setTold((shown) => !shown)}
       >
-        <span className="min-w-0">
+        <span className="min-w-0 grow basis-40">
           <span className="flex items-center gap-2 type-sub">
             {state === "locked" ? <LockIcon className="text-ink-soft" /> : null}
             {t(words.title)}

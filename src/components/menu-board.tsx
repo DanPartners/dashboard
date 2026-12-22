@@ -31,6 +31,25 @@ import { timedMenusBuilt, useTimedMenus } from "@/lib/use-timed-menus";
 import { TimedMenusDialog } from "./timed-menus-dialog";
 import { ReadOnly, useVisitor, VisitorNote } from "./visitor-view";
 
+/*
+ * An item's row goes by the room its list has, not the window (DAN-190): the menu open or put away, the reading size and
+ * the screen all change it. The switches sit beside the name and price while the name keeps about 7rem, and beneath them
+ * with less: on a phone (DAN-78), and on a tablet held upright with the words enlarged. A photo sits with the switches, so
+ * with one on the menu that takes more room; it is settled for the whole menu, so every tab's rows are alike.
+ */
+const ROW = {
+  plain: {
+    row: "@min-[30rem]:flex-nowrap",
+    name: "@min-[30rem]:flex-1 @min-[30rem]:basis-0",
+    switches: "@min-[20rem]:@max-[30rem]:pl-[3.25rem] @min-[30rem]:shrink-0 @min-[30rem]:flex-nowrap @min-[30rem]:gap-3",
+  },
+  photos: {
+    row: "@min-[34rem]:flex-nowrap",
+    name: "@min-[34rem]:flex-1 @min-[34rem]:basis-0",
+    switches: "@min-[20rem]:@max-[34rem]:pl-[3.25rem] @min-[34rem]:shrink-0 @min-[34rem]:flex-nowrap @min-[34rem]:gap-3",
+  },
+};
+
 export function MenuBoard() {
   const { t, locale } = useI18n();
   const shop = useShop();
@@ -39,6 +58,7 @@ export function MenuBoard() {
   // What an item carries, named from the shop's groups of constraints (DAN-69): allergens first.
   const groups = shop.snapshot?.constraints ?? [];
   const carriedNames = (item: MenuItem) => labels(carried(item), groups, locale);
+  const shape = items.some((item) => item.photo) ? ROW.photos : ROW.plain;
   // The tab that is open (RK, 21 Dec 2026, DAN-185): All to begin with, which lists the whole menu.
   const [chosen, setChosen] = useState(ALL_CATEGORIES);
   const [editing, setEditing] = useState<MenuItem | null>(null);
@@ -218,7 +238,7 @@ export function MenuBoard() {
             </p>
           ) : null}
           {sections.map(({ category, items: listed }) => (
-          <section key={category.id} className={listed.length > 0 ? "mt-3 card px-5 py-2" : undefined} data-testid="menu-section" data-category={category.nameEn}>
+          <section key={category.id} className={listed.length > 0 ? "mt-3 card px-card py-2" : undefined} data-testid="menu-section" data-category={category.nameEn}>
           {all ? (
             <h2 className="flex items-baseline gap-2 pt-3 pb-1">
               <span className="type-section">{primaryName(category.nameEn, category.nameZh, locale)}</span>
@@ -230,24 +250,23 @@ export function MenuBoard() {
               ) : null}
             </h2>
           ) : null}
-          <ul className="divide-y divide-rule-faint">
+          <ul className="@container divide-y divide-rule-faint">
             {listed.map((item) => (
               <li key={item.id} className={item.soldOut ? "opacity-70" : undefined}>
-                {/* On a phone the name and price take the row, and the switches sit beneath them (DAN-78). */}
-                <div className="flex flex-wrap items-start gap-x-3 gap-y-1 py-3 sm:flex-nowrap">
+                <div className={`flex flex-wrap items-start gap-x-3 gap-y-1 py-3 ${shape.row}`} data-testid="menu-row">
                   <button
                     type="button"
-                    className="min-w-0 basis-full cursor-pointer text-left disabled:cursor-default sm:flex-1 sm:basis-0"
+                    className={`min-w-0 basis-full cursor-pointer text-left disabled:cursor-default ${shape.name}`}
                     onClick={() => setEditing(item)}
                     disabled={visitor}
                     data-testid="menu-row-open"
                   >
-                    <span className="flex items-baseline gap-3">
-                      <span className="w-10 shrink-0 font-display text-xl text-accent-ink">{item.number}</span>
+                    <span className="flex items-baseline gap-2 @min-[20rem]:gap-3">
+                      <span className="min-w-8 shrink-0 font-display text-xl text-accent-ink @min-[20rem]:w-10">{item.number}</span>
                       <span className={item.soldOut ? "line-through" : undefined}>{primaryName(item.nameEn, item.nameZh, locale)}</span>
-                      <span className="ml-auto pl-3 font-display">{formatPence(item.pricePence)}</span>
+                      <span className="ml-auto font-display @min-[20rem]:pl-3">{formatPence(item.pricePence)}</span>
                     </span>
-                    <span className="mt-1 flex gap-3 pl-[3.25rem] type-hint text-ink-soft">
+                    <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 pl-10 @min-[20rem]:pl-[3.25rem] type-hint text-ink-soft">
                       <span className="font-zh">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
                       {item.draft ? (
                         <Pill tone="accent" data-testid="draft-badge">
@@ -260,22 +279,22 @@ export function MenuBoard() {
                       ) : null}
                     </span>
                     {item.draft ? (
-                      <span className="mt-1 block pl-[3.25rem] type-hint text-ink-soft" data-testid="draft-note">
+                      <span className="mt-1 block pl-10 @min-[20rem]:pl-[3.25rem] type-hint text-ink-soft" data-testid="draft-note">
                         {t("menuDraftNote")}
                       </span>
                     ) : null}
                     {carriedNames(item).length > 0 ? (
-                      <span className="mt-1 block pl-[3.25rem] type-hint text-ink-soft" data-testid="dish-constraints">
+                      <span className="mt-1 block pl-10 @min-[20rem]:pl-[3.25rem] type-hint text-ink-soft" data-testid="dish-constraints">
                         {carriedNames(item).join(" · ")}
                       </span>
                     ) : null}
                     {(item.options?.length ?? 0) > 0 ? (
-                      <span className="mt-1 block pl-[3.25rem] type-hint text-ink-soft" data-testid="dish-options">
+                      <span className="mt-1 block pl-10 @min-[20rem]:pl-[3.25rem] type-hint text-ink-soft" data-testid="dish-options">
                         {t("optionsTitle")}: {item.options!.map((group) => primaryName(group.nameEn, group.nameZh, locale)).join(" · ")}
                       </span>
                     ) : null}
                   </button>
-                  <div className="flex shrink-0 items-start gap-2 max-sm:pl-[3.25rem] sm:gap-3">
+                  <div className={`flex min-w-0 flex-wrap items-start gap-2 ${shape.switches}`}>
                   <DishPhoto photo={item.photo} size="thumb" className="mt-1 size-control shrink-0 rounded-small" />
                   {visitor ? null : (
                     <Button

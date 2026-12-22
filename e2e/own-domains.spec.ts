@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { cloudCommand, cloudShopOn, cloudShopSkip, makeCloudShop, signInOwner } from "./cloud-shop";
+import { cloudCommand, cloudShopOn, cloudShopSkip, customerSite, makeCloudShop, signInOwner } from "./cloud-shop";
 import { openSettings } from "./settings";
 
 /**
@@ -7,10 +7,9 @@ import { openSettings } from "./settings";
  * Pro, and Settings says what Dan Pro adds. Against a local Dan cloud
  * (e2e/cloud-shop.ts) started with DAN_DNS_URL at the stand-in for DNS over
  * HTTPS (the admin app's e2e/stand-ins/dns.mjs), whose address goes in
- * DAN_E2E_DNS, DAN_OWN_DOMAIN_CNAME=b9873fdfead3f38d.vercel-dns-017.com and
- * DAN_OWN_DOMAIN_A=216.198.79.1.
+ * DAN_E2E_DNS, and DAN_OWN_DOMAIN_CNAME=b9873fdfead3f38d.vercel-dns-017.com.
  */
-test.skip(!cloudShopOn || !process.env.DAN_E2E_DNS, `${cloudShopSkip} Own domains also need DAN_E2E_DNS (README).`);
+test.skip(!cloudShopOn || !customerSite || !process.env.DAN_E2E_DNS, `${cloudShopSkip} Own domains also need DAN_E2E_DNS (README).`);
 
 const VERCEL = "b9873fdfead3f38d.vercel-dns-017.com";
 
@@ -46,6 +45,8 @@ test("on Dan Pro the owner adds their own domain, adds the record shown, and Dan
   // Their domain is at Cloudflare, with no record for Dan yet.
   const zone = `${shop.address}.co.uk`;
   await dns(request, zone, "NS", "dina.ns.cloudflare.com.");
+  // The ordering site is at Vercel's current address, so that is the one a root domain is told to point at.
+  await dns(request, new URL(customerSite).hostname, "A", "216.198.79.1");
   await openSettings(page, "domain");
   const own = page.getByTestId("own-domains").filter({ visible: true });
   await expect(own.getByTestId("own-domain-add")).toContainText("Up to 3 domains.");

@@ -79,12 +79,13 @@ function KindOfShop() {
     save(type);
   };
   return (
-    <section aria-labelledby="ordering-type" className="section-card" data-testid="shop-type" data-type={current}>
+    <section aria-labelledby="ordering-type" className="@container section-card" data-testid="shop-type" data-type={current}>
       <h2 id="ordering-type" className="type-section">
         {t("shopTypeTitle")}
       </h2>
       <p className="mt-1 mb-4 type-hint text-ink-soft">{t("shopTypeHint")}</p>
-      <div role="radiogroup" aria-labelledby="ordering-type" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {/* As many side by side as the section has room for, whatever the window and the reading size (DAN-190). */}
+      <div role="radiogroup" aria-labelledby="ordering-type" className="grid gap-3 @min-[28rem]:grid-cols-2 @min-[42rem]:grid-cols-3">
         {TYPE_CARDS.map((option) => {
           const on = current === option.type;
           return (

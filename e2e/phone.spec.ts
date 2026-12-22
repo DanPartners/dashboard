@@ -25,9 +25,8 @@ test("a phone has no header: the corner holds the connection and focus mode", as
   const box = (await corner.boundingBox())!;
   expect(box.x + box.width).toBeGreaterThan(380);
   expect(box.y).toBeLessThan(16);
-  // No wider than the room the page's titles leave for it (--corner, 7rem on a phone).
+  // Narrow: the page's titles leave it the room it takes (--corner, reading-size.spec.ts), and no more.
   expect(box.width).toBeLessThanOrEqual(112);
-  expect(await page.evaluate(() => getComputedStyle(document.querySelector("[data-testid='corner-tools']")!).getPropertyValue("--corner").trim())).toBe("7rem");
   await expect(corner.getByTestId("connection-status")).toContainText("Demo");
   // The page's title keeps clear of it.
   const title = (await page.getByRole("heading", { name: "Orders" }).boundingBox())!;

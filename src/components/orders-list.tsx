@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { columnName, columnOf, DEFAULT_BOARD, type Board } from "@/lib/board";
 import { isDanError } from "@/lib/errors";
-import { dayKey, formatPence, fulfilmentLabel, orderLabel, paymentLabel } from "@/lib/format";
+import { dayKey, formatPence, fulfilmentLabel, orderLabel, paymentWords } from "@/lib/format";
 import { choiceFilter, listTime, mergeRows, STATUS_CHOICES, takenByName, withLive, type OrderHistoryFilter, type StatusChoice } from "@/lib/history";
 import { isToPay } from "@/lib/paying";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
@@ -17,7 +17,14 @@ import { Docket } from "./orders-board";
 import { Button, Toggle } from "./ui";
 
 const WHICH_LABEL: Record<StatusChoice, CopyKey> = { all: "listAll", open: "listOpen", completed: "statusCompleted", cancelled: "statusCancelled", to_pay: "toPay" };
-const COLUMNS = "md:grid-cols-[4.5rem_7.5rem_minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_5.5rem]";
+/*
+ * The room the list itself has decides its shape, not the window (DAN-190): the menu open or put away, the reading size
+ * and the screen all change it. A table where every column's words fit; with less, each order on two lines (its number,
+ * customer and total, then when, where, what and how it is paid); on a phone, a line for each.
+ * Where the order came from (Online, Counter) is left out while the second of two lines has no room for the whole word.
+ */
+const TABLE = "@min-[60.5rem]:grid-cols-[4.5rem_6.5rem_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.74fr)_minmax(0,1fr)_5rem] @min-[60.5rem]:gap-x-3";
+const TWO_LINES = "@min-[30rem]:grid-cols-[5.75rem_5.75rem_minmax(0,1fr)_auto] @min-[30rem]:gap-x-2 @min-[30rem]:gap-y-1";
 
 type Loaded = { key: string; rows: Order[]; next: string | null; pages: number; error: string | null };
 
@@ -113,7 +120,7 @@ export function OrdersList() {
   const today = dayKey(now);
 
   return (
-    <div data-testid="orders-list">
+    <div className="@container" data-testid="orders-list">
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <label className="min-w-0 flex-1 basis-64">
           <span className={label}>{t("listSearch")}</span>
@@ -156,7 +163,7 @@ export function OrdersList() {
         </p>
       ) : null}
 
-      <div className={`hidden px-5 pb-2 type-label text-ink-soft md:grid md:gap-3 ${COLUMNS}`} aria-hidden="true">
+      <div className={`hidden px-5 pb-2 type-label text-ink-soft @min-[60.5rem]:grid ${TABLE}`} aria-hidden="true" data-testid="list-headings">
         <span>{t("listColNumber")}</span>
         <span>{t("listColTime")}</span>
         <span>{t("listColCustomer")}</span>
@@ -166,7 +173,7 @@ export function OrdersList() {
         <span className="text-right">{t("listColTotal")}</span>
       </div>
       {/* One card (DAN-191). Each row draws its own faint line over it, so a row folding away takes its line with it. */}
-      <ul className="card px-5 py-2 empty:hidden" aria-busy={!current} data-testid="list-rows">
+      <ul className="card px-card py-2 empty:hidden" aria-busy={!current} data-testid="list-rows">
         {shownRows.map(({ item: order, arriving, leaving }) => (
           <Row
             key={order.id}
@@ -256,7 +263,7 @@ function Row({
   const customer = [order.customerName, order.phone].filter(Boolean).join(" · ");
   const type = fulfilmentLabel(order, t);
   const source = t(order.source === "online" ? "sourceOnline" : order.source === "phone" ? "sourcePhone" : "sourceCounter");
-  const paying = paymentLabel(order, t);
+  const paying = paymentWords(order, t);
   const payment = paying?.text ?? "";
   // Still to pay stands out from the rest (DAN-191); a cancelled order has nothing to collect.
   const paid = paying?.paid !== false || order.status === "cancelled";
@@ -272,20 +279,22 @@ function Row({
             type="button"
             aria-expanded={open}
             onClick={onToggle}
-            className={`list-row grid min-h-control cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 py-3 text-left md:gap-3 ${COLUMNS} ${order.status === "cancelled" ? "text-ink-soft" : ""}`}
+            className={`list-row grid min-h-control cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 py-3 text-left ${TWO_LINES} ${TABLE} ${order.status === "cancelled" ? "text-ink-soft" : ""}`}
           >
             <span className={`type-sub leading-none ${order.status === "cancelled" ? "line-through" : ""}`} data-testid="list-number">
               {number}
             </span>
-            <span className="order-4 col-span-3 text-sm text-ink-soft md:order-none md:col-span-1 md:text-base md:text-ink" data-testid="list-time">
+            <span className="order-4 col-span-3 text-sm text-ink-soft @min-[30rem]:order-3 @min-[30rem]:col-span-1 @min-[60.5rem]:order-none @min-[60.5rem]:text-base @min-[60.5rem]:text-ink" data-testid="list-time">
               {time}
             </span>
-            <span className="order-5 col-span-3 min-w-0 truncate text-sm md:order-none md:col-span-1 md:text-base" data-testid="list-customer">
+            <span className="order-5 col-span-3 min-w-0 truncate text-sm @min-[30rem]:order-1 @min-[30rem]:col-span-2 @min-[30rem]:text-base @min-[60.5rem]:order-none @min-[60.5rem]:col-span-1" data-testid="list-customer">
               {customer || <span className="text-ink-soft">{t("listNoCustomer")}</span>}
             </span>
-            <span className="order-6 col-span-3 min-w-0 truncate text-sm text-ink-soft md:order-none md:col-span-1 md:text-base md:text-ink">
+            <span className="order-6 col-span-3 min-w-0 truncate text-sm text-ink-soft @min-[30rem]:order-5 @min-[30rem]:col-span-1 @min-[60.5rem]:order-none @min-[60.5rem]:text-base @min-[60.5rem]:text-ink">
               {type}
-              <span className="ml-2 text-sm text-ink-soft">{source}</span>
+              <span className="ml-2 text-sm text-ink-soft @min-[30rem]:hidden @min-[37rem]:inline" data-testid="list-source">
+                {source}
+              </span>
               {/* Who took it, unless it was whoever is signed in (DAN-94). */}
               {takenBy ? (
                 <span className="ml-2 text-sm text-ink-soft" data-testid="list-taken-by">
@@ -293,12 +302,12 @@ function Row({
                 </span>
               ) : null}
             </span>
-            <span className="order-2 min-w-0 truncate md:order-none" data-testid="list-where">
+            <span className="order-2 min-w-0 truncate @min-[30rem]:order-4 @min-[30rem]:text-sm @min-[60.5rem]:order-none @min-[60.5rem]:text-base" data-testid="list-where">
               <span className="stage-dot mr-2 align-[0.0625rem]" style={{ "--stage": colour } as React.CSSProperties} aria-hidden="true" />
               {where}
             </span>
-            <span className={`order-7 col-span-3 min-w-0 truncate text-sm md:order-none md:col-span-1 ${paid ? "text-ink-soft" : "font-medium text-warn-ink"}`}>{payment}</span>
-            <span className="order-3 text-right font-display md:order-none" data-testid="list-total">
+            <span className={`order-7 col-span-3 min-w-0 truncate text-sm @min-[30rem]:order-6 @min-[30rem]:col-span-1 @min-[30rem]:text-right @min-[60.5rem]:order-none @min-[60.5rem]:text-left ${paid ? "text-ink-soft" : "font-medium text-warn-ink"}`}>{payment}</span>
+            <span className="order-3 text-right font-display @min-[30rem]:order-2 @min-[60.5rem]:order-none" data-testid="list-total">
               {formatPence(order.totalPence)}
             </span>
           </button>

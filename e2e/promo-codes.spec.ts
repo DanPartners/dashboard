@@ -147,6 +147,8 @@ test("the owner makes promo codes on Dan Pro; an order shows its code, the code 
   await expect(uses.getByTestId("promo-code-order")).toHaveCount(1);
   await expect(uses.getByTestId("promo-code-order").first()).toContainText(`Coded ${stamp}`);
   await expect(uses.getByTestId("promo-code-order").first()).toContainText("-£0.78 · £7.02");
+  // The day before the month, on a device set to American English too (DAN-190).
+  await expect(uses.getByTestId("promo-code-order").first()).toContainText(/· \d{1,2} [A-Z][a-z]{2,3} \d{2}:\d{2} ·/);
   await picture(page, "5-promo-code-orders");
   await uses.getByRole("button", { name: "Close" }).click();
 
@@ -176,5 +178,6 @@ test("the owner makes promo codes on Dan Pro; an order shows its code, the code 
   await expect(what.filter({ hasText: "Added a promo code · LUNCH10" })).toHaveCount(1, { timeout: 15_000 });
   await expect(what.filter({ hasText: "Added a promo code · FREE" })).toHaveCount(1);
   await expect(what.filter({ hasText: "Paused a promo code · LUNCH10" })).toHaveCount(1);
+  await expect(page.getByTestId("activity-entry").first().locator("time")).toHaveText(/^\d{1,2} [A-Z][a-z]{2,3} \d{2}:\d{2}$/);
   await picture(page, "7-activity");
 });

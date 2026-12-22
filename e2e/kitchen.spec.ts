@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { caller, cloud, cloudCommand, cloudGraphql, cloudShopOn, cloudShopSkip, customerSite, makeCloudShop, openAsOwner, orderingSite, type CloudShop } from "./cloud-shop";
+import { caller, cloud, cloudCommand, cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, customerSite, makeCloudShop, openAsOwner, orderingSite, type CloudShop } from "./cloud-shop";
 import { orderLabel } from "../src/lib/format";
+import { unreadable } from "./words";
 
 /*
  * Kitchen screens by station (DAN-133), across the dashboard, the shop's
@@ -235,6 +236,15 @@ test("each kitchen station sees its own items of an accepted order, late tickets
   await expect(what.filter({ hasText: `Moved order ${orderLabel(order.number)} · Preparing` })).toHaveCount(2);
   for (const raw of ["kitchen_done", "kitchen_recall", "Kitchen done"]) await expect(what.filter({ hasText: new RegExp(`^${raw}`) })).toHaveCount(0);
   await picture(page, "9-activity");
+
+  // Held upright with the words enlarged, a ticket still has room for them (DAN-190): as many side by side as the page has room for.
+  await cloudGraphql(page.request, "mutation($i: NewItem!) { createItem(input: $i) { id } }", { i: { number: 62, nameEn: "Beef with mushrooms", nameZh: "鮮菇牛肉", pricePence: 780, categoryId: category("Beef") } }, shop.token);
+  await counterOrder(page.request, shop, { lines: [{ number: 62, qty: 12 }] });
+  await expect(ticket(wok).getByTestId("kitchen-line")).toContainText("Beef with mushrooms", { timeout: 15_000 });
+  await wok.setViewportSize({ width: 768, height: 1024 });
+  for (const step of ["reading-larger", "reading-larger"]) await wok.getByTestId("corner-tools").getByTestId(step).click();
+  await expect.poll(() => unreadable(wok)).toEqual([]);
+  await picture(wok, "10-kitchen-upright");
 
   await customer.context().close();
   await wok.context().close();

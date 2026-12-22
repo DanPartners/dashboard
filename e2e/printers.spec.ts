@@ -196,6 +196,14 @@ test("the owner adds a kitchen printer, which prints the orders the shop takes; 
   await expect(strip).toHaveCount(0);
   await expect(page.getByTestId("printing-strip")).toHaveCount(0);
 
+  // On a tablet held upright with the words enlarged, its two buttons stay together (DAN-190: Edit stood alone under the name).
+  await page.setViewportSize({ width: 768, height: 1024 });
+  const larger = page.getByTestId("corner-tools").getByTestId("reading-larger");
+  await larger.click();
+  await larger.click();
+  const top = async (testId: string) => (await row.getByTestId(testId).boundingBox())!.y;
+  await expect.poll(async () => Math.abs((await top("printer-edit")) - (await top("printer-test")))).toBeLessThanOrEqual(1);
+
   // Removed: the address stops working.
   await row.getByTestId("printer-edit").click();
   page.once("dialog", (dialog) => void dialog.accept());

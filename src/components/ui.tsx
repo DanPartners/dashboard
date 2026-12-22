@@ -191,6 +191,23 @@ const PILL_TONES: Record<PillTone, string> = {
 };
 
 /**
+ * A name's other language, after it (`secondaryName`, `columnGloss`): one
+ * piece, so when the rest of the line is too short for it, it goes to the
+ * next line whole. What parts the two is a space, which a new line drops; a
+ * margin would leave the name indented there (DAN-190). Nothing when there is
+ * only one name.
+ */
+export function OtherName({ className = "text-sm text-ink-soft", children }: { className?: string; children: string }) {
+  if (!children) return null;
+  return (
+    <>
+      <span className="[word-spacing:0.25rem]"> </span>
+      <span className={`inline-block font-zh ${className}`}>{children}</span>
+    </>
+  );
+}
+
+/**
  * A status word: Coming soon, Draft, Sold out (DAN-113), 8px corners. Quiet
  * is a tint and the secondary ink (raised is the same on a tile, where a
  * second tint would dull the words); strong is ink, for the one thing that is
@@ -227,6 +244,16 @@ export function IconButton({
   );
 }
 
+/**
+ * Room at the top right of a page's first row for the corner tools, where the
+ * page has them (`--corner`, DAN-78). Put it first, in a block and not a flex
+ * row: what has no room beside the tools goes beneath them, whole (DAN-190).
+ * `className` is how far down the tools reach, from where the row starts.
+ */
+export function CornerSpace({ className = "h-10" }: { className?: string }) {
+  return <span aria-hidden className={`float-right w-[var(--corner,0px)] ${className}`} />;
+}
+
 export function PageTitle({
   kicker,
   title,
@@ -244,13 +271,13 @@ export function PageTitle({
   return (
     <header className={className}>
       {kicker ? <Kicker>{kicker}</Kicker> : null}
-      {/* Clear of the corner tools, where the page has them (--corner, DAN-78). */}
-      <div className="mt-1 flex min-h-10 flex-wrap items-baseline gap-x-3 gap-y-1 pr-[var(--corner,0px)]">
-        <h1 className="type-page">
+      <div className="mt-1 flow-root min-h-10">
+        <CornerSpace />
+        <h1 className="mr-3 inline-block type-page">
           {title}
           {spoken ? <span className="sr-only"> {spoken}</span> : null}
         </h1>
-        {gloss ? <p className="font-zh text-base whitespace-nowrap text-ink-soft md:text-lg">{gloss}</p> : null}
+        {gloss ? <p className="inline-block font-zh text-base whitespace-nowrap text-ink-soft md:text-lg">{gloss}</p> : null}
       </div>
     </header>
   );

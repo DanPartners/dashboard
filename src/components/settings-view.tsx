@@ -17,7 +17,7 @@ import { BrandSection } from "./brand-section";
 import { LanguageToggle } from "./language-toggle";
 import { ShopDetailsSection } from "./shop-settings-section";
 import { ConstraintsSection } from "./constraints-section";
-import { buttonClass, PageTitle, Pill } from "./ui";
+import { buttonClass, OtherName, PageTitle, Pill } from "./ui";
 import { VISITOR_SECTIONS } from "@/lib/visitor";
 import { ReadOnly, useVisitor, VisitorNote } from "./visitor-view";
 
@@ -46,10 +46,10 @@ export function SettingsIndex() {
       <PageTitle title={t("settingsTitle")} gloss={locale === "zh-Hant" ? "Settings" : "設定"} />
       <p className="-mt-2 mb-6 text-ink-soft">{t("settingsLede")}</p>
       {/* The language, at the top of Settings rather than in the menus (RK, 17 Dec 2026, DAN-161). */}
-      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 card px-5 py-3.5" data-testid="settings-language">
-        <span className="flex min-w-0 flex-1 items-baseline gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 card px-card py-3.5" data-testid="settings-language">
+        <span className="min-w-0 grow basis-24">
           <span className="type-sub leading-tight">{t("settingsLanguage")}</span>
-          <span className="font-zh text-sm text-ink-soft">{t("settingsLanguageZh")}</span>
+          <OtherName>{t("settingsLanguageZh")}</OtherName>
         </span>
         <LanguageToggle />
       </div>
@@ -78,9 +78,9 @@ export function SettingsIndex() {
               data-section={section.id}
             >
               <span className="min-w-0 flex-1">
-                <span className="flex items-baseline gap-2">
+                <span className="block">
                   <span className="type-sub leading-tight">{t(section.label)}</span>
-                  <span className="font-zh text-sm text-ink-soft">{t(section.gloss)}</span>
+                  <OtherName>{t(section.gloss)}</OtherName>
                 </span>
                 <span className="block type-hint text-ink-soft">{t(section.id === "tables" && !tables ? "settingsTablesHintNoTables" : section.hint)}</span>
               </span>
@@ -129,7 +129,8 @@ export function SettingsFrame({ section, sub, children }: { section: SettingsSec
   const parent = sub ? { href: settingsRoute(section), label: t(entry.label) } : { href: SETTINGS_ROUTE, label: t("settingsBack") };
   return (
     <div data-testid="settings-page" data-section={section}>
-      <PageTitle className="mb-4" title={sub ? t(sub.label) : t(entry.label)} gloss={sub ? t(sub.gloss) : t(entry.gloss)} />
+      {/* Not on paper: what prints from Settings is the sheet of QR cards, alone. */}
+      <PageTitle className="no-print mb-4" title={sub ? t(sub.label) : t(entry.label)} gloss={sub ? t(sub.gloss) : t(entry.gloss)} />
       <p className="no-print mb-6">
         <Link href={parent.href} className={buttonClass("neutral")} data-testid="settings-back">
           <ArrowLeft className="size-4 shrink-0" aria-hidden />
@@ -198,14 +199,16 @@ export function IntegrationsList() {
               data-integration={row.id}
               data-state={row.state}
             >
-              <span className="min-w-0 flex-1">
-                <span className="block type-sub leading-tight">{t(row.name)}</span>
-                <span className="block type-hint text-ink-soft">{t(row.what)}</span>
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+                <span className="min-w-0 grow basis-40">
+                  <span className="block type-sub leading-tight">{t(row.name)}</span>
+                  <span className="block type-hint text-ink-soft">{t(row.what)}</span>
+                </span>
+                {/* The state as a tag in its tone: green once connected, red when it needs the owner (DAN-113, DAN-191). */}
+                <Pill tone={row.state === "attention" ? "accent" : row.state === "connected" ? "ok" : "quiet"} className="shrink-0" data-testid="integration-state" data-state={row.state}>
+                  {t(STATE_COPY[row.state])}
+                </Pill>
               </span>
-              {/* The state as a tag in its tone: green once connected, red when it needs the owner (DAN-113, DAN-191). */}
-              <Pill tone={row.state === "attention" ? "accent" : row.state === "connected" ? "ok" : "quiet"} className="shrink-0" data-testid="integration-state" data-state={row.state}>
-                {t(STATE_COPY[row.state])}
-              </Pill>
               <ChevronRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
             </Link>
           </li>

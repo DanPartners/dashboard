@@ -97,7 +97,7 @@ describe("hiding the completed column on a device", () => {
 
   it("gives every column a track and every gap its own, the same tracks shown or hidden", () => {
     const all = boardTracks(DEFAULT_BOARD, shownColumns(DEFAULT_BOARD, false));
-    expect(all.tracks).toBe("minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr)");
+    expect(all.tracks).toBe("minmax(9.25rem,1fr) var(--board-gap) minmax(9.25rem,1fr) var(--board-gap) minmax(9.25rem,1fr) var(--board-gap) minmax(9.25rem,1fr)");
     // New is one column like the rest, at every width (RK, 21 Dec 2026, DAN-183).
     expect(all.places.get("new")).toBe("1 / span 1");
     expect(all.places.get("preparing")).toBe("3 / span 1");
@@ -105,7 +105,7 @@ describe("hiding the completed column on a device", () => {
 
     // Hidden: the completed track and the gap before it close to nothing, and nothing else moves.
     const hidden = boardTracks(DEFAULT_BOARD, shownColumns(DEFAULT_BOARD, true));
-    expect(hidden.tracks).toBe("minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) 0rem minmax(0rem,0fr)");
+    expect(hidden.tracks).toBe("minmax(9.25rem,1fr) var(--board-gap) minmax(9.25rem,1fr) var(--board-gap) minmax(9.25rem,1fr) 0rem minmax(0rem,0fr)");
     expect(hidden.places).toEqual(all.places);
   });
 
@@ -114,7 +114,7 @@ describe("hiding the completed column on a device", () => {
     const completed = DEFAULT_BOARD.columns.filter((column) => column.role === "completed");
     const strip = boardTracks(DEFAULT_BOARD, shownColumns(DEFAULT_BOARD, true), completed);
     // Completed's track is as wide as one narrow icon, and the gap before it stays open.
-    expect(strip.tracks).toBe("minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(2.75rem,0fr)");
+    expect(strip.tracks).toBe("minmax(9.25rem,1fr) var(--board-gap) minmax(9.25rem,1fr) var(--board-gap) minmax(9.25rem,1fr) var(--board-gap) minmax(2.75rem,0fr)");
     expect(strip.places).toEqual(all.places);
   });
 
@@ -126,6 +126,6 @@ describe("hiding the completed column on a device", () => {
 
   it("leaves one gap between the columns either side of a hidden one", () => {
     const middle = boardTracks(packing, packing.columns.filter((column) => column.id !== "packing"));
-    expect(middle.tracks).toBe("minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr) 0rem minmax(0rem,0fr) var(--board-gap) minmax(8rem,1fr) var(--board-gap) minmax(8rem,1fr)");
+    expect(middle.tracks).toBe("minmax(9.25rem,1fr) var(--board-gap) minmax(9.25rem,1fr) 0rem minmax(0rem,0fr) var(--board-gap) minmax(9.25rem,1fr) var(--board-gap) minmax(9.25rem,1fr)");
   });
 });

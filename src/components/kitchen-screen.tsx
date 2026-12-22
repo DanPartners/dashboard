@@ -28,7 +28,7 @@ import { lineDetails } from "@/lib/ticket";
 import { useKitchen } from "@/lib/use-kitchen";
 import { LineDetails, SetParts } from "./line-details";
 import { NewOrderSoundNotice, NewOrderSoundToggle, useSoundSetting } from "./new-order-sound";
-import { Button, PageTitle, Pill, Toggle } from "./ui";
+import { Button, OtherName, PageTitle, Pill, Toggle } from "./ui";
 
 /**
  * The kitchen screen (RK, 8 Dec 2026, DAN-133), on Dan Pro: a tablet picks
@@ -244,18 +244,21 @@ export function KitchenScreen() {
           {t("kitchenEmpty")}
         </p>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" data-testid="kitchen-tickets">
-          {tickets.map((ticket) => (
-            <TicketCard
-              key={ticketKey(ticket)}
-              ticket={ticket}
-              station={several ? nameOf(ticket.stationId) : null}
-              late={isLate(ticket, kitchen.delayMinutes, clock)}
-              minutes={minutesWaiting(ticket, clock)}
-              busy={busy === ticketKey(ticket)}
-              onDone={() => void done(ticket)}
-            />
-          ))}
+        // As many side by side as the page has room for, each at least 14rem: the menu and the reading size take some of it (DAN-190).
+        <div className="@container">
+          <div className="grid gap-4 @min-[28rem]:grid-cols-2 @min-[44rem]:grid-cols-3 @min-[76rem]:grid-cols-4" data-testid="kitchen-tickets">
+            {tickets.map((ticket) => (
+              <TicketCard
+                key={ticketKey(ticket)}
+                ticket={ticket}
+                station={several ? nameOf(ticket.stationId) : null}
+                late={isLate(ticket, kitchen.delayMinutes, clock)}
+                minutes={minutesWaiting(ticket, clock)}
+                busy={busy === ticketKey(ticket)}
+                onDone={() => void done(ticket)}
+              />
+            ))}
+          </div>
         </div>
       )}
     </section>
@@ -282,7 +285,7 @@ function TicketCard({
   const others = otherStations(ticket);
   return (
     <article
-      className={`flex flex-col rounded-panel p-5 transition-[background-color,box-shadow] duration-300 ${late ? "bg-accent-soft ring-2 ring-accent" : "bg-paper-raised shadow-card"}`}
+      className={`flex flex-col rounded-panel p-card transition-[background-color,box-shadow] duration-300 ${late ? "bg-accent-soft ring-2 ring-accent" : "bg-paper-raised shadow-card"}`}
       data-testid="kitchen-ticket"
       data-order-id={ticket.orderId}
       data-station={ticket.stationId}
@@ -320,9 +323,8 @@ function TicketCard({
               {line.qty}×
             </span>
             <span className="min-w-0">
-              <span className={`font-display tabular-nums ${late ? "text-accent-deep" : "text-accent-ink"}`}>{line.number}</span> <span className="mr-2">{primaryName(line.nameEn, line.nameZh, locale)}</span>
-              {/* The other language keeps together, as on the board. */}
-              <span className="inline-block font-zh text-base text-ink-soft">{secondaryName(line.nameEn, line.nameZh, locale)}</span>
+              <span className={`font-display tabular-nums ${late ? "text-accent-deep" : "text-accent-ink"}`}>{line.number}</span> {primaryName(line.nameEn, line.nameZh, locale)}
+              <OtherName className="text-base text-ink-soft">{secondaryName(line.nameEn, line.nameZh, locale)}</OtherName>
               <SetParts parts={line.components} className="text-base text-ink-soft" />
               <LineDetails details={lineDetails(line)} className="text-base text-ink-soft" />
             </span>

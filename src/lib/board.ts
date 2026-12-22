@@ -152,7 +152,12 @@ export function completedCount(board: Board, orders: Pick<Order, "status" | "col
   return orders.filter((order) => columnOf(board, order)?.role === "completed").length;
 }
 
-const TRACK = "minmax(8rem,1fr)";
+/**
+ * The narrowest column whose tickets can still be read: an item's name keeps room for a word like Strawberry beside its
+ * quantity (DAN-190; 8rem before). On a tablet held upright all four fit with the menu put away, and three beside the menu,
+ * the board sliding sideways for the fourth.
+ */
+const TRACK = "minmax(9.25rem,1fr)";
 const NO_TRACK = "minmax(0rem,0fr)";
 /** A column put away behind its own title: as wide as one narrow icon (RK, 21 Dec 2026, DAN-183; one control wide before). */
 const STRIP = "minmax(2.75rem,0fr)";

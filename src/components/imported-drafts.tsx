@@ -120,7 +120,7 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
   };
 
   const undoPanel = undoable ? (
-    <section className="mb-6 max-w-list card p-5" data-testid="import-undo">
+    <section className="mb-6 max-w-list card p-card" data-testid="import-undo">
       <h2 className="type-sub">{t("importUndoTitle")}</h2>
       <p className="mt-1 type-hint text-ink-soft">
         {undoable.sourceName ? `${fill(t("importFromSource"), { name: undoable.sourceName })}. ` : ""}
@@ -347,7 +347,7 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
   return (
     <>
       {shownNote}
-      <section className="mb-6 max-w-list card p-5" data-testid="imported-draft">
+      <section className="mb-6 max-w-list card p-card" data-testid="imported-draft">
         <h2 className="type-section">{t("aiImportTitle")}</h2>
         <p className="mt-1 type-hint text-ink-soft">
           {draft.sourceName ? `${fill(t("importFromSource"), { name: draft.sourceName })}. ` : ""}

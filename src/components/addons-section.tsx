@@ -8,7 +8,7 @@ import { parsePoundsToPence, primaryName, secondaryName } from "@/lib/format";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import type { Addon, Category, MenuItem } from "@/lib/types";
-import { Button, IconButton } from "./ui";
+import { Button, IconButton, OtherName } from "./ui";
 
 /**
  * What the add-ons being edited are on (DAN-86): the whole bill, one
@@ -127,7 +127,7 @@ export function AddonsSection() {
   const [editing, setEditing] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   return (
-    <section aria-labelledby="addons-title" className="card p-5" data-testid="addons-section" data-mode={editing ? "edit" : "view"}>
+    <section aria-labelledby="addons-title" className="card p-card" data-testid="addons-section" data-mode={editing ? "edit" : "view"}>
       <div className="flex items-start justify-between gap-3">
         <h2 id="addons-title" className="type-section">
           {t("addonsTitle")}
@@ -178,7 +178,7 @@ export function AddonsSection() {
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="min-w-0" data-testid="addon-line-name">
                     {primaryName(addon.nameEn, addon.nameZh, locale)}
-                    {other ? <span className="ml-2 font-zh text-sm text-ink-soft">{other}</span> : null}
+                    <OtherName>{other}</OtherName>
                   </span>
                   <span className="shrink-0 font-display" data-testid="addon-line-amount">
                     {amountLabel(addon)}

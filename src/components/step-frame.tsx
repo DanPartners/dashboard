@@ -42,8 +42,8 @@ export function StepFrame({
 
   return (
     <section className={`mx-auto w-full ${className}`} data-testid="step" data-step={step}>
-      {/* Clear of the corner tools, where the page has them (--corner, DAN-78). */}
-      <div className="flex min-h-control items-center justify-between gap-3 pr-[var(--corner,0px)]">
+      {/* Clear of the corner tools, where the page has them (--corner, DAN-78). With no room for both, the step goes beneath the way back (DAN-190). */}
+      <div className="flex min-h-control flex-wrap items-center justify-between gap-x-3 gap-y-1 pr-[var(--corner,0px)]">
         {onBack ? (
           <Button type="button" variant="neutral" onClick={onBack} data-testid="step-back">
             <ArrowLeft className="size-4 shrink-0" aria-hidden />

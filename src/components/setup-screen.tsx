@@ -273,7 +273,7 @@ function TypeStep({ flow }: { flow: SetupFlow }) {
           return (
             <label
               key={option.type}
-              className={`flex cursor-pointer flex-col rounded-panel bg-paper-raised p-5 transition-[background-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${on ? "ring-2 ring-ink" : "shadow-card hover:bg-paper-raised-tint"}`}
+              className={`flex cursor-pointer flex-col rounded-panel bg-paper-raised p-card transition-[background-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${on ? "ring-2 ring-ink" : "shadow-card hover:bg-paper-raised-tint"}`}
               data-testid={`setup-type-${option.type}`}
             >
               <span className="flex items-center gap-3 type-sub leading-tight">
@@ -395,7 +395,7 @@ function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: Setup
           </h3>
           <ol className="mt-2 space-y-3">
             {steps.map((step, index) => (
-              <li key={step.id} className="step-arrive card p-5" style={delay(index + 1)} data-testid={`next-${step.id}`} data-state={step.state}>
+              <li key={step.id} className="step-arrive card p-card" style={delay(index + 1)} data-testid={`next-${step.id}`} data-state={step.state}>
                 <div className="flex items-start gap-3">
                   {/* A tick for what works now; a ring for what is still to do. */}
                   <span

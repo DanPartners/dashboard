@@ -53,8 +53,8 @@ export function ShopDetailsSection() {
         {t("shopDetailsTitle")}
       </h2>
       <p className="mt-1 mb-4 text-ink-soft">{t("shopDetailsLede")}</p>
-      <form onSubmit={save} className="space-y-stack">
-        <div className="grid gap-4 md:grid-cols-2">
+      <form onSubmit={save} className="@container space-y-stack">
+        <div className="grid gap-4 @min-[28rem]:grid-cols-2">
           <TextField name="shop-details-name" label={t("shopDetailsName")} value={name} maxLength={80} onChange={(event) => setName(event.target.value)} required />
           <TextField name="shop-details-name-zh" label={t("shopDetailsNameZh")} value={nameZh} maxLength={40} onChange={(event) => setNameZh(event.target.value)} />
           <TextField name="shop-details-address" label={t("shopDetailsAddress")} value={address} maxLength={200} autoComplete="street-address" onChange={(event) => setAddress(event.target.value)} />

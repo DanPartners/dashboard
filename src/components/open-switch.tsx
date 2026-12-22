@@ -8,7 +8,7 @@ import { messageForError, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { isVisitor } from "@/lib/visitor";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
-import { Button, Switch } from "./ui";
+import { Button, CornerSpace, Switch } from "./ui";
 
 /**
  * Open and closed (DAN-88). Open, customers can order online and at a table;
@@ -27,6 +27,13 @@ function useOpening() {
 export function useOpenSwitchShown(): boolean {
   const shop = useShop();
   return Boolean(useOpening()) && !isVisitor(shop.persisted.session);
+}
+
+/** Whether the closed band is over this page. Not on Orders, which has its own overlay and card: the band would repeat the same Open the shop. */
+export function useClosedBandShown(): boolean {
+  const opening = useOpening();
+  const pathname = usePathname();
+  return Boolean(opening && !opening.open) && pathname !== "/shop/orders";
 }
 
 /**
@@ -86,39 +93,41 @@ export function OpenSwitch({ place }: { place: "menu" | "phone" | "settings" }) 
 export function ClosedBand() {
   const { t } = useI18n();
   const shop = useShop();
-  const pathname = usePathname();
   const opening = useOpening();
   const [busy, setBusy] = useState(false);
-  // Orders has its own overlay and card: the band would repeat the same Open the shop.
-  const closed = Boolean(opening && !opening.open) && pathname !== "/shop/orders";
+  const closed = useClosedBandShown();
   const at = opening?.since ? formatClock(new Date(opening.since)) : null;
   // It opens its space and the page below moves with it; opening the shop folds it away (DAN-113).
   return (
     <Collapse open={closed} className="no-print">
       {opening && closed ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-paper-deep py-2 pr-[calc(var(--corner)+0.75rem)] pl-3 md:pl-8" role="status" data-testid="closed-band" data-reason={opening.reason}>
-          <p className="min-w-0">
-            <span className="type-tag text-accent-ink">{t("shopClosed")}</span> <span>{t("closedBand")}</span>
-            {opening.reason === "no_dashboard" ? (
-              <span className="block type-hint text-ink-soft" data-testid="closed-why">
-                {t("closedByDan").replace("{time}", at ?? "")}
-              </span>
-            ) : null}
-          </p>
-          <Button
-            variant="accent"
-            disabled={busy}
-            data-testid="closed-band-open"
-            onClick={() => {
-              setBusy(true);
-              void shop
-                .setOpen(true)
-                .catch(() => undefined)
-                .finally(() => setBusy(false));
-            }}
-          >
-            {t("openShop")}
-          </Button>
+        <div className="flow-root bg-paper-deep px-3 py-2 md:px-8" role="status" data-testid="closed-band" data-reason={opening.reason}>
+          <CornerSpace className="h-13" />
+          {/* Beside the corner tools where they leave it 12rem. With less, beneath them, the whole width (DAN-190). */}
+          <div className="flex min-w-48 flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0">
+              <span className="type-tag text-accent-ink">{t("shopClosed")}</span> <span>{t("closedBand")}</span>
+              {opening.reason === "no_dashboard" ? (
+                <span className="block type-hint text-ink-soft" data-testid="closed-why">
+                  {t("closedByDan").replace("{time}", at ?? "")}
+                </span>
+              ) : null}
+            </p>
+            <Button
+              variant="accent"
+              disabled={busy}
+              data-testid="closed-band-open"
+              onClick={() => {
+                setBusy(true);
+                void shop
+                  .setOpen(true)
+                  .catch(() => undefined)
+                  .finally(() => setBusy(false));
+              }}
+            >
+              {t("openShop")}
+            </Button>
+          </div>
         </div>
       ) : null}
     </Collapse>

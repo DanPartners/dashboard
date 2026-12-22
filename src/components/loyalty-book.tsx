@@ -80,7 +80,7 @@ export function LoyaltyBook() {
 
       {digits.length >= 7 && !match ? (
         <form
-          className="mt-6 max-w-md card p-5"
+          className="mt-6 max-w-md card p-card"
           onSubmit={(event) => {
             event.preventDefault();
             if (!name.trim()) {
@@ -148,7 +148,7 @@ function Card({
   const { t } = useI18n();
   const full = customer.stamps >= STAMP_GOAL;
   return (
-    <section className="mt-6 max-w-md card p-5">
+    <section className="mt-6 max-w-md card p-card">
       <h2 className="type-section">{customer.name}</h2>
       <p className="mt-1 text-ink-soft">{customer.phone}</p>
       <p className="mt-4 type-label text-ink-soft">

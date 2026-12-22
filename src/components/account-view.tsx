@@ -8,7 +8,7 @@ import { messageForError, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { orderingSiteLabel, orderingSiteLink } from "@/lib/tables";
 import { SubscriptionView } from "./payments-view";
-import { Button, buttonClass, Notice, TextField } from "./ui";
+import { Button, buttonClass, Notice, OtherName, TextField } from "./ui";
 import { useVisitor } from "./visitor-view";
 
 /**
@@ -50,9 +50,9 @@ export function AccountView() {
 
 function SectionTitle({ id, title, gloss }: { id: string; title: string; gloss: string }) {
   return (
-    <h2 id={id} className="flex items-baseline gap-2 type-section">
+    <h2 id={id} className="type-section">
       {title}
-      <span className="font-zh text-sm font-normal text-ink-soft">{gloss}</span>
+      <OtherName className="text-sm font-normal text-ink-soft">{gloss}</OtherName>
     </h2>
   );
 }
@@ -93,13 +93,13 @@ function AccountInfoSection() {
 
   if (!session || !who) return null;
   const site = orderingSiteLink(session);
-  // The name of each fact down the left, in soft ink, and the fact beside it; one under the other on a phone.
-  const row = "grid gap-x-4 gap-y-0.5 py-3 last:pb-0 sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-baseline";
+  // The name of each fact down the left, in soft ink, and the fact beside it; one under the other where the card has little room, as on a phone (DAN-190).
+  const row = "grid gap-x-4 gap-y-0.5 py-3 last:pb-0 @min-[27rem]:grid-cols-[9rem_minmax(0,1fr)] @min-[27rem]:items-baseline";
   const name = "type-hint text-ink-soft";
   // A shop with no owner (a demo opened by Dan support) has no email to show.
   const showsEmail = asksEmail && !(email.state === "ready" && !email.email);
   return (
-    <section aria-labelledby="account-info-title" className={CARD} data-testid="account-info">
+    <section aria-labelledby="account-info-title" className={`@container ${CARD}`} data-testid="account-info">
       <SectionTitle id="account-info-title" title={t("accountInfo")} gloss={t("accountInfoZh")} />
       <dl className="mt-1 divide-y divide-rule-faint">
         {showsEmail ? (

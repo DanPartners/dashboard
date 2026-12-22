@@ -16,7 +16,6 @@ import { CREATE_ORDER_ROUTE, KITCHEN_ROUTE, type Focus } from "@/lib/focus";
 import { useSessionRedirect, useShop } from "@/lib/shop-context";
 import { SETTINGS_ROUTE } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
-import { isLargeReading } from "@/lib/reading-size";
 import { writePersisted } from "@/lib/storage";
 import { orderingSiteLabel, orderingSiteLink } from "@/lib/tables";
 import { useSetupGate } from "@/lib/use-setup";
@@ -28,13 +27,13 @@ import { PrintingStrip } from "./printing-strip";
 import { SupportBanner } from "./support-banner";
 import { TermsGateScreen } from "./terms-gate";
 import { CornerTools } from "./corner-tools";
-import { watchTopBand } from "@/lib/top-band";
+import { watchCorner, watchTopBand } from "@/lib/top-band";
 import { FocusDialog } from "./focus-dialog";
 import { FocusFrame } from "./focus-frame";
 import { DashboardName } from "./brand-header";
 import { DanGlyph } from "./mark";
 import { LockIcon, usePlan } from "./pro-feature";
-import { ClosedBand, OpenSwitch, useLeaveWarning, useOpenSwitchShown } from "./open-switch";
+import { ClosedBand, OpenSwitch, useClosedBandShown, useLeaveWarning, useOpenSwitchShown } from "./open-switch";
 import { NoShopYet } from "./no-shop-yet";
 import { useBookingsUnseen } from "./bookings-unseen";
 import { NavCount, PhoneMenu, ProTag } from "./phone-menu";
@@ -133,17 +132,6 @@ function MenuToggle({ collapsed, label, onToggle, refocusRef }: { collapsed: boo
   );
 }
 
-/**
- * --corner for each state of the corner tools, as classes. From a tablet up
- * the clock and the reading size are in the corner; with the words enlarged
- * the clock waits for a wider screen (corner-tools.tsx), and the room it took
- * goes back to the page's title.
- */
-function cornerRoom(connected: boolean, large: boolean): string {
-  if (connected) return large ? "[--corner:7rem] md:[--corner:14.5rem] lg:[--corner:20.5rem]" : "[--corner:7rem] md:[--corner:20.5rem]";
-  return large ? "[--corner:12.5rem] md:[--corner:17rem] lg:[--corner:23rem]" : "[--corner:12.5rem] md:[--corner:23rem]";
-}
-
 export function ShopFrame({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
   const shop = useShop();
@@ -164,6 +152,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   useLeaveWarning();
   // Whether the menu's foot has the Open switch: not for a demo's visitor.
   const openSwitch = useOpenSwitchShown();
+  const closedBand = useClosedBandShown();
   // The owner accepts Dan's terms before anything else (RK, 30 Nov 2026, DAN-73).
   const terms = useTermsGate();
   // Nothing but the guided setup until it is finished (RK, 29 Nov 2026).
@@ -293,12 +282,10 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    // --corner: the room the corner tools take, so a page's title does not run under them (DAN-78).
-    // Wider while the light says Connecting…, Reconnecting… or Disconnected (DAN-154), and from a tablet up, where the clock and the reading size are in it (DAN-172, DAN-184).
     // --menu: the side menu's width, which a bar fixed along the bottom keeps clear of.
     // --corner-row: on a phone, how far down the corner tools reach, which a bar stuck to the top of a page keeps under (DAN-183).
     <div
-      className={`min-h-dvh [--corner-row:3.25rem] md:[--corner-row:0px] ${cornerRoom(shop.cloud === "connected", isLargeReading(shop.persisted.readingSize))} ${collapsed ? "[--menu:4.5rem]" : "[--menu:13.75rem]"} ${whole ? "" : "md:grid md:grid-cols-[var(--menu)_minmax(0,1fr)] md:transition-[grid-template-columns] md:duration-200 md:ease-(--ease-open) md:motion-reduce:transition-none"}`}
+      className={`min-h-dvh [--corner-row:3.25rem] md:[--corner-row:0px] ${collapsed ? "[--menu:4.5rem]" : "[--menu:13.75rem]"} ${whole ? "" : "md:grid md:grid-cols-[var(--menu)_minmax(0,1fr)] md:transition-[grid-template-columns] md:duration-200 md:ease-(--ease-open) md:motion-reduce:transition-none"}`}
       data-whole={whole ? "true" : undefined}
       data-menu={collapsed ? "collapsed" : "expanded"}
     >
@@ -473,7 +460,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           {/* Kitchen printers that need someone, and tickets they gave up on (DAN-129). */}
           <PrintingStrip session={session} />
           <div className="relative h-0">
-            <div className="absolute top-1.5 right-1.5 md:top-3 md:right-4">
+            <div className="absolute top-1.5 right-1.5 md:top-3 md:right-4" ref={watchCorner}>
               <CornerTools session={session} clock={formatStamp(now)} onFocus={() => setFocusOpen(true)} />
             </div>
             {/*
@@ -507,7 +494,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
 
         {/* A drop is the corner light's to tell (RK, 14 Dec 2026, DAN-154): no notice across the top. */}
 
-        <main id="main" className={`px-3 pt-2.5 pb-[calc(var(--float-top)+1rem)] ${whole ? "md:px-4 md:pt-3 md:pb-4" : "md:px-8 md:pt-5 md:pb-10"}`}>
+        {/* Under the closed band the corner tools are over the band, so the page's first row keeps no room for them (DAN-190). */}
+        <main id="main" className={`px-3 pt-2.5 pb-[calc(var(--float-top)+1rem)] ${closedBand ? "[--corner:0px]" : ""} ${whole ? "md:px-4 md:pt-3 md:pb-4" : "md:px-8 md:pt-5 md:pb-10"}`}>
           {/* A page change crossfades the body, the new page rising 8px (DAN-113); the frame around it simply changes. */}
           <ViewTransition key={pathname} enter="dan-page" exit="dan-page" default="none">
             {shop.snapshot ? children : <NoShopYet />}

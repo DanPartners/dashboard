@@ -2,7 +2,7 @@
 
 import type { ShopPlan } from "./plans";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { READING_STANDARD, readingScale, refitRollingWords } from "./reading-size";
+import { READING_STANDARD, readingScale } from "./reading-size";
 import { useRouter } from "next/navigation";
 import { DanError, isDanError } from "./errors";
 import { formatPence, fulfilmentLabel, orderLabel } from "./format";
@@ -451,7 +451,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   useLayoutEffect(() => {
     if (!ready) return;
     document.documentElement.style.fontSize = persisted.readingSize === READING_STANDARD ? "" : `${readingScale(persisted.readingSize)}%`;
-    refitRollingWords();
   }, [ready, persisted.readingSize]);
 
   /*

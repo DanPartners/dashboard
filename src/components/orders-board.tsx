@@ -22,7 +22,7 @@ import type { Order } from "@/lib/types";
 import { billLines, lineDetails, PROMO_LINE } from "@/lib/ticket";
 import { lineSignature } from "@/lib/pricing";
 import { LineDetails, SetParts } from "./line-details";
-import { Button, buttonClass, Dialog, PageTitle, Pill, Segment, Segmented } from "./ui";
+import { Button, buttonClass, Dialog, OtherName, PageTitle, Pill, Segment, Segmented } from "./ui";
 import { AwaitingTransfers } from "./awaiting-transfers";
 import { NewOrderSoundNotice, NewOrderSoundToggle, useNewOrderSound } from "./new-order-sound";
 import { PrintOnAcceptToggle, printOrder } from "./print-ticket";
@@ -106,7 +106,7 @@ export function OrdersScreen() {
             </div>
           )}
           {/* At the right, on a phone too (RK, 21 Dec 2026, DAN-183): what this device does as orders come in, then Board or List, in words. */}
-          <div className="ml-auto flex items-center gap-2 md:gap-3">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2 md:gap-3">
             {deviceToggles}
             <Segmented label={t("ordersLayout")}>
               {(["board", "list"] as const).map((choice) => (
@@ -279,7 +279,8 @@ function OrdersBoard() {
                 data-testid="column-tab"
                 data-column={column.id}
               >
-                <span className="max-w-full truncate text-[0.8125rem] leading-tight">{columnName(column, locale)}</span>
+                {/* As large as the reading size asks, up to what lets four names stand side by side on the phone (DAN-190). */}
+                <span className="max-w-full truncate text-[min(0.8125rem,3.9vw)] leading-tight">{columnName(column, locale)}</span>
                 <span className="flex items-center gap-1 text-xs">
                   <span aria-hidden className="stage-dot size-1.5" style={{ "--stage": shown(column.colour) } as React.CSSProperties} />
                   <span className="tabular-nums" data-testid="tab-count">
@@ -302,7 +303,7 @@ function OrdersBoard() {
       */}
       <div
         ref={columnsRef}
-        className="relative md:grid md:grid-cols-(--tracks) md:overflow-x-auto md:transition-[grid-template-columns] md:duration-300 md:ease-travel md:[--board-gap:1rem] motion-reduce:transition-none xl:[--board-gap:1.5rem]"
+        className="relative md:grid md:grid-cols-(--tracks) md:overflow-x-auto md:transition-[grid-template-columns] md:duration-300 md:ease-travel md:[--board-gap:0.75rem] motion-reduce:transition-none xl:[--board-gap:1.5rem]"
         style={{ "--tracks": tracks.tracks } as React.CSSProperties}
         data-testid="board-columns"
         data-hide-completed={hideCompleted ? "true" : "false"}
@@ -334,13 +335,17 @@ function OrdersBoard() {
               key={column.id}
               // Not on show, it is a slim strip: only from a tablet up, as a phone has every column.
               // While a ticket is carried, the column it may be let go over is marked, as tall as the screen allows.
-              className={`rounded-panel outline-2 -outline-offset-2 outline-transparent transition-[outline-color,background-color] duration-150 md:relative md:col-(--at) data-[drop=true]:bg-tint-2 data-[drop=true]:outline-accent data-[drop=true]:outline-dashed ${drag.carried ? "md:min-h-[60vh]" : ""} ${onShow ? (focus === column.id ? "" : "hidden md:block") : "hidden md:flex md:flex-col"} ${shifting ? "overflow-hidden" : ""}`}
+              className={`rounded-panel transition-[background-color] duration-150 md:relative md:col-(--at) data-[drop=true]:bg-tint-2 ${drag.carried ? "md:min-h-[60vh]" : ""} ${onShow ? (focus === column.id ? "" : "hidden md:block") : "hidden md:flex md:flex-col"} ${shifting ? "overflow-hidden" : ""}`}
               style={{ "--at": place } as React.CSSProperties}
               aria-label={columnName(column, locale)}
               data-column={column.id}
               data-shown={onShow ? "true" : "false"}
               data-drop={drag.over === column.id ? "true" : undefined}
             >
+              {/* Its edge is drawn over its tickets, which fill the column from side to side (DAN-190). */}
+              {drag.over === column.id ? (
+                <span aria-hidden className="pointer-events-none absolute inset-0 z-10 rounded-panel border-2 border-dashed border-accent transition-opacity duration-150 starting:opacity-0" />
+              ) : null}
               {!onShow ? <CompletedStrip column={column} /> : null}
               {/* Put away, the column fades as its track closes, then is gone; shown again, it fades in as its track opens. */}
               <div
@@ -349,19 +354,20 @@ function OrdersBoard() {
               >
                 {/*
                   Not on a phone: the tab above says the column and its count. The dot is the stage's, the same
-                  one its tickets carry (RK, 22 Dec 2026, DAN-191). As high as one control, so the eye in the
-                  completed column's title leaves every title on the same line.
+                  one its tickets carry (RK, 22 Dec 2026, DAN-191). Exactly as high as one control, on one line
+                  or two, so the first ticket of every column starts on the same line. Smaller in a narrow column, so
+                  the longest name, its count (three figures on a busy day) and the eye stand side by side in the
+                  narrowest (DAN-190): there the completed column's title goes without its dot.
                 */}
-                <div className="mb-1 hidden items-center justify-between gap-2 px-0.5 md:flex xl:px-1">
-                  {/* One line: where a narrow column has no room for the second name, it drops under the first, out of sight. */}
-                  <h2 className="flex h-7 min-w-0 flex-wrap items-center gap-x-2 overflow-hidden type-sub text-base leading-7 xl:text-lg">
-                    <span className="flex max-w-full items-center gap-1.5 xl:gap-2">
-                      <span aria-hidden className="stage-dot" style={{ "--stage": shown(column.colour) } as React.CSSProperties} />
+                <div className="@container/title mb-1 hidden h-control items-center justify-between gap-1 px-0.5 md:flex">
+                  <h2 className="flex min-w-0 items-baseline gap-1.5 type-sub text-base leading-tight @min-[12rem]/title:gap-2 @min-[12rem]/title:text-lg">
+                    <span aria-hidden className={`stage-dot mb-px shrink-0 ${completed ? "@max-[10rem]/title:hidden" : ""}`} style={{ "--stage": shown(column.colour) } as React.CSSProperties} />
+                    <span className="min-w-0">
                       {columnName(column, locale)}
+                      <OtherName className="text-sm font-normal text-ink-soft">{columnGloss(column, locale)}</OtherName>
                     </span>
-                    {columnGloss(column, locale) ? <span className="font-zh text-sm leading-7 font-normal whitespace-nowrap text-ink-soft">{columnGloss(column, locale)}</span> : null}
                   </h2>
-                  <span className="flex min-h-control shrink-0 items-center gap-2">
+                  <span className="flex shrink-0 items-center gap-2">
                     <span className="text-sm font-medium tabular-nums text-ink-soft" data-testid="column-count">
                       <Roll>{String(list.length)}</Roll>
                     </span>
@@ -439,9 +445,9 @@ function CompletedEye() {
   const completed = useCompleted();
   const label = t("hideCompleted");
   return (
-    // A full tap (DAN-78) around a narrow mark: the button is a control wide, reaching back towards the count so it takes little more than a narrow icon's room, and only the narrow mark at its right shows under the pointer.
-    <button type="button" aria-label={label} title={label} className="group -ml-2 inline-grid size-control shrink-0 cursor-pointer items-center justify-items-end" onClick={completed.toggle} data-testid="toggle-completed" data-hidden="false">
-      <span className={`${GHOST_MARK} h-control w-8`} data-testid="toggle-completed-mark">
+    // A full tap (DAN-78) around a narrow mark: the button is a control wide, reaching back towards the count (in a narrow title, under it: DAN-190) so it takes little more than a narrow icon's room, and only the narrow mark at its right shows under the pointer.
+    <button type="button" aria-label={label} title={label} className="group -ml-6 inline-grid size-control shrink-0 cursor-pointer items-center justify-items-end @min-[12rem]/title:-ml-2" onClick={completed.toggle} data-testid="toggle-completed" data-hidden="false">
+      <span className={`${GHOST_MARK} h-control w-6 @min-[12rem]/title:w-8`} data-testid="toggle-completed-mark">
         <EyeOff className="size-[1.125rem] shrink-0" aria-hidden />
       </span>
     </button>
@@ -549,7 +555,7 @@ function Slip({
     // A slip of paper: no border, a card's corners at the top, a soft shadow under its torn foot (DAN-113, DAN-191).
     <div className={`relative transition-opacity duration-150 ${held ? "" : "slip-shadow"} ${carried ? "opacity-40" : ""}`} data-travel={order.id} data-dragging={carried ? "true" : undefined}>
       <article
-        className={`group/docket @container/docket torn rounded-t-panel px-4 pt-4 transition-[background-color,color] delay-500 duration-300 ${held ? "bg-paper-deep text-ink-soft" : "bg-paper-raised"} ${details ? "cursor-pointer" : ""}`}
+        className={`group/docket @container/docket torn rounded-t-panel px-4 pt-4 md:px-3 xl:px-4 transition-[background-color,color] delay-500 duration-300 ${held ? "bg-paper-deep text-ink-soft" : "bg-paper-raised"} ${details ? "cursor-pointer" : ""}`}
         data-order-id={order.id}
         data-to-pay={held ? "true" : "false"}
         // A tap anywhere that is not a button or a link opens the order (RK, 20 Dec 2026, DAN-172); not while text is being picked out.
@@ -571,9 +577,11 @@ function Slip({
           2026, DAN-172). The time floats, so that on a narrow column a long
           badge drops under the number and has the ticket's whole width.
           Narrower still, or with a date, the badge stays with the number and
-          the time has a line of its own.
+          the time has a line of its own. The space after a badge runs into the
+          ticket's own edge, so it never sends one down that would have fitted
+          (DAN-190).
         */}
-        <div className={`flow-root ${dated ? "@max-[17rem]:flex @max-[17rem]:flex-wrap @max-[17rem]:items-center" : "@max-[11rem]:flex @max-[11rem]:flex-wrap @max-[11rem]:items-center"}`} data-testid="docket-head">
+        <div className={`-mr-2 flow-root ${dated ? "@max-[17rem]:flex @max-[17rem]:flex-wrap @max-[17rem]:items-center" : "@max-[11rem]:flex @max-[11rem]:flex-wrap @max-[11rem]:items-center"}`} data-testid="docket-head">
           <h3 className="mr-2.5 inline align-middle type-number snug:mr-1.5 snug:text-[1.375rem]">
             {details ? (
               // The way to the order's own page for a keyboard or a screen reader; a tap anywhere on the ticket goes there too.
@@ -585,7 +593,7 @@ function Slip({
             )}
           </h3>
           <p
-            className={`float-right ml-1 pt-1 text-right type-hint whitespace-nowrap tabular-nums text-ink-soft snug:text-[0.8125rem] ${dated ? "@max-[17rem]:order-last @max-[17rem]:ml-0 @max-[17rem]:w-full @max-[17rem]:text-left @max-[17rem]:whitespace-normal" : "@max-[11rem]:order-last @max-[11rem]:ml-0 @max-[11rem]:w-full @max-[11rem]:text-left @max-[11rem]:whitespace-normal"}`}
+            className={`float-right mr-2 ml-1 pt-1 text-right type-hint whitespace-nowrap tabular-nums text-ink-soft snug:text-[0.8125rem] ${dated ? "@max-[17rem]:order-last @max-[17rem]:ml-0 @max-[17rem]:w-full @max-[17rem]:text-left @max-[17rem]:whitespace-normal" : "@max-[11rem]:order-last @max-[11rem]:ml-0 @max-[11rem]:w-full @max-[11rem]:text-left @max-[11rem]:whitespace-normal"}`}
             data-testid="docket-placed"
           >
             <time dateTime={order.createdAt}>{placed}</time> ({ago(order.createdAt, now, locale, t("justNow"))})
@@ -632,15 +640,14 @@ function Slip({
             {fulfilmentLabel(order, t)}
           </p>
         ) : null}
-        {/* Every line shares one grid: number, name, quantity, each in its own track. */}
+        {/* Each item: its number, its name, how many. The quantity takes no more than its digits, so the name has the rest (DAN-190). */}
         <ul className="mt-3.5 space-y-2 snug:mt-2.5 snug:space-y-1.5">
           {order.lines.map((line) => (
-            <li key={lineSignature(line)} className="grid grid-cols-[1.75rem_minmax(0,1fr)_1.5rem] gap-x-1.5 text-[0.9375rem] leading-snug snug:grid-cols-[1.625rem_minmax(0,1fr)_1.25rem] snug:text-sm">
+            <li key={lineSignature(line)} className="grid grid-cols-[minmax(1.75rem,auto)_minmax(0,1fr)_auto] gap-x-1.5 text-[0.9375rem] leading-snug snug:grid-cols-[minmax(1.5rem,auto)_minmax(0,1fr)_auto] snug:gap-x-1 snug:text-sm">
               <span className={`font-display tabular-nums ${held ? "text-accent-deep" : "text-accent-ink"}`}>{line.number}</span>
-              <span className="min-w-0">
-                <span className={`mr-2 font-medium snug:mr-1.5 ${held ? "" : "text-ink"}`}>{primaryName(line.nameEn, line.nameZh, locale)}</span>
-                {/* The other language keeps together: beside the name where there is room, else on a line of its own. */}
-                <span className="inline-block font-zh text-sm text-ink-soft">{secondaryName(line.nameEn, line.nameZh, locale)}</span>
+              <span className="min-w-0 break-words">
+                <span className={`font-medium ${held ? "" : "text-ink"}`}>{primaryName(line.nameEn, line.nameZh, locale)}</span>
+                <OtherName>{secondaryName(line.nameEn, line.nameZh, locale)}</OtherName>
                 <SetParts parts={line.components} className="text-ink-soft" />
                 <LineDetails details={lineDetails(line)} className="text-ink-soft" />
               </span>

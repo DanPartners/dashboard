@@ -167,11 +167,17 @@ function TableCard({ shopInfo, table, link }: { shopInfo: Shop; table: string | 
       <p className="font-display text-lg leading-tight">
         {shopInfo.name} <span className="font-zh">{shopInfo.nameZh}</span>
       </p>
-      <p className="mt-1 font-display text-sm tracking-[0.18em] uppercase">{table === null ? SKIP_QUEUE : `${t("table")} · 枱號`}</p>
-      {table === null ? <p className="qr-table font-display text-2xl leading-tight">{ORDER_AND_PAY}</p> : <p className="qr-table font-display text-6xl leading-none">{table}</p>}
+      <p className="mt-1 font-display text-sm tracking-[0.18em] uppercase">{table === null ? SKIP_QUEUE : TABLE}</p>
+      {table === null ? (
+        <p className="font-display text-2xl leading-tight">{ORDER_AND_PAY}</p>
+      ) : (
+        <p className="qr-table font-display leading-none" style={{ "--letters": lettersOf(table) } as React.CSSProperties}>
+          {table}
+        </p>
+      )}
       <QrCode text={link} className="qr-image" label={`${table === null ? SKIP_QUEUE : `${t("table")} ${table}`}: ${link}`} />
       <p className="font-display text-lg leading-tight">
-        Scan to order · <span className="font-zh">掃碼點餐</span>
+        Scan to order · <span className="inline-block font-zh">掃碼點餐</span>
       </p>
       <p className="qr-link text-[0.7rem] break-all">{link}</p>
       <Button type="button" variant="neutral" className="no-print mt-2" onClick={() => downloadCard(card.current, shopInfo, table, link)}>
@@ -181,7 +187,11 @@ function TableCard({ shopInfo, table, link }: { shopInfo: Shop; table: string | 
   );
 }
 
-/** On every shop's own card, in both languages, as the table cards print theirs. */
+/** How long a table's name is, in letters: a Chinese character takes the room of two. */
+const lettersOf = (name: string) => Math.max(1, name.length + (name.match(/\p{Script=Han}/gu)?.length ?? 0));
+
+/** What the cards say, in both languages whichever the dashboard is in: a guest reads them. */
+const TABLE = "Table · 枱號";
 const SKIP_QUEUE = "Skip the queue · 免排隊";
 const ORDER_AND_PAY = "Order and pay on your phone · 手機落單付款";
 
@@ -205,7 +215,7 @@ function downloadCard(element: HTMLElement | null, shopInfo: Shop, table: string
   context.font = `56px ${family}, ${zh}`;
   context.fillText(`${shopInfo.name} ${shopInfo.nameZh}`.trim(), width / 2, 130, width - 120);
   context.font = `40px ${family}, ${zh}`;
-  context.fillText(table === null ? SKIP_QUEUE.toUpperCase() : "TABLE · 枱號", width / 2, 220);
+  context.fillText((table === null ? SKIP_QUEUE : TABLE).toUpperCase(), width / 2, 220);
   if (table === null) {
     context.font = `64px ${family}, ${zh}`;
     context.fillText(ORDER_AND_PAY, width / 2, 400, width - 120);

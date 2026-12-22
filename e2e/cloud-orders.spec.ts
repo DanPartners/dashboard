@@ -46,6 +46,19 @@ test("the owner edits an item", async ({ page }) => {
   await expect(page.getByRole("button", { name: /Boiled rice/ }).first()).toContainText("£3.20");
 });
 
+test("with no takings yet this hour, nothing stands over the hour in the Sales chart (DAN-190)", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // The day's only order is cancelled: the day has its chart, and every hour of it is empty.
+  const { id } = await counterOrder(request, shop, { pay: "later" });
+  await cloudGraphql(request, "mutation($id: ID!) { cancelOrder(id: $id) { id } }", { id }, shop.token);
+  await signInOwner(page, shop);
+  await page.getByRole("link", { name: /^Sales/ }).click();
+  const now = page.getByTestId("sales-chart").locator("li[data-current]");
+  await expect(now).toBeVisible();
+  // The figure goes over the hour's bar once there is one. A stray red dot stood there before.
+  await expect(now.locator(":scope > span").first()).toHaveText("");
+});
+
 test("an online order reaches an open tablet live, with no refresh, numbered at once", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInOwner(page, shop);

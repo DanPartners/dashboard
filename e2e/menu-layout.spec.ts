@@ -108,7 +108,7 @@ test("the Menu page is the items beside a rail of two cards, each showing what i
   await expect(charges).toHaveAttribute("data-mode", "view");
   await expect(charges.getByTestId("addons-status")).toHaveText("Saved.");
   await expect(charges.getByTestId("addon-line")).toHaveCount(2);
-  await expect(charges.getByTestId("addon-line-name")).toHaveText(["Service charge服務費", "Web offer"]);
+  await expect(charges.getByTestId("addon-line-name")).toHaveText(["Service charge 服務費", "Web offer"]);
   await expect(charges.getByTestId("addon-line-amount")).toHaveText(["+10%", "-£0.50"]);
   await expect(charges.getByTestId("addon-line-notes")).toHaveText(["Required", "Ticked by default · Online orders only"]);
   await expect(charges.locator("input, select")).toHaveCount(0);

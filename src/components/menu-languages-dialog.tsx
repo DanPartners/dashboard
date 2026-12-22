@@ -282,7 +282,8 @@ export function MenuLanguagesDialog({
                       onClick={() => void switchLanguage(code, !on)}
                       data-testid="menu-language-switch"
                     />
-                    <span className="min-w-0 flex-1">
+                    {/* The language keeps its name whole: its state and Open go beneath where there is no room beside it (DAN-190). */}
+                    <span className="min-w-0 grow basis-28">
                       <span className="flex flex-wrap items-baseline gap-x-2">
                         <span lang={TAG[code]} className="type-sub">
                           {OWN_NAME[code]}

@@ -387,7 +387,7 @@ export function FloorPlanView() {
                     data-tab={key}
                     aria-pressed={tab === key}
                     onClick={() => setTab(key)}
-                    className={`${trackTabClass(tab === key)} px-4`}
+                    className={`${trackTabClass(tab === key)} px-[min(1rem,3.5vw)] whitespace-nowrap`}
                   >
                     {t(key === "all" ? "floorAll" : key === "busy" ? "floorBusy" : "floorFree")} <span className="tabular-nums">{tally[key]}</span>
                   </button>
@@ -1387,6 +1387,7 @@ function FloorEditor({
   const groups: { key: string; areaId: string | null }[] = [...draft.areas.map((area) => ({ key: area.id, areaId: area.id as string | null })), { key: "none", areaId: null }];
 
   return (
+    // What stands in rows goes by the room its card has, not the window's width (DAN-190): the menu and the reading size take some of that.
     <div className="*:max-w-list" data-testid="floor-editor">
       <section className="section-card" aria-labelledby="floor-areas">
         <h2 id="floor-areas" className="type-section">
@@ -1395,9 +1396,9 @@ function FloorEditor({
         <p className="mt-1 text-ink-soft">{t("floorAreasHint")}</p>
         <ul className="mt-3 space-y-2">
           {draft.areas.map((area, index) => (
-            <li key={area.id} className="flex items-center gap-2" data-testid="floor-area-row">
+            <li key={area.id} className="flex flex-wrap items-center gap-2" data-testid="floor-area-row">
               <input
-                className="field flex-1"
+                className="field min-w-0 grow basis-32"
                 aria-label={t("floorAreaName")}
                 value={area.name}
                 maxLength={MAX_AREA_CHARS}
@@ -1433,12 +1434,12 @@ function FloorEditor({
         </Button>
       </section>
 
-      <section className="mt-4 section-card" aria-labelledby="floor-add-tables">
+      <section className="@container mt-4 section-card" aria-labelledby="floor-add-tables">
         <h2 id="floor-add-tables" className="type-section">
           {t("floorAddTables")}
         </h2>
         <p className="mt-1 text-ink-soft">{t("floorAddTablesHint")}</p>
-        <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-start">
+        <div className="mt-3 grid gap-3 @min-[28rem]:grid-cols-[minmax(0,1fr)_12rem_auto] @min-[28rem]:items-start">
           <TextField
             name="floor-tables"
             label={t("qrTables")}
@@ -1463,7 +1464,7 @@ function FloorEditor({
               </option>
             ))}
           </SelectField>
-          <Button variant="neutral" disabled={!adding.trim()} onClick={add} className="sm:self-end" data-testid="floor-tables-add">
+          <Button variant="neutral" disabled={!adding.trim()} onClick={add} className="@min-[28rem]:self-end" data-testid="floor-tables-add">
             {t("floorAdd")}
           </Button>
         </div>
@@ -1474,7 +1475,7 @@ function FloorEditor({
         ) : null}
       </section>
 
-      <section className="mt-4 section-card" aria-label={t("floorTablesCount").replace("{n}", String(draft.tables.length))}>
+      <section className="@container mt-4 section-card" aria-label={t("floorTablesCount").replace("{n}", String(draft.tables.length))}>
         <h2 className="type-section">{t("floorTablesCount").replace("{n}", String(draft.tables.length))}</h2>
         {groups.map((group) => {
           const tables = draft.tables.filter((table) => (table.areaId ?? null) === group.areaId);
@@ -1482,11 +1483,12 @@ function FloorEditor({
           return (
             <div key={group.key} className="mt-4">
               <h3 className="type-label text-ink-soft">{areaNames(group.areaId) || t("floorAreaName")}</h3>
-              <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+              {/* A table's name and its area share the row, so a name like "Window" shows whole; two tables side by side only where both still do. */}
+              <ul className="mt-2 grid gap-2 @min-[36rem]:grid-cols-2">
                 {tables.map((table) => (
-                  <li key={table.id} className="flex items-center gap-2 rounded-tile bg-tint-1 p-2" data-testid="floor-table-row" data-table={table.name} data-busy={busyIds.has(table.id) ? "true" : "false"}>
+                  <li key={table.id} className="flex flex-wrap items-center gap-2 rounded-tile bg-tint-1 p-2" data-testid="floor-table-row" data-table={table.name} data-busy={busyIds.has(table.id) ? "true" : "false"}>
                     <input
-                      className="field w-20"
+                      className="field min-w-0 grow basis-full @min-[18.5rem]:basis-0"
                       aria-label={t("table")}
                       value={table.name}
                       maxLength={10}

@@ -94,7 +94,7 @@ export function BrandSection() {
   };
 
   return (
-    <section aria-labelledby="brand-title" className="no-print section-card" data-testid="brand-section">
+    <section aria-labelledby="brand-title" className="no-print @container section-card" data-testid="brand-section">
       <h2 id="brand-title" className="type-section">
         {t("brandTitle")}
       </h2>
@@ -104,7 +104,7 @@ export function BrandSection() {
           {t("brandNeedsCloud")}
         </p>
       ) : (
-        <div className="grid gap-6 md:grid-cols-2">
+        <div className="grid gap-6 @min-[32rem]:grid-cols-2">
           <div className="space-y-stack">
             <div>
               <label htmlFor="brand-colour" className="block type-label text-ink-soft">
@@ -156,12 +156,12 @@ export function BrandSection() {
                 </p>
               </div>
             </div>
-            <span className="mt-4 inline-flex min-h-control items-center rounded-control px-4.5 font-semibold" style={{ background: sample.accent, color: sample["on-accent"] }}>
+            <span className="mt-4 inline-flex min-h-control items-center rounded-control px-4.5 font-semibold whitespace-nowrap" style={{ background: sample.accent, color: sample["on-accent"] }}>
               {t("brandPreviewButton")}
             </span>
           </div>
 
-          <div className="space-y-stack md:col-span-2">
+          <div className="space-y-stack @min-[32rem]:col-span-2">
             <div>
               <p className="type-label text-ink-soft">{t("brandLogo")}</p>
               <div className="mt-2 flex flex-wrap items-center gap-4">

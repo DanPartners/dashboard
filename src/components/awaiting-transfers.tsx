@@ -67,7 +67,7 @@ export function AwaitingTransfers() {
   };
 
   return (
-    <section className="mb-6 card p-5" aria-labelledby="awaiting-title" data-testid="awaiting-transfers">
+    <section className="mb-6 card p-card" aria-labelledby="awaiting-title" data-testid="awaiting-transfers">
       <h2 id="awaiting-title" className="flex flex-wrap items-center gap-2.5 type-section">
         {t("awaitingTitle")}
         {/* Amber, as everything still to pay (DAN-191). */}

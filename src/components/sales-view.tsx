@@ -11,7 +11,7 @@ import { useShop } from "@/lib/shop-context";
 import type { SalesRange } from "@/lib/types";
 import { useLiveSales } from "@/lib/use-live-sales";
 import { Roll } from "@/stageshow/kit/motion/Roll";
-import { PageTitle, Segment, Segmented } from "./ui";
+import { OtherName, PageTitle, Segment, Segmented } from "./ui";
 import { ProFeatureCard } from "./pro-feature";
 
 type T = (key: CopyKey) => string;
@@ -67,7 +67,8 @@ function Figures({ sales, range, board, t, locale }: { sales: LiveSales; range: 
   const { summary } = sales;
   return (
     <div className="flex flex-col gap-4">
-      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3" data-testid="sales-figures">
+      {/* Side by side where the main column has room for three cards, whatever the menu and the reading size take (DAN-190); with less, the takings over the other two; on a phone with the words enlarged, one under another. */}
+      <dl className="grid gap-4 @min-[18.25rem]/main:grid-cols-2 @min-[36rem]/main:grid-cols-3" data-testid="sales-figures">
         <LiveStat big label={t("salesTakings")} value={summary.totalPence} show={formatPence} scope={range} />
         <LiveStat label={t("salesOrders")} value={summary.orderCount} show={String} scope={range} note={`${summary.openCount} ${t("salesOpen")}`} />
         <LiveStat label={t("salesAverage")} value={summary.averagePence} show={formatPence} scope={range} rises={false} />
@@ -77,7 +78,7 @@ function Figures({ sales, range, board, t, locale }: { sales: LiveSales; range: 
       <div className="grid gap-4 @[54rem]/main:grid-cols-2">
         <StatusPie counts={sales.status} total={sales.placed} board={board} t={t} locale={locale} />
         <PaymentPie totals={sales.payment} takings={summary.totalPence} t={t} />
-        <section className="card p-5 @[54rem]/main:col-span-2" data-testid="sales-split">
+        <section className="card p-card @[54rem]/main:col-span-2" data-testid="sales-split">
           <h2 className="type-section">{t("salesSplit")}</h2>
           {/* Quiet shares of one neutral family (DAN-113): the accent is kept for what needs a look. */}
           <div className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-tint-1" aria-hidden>
@@ -114,7 +115,7 @@ function BestSellers({ items, locale, t }: { items: LiveSales["summary"]["topIte
   const maxQty = items[0]?.qty ?? 1;
   if (items.length === 0) return null;
   return (
-    <section className="card p-5" data-testid="sales-top">
+    <section className="card p-card" data-testid="sales-top">
       <h2 className="type-section">{t("salesTop")}</h2>
       <ol className="mt-1 divide-y divide-rule-faint">
         {items.map((item) => (
@@ -123,7 +124,7 @@ function BestSellers({ items, locale, t }: { items: LiveSales["summary"]["topIte
               <span className="w-10 font-display text-accent-ink">{item.number}</span>
               <span className="min-w-0 flex-1">
                 {primaryName(item.nameEn, item.nameZh, locale)}
-                <span className="ml-2 font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
+                <OtherName>{secondaryName(item.nameEn, item.nameZh, locale)}</OtherName>
               </span>
               <span className="font-display tabular-nums">
                 ×<Roll>{String(item.qty)}</Roll>
@@ -197,7 +198,7 @@ function LiveStat({
   const rise = useRise(value, scope);
   const glowing = rises && rise !== null;
   return (
-    <div className={`relative overflow-hidden card p-5 ${big ? "max-sm:col-span-2" : ""}`} data-rising={glowing ? "true" : undefined}>
+    <div className={`relative overflow-hidden card p-card ${big ? "@min-[18.25rem]/main:col-span-2 @min-[36rem]/main:col-span-1" : ""}`} data-rising={glowing ? "true" : undefined}>
       {/* The glow and the "+" note sit in the label, placed against the whole card. */}
       <dt className="type-label text-ink-soft">
         {glowing ? (
@@ -240,7 +241,7 @@ function TakingsChart({ bars, range, t }: { bars: TakingsBar[]; range: SalesRang
   };
   const read = bars[at] ? { when: spokenOf(bars[at], at), takings: formatPence(bars[at].pence) } : null;
   return (
-    <section className="card p-5" data-testid="sales-chart">
+    <section className="card p-card" data-testid="sales-chart">
       <div className="flex items-start justify-between gap-4">
         <h2 className="type-section">{title}</h2>
         {read ? (
@@ -391,9 +392,9 @@ function StatusPie({ counts, total, board, t, locale }: { counts: Record<StatusS
     return { id: share, label: columnName(column, locale), value: counts[share], colour: column.colour, shown: String(counts[share]) };
   });
   return (
-    <section className="card p-5" data-testid="sales-status">
+    <section className="@container card p-card" data-testid="sales-status">
       <h2 className="type-section">{t("salesStatusTitle")}</h2>
-      <div className="mt-4 flex flex-col gap-5 min-[26rem]:flex-row min-[26rem]:items-center">
+      <div className="mt-4 flex flex-col gap-5 @min-[22rem]:flex-row @min-[22rem]:items-center">
         <Donut slices={slices} centre={String(shown)} centreLabel={t("salesStatusCentre")} label={t("salesStatusTitle")} />
         <Legend slices={slices} testId="sales-status-legend" />
       </div>
@@ -431,9 +432,9 @@ function PaymentPie({ totals, takings, t }: { totals: Record<PaymentShare, numbe
     shown: formatPence(totals[share]),
   }));
   return (
-    <section className="card p-5" data-testid="sales-payment">
+    <section className="@container card p-card" data-testid="sales-payment">
       <h2 className="type-section">{t("salesPaidTitle")}</h2>
-      <div className="mt-4 flex flex-col gap-5 min-[26rem]:flex-row min-[26rem]:items-center">
+      <div className="mt-4 flex flex-col gap-5 @min-[22rem]:flex-row @min-[22rem]:items-center">
         <Donut slices={slices} centre={formatPence(shown)} centreLabel={t("salesTakings")} label={t("salesPaidTitle")} />
         <Legend slices={slices} testId="sales-payment-legend" />
       </div>
