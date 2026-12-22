@@ -47,12 +47,12 @@ export function useLinkToken(check: (token: string) => Promise<{ email: string; 
 export function LinkNotReady({ state }: { state: Exclude<LinkState, { name: "ready" }> }) {
   const { t } = useI18n();
   return (
-    <div className="mt-section border-t border-rule pt-6">
+    <div className="mt-6 card p-6">
       {state.name === "checking" ? (
         <p role="status">{t("linkChecking")}</p>
       ) : (
         <>
-          <p className="notice" role="alert" data-testid="link-invalid">
+          <p className="notice-bad" role="alert" data-testid="link-invalid">
             {state.message}
           </p>
           <p className="mt-6">
@@ -168,7 +168,7 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
   }
 
   return (
-    <form method="post" className="mt-section border-t border-rule pt-6" onSubmit={submit} data-testid="join" data-step={step}>
+    <form method="post" className="mt-6 card p-6" onSubmit={submit} data-testid="join" data-step={step}>
       <div className="flex min-h-control items-center justify-between gap-3">
         {before ? (
           <Button type="button" variant="neutral" onClick={() => go(before)} data-testid="step-back">
@@ -242,7 +242,7 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
         </section>
       ) : null}
       {error ? (
-        <p className="mt-4 notice type-hint" role="alert" data-testid="join-error">
+        <p className="mt-4 notice-bad type-hint" role="alert" data-testid="join-error">
           {error}
         </p>
       ) : null}

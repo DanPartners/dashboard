@@ -214,7 +214,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
     return (
       <div className="min-h-dvh bg-paper text-ink" data-testid="setup-frame">
         <SupportBanner session={session} />
-        <header className="no-print flex items-center justify-between gap-3 border-b border-rule px-4 py-3 sm:px-6">
+        <header className="no-print flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <DanGlyph />
             <span className="truncate font-display text-lg">{shop.snapshot?.shop.name ?? ""}</span>
@@ -292,13 +292,13 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
       {collapsed ? (
         <aside
           id={MENU_ID}
-          className={`chrome no-print hidden border-r border-rule bg-paper text-ink ${whole ? "" : "md:sticky md:top-0 md:z-30 md:flex md:h-dvh md:flex-col"}`}
+          className={`chrome no-print hidden bg-paper text-ink ${whole ? "" : "md:sticky md:top-0 md:z-30 md:flex md:h-dvh md:flex-col"}`}
           data-testid="side-menu"
           data-collapsed="true"
         >
           <div className="menu-arrive flex min-h-0 flex-1 flex-col">
             {/* The seal, with the way back to the full menu on it (RK, 21 Dec 2026, DAN-184): under it before, on the paper. */}
-            <div className="flex flex-col items-center bg-seal pb-1.5 text-on-seal" data-testid="menu-seal">
+            <div className="m-2 flex flex-col items-center rounded-tile bg-seal pb-1.5 text-on-seal" data-testid="menu-seal">
               <Link href={home} className="flex w-full items-center justify-center pt-3 pb-1.5">
                 <DanGlyph height={36} />
                 <span className="sr-only">
@@ -307,7 +307,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
               </Link>
               <MenuToggle collapsed label={t("menuExpand")} onToggle={toggle} refocusRef={refocusRef} />
             </div>
-            <nav className="flex flex-col items-center gap-1 px-2 pt-2 pb-3" aria-label="Dan">
+            <nav className="flex flex-col items-center gap-1 px-2 pt-1 pb-3" aria-label="Dan">
               {links.map((link) => {
                 const Icon = link.icon;
                 return (
@@ -315,7 +315,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                     key={link.href}
                     href={link.href}
                     aria-current={link.active ? "page" : undefined}
-                    className={`group relative grid size-11 place-items-center rounded-row transition-colors duration-150 focus-visible:outline-offset-0 ${link.active ? "bg-tint-2 text-ink" : "text-ink-soft hover:bg-tint-1 hover:text-ink"}`}
+                    className={`group relative grid size-11 place-items-center rounded-row transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-offset-0 ${link.active ? "bg-paper-raised text-ink shadow-knob" : "text-ink-soft hover:bg-tint-1 hover:text-ink"}`}
                     data-testid="rail-link"
                   >
                     <Icon className="size-5" strokeWidth={1.75} aria-hidden />
@@ -340,7 +340,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
             </nav>
             {/* The ordering site, at the rail's foot as at the open menu's: no QR code here, which would be too small to scan. */}
             {site ? (
-              <div className="mt-auto flex justify-center border-t border-rule px-2 pt-3 pb-4">
+              <div className="mt-auto flex justify-center px-2 pt-3 pb-4">
                 <a
                   href={site}
                   target="_blank"
@@ -361,15 +361,15 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
       ) : (
       <aside
         id={MENU_ID}
-        className={`chrome no-print hidden border-r border-rule bg-paper text-ink ${whole ? "" : "md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-x-hidden md:overflow-y-auto"}`}
+        className={`chrome no-print hidden bg-paper text-ink ${whole ? "" : "md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-x-hidden md:overflow-y-auto"}`}
         data-testid="side-menu"
         data-collapsed="false"
       >
         {/* At its full width while the column opens around it, so nothing in it rewraps on the way. */}
-        <div className="menu-arrive flex min-h-full w-[calc(13.75rem-1px)] shrink-0 flex-col">
-        {/* The seal: white on vermilion, as on the icon, in every theme. */}
-        <div className="flex items-center bg-seal pr-1.5 text-on-seal" data-testid="menu-seal">
-          <Link href={home} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4">
+        <div className="menu-arrive flex min-h-full w-[13.75rem] shrink-0 flex-col">
+        {/* The seal: white on vermilion, as on the icon, in every theme. A stamp on the menu's paper, not a bar across it (DAN-191). */}
+        <div className="m-2 flex items-center rounded-tile bg-seal pr-1.5 text-on-seal" data-testid="menu-seal">
+          <Link href={home} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-tile py-3 pl-3 focus-visible:outline-on-seal">
             <DanGlyph height={36} />
             <span>
               {/* The dashboard's name over the wordmark (DAN-97). */}
@@ -382,18 +382,18 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           <MenuToggle collapsed={false} label={t("menuCollapse")} onToggle={toggle} refocusRef={refocusRef} />
         </div>
         {/* Compact (RK, 17 Dec 2026): both names on one line where they fit, who is signed in on the next. The clock is in the corner (DAN-172). */}
-        <div className="border-b border-rule px-4 pt-3 pb-3">
+        <div className="pt-2 pr-2 pb-2 pl-5">
           <p className="flex flex-wrap items-baseline gap-x-2">
             <span className="type-section">{session.shop.name}</span>
-            {session.shop.nameZh ? <span className="font-zh text-accent-ink">{session.shop.nameZh}</span> : null}
+            {session.shop.nameZh ? <span className="font-zh text-ink-soft">{session.shop.nameZh}</span> : null}
           </p>
-          <p className="mt-1 type-hint text-ink-soft" data-testid="signed-in-as">
+          <p className="mt-0.5 type-hint text-ink-soft" data-testid="signed-in-as">
             {/* Read out in full; on the screen only who: the owner, Dan support by name, or a demo's visitor. */}
             <span className="sr-only">{t("signedInAs")}</span>
-            <span className="font-display text-ink">{who}</span>
+            <span>{who}</span>
           </p>
         </div>
-        <nav className="flex flex-col gap-0.5 px-3 pt-3 pb-5" aria-label="Dan">
+        <nav className="flex flex-col gap-0.5 px-2 pt-1 pb-4" aria-label="Dan">
           {links.map((link) => {
             const active = link.active;
             return (
@@ -401,7 +401,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                 key={link.href}
                 href={link.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-control items-center justify-between gap-3 rounded-row px-3 transition-colors duration-150 ${active ? "bg-tint-2 text-ink" : "text-ink-soft hover:bg-tint-1 hover:text-ink"}`}
+                className={`flex min-h-control items-center justify-between gap-3 rounded-row px-3 transition-[background-color,color,box-shadow] duration-150 ${active ? "bg-paper-raised text-ink shadow-knob" : "text-ink-soft hover:bg-tint-1 hover:text-ink"}`}
               >
                 <span className="text-base leading-none font-medium" data-locked={link.locked ? "true" : undefined}>
                   {link.name}
@@ -416,24 +416,24 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         </nav>
         {/* The language is at the top of Settings, and Sign out (Leave the demo) under Settings, Account (RK, 17 Dec 2026, DAN-161). */}
         {/*
-          The menu's foot, one section. Open or closed first (RK, 20 Dec 2026, DAN-174; under the shop's
+          The menu's foot, one card. Open or closed first (RK, 20 Dec 2026, DAN-174; under the shop's
           name before, DAN-88), saying what it means for a customer. Then the shop's ordering site
           (RK, 20 Dec 2026, DAN-172): its QR code, for a customer's phone held up to the screen, over the
           address itself, which opens it in a new tab.
         */}
         {openSwitch || site ? (
-          <div className="mt-auto border-t border-rule px-4 pt-3 pb-4" data-testid="menu-foot">
+          <div className="mx-2 mt-auto mb-2 rounded-tile bg-paper-raised p-3 pl-3.5 shadow-knob" data-testid="menu-foot">
             <OpenSwitch place="menu" />
             {site ? (
               <a
                 href={site}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`group block rounded-row ${openSwitch ? "mt-3" : ""}`}
+                className={`group block rounded-small ${openSwitch ? "mt-2" : ""}`}
                 aria-label={`${t("viewOrderingSite")}: ${siteLabel}`}
                 data-testid="view-ordering-site"
               >
-                <QrCode text={site} label={t("viewOrderingSite")} className="size-28 rounded-small border border-rule" />
+                <QrCode text={site} label={t("viewOrderingSite")} className="size-28 rounded-small" />
                 <span className="mt-2 flex items-start gap-1 text-sm leading-snug font-medium text-ink">
                   <span className="min-w-0 break-all decoration-1 underline-offset-2 group-hover:underline" data-testid="ordering-site-address">
                     {siteLabel}
@@ -479,7 +479,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                     data-testid="order-toast"
                   >
                     <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-accent" />
-                    <span className="shrink-0 type-tag text-accent-ink">{t("noticeOnline")}</span>
+                    <span className="shrink-0 type-tag text-ink-soft">{t("noticeOnline")}</span>
                     <span className="shrink-0 type-sub tabular-nums">{shop.notice.title}</span>
                     <span className="min-w-0 truncate text-ink-soft tabular-nums">{shop.notice.detail}</span>
                   </Link>
@@ -514,7 +514,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         top={
           <div data-testid="phone-menu-shop">
             <p className="type-sub leading-tight">{session.shop.name}</p>
-            {session.shop.nameZh ? <p className="font-zh text-accent-ink">{session.shop.nameZh}</p> : null}
+            {session.shop.nameZh ? <p className="font-zh text-ink-soft">{session.shop.nameZh}</p> : null}
             <p className="mt-1 type-hint text-ink-soft">
               {t("signedInAs")} {who}
             </p>
@@ -526,7 +526,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         bottom={() => (
           <div className="flex items-center justify-between gap-3" data-testid="reading-size">
             <span className="type-hint text-ink-soft">{t("readingSize")}</span>
-            <span className="flex overflow-hidden rounded-control ring-1 ring-rule [&>button+button]:border-l [&>button+button]:border-rule">
+            <span className="flex overflow-hidden rounded-control bg-tint-2">
               <ReadingSizeButtons />
             </span>
           </div>

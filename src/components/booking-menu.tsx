@@ -96,7 +96,7 @@ export function BookingMenu({ booking, tables, plan, onDone }: { booking: Bookin
           {t(STATE_WORDS[booking.state])}
         </p>
         {error ? (
-          <p className="notice type-hint text-accent-ink" role="alert" data-testid="booking-menu-error">
+          <p className="notice-bad type-hint" role="alert" data-testid="booking-menu-error">
             {error}
           </p>
         ) : null}
@@ -109,7 +109,7 @@ export function BookingMenu({ booking, tables, plan, onDone }: { booking: Bookin
                 {booking.note ? <span className="block text-ink-soft">{booking.note}</span> : null}
               </p>
             )}
-            {booking.emailFailed ? <p className="notice type-hint text-accent-ink">{t("bookingsEmailFailed")}</p> : null}
+            {booking.emailFailed ? <p className="notice-bad type-hint">{t("bookingsEmailFailed")}</p> : null}
             <div className="flex flex-wrap gap-3">
               {can.seat ? (
                 <Button type="button" disabled={busy} onClick={() => void run(() => seatBooking(cloud, booking.id))} data-testid="booking-seat">
@@ -173,7 +173,7 @@ export function BookingMenu({ booking, tables, plan, onDone }: { booking: Bookin
         {view === "details" ? (
           <div className="space-y-stack" data-testid="booking-history">
             <p className="type-hint">{t("bookingsMadeBy").replace("{by}", booking.madeBy).replace("{at}", when(booking.madeAt))}</p>
-            <ul className="divide-y divide-rule border-y border-rule">
+            <ul className="list-card">
               {booking.history.map((step, index) => (
                 <li key={index} className="px-2 py-2 type-hint">
                   <span className="tabular-nums text-ink-soft">{when(step.at)}</span> · {STEPS[step.action] ? t(STEPS[step.action]) : step.action}
@@ -228,7 +228,7 @@ function MoveList({
 
   if (error) {
     return (
-      <p className="notice type-hint text-accent-ink" role="alert">
+      <p className="notice-bad type-hint" role="alert">
         {error}
       </p>
     );
@@ -241,7 +241,7 @@ function MoveList({
   return (
     <div className="space-y-stack">
       <Hint>{t("bookingsMoveHint")}</Hint>
-      <ul className="divide-y divide-rule border-y border-rule" data-testid="booking-move-list">
+      <ul className="list-card" data-testid="booking-move-list">
         {others.map((table) => {
           const taken = held.has(table.id);
           return (

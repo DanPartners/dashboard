@@ -30,7 +30,7 @@ export function Kicker({ children }: { children: React.ReactNode }) {
  * The wiki's design language page lists them all.
  */
 
-/** The small capital label over a field or a group. For a field, pass the field's id. */
+/** The quiet label over a field or a group. For a field, pass the field's id. */
 export function Label({ htmlFor, className = "", children }: { htmlFor?: string; className?: string; children: React.ReactNode }) {
   const style = `type-label text-ink-soft ${className}`;
   return htmlFor ? (
@@ -52,9 +52,9 @@ export function Hint({ id, className = "", children }: { id?: string; className?
 }
 
 /**
- * Something to notice. `strong` for what must not be missed, `ok` for
- * something that went well, `problem` for something that went wrong (it is
- * read out at once). Plain is the default: a rule down the side.
+ * Something to notice: words on a soft tile. `strong` for what must not be
+ * missed, `ok` for something that went well (green), `problem` for something
+ * that went wrong (red, and read out at once). Plain is the default: grey.
  */
 export function Notice({
   tone = "plain",
@@ -62,7 +62,7 @@ export function Notice({
   children,
   ...props
 }: React.HTMLAttributes<HTMLDivElement> & { tone?: "plain" | "strong" | "ok" | "problem" }) {
-  const style = { plain: "notice", strong: "notice-strong", ok: "notice border-ok", problem: "notice text-accent-ink" }[tone];
+  const style = { plain: "notice", strong: "notice-strong", ok: "notice-ok", problem: "notice-bad" }[tone];
   return (
     <div role={tone === "problem" ? "alert" : tone === "plain" ? undefined : "status"} {...props} className={`${style} ${className}`}>
       {children}
@@ -83,13 +83,17 @@ export function Toggle({
   return <button type="button" aria-pressed={pressed} {...props} className={`${buttonClass(pressed ? "ink" : "neutral")} ${className}`} />;
 }
 
+/** The space between a segmented track and the highlight on it. */
+const INSET = 4;
+
 /**
  * A choice of a few, side by side: Board and List, Today and Week, the
  * language (DAN-113, after the website's hero demo). A track in the 6.5%
  * tint; the chosen segment sits on the surface with a ring and a small
- * shadow, and that highlight slides to a new choice. Each segment is a full
- * 44px tap (DAN-78), so the track is 48px. The segments are
- * `Segment`s; the one pressed is the one chosen.
+ * shadow, and that highlight slides to a new choice. The track is as tall as
+ * a button, and each segment is a full 44px tap (DAN-78): the highlight is
+ * drawn 4px inside it. The segments are `Segment`s; the one pressed is the
+ * one chosen.
  */
 export function Segmented({ label, className = "", children, ...props }: React.HTMLAttributes<HTMLDivElement> & { label: string }) {
   const track = useRef<HTMLDivElement>(null);
@@ -108,9 +112,9 @@ export function Segmented({ label, className = "", children, ...props }: React.H
       // The first placing is where it is, with no slide in from the edge.
       const first = knob.dataset.placed !== "true";
       if (first) knob.style.transition = "none";
-      knob.style.width = `${chosen.offsetWidth}px`;
-      knob.style.height = `${chosen.offsetHeight}px`;
-      knob.style.transform = `translate(${chosen.offsetLeft}px, ${chosen.offsetTop}px)`;
+      knob.style.width = `${chosen.offsetWidth - 2 * INSET}px`;
+      knob.style.height = `${chosen.offsetHeight - 2 * INSET}px`;
+      knob.style.transform = `translate(${chosen.offsetLeft + INSET}px, ${chosen.offsetTop + INSET}px)`;
       knob.style.opacity = "1";
       if (first) {
         void knob.offsetWidth;
@@ -124,11 +128,11 @@ export function Segmented({ label, className = "", children, ...props }: React.H
     return () => resized.disconnect();
   });
   return (
-    <div ref={track} role="group" aria-label={label} {...props} className={`relative inline-flex rounded-control bg-tint-2 p-0.5 ${className}`}>
+    <div ref={track} role="group" aria-label={label} {...props} className={`relative inline-flex rounded-control bg-tint-2 ${className}`}>
       <span
         ref={mark}
         aria-hidden
-        className="pointer-events-none absolute top-0 left-0 rounded-small bg-paper-raised opacity-0 shadow-knob transition-[transform,width] duration-200 ease-travel motion-reduce:transition-none"
+        className="pointer-events-none absolute top-0 left-0 rounded-thumb bg-paper-raised opacity-0 shadow-knob transition-[transform,width] duration-250 ease-travel motion-reduce:transition-none"
       />
       {children}
     </div>
@@ -146,15 +150,16 @@ export function Segment({
       type="button"
       aria-pressed={pressed}
       {...props}
-      className={`relative min-h-control cursor-pointer rounded-small px-3 font-medium transition-colors duration-150 ${pressed ? "text-ink" : "text-ink-soft hover:text-ink"} ${className}`}
+      className={`relative min-h-control cursor-pointer rounded-control px-4 font-medium transition-colors duration-150 ${pressed ? "text-ink" : "text-ink-soft hover:text-ink"} ${className}`}
     />
   );
 }
 
 /**
- * An on and off switch (Open, a setting) (DAN-113): a pill track, the 9% tint
- * off and the accent on, with a surface knob that slides. Its label sits
- * beside it, never inside; pass it as aria-label or aria-labelledby.
+ * An on and off switch (Open, a setting) (DAN-113): a pill track, a grey tint
+ * off and green on (RK, 22 Dec 2026, DAN-191), with a white knob that slides.
+ * Its label sits beside it, never inside; pass it as aria-label or
+ * aria-labelledby.
  */
 export function Switch({
   on,
@@ -169,12 +174,23 @@ export function Switch({
       {...props}
       className={`group grid h-control w-16 shrink-0 cursor-pointer place-items-center disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
     >
-      <span aria-hidden className={`relative h-8 w-14 rounded-full transition-colors duration-200 ${on ? "bg-accent" : "bg-tint-3 group-hover:bg-tint-4"}`}>
-        <span className={`absolute top-1 left-1 size-6 rounded-full bg-paper-raised shadow-knob transition-transform duration-200 ease-travel motion-reduce:transition-none ${on ? "translate-x-6" : ""}`} />
+      <span aria-hidden className={`relative h-[2.125rem] w-15 rounded-full transition-colors duration-200 ${on ? "bg-ok" : "bg-tint-4 group-enabled:group-hover:bg-tint-5"}`}>
+        <span className={`absolute top-[3px] left-[3px] size-7 rounded-full bg-white shadow-switch transition-transform duration-250 ease-travel motion-reduce:transition-none ${on ? "translate-x-[1.625rem]" : ""}`} />
       </span>
     </button>
   );
 }
+
+export type PillTone = "quiet" | "raised" | "strong" | "accent" | "ok" | "warn";
+
+const PILL_TONES: Record<PillTone, string> = {
+  quiet: "bg-tint-2 text-ink-soft",
+  raised: "bg-paper-raised text-ink-soft",
+  strong: "bg-ink text-paper",
+  accent: "bg-accent-soft text-accent-deep",
+  ok: "bg-ok-soft text-ok-ink",
+  warn: "bg-warn-soft text-warn-ink",
+};
 
 /**
  * A name's other language, after it (`secondaryName`, `columnGloss`): one
@@ -194,20 +210,21 @@ export function OtherName({ className = "text-sm text-ink-soft", children }: { c
 }
 
 /**
- * A status word: Coming soon, Draft, Sold out (DAN-113). A full pill. Quiet
- * is a tint and the secondary ink; strong is ink, for the one thing that is
- * news; accent is for something to act on.
+ * A status word: Coming soon, Draft, Sold out (DAN-113), 8px corners. Quiet
+ * is a tint and the secondary ink (raised is the same on a tile, where a
+ * second tint would dull the words); strong is ink, for the one thing that is
+ * news; accent is for something to act on; ok (green) is on, paid or done;
+ * warn (amber) is still to pay (DAN-191).
  */
 export function Pill({
   tone = "quiet",
   wrap = false,
   className = "",
   ...props
-}: React.HTMLAttributes<HTMLSpanElement> & { tone?: "quiet" | "strong" | "accent"; wrap?: boolean }) {
-  const style = { quiet: "bg-tint-2 text-ink-soft", strong: "bg-ink text-paper", accent: "bg-accent-soft text-accent-ink" }[tone];
+}: React.HTMLAttributes<HTMLSpanElement> & { tone?: PillTone; wrap?: boolean }) {
   // `wrap` lets a long line (a sentence, not a label) break inside its column.
-  const lines = wrap ? "max-w-full whitespace-normal rounded-control py-1" : "whitespace-nowrap rounded-full py-0.5";
-  return <span {...props} className={`inline-flex items-center px-2.5 text-sm leading-5 font-medium ${lines} ${style} ${className}`} />;
+  const lines = wrap ? "max-w-full whitespace-normal rounded-field py-1" : "whitespace-nowrap rounded-small py-1";
+  return <span {...props} className={`inline-flex items-center px-2.5 text-sm leading-5 font-semibold ${lines} ${PILL_TONES[tone]} ${className}`} />;
 }
 
 /**
@@ -262,7 +279,7 @@ export function PageTitle({
           {title}
           {spoken ? <span className="sr-only"> {spoken}</span> : null}
         </h1>
-        {gloss ? <p className="inline-block font-zh text-base whitespace-nowrap text-accent-ink md:text-lg">{gloss}</p> : null}
+        {gloss ? <p className="inline-block font-zh text-base whitespace-nowrap text-ink-soft md:text-lg">{gloss}</p> : null}
       </div>
     </header>
   );
@@ -414,12 +431,12 @@ export function Dialog({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="sheet-bar border-b border-rule">
-        <h2 id={titleId} className={`px-5 py-4 type-section ${full ? "mx-auto w-full max-w-read" : ""}`}>
+      <div className="sheet-bar">
+        <h2 id={titleId} className={`px-5 pt-6 pb-2 type-section sm:px-6 ${full ? "mx-auto w-full max-w-read" : ""}`}>
           {title}
         </h2>
       </div>
-      <div className={`px-5 py-4 ${full ? "mx-auto w-full max-w-read" : ""}`}>{children}</div>
+      <div className={`px-5 pt-2 pb-6 sm:px-6 ${full ? "mx-auto w-full max-w-read" : ""}`}>{children}</div>
     </dialog>
   );
 }

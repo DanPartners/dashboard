@@ -46,19 +46,19 @@ export function SettingsIndex() {
       <PageTitle title={t("settingsTitle")} gloss={locale === "zh-Hant" ? "Settings" : "設定"} />
       <p className="-mt-2 mb-6 text-ink-soft">{t("settingsLede")}</p>
       {/* The language, at the top of Settings rather than in the menus (RK, 17 Dec 2026, DAN-161). */}
-      <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-rule px-2 py-3" data-testid="settings-language">
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 card px-card py-3.5" data-testid="settings-language">
         <span className="min-w-0 grow basis-24">
           <span className="type-sub leading-tight">{t("settingsLanguage")}</span>
           <OtherName>{t("settingsLanguageZh")}</OtherName>
         </span>
         <LanguageToggle />
       </div>
-      <VisitorNote className="mb-6" />
+      <VisitorNote className="mb-4" />
       {visitor ? null : <ProNote />}
       {setupPending ? (
         <Link
           href={SETUP_ROUTE}
-          className="mb-6 flex min-h-control items-center gap-4 notice-strong rounded-r-row transition-colors duration-150 hover:bg-[color-mix(in_oklab,var(--color-accent)_16%,transparent)]"
+          className="mb-4 flex min-h-control items-center gap-4 rounded-panel bg-accent-soft px-5 py-4 transition-colors duration-150 hover:bg-[color-mix(in_oklab,var(--color-accent)_16%,transparent)]"
           data-testid="finish-setup-link"
         >
           <span className="min-w-0 flex-1">
@@ -68,12 +68,12 @@ export function SettingsIndex() {
           <ChevronRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
         </Link>
       ) : null}
-      <ul className="divide-y divide-rule border-y border-rule">
+      <ul className="list-card">
         {sections.map((section) => (
           <li key={section.id}>
             <Link
               href={settingsRoute(section.id)}
-              className="flex min-h-control items-center gap-4 rounded-row px-2 py-3 transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2"
+              className="list-row flex min-h-control items-center gap-4 py-3"
               data-testid="settings-section"
               data-section={section.id}
             >
@@ -105,7 +105,7 @@ function ProNote() {
   return (
     <Link
       href={settingsRoute("account")}
-      className="mb-6 flex min-h-control items-center gap-3 rounded-row border border-rule px-3 py-2 type-hint transition-colors duration-150 hover:bg-tint-1"
+      className="mb-4 flex min-h-control items-center gap-3 tile px-5 py-3 type-hint transition-colors duration-150 hover:bg-tint-2 active:bg-tint-3"
       data-testid="settings-pro-note"
       data-plan={plan.plan}
     >
@@ -161,7 +161,7 @@ export function SettingsFrame({ section, sub, children }: { section: SettingsSec
  */
 export function ShopSettings() {
   return (
-    <div className="max-w-list">
+    <div className="max-w-list space-y-4">
       <ShopDetailsSection />
       <BrandSection />
       <ConstraintsSection />
@@ -189,12 +189,12 @@ export function IntegrationsList() {
   return (
     <div className="max-w-list">
       <p className="mb-6 max-w-form text-ink-soft">{t("integrationsLede")}</p>
-      <ul className="divide-y divide-rule border-y border-rule">
+      <ul className="list-card">
         {rows.map((row) => (
           <li key={row.id}>
             <Link
               href={`${settingsRoute("integrations")}/${row.id}`}
-              className="flex min-h-control items-center gap-4 rounded-row px-2 py-3 transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2"
+              className="list-row flex min-h-control items-center gap-4 py-3"
               data-testid="integration"
               data-integration={row.id}
               data-state={row.state}
@@ -204,9 +204,8 @@ export function IntegrationsList() {
                   <span className="block type-sub leading-tight">{t(row.name)}</span>
                   <span className="block type-hint text-ink-soft">{t(row.what)}</span>
                 </span>
-                {/* The state as a pill: a dot in its tone, the word beside it (DAN-113). */}
-                <Pill tone={row.state === "attention" ? "accent" : "quiet"} className="shrink-0" data-testid="integration-state" data-state={row.state}>
-                  <span aria-hidden className={`mr-1.5 size-1.5 rounded-full ${row.state === "connected" ? "bg-ok" : row.state === "attention" ? "bg-accent" : "border border-ink-soft"}`} />
+                {/* The state as a tag in its tone: green once connected, red when it needs the owner (DAN-113, DAN-191). */}
+                <Pill tone={row.state === "attention" ? "accent" : row.state === "connected" ? "ok" : "quiet"} className="shrink-0" data-testid="integration-state" data-state={row.state}>
                   {t(STATE_COPY[row.state])}
                 </Pill>
               </span>

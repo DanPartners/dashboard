@@ -24,7 +24,7 @@ export function SlowToOpen() {
   return (
     <div
       role="status"
-      className="slow-to-open no-print fixed inset-x-4 bottom-6 z-50 mx-auto max-w-form rounded-panel border border-rule bg-paper-raised p-4 text-center shadow-float"
+      className="slow-to-open no-print fixed inset-x-4 bottom-6 z-50 mx-auto max-w-form rounded-panel bg-paper-raised p-4 text-center shadow-float"
       data-testid="slow-to-open"
     >
       <p>{copyFor("en", "slowToOpen")}</p>

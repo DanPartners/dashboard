@@ -169,7 +169,7 @@ export function BookingsView({ plan, cloud: given }: { plan: ShopPlan; cloud: Cl
     <div className="max-w-list" data-testid="bookings-page">
       <PageTitle title={t("navBookings")} gloss={t("navBookingsZh")} />
       {!pro ? (
-        <p className="mb-6 flex max-w-form items-start gap-2 border-y border-rule py-3 type-hint" data-testid="bookings-pro-line">
+        <p className="mb-6 flex max-w-form items-start gap-2 notice type-hint" data-testid="bookings-pro-line">
           <LockIcon className="mt-1 text-ink-soft" />
           <span>{t("bookingsBasicLine")}</span>
         </p>
@@ -215,7 +215,7 @@ export function BookingsView({ plan, cloud: given }: { plan: ShopPlan; cloud: Cl
           </span>
         ) : null}
       </div>
-      <p className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+      <p className="mt-6 mb-3 flex flex-wrap items-baseline justify-between gap-2 px-5">
         <span className="type-sub">{dayWords}</span>
         <span className="type-hint text-ink-soft" data-testid="bookings-totals">
           {totals.bookings === 1 ? t("bookingsCountOne") : t("bookingsCountMany").replace("{n}", String(totals.bookings))} ·{" "}
@@ -223,25 +223,25 @@ export function BookingsView({ plan, cloud: given }: { plan: ShopPlan; cloud: Cl
         </span>
       </p>
       {error ? (
-        <p className="notice mb-4 type-hint text-accent-ink" role="alert" data-testid="bookings-error">
+        <p className="notice-bad mb-4 type-hint" role="alert" data-testid="bookings-error">
           {error}
         </p>
       ) : null}
       {!list ? (
         <p className="text-ink-soft">{t("bookingsLoading")}</p>
       ) : list.length === 0 ? (
-        <p className="border-y border-rule py-4 text-ink-soft" data-testid="bookings-none">
+        <p className="card px-6 py-10 text-center text-ink-soft" data-testid="bookings-none">
           {t("bookingsNone")}
         </p>
       ) : (
-        <ul className="divide-y divide-rule border-y border-rule">
+        <ul className="list-card">
           {list.map((booking) => {
             const gone = booking.state === "cancelled" || booking.state === "no_show";
             return (
               <li key={booking.id} data-testid="booking-row" data-state={booking.state} data-id={booking.id}>
                 <button
                   type="button"
-                  className={`flex min-h-control w-full cursor-pointer items-start gap-4 rounded-row px-2 py-3 text-left transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2 ${gone ? "opacity-50" : ""}`}
+                  className={`list-row flex min-h-control cursor-pointer items-start gap-4 py-3 text-left ${gone ? "opacity-60" : ""}`}
                   onClick={() => setMenuId(booking.id)}
                 >
                   <span className="w-14 shrink-0 type-sub tabular-nums">{londonTime(booking.start)}</span>
@@ -254,7 +254,7 @@ export function BookingsView({ plan, cloud: given }: { plan: ShopPlan; cloud: Cl
                     {booking.note ? <span className="block type-hint">{booking.note}</span> : null}
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-1">
-                    {booking.state === "booked" ? null : <Pill>{t(STATE_WORDS[booking.state])}</Pill>}
+                    {booking.state === "booked" ? null : <Pill tone={booking.state === "seated" ? "ok" : "quiet"}>{t(STATE_WORDS[booking.state])}</Pill>}
                     {booking.emailFailed ? (
                       <Pill tone="accent" data-testid="booking-email-failed">
                         {t("bookingsEmailFailed")}
@@ -363,7 +363,7 @@ function WalkInForm({ cloud, minutes, tables, onSaved, onClose }: { cloud: Cloud
           <Hint className="mt-2">{t("bookingsWalkInHint")}</Hint>
         </div>
         {error ? (
-          <p className="notice type-hint text-accent-ink" role="alert" data-testid="walk-in-error">
+          <p className="notice-bad type-hint" role="alert" data-testid="walk-in-error">
             {error}
           </p>
         ) : null}

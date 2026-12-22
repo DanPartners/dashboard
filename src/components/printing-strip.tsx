@@ -80,7 +80,7 @@ export function PrintingStrip({ session }: { session: Session }) {
   const orderOf = (ticket: FailedTicket) => (ticket.orderId ? (shop.snapshot?.orders.find((order) => order.id === ticket.orderId) ?? null) : null);
 
   return (
-    <div className="no-print notice-strong space-y-1 px-4 py-2 md:px-8" role="status" aria-label={t("printingStrip")} data-testid="printing-strip">
+    <div className="no-print space-y-1 bg-accent-soft px-4 py-2 md:px-8" role="status" aria-label={t("printingStrip")} data-testid="printing-strip">
       {down.map((status) => (
         <p key={status.printerId} className="type-hint" data-testid="printing-down" data-printer={status.printerId} data-state={status.state}>
           <span className="font-medium">{status.name}</span> · {t(STATE_WORDS[status.state])}

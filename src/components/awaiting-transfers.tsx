@@ -7,7 +7,7 @@ import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { useTapGuard } from "@/lib/tap-guard";
 import type { AwaitingPayment } from "@/lib/types";
-import { Button } from "./ui";
+import { Button, Pill } from "./ui";
 
 const CHECK_EVERY_MS = 10_000;
 
@@ -67,9 +67,11 @@ export function AwaitingTransfers() {
   };
 
   return (
-    <section className="mb-6 rounded-panel border border-rule border-l-[6px] border-l-warn bg-paper-raised p-4" aria-labelledby="awaiting-title" data-testid="awaiting-transfers">
-      <h2 id="awaiting-title" className="type-section">
-        {t("awaitingTitle")} <span className="text-ink-soft">({list.length})</span>
+    <section className="mb-6 card p-card" aria-labelledby="awaiting-title" data-testid="awaiting-transfers">
+      <h2 id="awaiting-title" className="flex flex-wrap items-center gap-2.5 type-section">
+        {t("awaitingTitle")}
+        {/* Amber, as everything still to pay (DAN-191). */}
+        <Pill tone="warn">{list.length}</Pill>
       </h2>
       <p className="mt-1 type-hint text-ink-soft">{t("awaitingHint")}</p>
       {error ? (
@@ -77,7 +79,7 @@ export function AwaitingTransfers() {
           {error}
         </p>
       ) : null}
-      <ul className="mt-3 divide-y divide-rule">
+      <ul className="mt-2 divide-y divide-rule-faint *:last:pb-0">
         {list.map((entry) => (
           <li key={entry.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3" data-testid="awaiting-transfer">
             <div className="min-w-0 flex-1">

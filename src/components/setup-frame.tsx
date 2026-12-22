@@ -67,7 +67,7 @@ export function StepFrame({
         {lede ? <p className="mt-2 max-w-form type-lede text-ink-soft">{lede}</p> : null}
       </div>
       {children}
-      <div className="border-t border-rule pt-6">
+      <div className="pt-2">
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex gap-2">
             {flow.first ? null : (
@@ -117,7 +117,7 @@ export function ChoiceRow({
   return (
     <label
       htmlFor={id}
-      className={`flex min-h-control cursor-pointer items-start gap-3 rounded-control border bg-paper-raised px-3 py-3 transition-[border-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${checked ? "border-ink ring-1 ring-ink" : "border-rule hover:border-ink-soft"}`}
+      className={`flex min-h-control cursor-pointer items-start gap-3 rounded-tile bg-paper-raised px-4 py-3.5 transition-[background-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${checked ? "ring-2 ring-ink" : "shadow-card hover:bg-paper-raised-tint"}`}
     >
       <input id={id} type={type} name={name} checked={checked} onChange={(event) => onChange(event.target.checked)} className="mt-1 size-5 shrink-0" />
       <span className="min-w-0">

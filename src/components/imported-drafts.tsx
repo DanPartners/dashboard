@@ -120,7 +120,7 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
   };
 
   const undoPanel = undoable ? (
-    <section className="mb-6 max-w-list rounded-panel border border-rule bg-paper-raised p-4" data-testid="import-undo">
+    <section className="mb-6 max-w-list card p-card" data-testid="import-undo">
       <h2 className="type-sub">{t("importUndoTitle")}</h2>
       <p className="mt-1 type-hint text-ink-soft">
         {undoable.sourceName ? `${fill(t("importFromSource"), { name: undoable.sourceName })}. ` : ""}
@@ -347,7 +347,7 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
   return (
     <>
       {shownNote}
-      <section className="mb-6 max-w-list rounded-panel border border-rule bg-paper-raised p-4" data-testid="imported-draft">
+      <section className="mb-6 max-w-list card p-card" data-testid="imported-draft">
         <h2 className="type-section">{t("aiImportTitle")}</h2>
         <p className="mt-1 type-hint text-ink-soft">
           {draft.sourceName ? `${fill(t("importFromSource"), { name: draft.sourceName })}. ` : ""}
@@ -357,11 +357,11 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
           {fill(t("importSummary"), counts)}
           {counts.hidden ? ` · ${fill(t("importWillHide"), { count: counts.hidden })}` : ""}
         </p>
-        {fresh.length ? <ul className="mt-3 divide-y divide-rule border-y border-rule">{fresh.map(line)}</ul> : null}
+        {fresh.length ? <ul className="mt-3 list-tile">{fresh.map(line)}</ul> : null}
         {same.length ? (
           <details className="mt-3" data-testid="imported-draft-same">
             <summary className="min-h-control cursor-pointer py-2 type-hint text-ink-soft">{fill(t("importSameLines"), { count: same.length })}</summary>
-            <ul className="divide-y divide-rule border-y border-rule">{same.map(line)}</ul>
+            <ul className="list-tile">{same.map(line)}</ul>
           </details>
         ) : null}
         {draft.notInImport.length ? (
@@ -370,7 +370,7 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
               {t("importLeftTitle")} ({draft.notInImport.length})
             </summary>
             <p className="type-hint text-ink-soft">{t("importLeftLede")}</p>
-            <ul className="mt-2 divide-y divide-rule border-y border-rule">
+            <ul className="mt-2 list-tile">
               {draft.notInImport.map((left) => (
                 <li key={left.itemId} className="flex min-h-control items-center gap-3 py-1" data-testid="imported-draft-left-row" data-number={left.number}>
                   <label className="flex flex-1 cursor-pointer items-center gap-3">

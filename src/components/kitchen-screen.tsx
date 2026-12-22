@@ -222,7 +222,7 @@ export function KitchenScreen() {
       </div>
       <NewOrderSoundNotice sound={sound} />
       {error ? (
-        <p className="mb-4 notice type-hint text-accent-ink" role="alert" data-testid="kitchen-error">
+        <p className="mb-4 notice-bad type-hint" role="alert" data-testid="kitchen-error">
           {error}
         </p>
       ) : null}
@@ -232,7 +232,7 @@ export function KitchenScreen() {
         </p>
       ) : null}
       {shown.length === 0 ? (
-        <p className="max-w-form text-ink-soft" data-testid="kitchen-pick-first">
+        <p className="card px-6 py-12 text-center text-ink-soft" data-testid="kitchen-pick-first">
           {t("kitchenPickFirst")}
         </p>
       ) : tickets === null ? (
@@ -240,13 +240,13 @@ export function KitchenScreen() {
           {t("kitchenChecking")}
         </p>
       ) : tickets.length === 0 ? (
-        <p className="text-ink-soft" data-testid="kitchen-empty">
+        <p className="card px-6 py-12 text-center text-ink-soft" data-testid="kitchen-empty">
           {t("kitchenEmpty")}
         </p>
       ) : (
         // As many side by side as the page has room for, each at least 14rem: the menu and the reading size take some of it (DAN-190).
         <div className="@container">
-          <div className="grid gap-3 @min-[28rem]:grid-cols-2 @min-[44rem]:grid-cols-3 @min-[76rem]:grid-cols-4" data-testid="kitchen-tickets">
+          <div className="grid gap-4 @min-[28rem]:grid-cols-2 @min-[44rem]:grid-cols-3 @min-[76rem]:grid-cols-4" data-testid="kitchen-tickets">
             {tickets.map((ticket) => (
               <TicketCard
                 key={ticketKey(ticket)}
@@ -285,7 +285,7 @@ function TicketCard({
   const others = otherStations(ticket);
   return (
     <article
-      className={`flex flex-col rounded-panel border-2 px-4 py-3 transition-colors duration-300 ${late ? "border-accent bg-accent-soft" : "border-rule bg-paper-raised"}`}
+      className={`flex flex-col rounded-panel p-card transition-[background-color,box-shadow] duration-300 ${late ? "bg-accent-soft ring-2 ring-accent" : "bg-paper-raised shadow-card"}`}
       data-testid="kitchen-ticket"
       data-order-id={ticket.orderId}
       data-station={ticket.stationId}
@@ -295,14 +295,14 @@ function TicketCard({
         <h2 className="type-number" data-testid="kitchen-number">
           {orderLabel(ticket.number)}
         </h2>
-        <p className={`shrink-0 tabular-nums ${late ? "font-semibold text-accent-ink" : "type-hint text-ink-soft"}`} data-testid="kitchen-minutes">
+        <p className={`shrink-0 tabular-nums ${late ? "font-semibold text-accent-deep" : "type-hint text-ink-soft"}`} data-testid="kitchen-minutes">
           {t("kitchenMinutes").replace("{n}", String(minutes))}
         </p>
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-2">
         {late ? (
           // Red, as the ticket: the shared Pill's own colours would win over a class added to it.
-          <span className="inline-flex items-center whitespace-nowrap rounded-full bg-accent px-2.5 py-0.5 text-sm leading-5 font-medium text-on-accent" data-testid="kitchen-late">
+          <span className="inline-flex items-center whitespace-nowrap rounded-small bg-accent px-2.5 py-0.5 text-sm leading-5 font-medium text-on-accent" data-testid="kitchen-late">
             {t("kitchenLate")}
           </span>
         ) : null}
@@ -323,7 +323,7 @@ function TicketCard({
               {line.qty}×
             </span>
             <span className="min-w-0">
-              <span className="font-display tabular-nums text-accent-ink">{line.number}</span> {primaryName(line.nameEn, line.nameZh, locale)}
+              <span className={`font-display tabular-nums ${late ? "text-accent-deep" : "text-accent-ink"}`}>{line.number}</span> {primaryName(line.nameEn, line.nameZh, locale)}
               <OtherName className="text-base text-ink-soft">{secondaryName(line.nameEn, line.nameZh, locale)}</OtherName>
               <SetParts parts={line.components} className="text-base text-ink-soft" />
               <LineDetails details={lineDetails(line)} className="text-base text-ink-soft" />
@@ -336,17 +336,21 @@ function TicketCard({
         <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 type-hint text-ink-soft" data-testid="kitchen-others">
           <span>{t("kitchenAlso")}</span>
           {others.map((part) => (
-            <span key={part.stationId} className={`inline-flex items-center gap-1 ${part.done ? "text-ink" : ""}`} data-testid="kitchen-other" data-done={part.done ? "true" : "false"}>
-              {part.done ? <Check className="size-4" aria-hidden /> : null}
+            // Green with a tick once that station is done, as on the board's tickets.
+            <Pill key={part.stationId} tone={part.done ? "ok" : "quiet"} data-testid="kitchen-other" data-done={part.done ? "true" : "false"}>
+              {part.done ? <Check className="mr-1 size-3.5" aria-hidden /> : null}
               {part.name}
               {part.done ? <span className="sr-only"> {t("kitchenStationDone")}</span> : null}
-            </span>
+            </Pill>
           ))}
         </p>
       ) : null}
-      <Button type="button" size="lg" className="mt-4 w-full" disabled={busy} onClick={onDone} data-testid="kitchen-done">
-        {busy ? t("kitchenDoing") : t("kitchenDone")}
-      </Button>
+      {/* At the ticket's foot, however short the ticket: the Dones of a row are level. */}
+      <div className="mt-auto pt-4">
+        <Button type="button" size="lg" className="w-full" disabled={busy} onClick={onDone} data-testid="kitchen-done">
+          {busy ? t("kitchenDoing") : t("kitchenDone")}
+        </Button>
+      </div>
     </article>
   );
 }

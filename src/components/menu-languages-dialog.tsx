@@ -232,7 +232,7 @@ export function MenuLanguagesDialog({
       <div className="grid gap-4" data-testid="menu-languages" data-state={locked ? "locked" : "open"}>
         {language ? null : <p className="max-w-read type-hint text-ink-soft">{t("langLede")}</p>}
         {locked ? (
-          <p className="flex max-w-read items-start gap-2 border-y border-rule py-3 type-hint" data-testid="menu-languages-locked">
+          <p className="flex max-w-read items-start gap-2 notice type-hint" data-testid="menu-languages-locked">
             <LockIcon className="mt-1 text-ink-soft" />
             <span>{t("langLocked")}</span>
           </p>
@@ -243,7 +243,7 @@ export function MenuLanguagesDialog({
           </p>
         ) : null}
         {note ? (
-          <p className="max-w-read type-hint text-accent-ink" role="status" data-testid="menu-languages-note">
+          <p className="max-w-read notice-ok type-hint" role="status" data-testid="menu-languages-note">
             {note}
           </p>
         ) : null}
@@ -268,7 +268,7 @@ export function MenuLanguagesDialog({
             <p className="max-w-read type-hint" data-testid="menu-languages-from-dan">
               {t("langDanTranslates")}
             </p>
-            <ul className="divide-y divide-rule border-y border-rule" data-testid="menu-languages-list">
+            <ul className="list-card" data-testid="menu-languages-list">
               {MENU_LANGUAGES.map((code) => {
                 const on = settings.languages.includes(code);
                 const offered = settings.offered.includes(code);
@@ -298,7 +298,7 @@ export function MenuLanguagesDialog({
                       ) : null}
                     </span>
                     {on ? (
-                      <Pill tone={offered ? "accent" : "quiet"} data-testid="menu-language-state">
+                      <Pill tone={offered ? "ok" : "quiet"} data-testid="menu-language-state">
                         {t(offered ? "langOffered" : "langWaiting")}
                       </Pill>
                     ) : null}
@@ -421,9 +421,9 @@ function LanguageNames({
             ))}
           </Segmented>
           {shown.length === 0 ? (
-            <p className="border-y border-rule py-6 text-center text-ink-soft">{t("langEmpty")}</p>
+            <p className="card px-6 py-10 text-center text-ink-soft">{t("langEmpty")}</p>
           ) : (
-            <ul className="divide-y divide-rule border-y border-rule" data-testid="menu-language-rows">
+            <ul className="list-card" data-testid="menu-language-rows">
               {shown.map((name) => (
                 <NameRow
                   key={`${name.key}|${shownName(name)}|${name.status}`}

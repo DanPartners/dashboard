@@ -94,7 +94,8 @@ test("phones at a table share one cart: both see each add and who made it, a sta
 
   // Anyone changes any line: Ben adds one more of Ana's rice. Then he adds boiled rice from the menu.
   await line(ben, /Egg fried rice/).getByRole("button", { name: "Add: 81", exact: true }).click();
-  await expect(line(ben, /Egg fried rice/)).toContainText("2 ×");
+  // How many is read where it is changed, between the − and the + (DAN-191).
+  await expect(line(ben, /Egg fried rice/).getByTestId("line-qty")).toHaveText("2");
   await ben.getByTestId("bill-close").click();
   await ben.getByRole("button", { name: /^Add: 80 / }).click();
   await expect(ben.getByTestId("basket-bar")).toContainText("3 items");
@@ -102,7 +103,7 @@ test("phones at a table share one cart: both see each add and who made it, a sta
   // Ana's bill: both lines, saying who added each, and the note that the bill is the table's.
   await expect(ana.getByTestId("basket-bar")).toContainText("3 items", { timeout: 10_000 });
   await ana.getByTestId("basket-bar").click();
-  await expect(line(ana, /Egg fried rice/)).toContainText("2 ×");
+  await expect(line(ana, /Egg fried rice/).getByTestId("line-qty")).toHaveText("2");
   await expect(line(ana, /Egg fried rice/).getByTestId("line-by")).toHaveText("Added by you");
   await expect(line(ana, /Boiled rice/).getByTestId("line-by")).toHaveText("Added by Ben");
   await expect(ana.getByTestId("checkout-table")).toContainText("Everyone at this table adds to this bill, and anyone can send it.");
@@ -243,7 +244,7 @@ test("a table's cart paid by card waits for the payment: the other phone sees wh
   // Ana goes back to the bill: the payment is cancelled, and the cart is as it was on both phones.
   await ana.getByTestId("pay-back-to-bill").click();
   await expect(ana.getByTestId("checkout-step")).toHaveAttribute("data-step", "order", { timeout: 10_000 });
-  await expect(line(ana, /Egg fried rice/)).toContainText("1 ×");
+  await expect(line(ana, /Egg fried rice/).getByTestId("line-qty")).toHaveText("1");
   expect((await stripeAsked()).cancelled).toContain(anas.id);
   await expect(ben.getByTestId("cart-sending")).toHaveCount(0, { timeout: 10_000 });
   await expect(line(ben, /Egg fried rice/).getByRole("button", { name: "Add: 81", exact: true })).toBeEnabled();

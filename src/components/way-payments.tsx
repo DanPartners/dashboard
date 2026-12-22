@@ -50,7 +50,7 @@ export function WayPaymentsFields({
   }
 
   return (
-    <div className="divide-y divide-rule border-y border-rule" data-testid={`${idPrefix}-ways`}>
+    <div className="@container divide-y divide-rule-faint *:last:pb-0" data-testid={`${idPrefix}-ways`}>
       {on.map((way) => {
         const takes = payments[way];
         const usable = usableNow(takes, cardReady, bankReady);
@@ -58,13 +58,13 @@ export function WayPaymentsFields({
         const waiting: CopyKey | null =
           !takesAny(takes) || takesAny(usable) ? null : takes.card && takes.bankTransfer ? "wayNeedsBoth" : takes.card ? "wayNeedsCard" : "wayNeedsBank";
         return (
-          // A named group, laid out as a plain grid: the way's name beside its ticks on a wide screen, above them on a phone.
-          <div key={way} role="group" aria-labelledby={`${idPrefix}-${way}-name`} className="grid gap-x-6 gap-y-1 py-3 sm:grid-cols-[10rem_minmax(0,1fr)]" data-testid={`${idPrefix}-way-${way}`} data-waiting={waiting ? "true" : undefined}>
-            <p id={`${idPrefix}-${way}-name`} className="type-sub sm:pt-2">
+          // A named group, laid out as a plain grid: the way's name beside its ticks where the card has room for both, above them with less (DAN-190).
+          <div key={way} role="group" aria-labelledby={`${idPrefix}-${way}-name`} className="grid gap-x-6 gap-y-1 py-3 @min-[30rem]:grid-cols-[10rem_minmax(0,1fr)]" data-testid={`${idPrefix}-way-${way}`} data-waiting={waiting ? "true" : undefined}>
+            <p id={`${idPrefix}-${way}-name`} className="type-sub @min-[30rem]:pt-2">
               {t(WAY_LABEL[way])}
             </p>
             <div className="min-w-0">
-              <div className="flex flex-col gap-x-6 sm:flex-row sm:flex-wrap">
+              <div className="flex flex-col gap-x-6 @min-[30rem]:flex-row @min-[30rem]:flex-wrap">
                 {kindsFor(way).map((kind) => {
                   const id = `${idPrefix}-${way}-${kind}`;
                   return (

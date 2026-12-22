@@ -66,7 +66,7 @@ export function BrandHeader() {
 function CompanyLine() {
   const { t } = useI18n();
   return (
-    <footer className="mt-10 border-t border-rule pt-4 text-xs leading-relaxed text-ink-soft" data-testid="company-line">
+    <footer className="mt-8 px-1 text-xs leading-relaxed text-ink-soft" data-testid="company-line">
       {t("companyLine")}
     </footer>
   );

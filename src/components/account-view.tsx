@@ -8,7 +8,7 @@ import { messageForError, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { orderingSiteLabel, orderingSiteLink } from "@/lib/tables";
 import { SubscriptionView } from "./payments-view";
-import { Button, buttonClass, Notice, TextField } from "./ui";
+import { Button, buttonClass, Notice, OtherName, TextField } from "./ui";
 import { useVisitor } from "./visitor-view";
 
 /**
@@ -24,7 +24,7 @@ import { useVisitor } from "./visitor-view";
  * the one thing to press. The password's fields stay shut until they are
  * asked for.
  */
-const CARD = "rounded-panel border border-rule bg-paper-raised p-4 sm:p-5";
+const CARD = "section-card";
 /** A card that is a title and a line with one button beside them: the button drops under on a phone. */
 const CARD_HEAD = "flex flex-wrap items-center justify-between gap-x-4 gap-y-3";
 
@@ -50,9 +50,9 @@ export function AccountView() {
 
 function SectionTitle({ id, title, gloss }: { id: string; title: string; gloss: string }) {
   return (
-    <h2 id={id} className="flex items-baseline gap-2 type-section">
+    <h2 id={id} className="type-section">
       {title}
-      <span className="font-zh text-sm font-normal text-ink-soft">{gloss}</span>
+      <OtherName className="text-sm font-normal text-ink-soft">{gloss}</OtherName>
     </h2>
   );
 }
@@ -101,7 +101,7 @@ function AccountInfoSection() {
   return (
     <section aria-labelledby="account-info-title" className={`@container ${CARD}`} data-testid="account-info">
       <SectionTitle id="account-info-title" title={t("accountInfo")} gloss={t("accountInfoZh")} />
-      <dl className="mt-1 divide-y divide-rule">
+      <dl className="mt-1 divide-y divide-rule-faint">
         {showsEmail ? (
           <div className={row}>
             <dt className={name}>{t(who.kind === "support" ? "accountOwnerEmail" : "accountEmail")}</dt>
@@ -133,14 +133,14 @@ function AccountInfoSection() {
           <dt className={name}>{t("accountShop")}</dt>
           <dd className="flex min-w-0 flex-wrap items-baseline gap-x-2" data-testid="account-shop">
             <span className="break-words">{session.shop.name}</span>
-            {session.shop.nameZh ? <span className="font-zh text-accent-ink">{session.shop.nameZh}</span> : null}
+            {session.shop.nameZh ? <span className="font-zh text-ink-soft">{session.shop.nameZh}</span> : null}
           </dd>
         </div>
         {site ? (
           <div className={row}>
             <dt className={name}>{t("accountSite")}</dt>
             <dd className="min-w-0">
-              <a href={site} target="_blank" rel="noopener noreferrer" className="-my-2.5 inline-flex min-h-11 items-center gap-1 break-all text-accent-ink underline" data-testid="account-site">
+              <a href={site} target="_blank" rel="noopener noreferrer" className="-my-2.5 inline-flex min-h-11 items-center gap-1 break-all underline underline-offset-4" data-testid="account-site">
                 {orderingSiteLabel(site)}
                 <ArrowUpRight className="size-4 shrink-0" aria-hidden />
               </a>
@@ -237,7 +237,7 @@ function PasswordSection() {
         </Notice>
       ) : null}
       {open && !session?.support ? (
-        <form method="post" className="mt-4 max-w-form space-y-stack border-t border-rule pt-4" onSubmit={submit} data-testid="account-password-form">
+        <form method="post" className="mt-5 max-w-form space-y-stack" onSubmit={submit} data-testid="account-password-form">
           <TextField
             label={t("accountCurrentPassword")}
             id="account-current-password"

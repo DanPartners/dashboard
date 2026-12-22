@@ -73,14 +73,14 @@ export function LoyaltyBook() {
         </Button>
       </form>
       {error ? (
-        <p className="mt-3 notice text-sm" role="alert">
+        <p className="mt-3 notice-bad text-sm" role="alert">
           {error}
         </p>
       ) : null}
 
       {digits.length >= 7 && !match ? (
         <form
-          className="mt-6 max-w-md rounded-panel border border-rule bg-paper-raised p-4"
+          className="mt-6 max-w-md card p-card"
           onSubmit={(event) => {
             event.preventDefault();
             if (!name.trim()) {
@@ -93,7 +93,7 @@ export function LoyaltyBook() {
           <p>{t("loyaltyMissing")}</p>
           <label className="mt-3 block">
             <span className="type-label text-ink-soft">{t("loyaltyName")}</span>
-            <input value={name} onChange={(event) => setName(event.target.value)} className="mt-1 field bg-paper" />
+            <input value={name} onChange={(event) => setName(event.target.value)} className="mt-1 field" />
           </label>
           <Button type="submit" variant="accent" className="mt-3" disabled={busy}>
             {t("loyaltyOpen")}
@@ -106,12 +106,12 @@ export function LoyaltyBook() {
       <section className="mt-section">
         <h2 className="type-section">{t("loyaltyBook")}</h2>
         {customers.length === 0 ? <p className="mt-2 text-ink-soft">{t("loyaltyNone")}</p> : null}
-        <ul className="mt-3 divide-y divide-rule border-y border-rule">
+        <ul className="mt-3 list-card">
           {customers.map((customer) => (
             <li key={customer.id}>
               <button
                 type="button"
-                className="flex min-h-control w-full cursor-pointer items-baseline justify-between gap-3 py-2 text-left"
+                className="list-row flex min-h-control cursor-pointer items-baseline justify-between gap-3 py-2.5 text-left"
                 onClick={() => {
                   setSelected(customer.id);
                   setQuery(customer.phone);
@@ -122,7 +122,7 @@ export function LoyaltyBook() {
                   <span className="block type-sub">{customer.name}</span>
                   <span className="type-hint text-ink-soft">{customer.phone}</span>
                 </span>
-                <span className="font-display text-accent-ink">
+                <span className="font-display tabular-nums">
                   {customer.stamps}/{STAMP_GOAL}
                 </span>
               </button>
@@ -148,7 +148,7 @@ function Card({
   const { t } = useI18n();
   const full = customer.stamps >= STAMP_GOAL;
   return (
-    <section className="mt-6 max-w-md rounded-panel border border-rule bg-paper-raised p-5">
+    <section className="mt-6 max-w-md card p-card">
       <h2 className="type-section">{customer.name}</h2>
       <p className="mt-1 text-ink-soft">{customer.phone}</p>
       <p className="mt-4 type-label text-ink-soft">
@@ -159,7 +159,7 @@ function Card({
         {Array.from({ length: STAMP_GOAL }, (_, index) => (
           <span
             key={index}
-            className={`flex aspect-square items-center justify-center ${index < customer.stamps ? "bg-accent text-on-accent" : "border border-dashed border-ink-soft"}`}
+            className={`flex aspect-square items-center justify-center rounded-full ${index < customer.stamps ? "bg-accent text-on-accent" : "bg-tint-2"}`}
           >
             {/* A stamp is the seal: the character pressed onto the card. */}
             {index < customer.stamps ? <DanGlyph height={30} /> : null}

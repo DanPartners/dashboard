@@ -95,7 +95,7 @@ export function PrintersSettings() {
     return (
       <div className="max-w-read" data-testid="printers-settings">
         {error ? (
-          <p className="notice type-hint text-accent-ink" role="alert" data-testid="printers-error">
+          <p className="notice-bad type-hint" role="alert" data-testid="printers-error">
             {error}
           </p>
         ) : (
@@ -130,19 +130,19 @@ export function PrintersSettings() {
   };
 
   return (
-    <div className="max-w-read space-y-section" data-testid="printers-settings">
+    <div className="max-w-read space-y-4" data-testid="printers-settings">
       <p className="max-w-form text-ink-soft">{t("printersLede")}</p>
       {error ? (
-        <p className="notice type-hint text-accent-ink" role="alert" data-testid="printers-error">
+        <p className="notice-bad type-hint" role="alert" data-testid="printers-error">
           {error}
         </p>
       ) : null}
       {printers.length === 0 ? (
-        <p className="text-ink-soft" data-testid="printers-none">
+        <p className="card px-6 py-10 text-center text-ink-soft" data-testid="printers-none">
           {t("printersNone")}
         </p>
       ) : (
-        <ul className="divide-y divide-rule border-y border-rule">
+        <ul className="list-card">
           {printers.map((printer) => (
             <PrinterRow
               key={printer.id}
@@ -195,7 +195,7 @@ function PrinterRow({ printer, status, tested, onEdit, onTest }: { printer: Prin
   if (printer.drawer) details.push(t("printerDrawerShort"));
   const bad = printer.enabled && ["offline", "paper_out", "cover_open", "paper_jam", "error"].includes(state);
   return (
-    <li className="flex flex-wrap items-center gap-3 px-2 py-3" data-testid="printer-row" data-printer={printer.id} data-state={state}>
+    <li className="flex flex-wrap items-center gap-3 py-3" data-testid="printer-row" data-printer={printer.id} data-state={state}>
       {/* Its name and state keep 10rem: the two buttons go beneath them, together, where a page has less (DAN-190). */}
       <span className="min-w-0 grow basis-40">
         <span className="flex flex-wrap items-baseline gap-2">
@@ -203,7 +203,7 @@ function PrinterRow({ printer, status, tested, onEdit, onTest }: { printer: Prin
             {printer.name}
           </span>
           {printer.enabled ? (
-            <Pill tone={bad ? "accent" : state === "online" ? "strong" : "quiet"} data-testid="printer-state">
+            <Pill tone={bad ? "accent" : state === "online" ? "ok" : "quiet"} data-testid="printer-state">
               {t(STATE_WORDS[state])}
             </Pill>
           ) : (
@@ -390,7 +390,7 @@ function PrinterEditor({
           <Switch on={draft.enabled} aria-labelledby="printer-enabled-label" onClick={() => change({ enabled: !draft.enabled })} data-testid="printer-enabled" />
         </div>
         {error ? (
-          <p className="notice type-hint text-accent-ink" role="alert" data-testid="printer-error">
+          <p className="notice-bad type-hint" role="alert" data-testid="printer-error">
             {error}
           </p>
         ) : null}
@@ -423,7 +423,7 @@ function PrinterEditor({
         </div>
       </form>
       {id && link ? (
-        <section aria-labelledby="printer-link-title" className="mt-section space-y-2 border-t border-rule pt-4" data-testid="printer-link">
+        <section aria-labelledby="printer-link-title" className="mt-6 space-y-2 tile p-4 sm:p-5" data-testid="printer-link">
           <h3 id="printer-link-title" className="type-sub">
             {t("printerLink")}
           </h3>

@@ -47,7 +47,9 @@ export function unreadable(page: Page): Promise<string[]> {
       if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
-      const lines = [...range.getClientRects()].filter((line) => line.width > 1 && line.height > 1);
+      // Past the last line a clamp shows (ending in "…") nothing is drawn.
+      const clamp = element.closest('[class*="line-clamp"]')?.getBoundingClientRect().bottom ?? Infinity;
+      const lines = [...range.getClientRects()].filter((line) => line.width > 1 && line.height > 1 && line.top + line.height / 2 < clamp);
       if (lines.length === 0) continue;
       const left = Math.min(...lines.map((line) => line.left));
       const right = Math.max(...lines.map((line) => line.right));

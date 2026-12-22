@@ -79,11 +79,11 @@ function KindOfShop() {
     save(type);
   };
   return (
-    <section aria-labelledby="ordering-type" className="@container mb-section" data-testid="shop-type" data-type={current}>
+    <section aria-labelledby="ordering-type" className="@container section-card" data-testid="shop-type" data-type={current}>
       <h2 id="ordering-type" className="type-section">
         {t("shopTypeTitle")}
       </h2>
-      <p className="mt-1 mb-3 type-hint text-ink-soft">{t("shopTypeHint")}</p>
+      <p className="mt-1 mb-4 type-hint text-ink-soft">{t("shopTypeHint")}</p>
       {/* As many side by side as the section has room for, whatever the window and the reading size (DAN-190). */}
       <div role="radiogroup" aria-labelledby="ordering-type" className="grid gap-3 @min-[28rem]:grid-cols-2 @min-[42rem]:grid-cols-3">
         {TYPE_CARDS.map((option) => {
@@ -91,7 +91,7 @@ function KindOfShop() {
           return (
             <label
               key={option.type}
-              className={`flex cursor-pointer flex-col rounded-panel border bg-paper-raised p-4 transition-[border-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${on ? "border-ink ring-1 ring-ink" : "border-rule hover:border-ink-soft"} ${busy ? "opacity-60" : ""}`}
+              className={`flex cursor-pointer flex-col rounded-tile p-4 transition-[background-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-ink ${on ? "bg-paper-raised ring-2 ring-ink" : "bg-tint-1 hover:bg-tint-2"} ${busy ? "opacity-60" : ""}`}
               data-testid={`shop-type-${option.type}`}
             >
               <span className="flex items-center gap-3 type-sub leading-tight">
@@ -104,7 +104,7 @@ function KindOfShop() {
         })}
       </div>
       {message ? (
-        <p className={`mt-2 notice ${message.failed ? "text-accent-ink" : "border-ok"}`} role={message.failed ? "alert" : "status"} data-testid="shop-type-message">
+        <p className={`mt-2 ${message.failed ? "notice-bad" : "notice-ok"}`} role={message.failed ? "alert" : "status"} data-testid="shop-type-message">
           {message.text}
         </p>
       ) : null}
@@ -181,11 +181,11 @@ function WaitSwitch() {
       .finally(() => setBusy(false));
   };
   return (
-    <section aria-labelledby="ordering-wait" className="mb-section" data-testid="wait-setting">
+    <section aria-labelledby="ordering-wait" className="section-card" data-testid="wait-setting">
       <h2 id="ordering-wait" className="type-section">
         {t("waitTitle")}
       </h2>
-      <div className="mt-2 flex items-center justify-between gap-4 border-y border-rule py-3">
+      <div className="mt-3 flex items-center justify-between gap-4">
         <div className="min-w-0">
           <p className="type-sub">{t("waitShow")}</p>
           <p className="type-hint text-ink-soft">{t("waitShowHint")}</p>
@@ -199,7 +199,7 @@ function WaitSwitch() {
         />
       </div>
       {failed ? (
-        <p className="mt-2 notice text-accent-ink" role="alert">
+        <p className="mt-2 notice-bad" role="alert">
           {failed}
         </p>
       ) : null}
@@ -247,11 +247,11 @@ function TableOpeningSwitch() {
       .finally(() => setBusy(false));
   };
   return (
-    <section aria-labelledby="ordering-table-opening" className="mb-section" data-testid="table-opening" data-by={by}>
+    <section aria-labelledby="ordering-table-opening" className="section-card" data-testid="table-opening" data-by={by}>
       <h2 id="ordering-table-opening" className="type-section">
         {t("tableOpeningTitle")}
       </h2>
-      <div className="mt-2 flex items-center justify-between gap-4 border-y border-rule py-3">
+      <div className="mt-3 flex items-center justify-between gap-4">
         <div className="min-w-0">
           <p className="type-sub">{t("tableOpeningStaff")}</p>
           <p className="type-hint text-ink-soft">{t("tableOpeningStaffHint")}</p>
@@ -259,7 +259,7 @@ function TableOpeningSwitch() {
         <Switch on={by === "staff"} aria-label={t("tableOpeningStaff")} disabled={busy} data-testid="switch-staff-open" onClick={flip} />
       </div>
       {failed ? (
-        <p className="mt-2 notice text-accent-ink" role="alert">
+        <p className="mt-2 notice-bad" role="alert">
           {failed}
         </p>
       ) : null}
@@ -314,19 +314,19 @@ function TableCallsSection() {
       TABLE_CALL_KINDS.filter((each) => (each === kind ? !saved.kinds.includes(each) : saved.kinds.includes(each))),
     );
   return (
-    <section aria-labelledby="ordering-table-calls" className="mb-section" data-testid="table-calls" data-on={!locked && saved.on ? "true" : "false"} data-state={state}>
+    <section aria-labelledby="ordering-table-calls" className="section-card" data-testid="table-calls" data-on={!locked && saved.on ? "true" : "false"} data-state={state}>
       <h2 id="ordering-table-calls" className="flex items-center gap-2 type-section">
         {locked ? <LockIcon className="text-ink-soft" /> : null}
         {t("tableCallsTitle")}
         {locked ? <span className="sr-only">{t("proLocked")}</span> : null}
       </h2>
       {locked ? (
-        <p className="mt-2 border-y border-rule py-3 type-hint text-ink-soft" data-testid="table-calls-locked">
+        <p className="mt-2 type-hint text-ink-soft" data-testid="table-calls-locked">
           {t("tableCallsPro")}
         </p>
       ) : (
         <>
-          <div className="mt-2 flex items-center justify-between gap-4 border-y border-rule py-3">
+          <div className="mt-3 flex items-center justify-between gap-4">
             <div className="min-w-0">
               <p className="type-sub">{t("tableCallsOn")}</p>
               <p className="type-hint text-ink-soft">{t("tableCallsOnHint")}</p>
@@ -334,9 +334,9 @@ function TableCallsSection() {
             <Switch on={saved.on} aria-label={t("tableCallsOn")} disabled={busy} data-testid="switch-table-calls" onClick={() => save(!saved.on, saved.kinds)} />
           </div>
           {saved.on ? (
-            <div className="mt-3">
+            <div className="mt-5">
               <p className="type-label text-ink-soft">{t("tableCallsKinds")}</p>
-              <ul className="divide-y divide-rule border-b border-rule">
+              <ul className="-mb-3 divide-y divide-rule-faint">
                 {TABLE_CALL_KINDS.map((kind) => (
                   <li key={kind} className="flex items-center justify-between gap-4 py-3">
                     <p className="type-sub">{t(CALL_WORDS[kind])}</p>
@@ -349,7 +349,7 @@ function TableCallsSection() {
         </>
       )}
       {failed ? (
-        <p className="mt-2 notice text-accent-ink" role="alert">
+        <p className="mt-2 notice-bad" role="alert">
           {failed}
         </p>
       ) : null}
@@ -413,14 +413,14 @@ export function OrderingView() {
     });
 
   return (
-    <div className="max-w-list">
+    <div className="max-w-list space-y-4">
       <p className="mb-6 text-ink-soft">{t("orderingLede")}</p>
 
       {/* The kind of shop (DAN-143): asked first, then saved, and the dashboard follows the new kind. */}
       <KindOfShop />
 
       {/* Open or closed: the same switch as under the shop's name (DAN-88). */}
-      <div className="mb-section border-y border-rule py-3">
+      <div className="section-card">
         <OpenSwitch place="settings" />
       </div>
 
@@ -433,26 +433,26 @@ export function OrderingView() {
       {/* Calls from tables (DAN-132): Dan Pro, saved at once too. */}
       <TableCallsSection />
 
-      <section aria-labelledby="ordering-methods">
+      <section aria-labelledby="ordering-methods" className="section-card">
         <h2 id="ordering-methods" className="type-section">
           {t("serviceTitle")}
         </h2>
         <p className="mt-1 type-hint text-ink-soft">{t("serviceLede")}</p>
-        <ul className="mt-2 divide-y divide-rule border-y border-rule" data-testid="service-switches">
+        <ul className="mt-2 divide-y divide-rule-faint *:last:pb-0" data-testid="service-switches">
           {rows(ORDER_ROWS.filter((row) => shownOrderWays(kind, settings).includes(row.key as "collection" | "table" | "delivery")))}
         </ul>
         {delivering ? (
-          <div className="mt-4">
+          <div className="mt-5">
             <DeliveryFields fee={fee} minimum={minimum} onFee={setFee} onMinimum={setMinimum} />
           </div>
         ) : null}
       </section>
 
-      <section aria-labelledby="ordering-payments" className="mt-section">
+      <section aria-labelledby="ordering-payments" className="section-card">
         <h2 id="ordering-payments" className="type-section">
           {t("waysPayTitle")}
         </h2>
-        <p className="mt-1 mb-3 type-hint text-ink-soft">{t("waysPayLede")}</p>
+        <p className="mt-1 mb-2 type-hint text-ink-soft">{t("waysPayLede")}</p>
         <WayPaymentsFields
           idPrefix="ordering"
           settings={settings}
@@ -470,7 +470,7 @@ export function OrderingView() {
       </section>
 
       {showBank ? (
-        <section aria-labelledby="ordering-bank" className="mt-section" data-testid="bank-details">
+        <section aria-labelledby="ordering-bank" className="section-card" data-testid="bank-details">
           <h2 id="ordering-bank" className="type-section">
             {t("bankTitle")}
           </h2>
@@ -480,15 +480,15 @@ export function OrderingView() {
       ) : null}
 
       {message ? (
-        <p className={`mt-6 notice ${message.failed ? "text-accent-ink" : "border-ok"}`} role={message.failed ? "alert" : "status"} data-testid="ordering-message">
+        <p className={message.failed ? "notice-bad" : "notice-ok"} role={message.failed ? "alert" : "status"} data-testid="ordering-message">
           {message.text}
         </p>
       ) : null}
-      <Button variant="accent" className="mt-6" disabled={busy} onClick={save}>
+      <Button variant="accent" className="mt-2" disabled={busy} onClick={save}>
         {t("orderingSave")}
       </Button>
       {/* Dan Pro (DAN-109): customers ordering ahead, for a time they choose. Coming soon. */}
-      <ProFeatureCard feature="SCHEDULED_ORDERS" className="mt-section max-w-list" />
+      <ProFeatureCard feature="SCHEDULED_ORDERS" className="mt-6" />
     </div>
   );
 }

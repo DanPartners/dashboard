@@ -51,6 +51,7 @@ import { MAX_LABEL_CHARS, MAX_TABLE_CHARS, ROOM_LENGTH, ROOM_WIDTH, percentOf, p
 import { resized, snapDistance, snapMove, snapResize, type Handle, type Snapped } from "@/lib/floor-snap";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { useDock } from "@/lib/use-dock";
+import { trackTabClass } from "./button-style";
 import { Button, buttonClass } from "./ui";
 
 /**
@@ -440,7 +441,7 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
       <div className="flex flex-col gap-2 pb-3">
         {rooms.length > 1 ? (
           <div role="tablist" aria-label={t("floorAreas")} className="flex justify-center">
-            <div className="inline-flex max-w-full gap-1 overflow-x-auto rounded-control bg-tint-2 p-1">
+            <div className="inline-flex max-w-full overflow-x-auto rounded-control bg-tint-2">
               {rooms.map((choice) => {
                 const open = choice.key === room;
                 return (
@@ -456,7 +457,7 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
                       setPicked([]);
                       setMenuOpen(false);
                     }}
-                    className={`min-h-control shrink-0 cursor-pointer rounded-control px-3.5 text-sm font-semibold tracking-wide ${open ? "bg-accent text-on-accent" : "text-ink-soft hover:text-ink"}`}
+                    className={`${trackTabClass(open)} shrink-0 px-5`}
                   >
                     {roomName(choice)}
                   </button>
@@ -489,10 +490,10 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
             className="ml-auto inline-flex min-h-control cursor-pointer items-center gap-2 rounded-control px-2 text-sm font-medium text-ink"
             data-testid="floor-layout-snap"
           >
-            <Magnet aria-hidden className={`size-4 ${snap ? "text-accent" : "text-ink-soft"}`} />
+            <Magnet aria-hidden className={`size-4 ${snap ? "text-ink" : "text-ink-soft"}`} />
             {t("floorLayoutSnap")}
-            <span aria-hidden className={`relative h-6 w-10 rounded-full transition-colors ${snap ? "bg-accent" : "bg-tint-2"}`}>
-              <span className={`absolute top-0.5 size-5 rounded-full bg-paper-raised shadow-knob transition-[left] ${snap ? "left-[1.125rem]" : "left-0.5"}`} />
+            <span aria-hidden className={`relative h-6 w-10 rounded-full transition-colors duration-200 ${snap ? "bg-ok" : "bg-tint-4"}`}>
+              <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow-switch transition-[left] duration-250 ease-travel motion-reduce:transition-none ${snap ? "left-[1.125rem]" : "left-0.5"}`} />
             </span>
           </button>
         </div>
@@ -558,7 +559,7 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
           ref={roomRef}
           role="group"
           aria-label={t("floorLayoutRoom").replace("{room}", roomName(rooms.find((choice) => choice.key === room) ?? rooms[0]))}
-          className="relative aspect-[16/10] w-full touch-none overflow-hidden rounded-panel border border-rule bg-paper select-none"
+          className="relative aspect-[16/10] w-full touch-none overflow-hidden rounded-panel bg-paper-raised shadow-card select-none"
           style={{
             backgroundImage: "linear-gradient(to right, var(--color-rule-faint) 1px, transparent 1px), linear-gradient(to bottom, var(--color-rule-faint) 1px, transparent 1px)",
             backgroundSize: `${(100 * 100) / ROOM_WIDTH}% ${(100 * 100) / ROOM_LENGTH}%`,
@@ -591,11 +592,11 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
                   }
                 }}
                 onKeyDown={(event) => keys(event, item)}
-                className={`absolute flex min-h-0 min-w-0 cursor-grab touch-none items-center justify-center border text-center active:cursor-grabbing ${
+                className={`absolute flex min-h-0 min-w-0 cursor-grab touch-none items-center justify-center text-center active:cursor-grabbing ${
                   table
-                    ? `${item.round ? "rounded-full" : "rounded-md"} ${item.busy ? "border-accent bg-accent-soft text-accent-ink" : "border-rule bg-paper-raised text-ink shadow-knob"} z-10`
-                    : "z-0 rounded-md border-rule bg-tint-2 text-ink-soft"
-                } ${on ? "z-20 ring-2 ring-accent" : ""}`}
+                    ? `${item.round ? "rounded-full" : "rounded-[clamp(0.375rem,0.8vw,0.625rem)]"} ${item.busy ? "bg-ink text-paper-raised" : "bg-tint-3 text-ink"} z-10`
+                    : "z-0 rounded-[clamp(0.375rem,0.8vw,0.625rem)] border border-edge bg-paper-raised text-ink-soft"
+                } ${on ? "z-20 ring-2 ring-ink ring-offset-2 ring-offset-paper-raised" : ""}`}
                 data-testid="floor-layout-item"
                 data-kind={item.ref.kind}
                 data-id={item.ref.id}
@@ -611,7 +612,7 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
                 <span className="flex max-w-full min-w-0 flex-col items-center gap-0.5">
                   <span className={`max-w-full truncate px-1 leading-none ${table ? "font-display text-[clamp(0.8rem,1.4vw,1.25rem)] tabular-nums" : "type-hint"}`}>{table ? item.name : item.label}</span>
                   {table && item.seats ? (
-                    <span className="max-w-full truncate px-1 text-[clamp(0.6rem,0.9vw,0.75rem)] leading-none text-ink-soft tabular-nums" data-testid="floor-layout-seats-shown">
+                    <span className="max-w-full truncate px-1 text-[clamp(0.6rem,0.9vw,0.75rem)] leading-none tabular-nums" data-testid="floor-layout-seats-shown">
                       {t("floorLayoutSeatsShort").replace("{n}", String(item.seats))}
                     </span>
                   ) : null}
@@ -621,7 +622,7 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
           })}
 
           {/* The box being drawn on the floor to pick several. */}
-          {box ? <span aria-hidden className="pointer-events-none absolute z-40 rounded-small border border-accent bg-accent/10" style={percentOf(box)} data-testid="floor-layout-box" /> : null}
+          {box ? <span aria-hidden className="pointer-events-none absolute z-40 rounded-small border border-ink bg-tint-1" style={percentOf(box)} data-testid="floor-layout-box" /> : null}
 
           {/* What lines up while a piece is dragged: guides, equal gaps, matching sizes. */}
           {live?.guides.map((guide, index) => (
@@ -645,7 +646,7 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
             />
           ))}
           {live?.sizes.map((size, index) => (
-            <span key={`s${index}`} aria-hidden className="pointer-events-none absolute z-30 rounded-md ring-2 ring-accent/50" style={percentOf(size.rect)} data-testid="floor-layout-size" data-side={size.side} />
+            <span key={`s${index}`} aria-hidden className="pointer-events-none absolute z-30 rounded-[clamp(0.375rem,0.8vw,0.625rem)] ring-2 ring-accent/50" style={percentOf(size.rect)} data-testid="floor-layout-size" data-side={size.side} />
           ))}
 
           {/* Handles on the chosen one: each side and corner, big enough for a finger. */}
@@ -664,7 +665,7 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
                     data-testid="floor-layout-handle"
                     data-handle={handle}
                   >
-                    <span className="size-2.5 rounded-full border-2 border-accent bg-paper-raised" />
+                    <span className="size-2.5 rounded-full border-2 border-ink bg-paper-raised" />
                   </span>
                 );
               })
@@ -698,14 +699,14 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
       </div>
 
       {error ? (
-        <p className="mt-4 notice" role="alert" data-testid="floor-layout-error">
+        <p className="mt-4 notice-bad" role="alert" data-testid="floor-layout-error">
           {error}
         </p>
       ) : null}
       {/* Save and Cancel, where the tables editor has them (DAN-152). */}
       <div
         ref={dock}
-        className="fixed inset-x-0 bottom-0 z-20 flex gap-2 border-t border-rule bg-bar px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:sticky md:inset-x-auto md:z-10 md:-mx-8 md:mt-6 md:px-8 md:pb-3"
+        className="fixed inset-x-0 bottom-0 z-20 flex gap-2 bg-bar px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-dock md:sticky md:inset-x-auto md:z-10 md:-mx-8 md:mt-6 md:px-8 md:pb-3"
       >
         <Button disabled={saving} onClick={() => void save()} data-testid="floor-layout-save">
           {saving ? t("floorLayoutSaving") : t("floorLayoutSave")}
@@ -785,7 +786,7 @@ function ItemMenu({
   return (
     <div
       ref={menu}
-      className="absolute z-50 w-64 rounded-panel border border-rule bg-paper-raised p-3 shadow-float"
+      className="absolute z-50 w-64 rounded-panel bg-paper-raised p-4 shadow-float"
       style={{ left: at.left, top: at.top }}
       data-testid="floor-layout-menu"
       data-kind={item.ref.kind}
@@ -870,13 +871,13 @@ function ItemMenu({
           })}
         </div>
       ) : (
-        <div className="mt-3 flex gap-1 rounded-control bg-tint-2 p-1">
+        <div className="mt-3 flex rounded-control bg-tint-2">
           {([false, true] as const).map((round) => (
             <button
               key={String(round)}
               type="button"
               aria-pressed={item.round === round}
-              className={`min-h-control flex-1 cursor-pointer rounded-small px-2 text-sm font-medium ${item.round === round ? "bg-paper-raised text-ink shadow-knob" : "text-ink-soft hover:text-ink"}`}
+              className={`${trackTabClass(item.round === round)} flex-1 px-2`}
               onClick={() => onChange(setRound(plan, item.ref.id, round))}
               data-testid={round ? "floor-layout-round" : "floor-layout-square"}
             >

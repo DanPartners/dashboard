@@ -81,7 +81,7 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
   );
 
   return (
-    <section aria-labelledby="constraints-title" className="no-print mt-section max-w-list border-t border-rule pt-8" data-testid="constraints-section">
+    <section aria-labelledby="constraints-title" className="no-print section-card" data-testid="constraints-section">
       <h2 id="constraints-title" className="type-section">
         {t("constraintsTitle")}
       </h2>
@@ -89,11 +89,12 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
       <form onSubmit={save} className="space-y-6">
         {drafts.map((draft, at) =>
           draft.id === ALLERGENS_GROUP ? (
-            <fieldset key={keys[at]} className="min-w-0 rounded-panel border border-rule p-4" data-testid="constraint-group" data-group={ALLERGENS_GROUP}>
-              <legend className="px-2 type-sub">{nameOf(draft, locale)}</legend>
-              <p className="type-hint text-ink-soft">{t("constraintsLocked")}</p>
+            <fieldset key={keys[at]} className="min-w-0 tile p-4 sm:p-5" data-testid="constraint-group" data-group={ALLERGENS_GROUP}>
+              {/* Floated, so the tile starts above its name and not half way down it, as a legend's box does. */}
+              <legend className="float-left w-full type-sub">{nameOf(draft, locale)}</legend>
+              <p className="clear-both pt-1 type-hint text-ink-soft">{t("constraintsLocked")}</p>
               <p className="mt-2 type-hint">{draft.entries.map((entry) => nameOf(entry, locale)).join(" · ")}</p>
-              <div className="mt-4 flex items-center justify-between gap-4 border-y border-rule py-3">
+              <div className="mt-4 flex items-center justify-between gap-4">
                 <p className="min-w-0">{t("constraintsOn")}</p>
                 <GroupSwitch on={draft.on} label={`${nameOf(draft, locale)}: ${t("constraintsOn")}`} onChange={(on) => change(at, { on })} testId="constraint-on" />
               </div>
@@ -103,15 +104,15 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
               </p>
             </fieldset>
           ) : (
-            <fieldset key={keys[at]} className="min-w-0 rounded-panel border border-rule p-4" data-testid="constraint-group" data-group={draft.id ?? "new"}>
-              <legend className="px-2 type-sub">{nameOf(draft, locale) || t("constraintsNewGroup")}</legend>
-              <div className="grid gap-4 md:grid-cols-2">
+            <fieldset key={keys[at]} className="min-w-0 tile p-4 sm:p-5" data-testid="constraint-group" data-group={draft.id ?? "new"}>
+              <legend className="float-left w-full type-sub">{nameOf(draft, locale) || t("constraintsNewGroup")}</legend>
+              <div className="clear-both grid gap-4 pt-3 md:grid-cols-2">
                 <TextField name={`constraint-name-${at}`} label={t("constraintsName")} value={draft.nameEn} maxLength={MAX_NAME} placeholder={t("constraintsNameExample")} onChange={(event) => change(at, { nameEn: event.target.value })} />
                 <TextField name={`constraint-name-zh-${at}`} label={t("constraintsNameZh")} value={draft.nameZh} maxLength={MAX_NAME} lang="zh-Hant" onChange={(event) => change(at, { nameZh: event.target.value })} />
               </div>
               <p className={`mt-5 ${label}`}>{t("constraintsEntries")}</p>
               <p className="type-hint text-ink-soft">{t("constraintsEntriesHint")}</p>
-              <ul className="mt-2 divide-y divide-rule border-y border-rule">
+              <ul className="mt-2 divide-y divide-rule-faint">
                 {draft.entries.map((entry, entryAt) => (
                   <li key={entry.id ?? `new-${entryAt}`} className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end" data-testid="constraint-entry">
                     <label>
@@ -156,7 +157,7 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
                 <TextField name={`constraint-sentence-zh-${at}`} label={t("constraintsSentenceZh")} value={draft.confirmZh} maxLength={MAX_SENTENCE} lang="zh-Hant" onChange={(event) => change(at, { confirmZh: event.target.value })} />
               </div>
               <div className="mt-4">{askPicker(at, draft)}</div>
-              <div className="mt-4 flex items-center justify-between gap-4 border-y border-rule py-3">
+              <div className="mt-4 flex items-center justify-between gap-4">
                 <p className="min-w-0">{t("constraintsOn")}</p>
                 <GroupSwitch on={draft.on} label={`${nameOf(draft, locale)}: ${t("constraintsOn")}`} onChange={(on) => change(at, { on })} testId="constraint-on" />
               </div>

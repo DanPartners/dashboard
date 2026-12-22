@@ -95,7 +95,7 @@ function TermsSection({ cloudUrl, cloudToken, sub = false }: { cloudUrl: string;
       </p>
       {terms ? (
         <details>
-          <summary className="min-h-control cursor-pointer py-2 text-accent-ink underline">
+          <summary className="min-h-control cursor-pointer py-2 underline underline-offset-4">
             {t("termsRead")} ({t("dealTermsVersion").toLowerCase()} {terms.version})
           </summary>
           <TermsBox text={terms.text} label={t("dealTermsTitle")} />
@@ -171,14 +171,14 @@ export function StripeIntegration() {
     const held = status.payoutsEnabled === false;
     body = (
       <>
-        <dl className="divide-y divide-rule border-y border-rule" data-testid="stripe-state">
+        <dl className="list-card" data-testid="stripe-state">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
             <dt className="type-sub">{t("stripeCardPayments")}</dt>
             <dd data-testid="stripe-cards">
               {status.cardPayments ? (
                 t("stripeOn")
               ) : (
-                <Link href={settingsRoute("account")} className="text-accent-ink underline">
+                <Link href={settingsRoute("account")} className="underline underline-offset-4">
                   {t("stripeAcceptTerms")}
                 </Link>
               )}
@@ -194,7 +194,7 @@ export function StripeIntegration() {
           ) : null}
         </dl>
         {status.cardPayments ? (
-          <p className="notice-strong" data-testid="payments-on">
+          <p className="notice-ok" data-testid="payments-on">
             {t("paymentsOn")}
           </p>
         ) : null}
@@ -214,7 +214,7 @@ export function StripeIntegration() {
     <div className="max-w-read space-y-stack" data-testid="stripe-integration">
       {body}
       {error ? (
-        <p className="notice type-hint text-accent-ink" role="alert">
+        <p className="notice-bad type-hint" role="alert">
           {error}
         </p>
       ) : null}
@@ -234,7 +234,7 @@ export function SubscriptionView() {
   const { t } = useI18n();
   const { status, setStatus, error, why, cloudUrl, cloudToken } = usePaymentsStatus();
   return (
-    <div className="divide-y divide-rule *:py-4 *:first:pt-0 *:last:pb-0" data-testid="subscription">
+    <div className="divide-y divide-rule-faint *:py-5 *:first:pt-0 *:last:pb-0" data-testid="subscription">
       <PlanSection />
       {why ? (
         <p className="text-ink-soft">{t(why)}</p>
@@ -257,7 +257,7 @@ export function SubscriptionView() {
         {t("subscriptionNothingElse")}
       </p>
       {error ? (
-        <p className="notice type-hint text-accent-ink" role="alert">
+        <p className="notice-bad type-hint" role="alert">
           {error}
         </p>
       ) : null}
@@ -383,7 +383,7 @@ export function DealSection({
           <p className="type-hint text-ink-soft">
             {t("dealTermsVersion")} {terms.version}
           </p>
-          <div className="max-h-80 overflow-y-auto rounded-control border border-rule bg-paper-raised p-3 type-hint whitespace-pre-line" tabIndex={0} data-testid="terms-text" aria-label={t("dealTermsTitle")}>
+          <div className="max-h-80 overflow-y-auto rounded-field bg-paper-raised p-4 type-hint whitespace-pre-line" tabIndex={0} data-testid="terms-text" aria-label={t("dealTermsTitle")}>
             {terms.text}
           </div>
           <label className="block">
@@ -398,7 +398,7 @@ export function DealSection({
             {t("dealAccept")}
           </Button>
           {message ? (
-            <p className="notice type-hint text-accent-ink" role="alert">
+            <p className="notice-bad type-hint" role="alert">
               {message}
             </p>
           ) : null}

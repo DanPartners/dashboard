@@ -95,7 +95,7 @@ export function DishChooser({
               <OtherName>{secondaryName(group.nameEn, group.nameZh, locale)}</OtherName>
               <span className="ml-2 type-label text-ink-soft">{t(group.kind === "one" ? "chooseOne" : "chooseAny")}</span>
             </legend>
-            <div className="mt-1 divide-y divide-rule border-y border-rule">
+            <div className="mt-1 list-tile">
               {group.choices.map((choice) => (
                 <label key={choice.id} className={row}>
                   <input
@@ -110,7 +110,7 @@ export function DishChooser({
                     {primaryName(choice.nameEn, choice.nameZh, locale)}
                     <OtherName>{secondaryName(choice.nameEn, choice.nameZh, locale)}</OtherName>
                     {labels(carried(choice), constraintGroups, locale).length > 0 ? (
-                      <span className="block text-xs tracking-wide text-ink-soft uppercase">{labels(carried(choice), constraintGroups, locale).join(" · ")}</span>
+                      <span className="block text-xs text-ink-soft">{labels(carried(choice), constraintGroups, locale).join(" · ")}</span>
                     ) : null}
                   </span>
                   <span className="font-display">{plusPence(choice.pricePence)}</span>
@@ -122,7 +122,7 @@ export function DishChooser({
         {dishAddons.length > 0 ? (
           <fieldset data-testid="chooser-addons">
             <legend className="type-sub">{t("chooseAddons")}</legend>
-            <div className="mt-1 divide-y divide-rule border-y border-rule">
+            <div className="mt-1 list-tile">
               {dishAddons.map((addon) => {
                 const locked = lockRequired && addon.required;
                 return (

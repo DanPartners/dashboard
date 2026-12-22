@@ -1,6 +1,17 @@
 @import "tailwindcss";
 
 /*
+ * On a narrow ticket: four columns on a laptop. The ticket keeps the paid
+ * badge beside its number and stays short, so the board shows as many orders
+ * as it can (DAN-172, DAN-191).
+ */
+@custom-variant snug {
+  @container docket (width < 17.5rem) {
+    @slot;
+  }
+}
+
+/*
  * Colour.
  *
  * Components never name a colour. They paint with the roles below, and the
@@ -36,16 +47,21 @@
   /*
    * Status (DAN-85). Not themed: green, amber and red mean the same in every
    * shop, whatever its colours. Use them for a state, never for decoration.
+   * Green is on, paid and done (RK, 22 Dec 2026, DAN-191); the accent is the
+   * next step and whatever needs someone.
    */
-  --color-ok: #2f7d4f;
+  --color-ok: #1c7f45;
   --color-warn: #c98a1b;
   --color-bad: #d7372a;
   /* White on ok and bad clears 4.5:1 (5.0 and 4.7). */
   --color-on-status: #ffffff;
-  /* Words on the warning colour (a ticket's To pay badge, DAN-183): dark, as white does not read on amber. */
-  --color-on-warn: #1f1a17;
-  --color-ok-deep: color-mix(in srgb, #2f7d4f 82%, #000000);
+  --color-ok-deep: color-mix(in srgb, #1c7f45 82%, #000000);
   --color-bad-deep: color-mix(in srgb, #d7372a 82%, #000000);
+  /* A state as a tag (Paid, To pay): a soft ground and its own dark words (6.0 and 6.5). */
+  --color-ok-soft: #e2f0e6;
+  --color-ok-ink: #17663a;
+  --color-warn-soft: #f8e7c4;
+  --color-warn-ink: #6e4a05;
 
   /*
    * Buttons (one look, five colours; see buttonClass in ui.tsx). The neutral
@@ -59,8 +75,8 @@
   --color-control-hover: color-mix(in srgb, var(--dan-paper-deep), var(--dan-ink) 13%);
   --color-control-press: color-mix(in srgb, var(--dan-paper-deep), var(--dan-ink) 18%);
   --color-ink-hover: color-mix(in srgb, var(--dan-ink) 82%, var(--dan-paper));
-  /* The drawn edge of an everyday button (DAN-184), and a darker one under the pointer. A filled button has no edge. */
-  --color-edge: color-mix(in srgb, transparent, var(--dan-ink) 18%);
+  /* The drawn edge of an everyday button (DAN-184) and of a field, and a darker one under the pointer. A filled button has no edge. */
+  --color-edge: color-mix(in srgb, transparent, var(--dan-ink) 16%);
   --color-edge-strong: color-mix(in srgb, transparent, var(--dan-ink) 32%);
 
   /*
@@ -74,29 +90,30 @@
   --spacing-section: 2rem;
   /* Between the fields of a form, or the blocks of a section. */
   --spacing-stack: 1rem;
+  /* Inside a card, round what it holds: 20px, and less where that is much of the screen, as on a small phone with the words enlarged. */
+  --spacing-card: min(1.25rem, 5.6vw);
   /* The widest a form, or a paragraph to read, runs. */
   --container-form: 36rem;
   /* One page of a flow. */
   --container-read: 42rem;
   /* A list or a table. */
   --container-list: 48rem;
-  /* The small capital label over a field or a figure: 12px. */
-  --text-label: 0.75rem;
-  --tracking-label: 0.14em;
-  /* A short word in capitals that says a state: PREPARING, DEMO, DRAFT. */
-  --tracking-tag: 0.14em;
+  /* The quiet label over a field or a figure: 14px, plain words (DAN-191; small capitals before). */
+  --text-label: 0.875rem;
 
   /*
-   * The look of the website's hero demo (RK, 3 Dec 2026, DAN-112). The wiki's
-   * UI and motion standard says where each is used.
+   * The look of the card sheet (RK, 22 Dec 2026, DAN-191), in the colours of
+   * the website's hero demo (DAN-112): one idea a card, soft round shapes, and
+   * space and soft tiles in place of lines and boxes. The wiki's UI and motion
+   * standard says where each is used.
    */
   /* Disabled controls and decoration only, never words to read. */
   --color-ink-faint: color-mix(in srgb, var(--dan-ink) 42%, var(--dan-paper));
   /* A faint line, between rows of a dense list. */
   --color-rule-faint: color-mix(in srgb, var(--dan-ink) 6%, transparent);
-  /* Ink tints: 1 hover, 2 the current menu row and the switch's track, 3 an
-     off switch, 4 a pressed control, 5 a quiet pill on a tint. */
-  --color-tint-1: color-mix(in srgb, var(--dan-ink) 4%, transparent);
+  /* Ink tints: 1 a hover and a tile inside a card, 2 a switch's track and a
+     quiet tag, 3 a pressed row, 4 an off switch, 5 a quiet tag on a tint. */
+  --color-tint-1: color-mix(in srgb, var(--dan-ink) 4.5%, transparent);
   --color-tint-2: color-mix(in srgb, var(--dan-ink) 6.5%, transparent);
   --color-tint-3: color-mix(in srgb, var(--dan-ink) 9%, transparent);
   --color-tint-4: color-mix(in srgb, var(--dan-ink) 12%, transparent);
@@ -108,19 +125,31 @@
   /* Bars at the top of a sheet and the phone's bottom bar (#fbf8f1 on Dan's paper). */
   --color-bar: color-mix(in srgb, var(--dan-paper-raised) 70%, var(--dan-paper));
 
-  /* Corners. */
-  --radius-control: 7px;
-  --radius-small: 5px;
-  --radius-row: 6px;
-  --radius-panel: 12px;
-  --radius-stamp: 3px;
+  /*
+   * Corners (RK, 22 Dec 2026, DAN-191: soft, not round). A card 16px, a
+   * button or a track 12px, a tile, a row or a text box 10px, a chip, a small
+   * photo or a segment on its track 8px. An inner corner is never rounder
+   * than the one it sits in. Only a button that is a picture alone, a dot, a
+   * count and an on and off switch are round.
+   */
+  --radius-control: 0.75rem;
+  --radius-thumb: 0.5rem;
+  --radius-field: 0.625rem;
+  --radius-small: 0.5rem;
+  --radius-row: 0.625rem;
+  --radius-tile: 0.625rem;
+  --radius-panel: 1rem;
 
   /* What floats (a dialog, a sheet, a popover, a dragged card, a toast). */
   --shadow-float: 0 0 0 1px rgb(27 25 22 / 0.05), 0 16px 32px -12px rgb(74 52 28 / 0.3), 0 4px 10px -4px rgb(27 25 22 / 0.12);
-  /* The chosen segment of a switch, and a switch's knob. */
-  --shadow-knob: 0 0 0 1px rgb(27 25 22 / 0.08), 0 1px 2px rgb(27 25 22 / 0.12);
-  /* Under every button: a slight lift off the surface. */
-  --shadow-button: 0 1px 1.5px rgb(27 25 22 / 0.1);
+  /* A card on the page (DAN-191): soft and low, no line. */
+  --shadow-card: 0 1px 1px rgb(74 52 28 / 0.04), 0 14px 34px -18px rgb(74 52 28 / 0.2);
+  /* The chosen segment of a switch and the current menu row. */
+  --shadow-knob: 0 0 0 1px rgb(27 25 22 / 0.06), 0 1px 3px rgb(27 25 22 / 0.12);
+  /* An on and off switch's knob. */
+  --shadow-switch: 0 1px 3px rgb(27 25 22 / 0.25);
+  /* A strip along the foot of the screen: the live bar, Save and Cancel. */
+  --shadow-dock: 0 -8px 24px -16px rgb(74 52 28 / 0.35);
 
   /* Two curves. Travel: from one place to another. Arrive: appearing. Open: a row opening its space. */
   --ease-travel: cubic-bezier(0.45, 0, 0.1, 1);
@@ -155,23 +184,19 @@
  * same names are in the dashboard and the ordering site. None sets a colour,
  * so a page still says text-ink-soft or text-accent-ink beside it.
  */
-/* The small capital label over a field, a figure or a group. */
+/* The quiet label over a field, a figure or a group: plain words (DAN-191; small capitals before). */
 @utility type-label {
   font-family: var(--font-display);
-  font-weight: var(--dan-display-weight);
+  font-weight: 500;
   font-size: var(--text-label);
-  line-height: 1.5;
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
+  line-height: 1.45;
 }
-/* A short word in capitals that says a state. */
+/* A short word that says a state: Live, Cloud, Support. */
 @utility type-tag {
   font-family: var(--font-display);
   font-weight: var(--dan-display-weight);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   line-height: 1.25rem;
-  letter-spacing: var(--tracking-tag);
-  text-transform: uppercase;
 }
 /* A page's title: one to a page. 28px, 32px from tablet width. */
 @utility type-page {
@@ -200,13 +225,22 @@
   line-height: 1.4;
   letter-spacing: -0.01em;
 }
-/* The one big number on a card: an order's number. 21px, figures that line up. */
+/* The one big number on a card: an order's number. 26px, figures that line up (DAN-191; 21px before). */
 @utility type-number {
   font-family: var(--font-display);
   font-weight: var(--dan-display-weight);
-  font-size: 1.3125rem;
-  line-height: 1.25;
-  letter-spacing: -0.015em;
+  font-size: 1.625rem;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+/* The one figure a whole card is about: the takings, a bill's total. 34px. */
+@utility type-figure {
+  font-family: var(--font-display);
+  font-weight: var(--dan-display-weight);
+  font-size: 2.125rem;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
 }
 /* An amount on a card or a bill: 18px, figures that line up. */
@@ -228,36 +262,129 @@
   font-size: 0.875rem;
   line-height: 1.5;
 }
-/* Something to notice: a rule down the side, the words beside it. */
-@utility notice {
-  /* Longhand, so a colour beside it (border-ok, border-l-warn) still wins. */
-  border-left-width: 2px;
-  border-left-style: solid;
-  border-left-color: var(--color-accent);
-  padding-left: 0.75rem;
+/*
+ * A card: one idea on the surface, 16px corners, a soft shadow and no line
+ * (RK, 22 Dec 2026, DAN-191). A page gives it its own padding (20px, 16px on
+ * a phone).
+ */
+@utility card {
+  border-radius: var(--radius-panel);
+  background-color: var(--color-paper-raised);
+  box-shadow: var(--shadow-card);
 }
-/* Something that must not be missed: a heavier rule, on a tint. */
+/* A page's section on its own card, with room round it: its heading is the card's first line. */
+@utility section-card {
+  border-radius: var(--radius-panel);
+  background-color: var(--color-paper-raised);
+  box-shadow: var(--shadow-card);
+  padding: 1.25rem var(--spacing-card);
+  @media (width >= 40rem) {
+    padding: 1.5rem;
+  }
+}
+/* A soft tile: what belongs together inside a card, or what is not there yet. A tint, no line. */
+@utility tile {
+  border-radius: var(--radius-tile);
+  background-color: var(--color-tint-1);
+}
+/*
+ * A list on one card. Its rows keep 20px from the card's sides, with a faint
+ * line between two rows and none at the ends. A row that is a button reaches
+ * out to 8px from the sides (list-row), so its fill nests in the card.
+ */
+@utility list-card {
+  border-radius: var(--radius-panel);
+  background-color: var(--color-paper-raised);
+  box-shadow: var(--shadow-card);
+  padding: 0.5rem var(--spacing-card);
+  & > * + * {
+    border-top: 1px solid var(--color-rule-faint);
+  }
+}
+/* The same list inside a card or a dialog: on a soft tile. */
+@utility list-tile {
+  border-radius: var(--radius-tile);
+  background-color: var(--color-tint-1);
+  padding: 0.25rem 1rem;
+  & > * + * {
+    border-top: 1px solid var(--color-rule-faint);
+  }
+}
+/* A whole row that is a button or a link, inside a list-card or a card. */
+@utility list-row {
+  margin-inline: -0.75rem;
+  width: calc(100% + 1.5rem);
+  border-radius: var(--radius-row);
+  padding-inline: 0.75rem;
+  transition: background-color 150ms;
+  &:hover {
+    background-color: var(--color-tint-1);
+  }
+  &:active {
+    background-color: var(--color-tint-2);
+  }
+}
+/* Something to notice: a soft tile (DAN-191; a rule down the side before). Grey for news; notice-bad, notice-ok and notice-warn say more. */
+@utility notice {
+  border-radius: var(--radius-field);
+  background-color: var(--color-tint-1);
+  padding: 0.625rem 0.875rem;
+}
+/* Something went wrong, or needs someone now. */
+@utility notice-bad {
+  border-radius: var(--radius-field);
+  background-color: color-mix(in srgb, var(--color-accent) 9%, transparent);
+  padding: 0.625rem 0.875rem;
+  color: var(--color-accent-deep);
+}
+/* Something went well. */
+@utility notice-ok {
+  border-radius: var(--radius-field);
+  background-color: var(--color-ok-soft);
+  padding: 0.625rem 0.875rem;
+  color: var(--color-ok-ink);
+}
+/* Something to keep an eye on. */
+@utility notice-warn {
+  border-radius: var(--radius-field);
+  background-color: var(--color-warn-soft);
+  padding: 0.625rem 0.875rem;
+  color: var(--color-warn-ink);
+}
+/* Something that must not be missed, whatever else the page says: the accent's tint, full ink. */
 @utility notice-strong {
-  border-left-width: 4px;
-  border-left-style: solid;
-  border-left-color: var(--color-accent);
-  background-color: color-mix(in oklab, var(--color-accent) 10%, transparent);
-  padding: 0.75rem;
+  border-radius: var(--radius-row);
+  background-color: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  padding: 0.75rem 1rem;
 }
 /* A text box, a select or a text area. */
 @utility field {
   min-height: var(--spacing-control);
   width: 100%;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-control);
+  border: 1px solid var(--color-edge);
+  border-radius: var(--radius-field);
   background-color: var(--color-paper-raised);
-  padding-inline: 0.75rem;
+  padding-inline: 0.875rem;
   font-size: 1rem;
   color: var(--color-ink);
+  transition: border-color 150ms;
+  &:hover:not(:disabled) {
+    border-color: var(--color-edge-strong);
+  }
 }
 /* A slip of paper (an order's ticket): a soft drop shadow that follows its torn edge. */
 @utility slip-shadow {
-  filter: drop-shadow(0 1px 0 rgb(27 25 22 / 0.16)) drop-shadow(0 5px 9px rgb(74 52 28 / 0.09));
+  filter: drop-shadow(0 1px 1px rgb(74 52 28 / 0.06)) drop-shadow(0 10px 14px rgb(74 52 28 / 0.08));
+}
+/* The dot that says an order's stage (RK, 22 Dec 2026, DAN-191), in place of a coloured edge. Its colour is --stage. */
+@utility stage-dot {
+  display: inline-block;
+  width: 0.5625rem;
+  height: 0.5625rem;
+  flex: none;
+  border-radius: 9999px;
+  background-color: var(--stage, var(--color-ink-faint));
+  transition: background-color 300ms;
 }
 
 /* A ticket carried to another column (DAN-186): nothing on the page is picked
@@ -418,19 +545,18 @@ input[type="radio"] {
 input[type="file"]::file-selector-button {
   min-height: 2.25rem;
   margin-right: 0.75rem;
-  padding-inline: 0.75rem;
+  padding-inline: 1rem;
   border: 1px solid color-mix(in srgb, transparent, var(--dan-ink) 16%);
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--dan-paper-deep), var(--dan-ink) 8%);
-  box-shadow: 0 1px 1.5px rgb(27 25 22 / 0.1);
+  border-radius: var(--radius-small);
+  background: var(--dan-paper-raised);
   color: var(--dan-ink);
   font: inherit;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
 }
 
 input[type="file"]::file-selector-button:hover {
-  background: color-mix(in srgb, var(--dan-paper-deep), var(--dan-ink) 13%);
+  border-color: color-mix(in srgb, transparent, var(--dan-ink) 32%);
 }
 
 button,
@@ -464,7 +590,7 @@ html[data-focus] {
 }
 
 /*
- * A dialog (DAN-113): a panel that floats, with 12px corners and the float
+ * A dialog (DAN-113): a card that floats, with a card's corners and the float
  * shadow, rising into place over a dim layer and sinking away when closed. It
  * stays shown until its exit has finished, but takes no taps while leaving.
  * On a phone it is a sheet from the bottom edge, and closes back to it.
@@ -475,7 +601,7 @@ dialog.sheet {
   padding: 0;
   border: 0;
   border-radius: var(--radius-panel);
-  background: var(--dan-paper);
+  background: var(--dan-paper-raised);
   color: var(--dan-ink);
   box-shadow: var(--shadow-float);
   transition:
@@ -499,8 +625,8 @@ dialog.sheet:not([open]) {
   }
 }
 
+/* The top of a dialog: its title, on the card itself, with no bar or line of its own (DAN-191). */
 .sheet-bar {
-  background: var(--color-bar);
   border-radius: var(--radius-panel) var(--radius-panel) 0 0;
 }
 
@@ -536,6 +662,7 @@ dialog.sheet.sheet-full {
   max-height: 100dvh;
   margin: 0;
   border-radius: 0;
+  background: var(--dan-paper);
   box-shadow: none;
 }
 
@@ -659,17 +786,17 @@ dialog.sheet:not([open])::backdrop {
 
 /*
  * The torn edge from the icon, where the last stroke of 單 becomes a receipt.
- * .torn cuts the teeth; .torn-wrap draws the hairline that follows them.
+ * .torn cuts the teeth; .torn-wrap casts the soft shadow that follows them.
  */
 .torn {
-  --tooth: 0.75rem;
-  padding-bottom: calc(var(--tooth) / 2 + 0.75rem);
+  --tooth: 0.875rem;
+  padding-bottom: calc(var(--tooth) / 2 + 1rem);
   -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--tooth) 100%;
   mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--tooth) 100%;
 }
 
 .torn-wrap {
-  filter: drop-shadow(0 1px 0 var(--dan-rule));
+  filter: drop-shadow(0 1px 1px rgb(74 52 28 / 0.06)) drop-shadow(0 10px 14px rgb(74 52 28 / 0.08));
 }
 
 /* Something that appears once its cause has moved on (an empty column's note,
@@ -797,8 +924,8 @@ dialog.sheet:not([open])::backdrop {
   height: 3.75rem;
   flex: none;
   border-radius: 9999px;
-  background: var(--dan-accent);
-  color: var(--dan-on-accent);
+  background: var(--color-ok);
+  color: var(--color-on-status);
   animation: dan-arrive 0.24s ease-out backwards;
 }
 

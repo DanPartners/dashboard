@@ -70,7 +70,8 @@ test("the owner finds every setting under Settings, a page per section", async (
   expect(choices).toHaveLength(2);
   expect(track.width - choices[0].width - choices[1].width).toBeLessThanOrEqual(6);
   const row = (await language.boundingBox())!;
-  expect(row.x + row.width - (track.x + track.width)).toBeLessThanOrEqual(12);
+  // The row is in the first card of Settings: its edge is the card's own 20px (DAN-191).
+  expect(row.x + row.width - (track.x + track.width)).toBeLessThanOrEqual(20);
   await language.getByRole("button", { name: "繁體中文" }).click();
   await expect(page.getByRole("heading", { name: /^設定/ }).filter({ visible: true })).toBeVisible();
   await language.getByRole("button", { name: "English" }).click();
@@ -136,7 +137,7 @@ test("the owner finds every setting under Settings, a page per section", async (
   await openSettings(page, "account");
   const account = page.getByTestId("account").filter({ visible: true });
   // The four sections' own titles: Dan Plan's deal and terms headings arrive later from the cloud.
-  await expect(account.locator("h2")).toHaveText([/^Your account你的帳戶/, /^Password密碼/, /^Dan PlanDan 計劃/, /^Sign out登出/]);
+  await expect(account.locator("h2")).toHaveText([/^Your account 你的帳戶/, /^Password 密碼/, /^Dan Plan Dan 計劃/, /^Sign out 登出/]);
   // Your account, first (RK, 20 Dec 2026, DAN-176): the email from the cloud, who is signed in, the shop and its ordering address.
   const info = account.getByTestId("account-info");
   await expect(info.getByTestId("account-email")).toHaveText(shop.email.toLowerCase());
@@ -152,10 +153,14 @@ test("the owner finds every setting under Settings, a page per section", async (
   const cards = account.locator(":scope > section");
   await expect(cards).toHaveCount(4);
   const edges = await cards.evaluateAll((sections) =>
-    sections.map((section) => ({ top: section.getBoundingClientRect().top, bottom: section.getBoundingClientRect().bottom, line: getComputedStyle(section).borderTopWidth })),
+    sections.map((section) => ({ top: section.getBoundingClientRect().top, bottom: section.getBoundingClientRect().bottom, fill: getComputedStyle(section).backgroundColor, shadow: getComputedStyle(section).boxShadow })),
   );
+  // Each lifted off the page by its own fill and a soft shadow, with no line round it (DAN-191).
+  const canvas = await page.locator("body").evaluate((element) => getComputedStyle(element).backgroundColor);
   for (const [at, card] of edges.entries()) {
-    expect(card.line).toBe("1px");
+    expect(card.fill).not.toBe(canvas);
+    expect(card.fill).not.toBe("rgba(0, 0, 0, 0)");
+    expect(card.shadow).not.toBe("none");
     if (at > 0) expect(card.top - edges[at - 1].bottom).toBeGreaterThanOrEqual(12);
   }
   // Each fact is beside its name where the card has the room, and under it with less, as on a tablet held upright with the

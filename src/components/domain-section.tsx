@@ -83,7 +83,7 @@ export function DomainSettings() {
     return (
       <div className="max-w-read space-y-stack" data-testid="domain-settings">
         {error ? (
-          <p className="notice type-hint text-accent-ink" role="alert" data-testid="domain-error">
+          <p className="notice-bad type-hint" role="alert" data-testid="domain-error">
             {error}
           </p>
         ) : (
@@ -149,7 +149,7 @@ export function DomainSettings() {
   }
 
   const always = (
-    <section aria-labelledby="domain-always" className="space-y-2">
+    <section aria-labelledby="domain-always" className="space-y-2 section-card">
       <h2 id="domain-always" className="type-section">
         {t("domainAlwaysTitle")}
       </h2>
@@ -173,10 +173,10 @@ export function DomainSettings() {
     // Dan Basic: the always-on address, and the shop's own address locked. QR codes and links use the always-on one.
     const kept = addresses.subdomain || addresses.domains.length > 0;
     return (
-      <div className="max-w-read space-y-section" data-testid="domain-settings" data-unlocked="false">
+      <div className="max-w-read space-y-4" data-testid="domain-settings" data-unlocked="false">
         <p className="max-w-form text-ink-soft">{t("domainLede")}</p>
         {always}
-        <section aria-labelledby="domain-pro-title" className="space-y-2 rounded-panel border border-dashed border-rule bg-paper-raised p-4" data-testid="domain-pro" data-state="locked">
+        <section aria-labelledby="domain-pro-title" className="space-y-2 tile p-5" data-testid="domain-pro" data-state="locked">
           <h2 id="domain-pro-title" className="flex items-center gap-2 type-sub">
             <LockIcon className="text-ink-soft" />
             {t("proOwnAddress")}
@@ -197,13 +197,13 @@ export function DomainSettings() {
   }
 
   return (
-    <div className="max-w-read space-y-section" data-testid="domain-settings" data-unlocked="true">
-    <form onSubmit={save} className="space-y-section" aria-busy={busy}>
+    <div className="max-w-read space-y-4" data-testid="domain-settings" data-unlocked="true">
+    <form onSubmit={save} className="space-y-4" aria-busy={busy}>
       <p className="max-w-form text-ink-soft">{t("domainLede")}</p>
 
       {always}
 
-      <section className="flex items-center gap-4">
+      <section className="flex items-center gap-4 section-card">
         <div className="min-w-0 flex-1">
           <p id="domain-subdomain-label" className="type-sub leading-tight break-words">
             {t("domainSubdomainSwitch").replace("{address}", addresses.subdomainAddress)}
@@ -219,10 +219,11 @@ export function DomainSettings() {
         />
       </section>
 
+      <div className="space-y-4 section-card">
       <fieldset disabled={busy} className="m-0 min-w-0 space-y-2 border-0 p-0" data-testid="domain-main">
         <legend className="type-section">{t("domainMainTitle")}</legend>
         <p className="text-ink-soft">{t("domainMainLede")}</p>
-        <ul className="divide-y divide-rule border-y border-rule">
+        <ul className="divide-y divide-rule-faint">
           {choices.map((choice) => (
             <li key={choice.value}>
               <label className="flex min-h-control cursor-pointer items-center gap-3 py-2">
@@ -256,10 +257,11 @@ export function DomainSettings() {
         ) : null}
       </div>
       {error ? (
-        <p className="notice type-hint text-accent-ink" role="alert" data-testid="domain-error">
+        <p className="notice-bad type-hint" role="alert" data-testid="domain-error">
           {error}
         </p>
       ) : null}
+      </div>
     </form>
     <OwnDomains addresses={addresses} cloudUrl={cloudUrl!} cloudToken={cloudToken!} onChange={ownDomainsChanged} />
     </div>

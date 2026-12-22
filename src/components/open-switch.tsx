@@ -101,7 +101,7 @@ export function ClosedBand() {
   return (
     <Collapse open={closed} className="no-print">
       {opening && closed ? (
-        <div className="flow-root border-b border-rule bg-paper-deep px-3 py-2 md:px-8" role="status" data-testid="closed-band" data-reason={opening.reason}>
+        <div className="flow-root bg-paper-deep px-3 py-2 md:px-8" role="status" data-testid="closed-band" data-reason={opening.reason}>
           <CornerSpace className="h-13" />
           {/* Beside the corner tools where they leave it 12rem. With less, beneath them, the whole width (DAN-190). */}
           <div className="flex min-w-48 flex-wrap items-center justify-between gap-3">

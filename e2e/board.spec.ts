@@ -465,7 +465,8 @@ const misread = (page: Page, { broken = true } = {}) =>
           const wrong: string[] = [];
           const right = Math.max(...lines(name).map((line) => line.right));
           if (right > lines(quantity)[0].left - 2) wrong.push(`${name.textContent}: over its quantity`);
-          const english = [...name.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!;
+          // The first words in the cell: the name itself.
+          const english = document.createTreeWalker(name, NodeFilter.SHOW_TEXT).nextNode()!;
           for (const word of broken ? english.textContent!.matchAll(/\S+/g) : []) {
             if (new Set(lines(english, word.index, word.index + word[0].length).map((line) => Math.round(line.top))).size > 1) wrong.push(`${word[0]}: broken`);
           }
@@ -531,9 +532,19 @@ test("a tablet held upright shows whole columns, each title with its count and t
         wrong: all.flatMap((column) => {
           const [name, count, eye] = ["h2", "[data-testid=column-count]", "[data-testid=toggle-completed-mark]"].map((part) => column.querySelector(part));
           const id = column.dataset.column;
+          // The words themselves, not the box that holds them, and one more figure in the count: a hundred orders done in a day.
+          const words = document.createTreeWalker(name!, NodeFilter.SHOW_TEXT);
+          const line = document.createRange();
+          let ends = 0;
+          while (words.nextNode()) {
+            line.selectNodeContents(words.currentNode);
+            ends = Math.max(ends, ...[...line.getClientRects()].map((part) => part.right));
+          }
+          const { left, width } = count!.getBoundingClientRect();
+          const figure = width / count!.textContent!.trim().length;
           return [
             ...[name, count, eye].filter((part) => part && right(part) > right(column) + 0.5).map((part) => `${id}: ${part!.textContent || "the eye"} is outside`),
-            ...(right(name!) > count!.getBoundingClientRect().left ? [`${id}: the name is over the count`] : []),
+            ...(ends + figure > left ? [`${id}: the name has ${Math.round(left - ends)}px to the count, and one more figure needs ${Math.ceil(figure)}px`] : []),
             ...(name!.querySelector(".font-zh")!.getClientRects().length > 1 ? [`${id}: its other name is split`] : []),
             ...(eye && right(count!) > eye.getBoundingClientRect().left + 0.5 ? [`${id}: the count is over the eye`] : []),
           ];

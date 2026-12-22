@@ -67,6 +67,7 @@ import { printBill } from "./print-ticket";
 import { FloorLayoutEditor } from "./floor-layout-editor";
 import { usePlan } from "./pro-feature";
 import { useVisitor } from "./visitor-view";
+import { trackTabClass } from "./button-style";
 import { Button, buttonClass, PageTitle, Pill, SelectField, TextField } from "./ui";
 import { useDock } from "@/lib/use-dock";
 
@@ -332,13 +333,13 @@ export function FloorPlanView() {
       ) : null}
       <CallsPanel calls={calls} clock={clock} seeing={seeing} canSee={!visitor} onSee={(call) => void see(call)} />
       {error ? (
-        <p className="mb-4 notice" role="alert" data-testid="floor-error">
+        <p className="mb-4 notice-bad" role="alert" data-testid="floor-error">
           {error}
         </p>
       ) : null}
       {plan === null && !error ? <p className="text-ink-soft">…</p> : null}
       {empty ? (
-        <div className="rounded-panel border border-dashed border-rule p-6 text-center" data-testid="floor-empty">
+        <div className="card px-6 py-12 text-center" data-testid="floor-empty">
           <p className="type-sub">{t("floorEmpty")}</p>
           {!visitor ? (
             <>
@@ -351,10 +352,10 @@ export function FloorPlanView() {
         </div>
       ) : null}
       {!empty && plan ? (
-        <div className="overflow-hidden rounded-panel border border-rule bg-paper" data-testid="floor-canvas">
-          <div className="flex flex-col gap-2 px-3 pt-3 pb-2">
+        <div className="overflow-hidden card" data-testid="floor-canvas">
+          <div className="flex flex-col gap-3 px-4 pt-4 pb-2 sm:px-5 sm:pt-5">
             <div role="tablist" aria-label={t("floorAreas")} className="flex justify-center">
-              <div className="inline-flex max-w-full gap-1 overflow-x-auto rounded-control bg-tint-2 p-1">
+              <div className="inline-flex max-w-full overflow-x-auto rounded-control bg-tint-2">
                 {choices.map((choice) => {
                   const open = choice.key === currentRoom;
                   return (
@@ -367,7 +368,7 @@ export function FloorPlanView() {
                       data-testid="floor-area-tab"
                       data-area={choice.key}
                       onClick={() => setRoomKey(choice.key)}
-                      className={`min-h-control shrink-0 cursor-pointer rounded-control px-3.5 text-sm font-semibold tracking-wide ${open ? "bg-accent text-on-accent" : "text-ink-soft hover:text-ink"}`}
+                      className={`${trackTabClass(open)} shrink-0 px-5`}
                     >
                       {roomName(choice)}
                     </button>
@@ -376,7 +377,7 @@ export function FloorPlanView() {
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex gap-1 rounded-control bg-tint-2 p-1" data-testid="floor-tabs">
+              <div className="flex rounded-control bg-tint-2" data-testid="floor-tabs">
                 {(["all", "busy", "free"] as const).map((key) => (
                   <button
                     key={key}
@@ -386,7 +387,7 @@ export function FloorPlanView() {
                     data-tab={key}
                     aria-pressed={tab === key}
                     onClick={() => setTab(key)}
-                    className={`min-h-control cursor-pointer rounded-small px-3 text-sm font-medium ${tab === key ? "bg-paper-raised text-ink shadow-knob" : "text-ink-soft hover:text-ink"}`}
+                    className={`${trackTabClass(tab === key)} px-[min(1rem,3.5vw)] whitespace-nowrap`}
                   >
                     {t(key === "all" ? "floorAll" : key === "busy" ? "floorBusy" : "floorFree")} <span className="tabular-nums">{tally[key]}</span>
                   </button>
@@ -430,7 +431,7 @@ export function FloorPlanView() {
                       key={piece.id}
                       aria-hidden
                       style={percentOf(piece)}
-                      className="pointer-events-none absolute flex items-center justify-center overflow-hidden rounded-md border border-rule/70 bg-tint-2/60"
+                      className="pointer-events-none absolute flex items-center justify-center overflow-hidden rounded-[clamp(0.375rem,0.8vw,0.625rem)] border border-rule"
                       data-testid="floor-piece"
                       data-label={piece.label ?? ""}
                     >
@@ -503,8 +504,9 @@ export function FloorPlanView() {
 }
 
 /**
- * One table in the room. In use, it takes the accent wash. Empty, it is
- * raised paper. The name sits in the middle. A guest paying by card is named
+ * One table in the room (DAN-191). Free, it is a soft tint with quiet words.
+ * In use, it is ink; with something still to pay, it is red, as what needs
+ * someone. The name sits in the middle. A guest paying by card is named
  * on the shape, and the words fit inside it (DAN-146). Its next booking
  * (DAN-157) is a line under the name while it is free, and a calendar badge
  * with the time while it is busy.
@@ -546,9 +548,9 @@ function TableTile({
       onClick={onSelect}
       aria-pressed={selected}
       style={percentOf(rect)}
-      className={`absolute flex min-h-0 min-w-0 cursor-pointer flex-col items-center justify-center border p-1 text-center transition-[box-shadow,transform] duration-150 ${rect.round ? "rounded-full" : "rounded-md"} ${
-        now.busy ? "border-accent bg-accent-soft text-accent-ink" : "border-rule bg-paper-raised text-ink shadow-knob"
-      } ${selected ? "z-20 shadow-float ring-2 ring-accent" : transfer ? "floor-transfer z-10" : paying ? "z-10 ring-2 ring-accent" : "z-0"}`}
+      className={`absolute @container flex min-h-0 min-w-0 cursor-pointer flex-col items-center justify-center p-1 text-center transition-[box-shadow,background-color,color] duration-150 ${rect.round ? "rounded-full" : "rounded-[clamp(0.375rem,0.8vw,0.625rem)]"} ${
+        now.toPayPence > 0 ? "bg-accent text-on-accent" : now.busy ? "bg-ink text-paper-raised" : "bg-tint-2 text-ink-soft hover:bg-tint-3"
+      } ${selected ? "z-20 ring-2 ring-ink ring-offset-2 ring-offset-paper-raised" : transfer ? "floor-transfer z-10" : paying ? "z-10 ring-2 ring-accent ring-offset-2 ring-offset-paper-raised" : "z-0"}`}
       data-testid="floor-table"
       data-table={now.name}
       data-shape={rect.round ? "round" : "square"}
@@ -576,7 +578,7 @@ function TableTile({
       </span>
       {booking && booked && !now.busy ? (
         <span
-          className={`mt-0.5 max-w-full truncate text-[10px] leading-none tabular-nums ${booking.late ? "font-semibold text-accent-ink" : "text-ink-soft"}`}
+          className={`mt-1 max-w-full truncate text-[clamp(0.625rem,0.9vw,0.8125rem)] leading-none tabular-nums ${booking.late ? "font-semibold text-accent-deep" : ""}`}
           data-testid="floor-table-booking"
           data-late={booking.late ? "true" : "false"}
         >
@@ -585,24 +587,29 @@ function TableTile({
       ) : null}
       {card ? (
         // The words wrap inside the shape, so they are never cut on a phone (DAN-146).
-        <span className="mt-0.5 block w-full min-w-0 px-0.5 text-center text-[10px] leading-tight break-words" data-testid="floor-table-card-payment">
+        <span className="mt-0.5 block w-full min-w-0 px-0.5 text-center text-[clamp(0.625rem,0.9vw,0.8125rem)] leading-tight break-words" data-testid="floor-table-card-payment">
           {t("floorPayingByCard")}
         </span>
       ) : now.orderIds.length > 0 ? (
-        <span className="mt-0.5 text-[10px] leading-none tabular-nums" data-testid="floor-table-total">
+        <span className="mt-1 text-[clamp(0.625rem,0.9vw,0.8125rem)] leading-none tabular-nums" data-testid="floor-table-total">
           {formatPence(now.totalPence)}
         </span>
       ) : null}
-      {paying && !card ? <span className="mt-0.5 text-[10px] leading-none font-semibold text-accent">{t("floorPaying")}</span> : null}
+      {paying && !card ? <span className="mt-1 text-[clamp(0.625rem,0.9vw,0.8125rem)] leading-none font-semibold">{t("floorPaying")}</span> : null}
       {now.session && !card ? (
-        <span className={paying ? "sr-only" : "sr-only"} data-testid="floor-table-session">
+        <span className="sr-only" data-testid="floor-table-session">
           {paying ? t("floorPaying") : phonesLabel(now.session.phones, t)}
         </span>
       ) : null}
-      {now.toPayPence > 0 ? <span className="sr-only" data-testid="floor-table-to-pay">{t("floorToPay")}</span> : null}
+      {/* Said in words too where the table is big enough for them, so red is not the only sign. */}
+      {now.toPayPence > 0 ? (
+        <span className="sr-only @min-[4.5rem]:not-sr-only @min-[4.5rem]:mt-0.5 @min-[4.5rem]:text-[clamp(0.625rem,0.9vw,0.8125rem)] @min-[4.5rem]:leading-none" data-testid="floor-table-to-pay">
+          {t("floorToPay")}
+        </span>
+      ) : null}
       {booking && booked && now.busy ? (
         <span
-          className={`absolute -top-1 -left-1 flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] shadow-knob ${booking.late ? "border-accent bg-accent text-on-accent" : "border-rule bg-paper-raised text-ink"}`}
+          className={`absolute -top-1 -left-1 flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] shadow-knob ring-2 ring-paper-raised ${booking.late ? "bg-accent text-on-accent" : "bg-paper-raised text-ink"}`}
           data-testid="floor-table-booking"
           data-late={booking.late ? "true" : "false"}
         >
@@ -612,7 +619,7 @@ function TableTile({
         </span>
       ) : null}
       {calling > 0 ? (
-        <span className="absolute -top-1 -right-1 flex items-center gap-0.5 rounded-full bg-accent px-1.5 py-0.5 text-[10px] text-on-accent" data-testid="floor-table-calls">
+        <span className="absolute -top-1 -right-1 flex items-center gap-0.5 rounded-full bg-accent px-1.5 py-0.5 text-[10px] text-on-accent ring-2 ring-paper-raised" data-testid="floor-table-calls">
           <BellRing aria-hidden className="size-3" />
           <span aria-hidden className="tabular-nums">{calling}</span>
           <span className="sr-only">{callsLabel(calling, t)}</span>
@@ -635,8 +642,8 @@ function callsLabel(calls: number, t: (key: "floorOneCall" | "floorCallsCount") 
 function CallsPanel({ calls, clock, seeing, canSee, onSee }: { calls: WaitingCall[]; clock: number; seeing: string | null; canSee: boolean; onSee: (call: WaitingCall) => void }) {
   const { t } = useI18n();
   return (
-    <section aria-labelledby="floor-calls-title" aria-live="polite" className={calls.length > 0 ? "mb-4 rounded-panel border border-accent bg-accent-soft px-4 py-3" : "sr-only"} data-testid="floor-calls" data-count={calls.length}>
-      <h2 id="floor-calls-title" className="flex items-center gap-2 type-sub text-accent-ink">
+    <section aria-labelledby="floor-calls-title" aria-live="polite" className={calls.length > 0 ? "mb-4 rounded-panel bg-accent-soft px-5 py-4" : "sr-only"} data-testid="floor-calls" data-count={calls.length}>
+      <h2 id="floor-calls-title" className="flex items-center gap-2 type-sub text-accent-deep">
         <BellRing aria-hidden className="size-4" />
         {t("floorCalls")}
         <span className="tabular-nums">· {callsLabel(calls.length, t)}</span>
@@ -647,7 +654,7 @@ function CallsPanel({ calls, clock, seeing, canSee, onSee }: { calls: WaitingCal
             {calls.map((call) => (
               <li key={call.id} className="flex min-h-control flex-wrap items-center gap-x-3 gap-y-1 py-1.5" data-testid="floor-call" data-table={call.table} data-kind={call.kind}>
                 <span className="type-sub tabular-nums">{t("floorCallTable").replace("{table}", call.table)}</span>
-                <span className={call.kind === "bill" ? "font-medium text-accent-ink" : ""}>{t(CALL_WORDS[call.kind])}</span>
+                <span className={call.kind === "bill" ? "font-medium text-accent-deep" : ""}>{t(CALL_WORDS[call.kind])}</span>
                 <span className="ml-auto text-ink-soft tabular-nums">{sinceLabel(minutesSince(call.at, clock) ?? 0)}</span>
                 {canSee ? (
                   <Button variant="neutral" disabled={seeing === call.id} onClick={() => onSee(call)} data-testid="floor-call-seen">
@@ -837,7 +844,7 @@ function TableMenu({
   };
 
   const row = `${buttonClass("neutral")} w-full justify-start gap-2.5 text-left`;
-  const listRow = "flex min-h-control w-full cursor-pointer items-center gap-2.5 rounded-control px-2 text-left text-base text-ink hover:bg-tint-1 disabled:cursor-not-allowed disabled:opacity-40";
+  const listRow = "flex min-h-control w-full cursor-pointer items-center gap-2.5 rounded-row px-2 text-left text-base text-ink hover:bg-tint-1 active:bg-tint-2 disabled:cursor-not-allowed disabled:opacity-40";
   return (
     <div
       ref={panel}
@@ -845,13 +852,13 @@ function TableMenu({
       role="dialog"
       aria-label={`${t("table")} ${table.name}`}
       style={pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: "hidden" }}
-      className="fixed z-40 max-h-[min(70dvh,24rem)] w-[min(16.5rem,calc(100vw-1.5rem))] overflow-y-auto rounded-panel border border-rule bg-paper-raised text-ink shadow-float"
+      className="fixed z-40 max-h-[min(70dvh,24rem)] w-[min(16.5rem,calc(100vw-1.5rem))] overflow-y-auto rounded-panel bg-paper-raised text-ink shadow-float"
       data-testid="floor-menu"
       data-table={table.name}
     >
-      <div className="sticky top-0 z-10 flex items-start justify-between gap-2 border-b border-rule bg-paper-raised px-3 pt-3 pb-2">
+      <div className="sticky top-0 z-10 flex items-start justify-between gap-2 bg-paper-raised px-4 pt-4 pb-2">
         <div className="min-w-0">
-          <p className="text-sm font-semibold tracking-wide">{heading}</p>
+          <p className="type-sub leading-tight">{heading}</p>
           {brief ? (
             <p className="mt-0.5 text-sm text-ink-soft tabular-nums" data-testid="floor-menu-brief">
               {brief}
@@ -865,10 +872,10 @@ function TableMenu({
 
       {/* The table now, one tap in from Details. */}
       {step.kind === "details" ? (
-      <section className="border-b border-rule px-3 py-3" data-testid="floor-menu-now" aria-label={t("floorNow")}>
+      <section className="px-4 pt-1 pb-4" data-testid="floor-menu-now" aria-label={t("floorNow")}>
         <h3 className="type-label text-ink-soft">{t("floorNow")}</h3>
         {tile.table ? (
-          <p className={`mt-1 type-hint ${table.session?.status === "paying" ? "text-accent-ink" : "text-ink-soft"}`} data-testid="floor-menu-session" data-status={table.session?.status ?? "none"}>
+          <p className={`mt-1 type-hint ${table.session?.status === "paying" ? "font-medium text-ink" : "text-ink-soft"}`} data-testid="floor-menu-session" data-status={table.session?.status ?? "none"}>
             {table.session?.status === "paying"
               ? t("floorSessionPaying")
               : table.session
@@ -880,17 +887,17 @@ function TableMenu({
           // A guest paying for the table's cart by card (DAN-146): who, and since when.
           const card = payingByCard(table.session, clock);
           return card ? (
-            <p className="mt-1 flex items-start gap-1.5 type-hint text-accent-ink" data-testid="floor-menu-card-payment">
+            <p className="mt-1 flex items-start gap-1.5 type-hint font-medium" data-testid="floor-menu-card-payment">
               <CreditCard aria-hidden className="mt-0.5 size-4 shrink-0" />
               <span>{t("floorCardPayment").replace("{name}", guestName(card.by, t("floorGuestN"))).replace("{time}", formatClock(new Date(card.since)))}</span>
             </p>
           ) : null;
         })()}
         {tableId && (table.session?.calls?.length ?? 0) > 0 ? (
-          <ul className="mt-2 divide-y divide-rule-faint rounded-control bg-accent-soft px-3" data-testid="floor-menu-calls">
+          <ul className="mt-2 divide-y divide-rule-faint rounded-row bg-accent-soft px-3" data-testid="floor-menu-calls">
             {table.session!.calls.map((call) => (
               <li key={call.id} className="flex min-h-control items-center gap-2 py-1" data-testid="floor-menu-call" data-kind={call.kind}>
-                <BellRing aria-hidden className="size-4 shrink-0 text-accent-ink" />
+                <BellRing aria-hidden className="size-4 shrink-0 text-accent-deep" />
                 <span className="type-sub">{t(CALL_WORDS[call.kind])}</span>
                 <span className="text-ink-soft tabular-nums">{sinceLabel(minutesSince(call.at, clock) ?? 0)}</span>
                 {!visitor ? (
@@ -916,7 +923,7 @@ function TableMenu({
         {hasOrders ? (
           <>
             <p className="mt-1 flex flex-wrap items-baseline gap-x-3">
-              <span className="type-sub text-accent-ink">{t("floorBusy")}</span>
+              <span className="type-sub">{t("floorBusy")}</span>
               <span className="text-ink-soft">{table.orderIds.length === 1 ? t("floorOneOrder") : t("floorOrders").replace("{n}", String(table.orderIds.length))}</span>
               {table.since && minutes !== null ? (
                 <span className="text-ink-soft" data-testid="floor-menu-since">
@@ -935,7 +942,7 @@ function TableMenu({
                       {order ? <span className="text-ink-soft tabular-nums">{formatClock(new Date(order.createdAt))}</span> : null}
                       {column ? <span className="text-ink-soft">{primaryName(column.nameEn, column.nameZh, locale)}</span> : null}
                       {order && isToPay(order) ? (
-                        <Pill tone="accent" className="ml-auto">
+                        <Pill tone="warn" className="ml-auto">
                           {t("floorToPay")}
                         </Pill>
                       ) : (
@@ -947,12 +954,12 @@ function TableMenu({
                 );
               })}
             </ul>
-            <p className="mt-2 flex justify-between border-t border-rule pt-2 type-sub tabular-nums">
+            <p className="mt-2 flex justify-between border-t border-rule-faint pt-2 type-sub tabular-nums">
               <span>{t("tillTotal")}</span>
               <span data-testid="floor-menu-total">{formatPence(table.totalPence)}</span>
             </p>
             {table.toPayPence > 0 ? (
-              <p className="flex justify-between text-accent-ink tabular-nums">
+              <p className="flex justify-between font-medium text-warn-ink tabular-nums">
                 <span>{t("floorToPay")}</span>
                 <span data-testid="floor-menu-to-pay">{formatPence(table.toPayPence)}</span>
               </p>
@@ -969,7 +976,7 @@ function TableMenu({
 
       {/* What can be done here. Hidden while Details is open, so the menu stays short. */}
       {step.kind === "details" ? null : (
-      <section className="px-3 py-2" data-testid="floor-menu-options" aria-label={t("floorOptions")}>
+      <section className="px-3 pb-3" data-testid="floor-menu-options" aria-label={t("floorOptions")}>
         {step.kind === "options" && bookings.length > 0 ? (
           <div className="mt-1 border-b border-rule-faint pb-2" data-testid="floor-menu-bookings">
             <p className="px-2 type-tag text-ink-soft">{t("floorBookingsToday")}</p>
@@ -981,7 +988,7 @@ function TableMenu({
                     <span className="min-w-0 flex-1 truncate">
                       <span className="tabular-nums">{londonTime(booking.start)}</span> · {booking.forgotten ? t("bookingsForgotten") : booking.name} · <span className="tabular-nums">{booking.party}</span>
                     </span>
-                    {booking.state === "seated" ? <Pill tone="quiet">{t(STATE_WORDS.seated)}</Pill> : null}
+                    {booking.state === "seated" ? <Pill tone="ok">{t(STATE_WORDS.seated)}</Pill> : null}
                   </button>
                 </li>
               ))}
@@ -1204,7 +1211,7 @@ function TableMenu({
                   <span className="min-w-0 flex-1">
                     {t("floorKeyLine").replace("{n}", String(entry.generation)).replace("{date}", keyDate(entry.issuedAt)).replace("{by}", entry.byName)}
                   </span>
-                  {entry.current ? <Pill tone="accent">{t("floorKeyNow")}</Pill> : null}
+                  {entry.current ? <Pill tone="ok">{t("floorKeyNow")}</Pill> : null}
                 </li>
               ))}
             </ul>
@@ -1234,7 +1241,7 @@ function CollectionAside({ orders, clock }: { orders: Order[]; clock: number }) 
   const board = shop.snapshot?.board ?? DEFAULT_BOARD;
   const going = openCollection(orders);
   return (
-    <aside className="border-t border-rule px-3 py-3" aria-label={t("floorCollection")} data-testid="floor-collection">
+    <aside className="px-4 pt-2 pb-4 sm:px-5 sm:pb-5" aria-label={t("floorCollection")} data-testid="floor-collection">
       <h2 className="mb-2 flex items-baseline justify-between type-label text-ink-soft">
         <span>{t("floorCollection")}</span>
         <span className="tabular-nums" data-testid="floor-collection-count">
@@ -1250,7 +1257,7 @@ function CollectionAside({ orders, clock }: { orders: Order[]; clock: number }) 
             <li key={order.id}>
               <Link
                 href={`/shop/orders/${order.id}`}
-                className="block rounded-row border border-rule bg-paper-raised px-3 py-2 hover:bg-paper-raised-tint"
+                className="block rounded-row bg-tint-1 px-4 py-2.5 transition-colors duration-150 hover:bg-tint-2 active:bg-tint-3"
                 data-testid="floor-collection-order"
                 data-order={order.id}
               >
@@ -1263,7 +1270,7 @@ function CollectionAside({ orders, clock }: { orders: Order[]; clock: number }) 
                   {column ? <span>{primaryName(column.nameEn, column.nameZh, locale)}</span> : null}
                   <span className="tabular-nums">{sinceLabel(minutes)}</span>
                   {isToPay(order) ? (
-                    <Pill tone="accent" className="ml-auto">
+                    <Pill tone="warn" className="ml-auto">
                       {t("floorToPay")}
                     </Pill>
                   ) : null}
@@ -1300,13 +1307,13 @@ function LiveBar({ plan, now, orders, locale }: { plan: FloorPlan; now: TableNow
     // Along the bottom of the screen, beside the side menu; on a phone the floating buttons ride above it (DAN-152).
     <section
       ref={dock}
-      className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-rule bg-bar px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:left-[var(--menu,13.75rem)] md:px-8 md:pb-2 md:transition-[left] md:duration-200 md:ease-(--ease-open) md:motion-reduce:transition-none"
+      className="no-print fixed inset-x-0 bottom-0 z-20 bg-bar px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] shadow-dock md:left-[var(--menu,13.75rem)] md:px-8 md:pb-2.5 md:transition-[left] md:duration-200 md:ease-(--ease-open) md:motion-reduce:transition-none"
       aria-label={t("floorLive")}
       data-testid="floor-live"
     >
-      <Link href="/shop/orders" className="flex items-center gap-x-4 overflow-x-auto whitespace-nowrap md:flex-wrap md:gap-y-1">
-        <span className="flex items-center gap-1.5 type-tag text-accent-ink">
-          <span aria-hidden className="size-2 rounded-full bg-accent motion-safe:animate-pulse" />
+      <Link href="/shop/orders" className="-my-2.5 flex min-h-control items-center gap-x-4 overflow-x-auto whitespace-nowrap md:flex-wrap md:gap-y-1">
+        <span className="flex items-center gap-1.5 type-tag text-ok-ink">
+          <span aria-hidden className="size-2 rounded-full bg-ok motion-safe:animate-pulse" />
           {t("floorLive")}
         </span>
         {items.map((item) => (
@@ -1380,18 +1387,18 @@ function FloorEditor({
   const groups: { key: string; areaId: string | null }[] = [...draft.areas.map((area) => ({ key: area.id, areaId: area.id as string | null })), { key: "none", areaId: null }];
 
   return (
-    // Its rows go by the room it has, not the window's width (DAN-190): the menu and the reading size take some of that.
-    <div className="@container max-w-list" data-testid="floor-editor">
-      <section aria-labelledby="floor-areas">
+    // What stands in rows goes by the room its card has, not the window's width (DAN-190): the menu and the reading size take some of that.
+    <div className="*:max-w-list" data-testid="floor-editor">
+      <section className="section-card" aria-labelledby="floor-areas">
         <h2 id="floor-areas" className="type-section">
           {t("floorAreas")}
         </h2>
         <p className="mt-1 text-ink-soft">{t("floorAreasHint")}</p>
         <ul className="mt-3 space-y-2">
           {draft.areas.map((area, index) => (
-            <li key={area.id} className="flex items-center gap-2" data-testid="floor-area-row">
+            <li key={area.id} className="flex flex-wrap items-center gap-2" data-testid="floor-area-row">
               <input
-                className="field flex-1"
+                className="field min-w-0 grow basis-32"
                 aria-label={t("floorAreaName")}
                 value={area.name}
                 maxLength={MAX_AREA_CHARS}
@@ -1427,7 +1434,7 @@ function FloorEditor({
         </Button>
       </section>
 
-      <section className="mt-8" aria-labelledby="floor-add-tables">
+      <section className="@container mt-4 section-card" aria-labelledby="floor-add-tables">
         <h2 id="floor-add-tables" className="type-section">
           {t("floorAddTables")}
         </h2>
@@ -1468,7 +1475,7 @@ function FloorEditor({
         ) : null}
       </section>
 
-      <section className="mt-8" aria-label={t("floorTablesCount").replace("{n}", String(draft.tables.length))}>
+      <section className="@container mt-4 section-card" aria-label={t("floorTablesCount").replace("{n}", String(draft.tables.length))}>
         <h2 className="type-section">{t("floorTablesCount").replace("{n}", String(draft.tables.length))}</h2>
         {groups.map((group) => {
           const tables = draft.tables.filter((table) => (table.areaId ?? null) === group.areaId);
@@ -1479,7 +1486,7 @@ function FloorEditor({
               {/* A table's name and its area share the row, so a name like "Window" shows whole; two tables side by side only where both still do. */}
               <ul className="mt-2 grid gap-2 @min-[36rem]:grid-cols-2">
                 {tables.map((table) => (
-                  <li key={table.id} className="flex flex-wrap items-center gap-2 rounded-row border border-rule bg-paper-raised p-2" data-testid="floor-table-row" data-table={table.name} data-busy={busyIds.has(table.id) ? "true" : "false"}>
+                  <li key={table.id} className="flex flex-wrap items-center gap-2 rounded-tile bg-tint-1 p-2" data-testid="floor-table-row" data-table={table.name} data-busy={busyIds.has(table.id) ? "true" : "false"}>
                     <input
                       className="field min-w-0 grow basis-full @min-[18.5rem]:basis-0"
                       aria-label={t("table")}
@@ -1519,14 +1526,14 @@ function FloorEditor({
       </section>
 
       {error ? (
-        <p className="mt-6 notice" role="alert" data-testid="floor-editor-error">
+        <p className="mt-6 notice-bad" role="alert" data-testid="floor-editor-error">
           {error}
         </p>
       ) : null}
       {/* Save and Cancel: fixed along a phone's foot, under the floating buttons (DAN-152); at the foot of the column on a tablet. */}
       <div
         ref={dock}
-        className="fixed inset-x-0 bottom-0 z-20 flex gap-2 border-t border-rule bg-bar px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:sticky md:inset-x-auto md:z-10 md:-mx-8 md:mt-8 md:px-8 md:pb-3"
+        className="fixed inset-x-0 bottom-0 z-20 flex gap-2 bg-bar px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-dock max-md:max-w-none md:sticky md:inset-x-auto md:z-10 md:-mx-8 md:mt-8 md:max-w-none md:px-8 md:pb-3"
       >
         <Button disabled={saving} onClick={() => void save()} data-testid="floor-save">
           {saving ? t("floorSaving") : t("floorSave")}

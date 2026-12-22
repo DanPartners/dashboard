@@ -21,8 +21,9 @@ const WHICH_LABEL: Record<StatusChoice, CopyKey> = { all: "listAll", open: "list
  * The room the list itself has decides its shape, not the window (DAN-190): the menu open or put away, the reading size
  * and the screen all change it. A table where every column's words fit; with less, each order on two lines (its number,
  * customer and total, then when, where, what and how it is paid); on a phone, a line for each.
+ * Where the order came from (Online, Counter) is left out while the second of two lines has no room for the whole word.
  */
-const TABLE = "@min-[59rem]:grid-cols-[4.5rem_6.5rem_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.74fr)_minmax(0,1fr)_5rem] @min-[59rem]:gap-x-3";
+const TABLE = "@min-[60.5rem]:grid-cols-[4.5rem_6.5rem_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.74fr)_minmax(0,1fr)_5rem] @min-[60.5rem]:gap-x-3";
 const TWO_LINES = "@min-[30rem]:grid-cols-[5.75rem_5.75rem_minmax(0,1fr)_auto] @min-[30rem]:gap-x-2 @min-[30rem]:gap-y-1";
 
 type Loaded = { key: string; rows: Order[]; next: string | null; pages: number; error: string | null };
@@ -152,17 +153,17 @@ export function OrdersList() {
       </div>
 
       {cardError ? (
-        <p className="mb-4 notice text-sm" role="alert">
+        <p className="mb-4 notice-bad text-sm" role="alert">
           {cardError}
         </p>
       ) : null}
       {current?.error ? (
-        <p className="mb-4 notice" role="alert" data-testid="list-error">
+        <p className="mb-4 notice-bad" role="alert" data-testid="list-error">
           {current.error}
         </p>
       ) : null}
 
-      <div className={`hidden border-b border-rule px-2 pb-2 type-label text-ink-soft @min-[59rem]:grid ${TABLE}`} aria-hidden="true" data-testid="list-headings">
+      <div className={`hidden px-5 pb-2 type-label text-ink-soft @min-[60.5rem]:grid ${TABLE}`} aria-hidden="true" data-testid="list-headings">
         <span>{t("listColNumber")}</span>
         <span>{t("listColTime")}</span>
         <span>{t("listColCustomer")}</span>
@@ -171,8 +172,8 @@ export function OrdersList() {
         <span>{t("listColPayment")}</span>
         <span className="text-right">{t("listColTotal")}</span>
       </div>
-      {/* Each row draws its own rule, so a row folding away takes its line with it. */}
-      <ul aria-busy={!current} data-testid="list-rows">
+      {/* One card (DAN-191). Each row draws its own faint line over it, so a row folding away takes its line with it. */}
+      <ul className="card px-card py-2 empty:hidden" aria-busy={!current} data-testid="list-rows">
         {shownRows.map(({ item: order, arriving, leaving }) => (
           <Row
             key={order.id}
@@ -262,33 +263,38 @@ function Row({
   const customer = [order.customerName, order.phone].filter(Boolean).join(" · ");
   const type = fulfilmentLabel(order, t);
   const source = t(order.source === "online" ? "sourceOnline" : order.source === "phone" ? "sourcePhone" : "sourceCounter");
-  const payment = paymentWords(order, t)?.text ?? "";
+  const paying = paymentWords(order, t);
+  const payment = paying?.text ?? "";
+  // Still to pay stands out from the rest (DAN-191); a cancelled order has nothing to collect.
+  const paid = paying?.paid !== false || order.status === "cancelled";
   const time = listTime(order.createdAt, now, locale);
   const number = orderLabel(order.number, t("numberWaiting"));
   const takenBy = takenByName(order, shop.persisted.session?.staff);
 
   return (
-    <li data-testid={leaving ? "list-row-leaving" : "list-row"} data-order={order.id} data-status={order.status} inert={leaving || undefined}>
+    <li className="group/row" data-testid={leaving ? "list-row-leaving" : "list-row"} data-order={order.id} data-status={order.status} inert={leaving || undefined}>
       <Collapse open={entered && !leaving}>
-        <div className="border-b border-rule">
+        <div className="border-t border-rule-faint group-first/row:border-t-0">
           <button
             type="button"
             aria-expanded={open}
             onClick={onToggle}
-            className={`grid min-h-control w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 rounded-row px-2 py-3 text-left transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2 ${TWO_LINES} ${TABLE} ${order.status === "cancelled" ? "text-ink-soft" : ""}`}
+            className={`list-row grid min-h-control cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 py-3 text-left ${TWO_LINES} ${TABLE} ${order.status === "cancelled" ? "text-ink-soft" : ""}`}
           >
             <span className={`type-sub leading-none ${order.status === "cancelled" ? "line-through" : ""}`} data-testid="list-number">
               {number}
             </span>
-            <span className="order-4 col-span-3 text-sm text-ink-soft @min-[30rem]:order-3 @min-[30rem]:col-span-1 @min-[59rem]:order-none @min-[59rem]:text-base @min-[59rem]:text-ink" data-testid="list-time">
+            <span className="order-4 col-span-3 text-sm text-ink-soft @min-[30rem]:order-3 @min-[30rem]:col-span-1 @min-[60.5rem]:order-none @min-[60.5rem]:text-base @min-[60.5rem]:text-ink" data-testid="list-time">
               {time}
             </span>
-            <span className="order-5 col-span-3 min-w-0 truncate text-sm @min-[30rem]:order-1 @min-[30rem]:col-span-2 @min-[30rem]:text-base @min-[59rem]:order-none @min-[59rem]:col-span-1" data-testid="list-customer">
+            <span className="order-5 col-span-3 min-w-0 truncate text-sm @min-[30rem]:order-1 @min-[30rem]:col-span-2 @min-[30rem]:text-base @min-[60.5rem]:order-none @min-[60.5rem]:col-span-1" data-testid="list-customer">
               {customer || <span className="text-ink-soft">{t("listNoCustomer")}</span>}
             </span>
-            <span className="order-6 col-span-3 min-w-0 truncate text-sm text-ink-soft @min-[30rem]:order-5 @min-[30rem]:col-span-1 @min-[59rem]:order-none @min-[59rem]:text-base @min-[59rem]:text-ink">
+            <span className="order-6 col-span-3 min-w-0 truncate text-sm text-ink-soft @min-[30rem]:order-5 @min-[30rem]:col-span-1 @min-[60.5rem]:order-none @min-[60.5rem]:text-base @min-[60.5rem]:text-ink">
               {type}
-              <span className="ml-2 text-sm text-ink-soft">{source}</span>
+              <span className="ml-2 text-sm text-ink-soft @min-[30rem]:hidden @min-[37rem]:inline" data-testid="list-source">
+                {source}
+              </span>
               {/* Who took it, unless it was whoever is signed in (DAN-94). */}
               {takenBy ? (
                 <span className="ml-2 text-sm text-ink-soft" data-testid="list-taken-by">
@@ -296,20 +302,22 @@ function Row({
                 </span>
               ) : null}
             </span>
-            <span className="order-2 min-w-0 truncate @min-[30rem]:order-4 @min-[30rem]:text-sm @min-[59rem]:order-none @min-[59rem]:text-base" data-testid="list-where">
-              <span className="mr-2 inline-block size-2.5 rounded-full align-middle" style={{ backgroundColor: colour }} aria-hidden="true" />
+            <span className="order-2 min-w-0 truncate @min-[30rem]:order-4 @min-[30rem]:text-sm @min-[60.5rem]:order-none @min-[60.5rem]:text-base" data-testid="list-where">
+              <span className="stage-dot mr-2 align-[0.0625rem]" style={{ "--stage": colour } as React.CSSProperties} aria-hidden="true" />
               {where}
             </span>
-            <span className="order-7 col-span-3 min-w-0 truncate text-sm text-ink-soft @min-[30rem]:order-6 @min-[30rem]:col-span-1 @min-[30rem]:text-right @min-[59rem]:order-none @min-[59rem]:text-left">{payment}</span>
-            <span className="order-3 text-right font-display @min-[30rem]:order-2 @min-[59rem]:order-none" data-testid="list-total">
+            <span className={`order-7 col-span-3 min-w-0 truncate text-sm @min-[30rem]:order-6 @min-[30rem]:col-span-1 @min-[30rem]:text-right @min-[60.5rem]:order-none @min-[60.5rem]:text-left ${paid ? "text-ink-soft" : "font-medium text-warn-ink"}`}>{payment}</span>
+            <span className="order-3 text-right font-display @min-[30rem]:order-2 @min-[60.5rem]:order-none" data-testid="list-total">
               {formatPence(order.totalPence)}
             </span>
           </button>
           {/* The docket arrives whole from just above, and the rows below move down for it. */}
           <Collapse open={open} reveal="drop">
             {open ? (
-              <div className="max-w-md px-2 pb-4" data-testid="list-docket">
+              <div className="-mx-3 mb-3 tile p-3 sm:p-4" data-testid="list-docket">
+                <div className="max-w-md">
                 <Docket order={order} board={board} colour={colour === "transparent" ? "var(--color-rule)" : colour} now={now.getTime()} rewardReady={false} locked={false} guard={guard} onError={onError} />
+                </div>
               </div>
             ) : null}
           </Collapse>

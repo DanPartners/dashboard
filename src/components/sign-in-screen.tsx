@@ -21,7 +21,7 @@ import { Button, buttonClass, Kicker, Splash, TextField } from "./ui";
 const SCREENS = ["signin", "waitlist", "demos"] as const;
 type Screen = (typeof SCREENS)[number];
 /** One of the other ways in: a line to tap, with where it leads. */
-const WAY_ROW = "-mx-2 flex min-h-control w-[calc(100%+1rem)] cursor-pointer items-center justify-between gap-4 rounded-row px-2 py-3 text-left transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2";
+const WAY_ROW = "list-row flex min-h-control cursor-pointer items-center justify-between gap-4 py-3.5 text-left";
 
 export function SignInScreen() {
   const { t } = useI18n();
@@ -119,7 +119,7 @@ export function SignInScreen() {
       {/* This form is in the page before the page's code is. Until that runs, the browser would send the form itself, and
           put the password in the address: so the button waits for it, and whatever is sent goes in the post (DAN-190).
           The fields keep their own text (defaultValue): given a value, they would be emptied of what was typed by then. */}
-      <form method="post" className="mt-section border-t border-rule pt-6" onSubmit={signIn} data-testid="sign-in">
+      <form method="post" className="mt-6 card p-6" onSubmit={signIn} data-testid="sign-in">
         <Kicker>{t("signInKicker")}</Kicker>
         <h1 className="mt-1 type-page">{t("signInTitle")}</h1>
         <div className="mt-4 space-y-stack">
@@ -146,7 +146,7 @@ export function SignInScreen() {
           />
         </div>
         {error ? (
-          <p className="mt-4 notice type-hint" role="alert" data-testid="sign-in-error">
+          <p className="mt-4 notice-bad type-hint" role="alert" data-testid="sign-in-error">
             {error}
           </p>
         ) : null}
@@ -156,14 +156,14 @@ export function SignInScreen() {
       </form>
 
       {demoFailed ? (
-        <p className="mt-section notice type-hint" role="alert" data-testid="demo-failed">
+        <p className="mt-section notice-bad type-hint" role="alert" data-testid="demo-failed">
           {t("demoOpenFailed")}
         </p>
       ) : null}
 
       {/* The other ways in, each one line: none of them crowds the sign-in. */}
-      <nav className="mt-section border-t border-rule pt-2" aria-label={t("connectOr")} data-testid="other-ways">
-        <ul className="divide-y divide-rule">
+      <nav className="mt-4" aria-label={t("connectOr")} data-testid="other-ways">
+        <ul className="list-card">
           <li>
             <button type="button" className={WAY_ROW} onClick={() => show("waitlist")} data-testid="open-waitlist">
               <span>
@@ -177,7 +177,7 @@ export function SignInScreen() {
             <button type="button" data-testid="demo-button" className={WAY_ROW} onClick={() => show("demos")}>
               <span>
                 <span className="block type-sub leading-tight">
-                  {t("connectDemo")} <span className="ml-1 font-zh text-sm tracking-[0.2em] text-accent-ink">{t("connectDemoZh")}</span>
+                  {t("connectDemo")} <span className="ml-1 font-zh text-sm text-ink-soft">{t("connectDemoZh")}</span>
                 </span>
                 <span className="block type-hint text-ink-soft">{t("connectDemoHint")}</span>
               </span>
@@ -235,13 +235,13 @@ function DemoPicker({ onOpen }: { onOpen: (address: string) => Promise<void> }) 
   };
 
   return (
-    <section className="mt-2 border-t border-rule pt-6" aria-labelledby="demos-title" data-testid="demo-picker">
+    <section className="mt-6" aria-labelledby="demos-title" data-testid="demo-picker">
       <h1 id="demos-title" className="type-page">
         {t("demosTitle")}
       </h1>
       <p className="mt-3 type-lede text-ink-soft">{t("demosLede")}</p>
       {problem ? (
-        <p className="mt-4 notice type-hint" role="alert" data-testid="demos-error">
+        <p className="mt-4 notice-bad type-hint" role="alert" data-testid="demos-error">
           {problem}
         </p>
       ) : null}
@@ -256,7 +256,7 @@ function DemoPicker({ onOpen }: { onOpen: (address: string) => Promise<void> }) 
           {t("demosNone")}
         </p>
       ) : (
-        <ul className="mt-6 divide-y divide-rule border-y border-rule">
+        <ul className="mt-6 list-card">
           {demos.map((demo) => {
             const logo = demoLogoUrl(demo);
             const first = locale === "zh-Hant" && demo.nameZh ? demo.nameZh : demo.name;
@@ -265,14 +265,14 @@ function DemoPicker({ onOpen }: { onOpen: (address: string) => Promise<void> }) 
               <li key={demo.addressName} className="flex items-center gap-2 py-2" data-testid="demo-shop" data-address={demo.addressName}>
                 <button
                   type="button"
-                  className="-ml-2 flex min-h-control min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-row px-2 py-1.5 text-left transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2 disabled:cursor-wait disabled:opacity-60"
+                  className="list-row flex min-h-control min-w-0 flex-1 cursor-pointer items-center gap-3 py-1.5 text-left disabled:cursor-wait disabled:opacity-60"
                   disabled={opening !== null}
                   onClick={() => void open(demo.addressName)}
                   data-testid="demo-open"
                 >
                   {/* The shop's own colour behind its logo, as on its ordering page. */}
                   <span
-                    className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-full border border-rule bg-accent text-on-accent"
+                    className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-accent text-on-accent"
                     style={demo.brand.colour ? { backgroundColor: demo.brand.colour } : undefined}
                     aria-hidden
                   >
@@ -286,7 +286,7 @@ function DemoPicker({ onOpen }: { onOpen: (address: string) => Promise<void> }) 
                   </span>
                   <span className="min-w-0">
                     <span className="block truncate type-sub leading-tight">{first}</span>
-                    {second ? <span className="block truncate font-zh text-sm text-accent-ink">{second}</span> : null}
+                    {second ? <span className="block truncate font-zh text-sm text-ink-soft">{second}</span> : null}
                     {opening === demo.addressName ? (
                       <span className="block type-hint text-ink-soft" role="status">
                         {t("demosOpening")}
@@ -335,11 +335,11 @@ function Waitlist() {
   }
 
   return (
-    <form className="mt-2 border-t border-rule pt-6" onSubmit={join} data-testid="waitlist">
+    <form className="mt-4 card p-6" onSubmit={join} data-testid="waitlist">
       <h1 className="type-page">{t("waitlistTitle")}</h1>
       <p className="mt-3 type-lede text-ink-soft">{t("waitlistLede")}</p>
       {state.done ? (
-        <p className="mt-4 notice border-ok" role="status" data-testid="waitlist-done">
+        <p className="mt-4 notice-ok" role="status" data-testid="waitlist-done">
           {t("waitlistDone")}
         </p>
       ) : (

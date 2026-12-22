@@ -24,7 +24,7 @@ export function NavCount({ count }: { count: number }) {
 export function ProTag() {
   const { t } = useI18n();
   return (
-    <span className="ml-1.5 inline-block rounded-full border border-rule px-1.5 py-0.5 align-[1px] text-[10px] leading-none font-semibold tracking-wide text-ink-soft" data-testid="nav-pro">
+    <span className="ml-1.5 inline-block rounded border border-rule px-1.5 py-0.5 align-[1px] text-[10px] leading-none font-semibold tracking-wide text-ink-soft" data-testid="nav-pro">
       <span aria-hidden>{t("navProTag")}</span>
       <span className="sr-only">{t("planPro")}</span>
     </span>
@@ -92,8 +92,8 @@ export function PhoneMenu({
         data-testid="phone-menu"
         data-open={open ? "true" : "false"}
       >
-        <div className="border-b border-rule px-4 pt-3.5 pb-3">{top}</div>
-        <nav aria-label="Dan" className="flex flex-col gap-0.5 p-1.5">
+        <div className="px-5 pt-5 pb-2">{top}</div>
+        <nav aria-label="Dan" className="flex flex-col gap-0.5 p-2">
           {links.map((link) => {
             const Icon = link.icon;
             return (
@@ -102,7 +102,7 @@ export function PhoneMenu({
                 href={link.href}
                 aria-current={link.active ? "page" : undefined}
                 onClick={shut}
-                className={`flex min-h-control items-center gap-3 rounded-row px-2.5 transition-colors duration-150 ${link.active ? "bg-tint-2 text-ink" : "text-ink-soft hover:bg-tint-1 hover:text-ink active:bg-tint-2"}`}
+                className={`flex min-h-control items-center gap-3 rounded-row px-3 transition-colors duration-150 ${link.active ? "bg-tint-2 text-ink" : "text-ink-soft hover:bg-tint-1 hover:text-ink active:bg-tint-2"}`}
                 data-testid="phone-menu-link"
               >
                 <Icon className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />
@@ -117,7 +117,7 @@ export function PhoneMenu({
             );
           })}
         </nav>
-        {bottom ? <div className="space-y-2 border-t border-rule px-4 pt-3 pb-4">{bottom(shut)}</div> : null}
+        {bottom ? <div className="space-y-2 px-5 pt-1 pb-4">{bottom(shut)}</div> : null}
       </div>
       <button
         ref={button}

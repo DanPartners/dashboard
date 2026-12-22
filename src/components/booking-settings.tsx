@@ -86,7 +86,7 @@ export function BookingSettingsSection() {
     return (
       <div className="max-w-read" data-testid="booking-settings">
         {error ? (
-          <p className="notice type-hint text-accent-ink" role="alert" data-testid="booking-settings-error">
+          <p className="notice-bad type-hint" role="alert" data-testid="booking-settings-error">
             {error}
           </p>
         ) : (
@@ -134,10 +134,10 @@ export function BookingSettingsSection() {
     n === 0 ? t("bookingsNoticeNone") : n < 60 || n % 60 !== 0 ? t("bookingsNoticeMinutes").replace("{n}", String(n)) : n === 60 ? t("bookingsNoticeHour") : t("bookingsNoticeHours").replace("{n}", String(n / 60));
 
   return (
-    <div className="max-w-read space-y-section" data-testid="booking-settings" data-state={state} data-table={tableOn ? "on" : "off"}>
+    <div className="max-w-read space-y-4" data-testid="booking-settings" data-state={state} data-table={tableOn ? "on" : "off"}>
       <p className="max-w-form text-ink-soft">{t("bookingsSettingsLede")}</p>
       {locked ? (
-        <p className="flex max-w-form items-start gap-2 border-y border-rule py-3 type-hint" data-testid="booking-settings-locked">
+        <p className="flex items-start gap-2 notice type-hint" data-testid="booking-settings-locked">
           <LockIcon className="mt-1 text-ink-soft" />
           <span>
             {t("bookingsProLocked")}
@@ -146,7 +146,7 @@ export function BookingSettingsSection() {
         </p>
       ) : null}
       {!tableOn ? (
-        <p className="max-w-form notice" role="note" data-testid="booking-settings-table-off">
+        <p className="notice" role="note" data-testid="booking-settings-table-off">
           {t("bookingsTableOff")}{" "}
           <Link href={settingsRoute("ordering")} className="underline underline-offset-4">
             {t("bookingsOpenOrdering")}
@@ -154,7 +154,7 @@ export function BookingSettingsSection() {
         </p>
       ) : null}
       {error ? (
-        <p className="notice type-hint text-accent-ink" role="alert" data-testid="booking-settings-error">
+        <p className="notice-bad type-hint" role="alert" data-testid="booking-settings-error">
           {error}
         </p>
       ) : null}
@@ -163,7 +163,7 @@ export function BookingSettingsSection() {
           {note}
         </p>
       ) : null}
-      <section className="max-w-form space-y-2">
+      <section className="space-y-3 section-card">
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0">
             <p id="bookings-online-label" className="type-sub">
@@ -174,24 +174,24 @@ export function BookingSettingsSection() {
           <Switch on={settings.online} aria-labelledby="bookings-online-label" disabled={off} onClick={() => void save({ ...settings, online: !settings.online })} data-testid="bookings-online" />
         </div>
         {problems.map((problem) => (
-          <p key={problem} className="notice type-hint text-accent-ink" role="note" data-testid="booking-settings-problem" data-problem={problem}>
+          <p key={problem} className="notice-bad type-hint" role="note" data-testid="booking-settings-problem" data-problem={problem}>
             {t(problem === "no_hours" ? "bookingsNoHours" : "bookingsNoSeats")}
           </p>
         ))}
       </section>
-      <section aria-labelledby="bookings-hours-title" className="space-y-3">
+      <section aria-labelledby="bookings-hours-title" className="space-y-2 section-card">
         <div>
           <h2 id="bookings-hours-title" className="type-section">
             {t("bookingsHours")}
           </h2>
           <Hint className="mt-1">{t("bookingsHoursHint")}</Hint>
         </div>
-        <ul className="divide-y divide-rule border-y border-rule">
+        <ul className="divide-y divide-rule-faint *:last:pb-0">
           {WEEKDAYS.map((key, index) => {
             const weekday = index + 1;
             const periods = settings.hours.map((period, at) => ({ period, at })).filter(({ period }) => period.weekday === weekday);
             return (
-              <li key={key} className="space-y-3 px-2 py-3" data-testid="bookings-weekday" data-weekday={weekday}>
+              <li key={key} className="space-y-3 py-3" data-testid="bookings-weekday" data-weekday={weekday}>
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="min-w-0 grow basis-28">
                     <span className="block type-sub leading-tight">{t(key)}</span>
@@ -223,7 +223,7 @@ export function BookingSettingsSection() {
           })}
         </ul>
       </section>
-      <section aria-labelledby="bookings-closed-title" className="max-w-form space-y-3">
+      <section aria-labelledby="bookings-closed-title" className="space-y-3 section-card">
         <div>
           <h2 id="bookings-closed-title" className="type-section">
             {t("bookingsClosed")}
@@ -235,9 +235,9 @@ export function BookingSettingsSection() {
             {t("bookingsClosedNone")}
           </p>
         ) : (
-          <ul className="divide-y divide-rule border-y border-rule">
+          <ul className="divide-y divide-rule-faint">
             {settings.closed.map((day) => (
-              <li key={day} className="flex items-center gap-3 px-2 py-2" data-testid="bookings-closed-day" data-day={day}>
+              <li key={day} className="flex items-center gap-3 py-2" data-testid="bookings-closed-day" data-day={day}>
                 <span className="min-w-0 flex-1 tabular-nums">{day}</span>
                 <Button
                   type="button"
@@ -275,7 +275,7 @@ export function BookingSettingsSection() {
           </div>
         )}
       </section>
-      <section className="max-w-form space-y-stack">
+      <section className="space-y-stack section-card">
         <SelectField
           label={t("bookingsLength")}
           name="bookings-length"

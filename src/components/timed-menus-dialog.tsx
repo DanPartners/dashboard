@@ -94,7 +94,7 @@ export function TimedMenusDialog({
         <div className="grid gap-4" data-testid="timed-menus" data-state={state}>
           <p className="text-ink-soft">{t("timedLede")}</p>
           {locked ? (
-            <p className="flex items-start gap-2 border-y border-rule py-3 type-hint" data-testid="timed-menus-locked">
+            <p className="flex items-start gap-2 notice type-hint" data-testid="timed-menus-locked">
               <LockIcon className="mt-1 text-ink-soft" />
               <span>
                 {t("proBuiltNote")}
@@ -104,18 +104,18 @@ export function TimedMenusDialog({
             </p>
           ) : null}
           {note ? (
-            <p className="type-hint text-accent-ink" role="status" data-testid="timed-menus-note">
+            <p className="notice-ok type-hint" role="status" data-testid="timed-menus-note">
               {note}
             </p>
           ) : null}
           {menus === null ? null : list.length === 0 ? (
             locked ? null : (
-              <p className="border-y border-rule py-6 text-ink-soft" data-testid="timed-menus-none">
+              <p className="notice text-ink-soft" data-testid="timed-menus-none">
                 {t("timedNone")}
               </p>
             )
           ) : (
-            <ul className="divide-y divide-rule border-y border-rule" data-testid="timed-menus-list">
+            <ul className="list-tile" data-testid="timed-menus-list">
               {list.map((menu) => {
                 const served = categories.filter((category) => menu.categories.includes(category.id));
                 const on = Boolean(menus?.on) && Boolean(menus?.serving.includes(menu.id));
@@ -125,7 +125,7 @@ export function TimedMenusDialog({
                       <span className="type-sub">{primaryName(menu.nameEn, menu.nameZh, locale)}</span>
                       {menu.nameZh !== menu.nameEn ? <span className="font-zh text-sm text-ink-soft">{secondaryName(menu.nameEn, menu.nameZh, locale)}</span> : null}
                       {on ? (
-                        <Pill tone="accent" data-testid="timed-menu-on">
+                        <Pill tone="ok" data-testid="timed-menu-on">
                           {t("timedOnNow")}
                         </Pill>
                       ) : null}
@@ -145,7 +145,7 @@ export function TimedMenusDialog({
                     {locked ? (
                       <div className="py-3">{body}</div>
                     ) : (
-                      <button type="button" className="block w-full cursor-pointer rounded-row px-2 py-3 text-left transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2" onClick={() => start(menu)} data-testid="timed-menu-open">
+                      <button type="button" className="list-row block cursor-pointer py-3 text-left" onClick={() => start(menu)} data-testid="timed-menu-open">
                         {body}
                       </button>
                     )}
@@ -260,7 +260,7 @@ function MenuEditor({
           </h3>
           <Hint className="mt-1">{t("timedHoursHint")}</Hint>
         </div>
-        <ul className="divide-y divide-rule border-y border-rule">
+        <ul className="list-tile">
           {WEEKDAY_NAMES.map((name, index) => {
             const weekday = index + 1;
             const periods = draft.hours.map((period, at) => ({ period, at })).filter(({ period }) => period.weekday === weekday);
@@ -357,7 +357,7 @@ function MenuEditor({
         </div>
       </section>
       {problem ? (
-        <p className="notice type-hint text-accent-ink" role="alert" data-testid="timed-menu-problem">
+        <p className="notice-bad type-hint" role="alert" data-testid="timed-menu-problem">
           {problem}
         </p>
       ) : null}
@@ -370,7 +370,7 @@ function MenuEditor({
         </Button>
       </div>
       {draft.id ? (
-        <div className="border-t border-rule pt-4">
+        <div>
           {/* Two taps: a removed menu's hours and categories are gone. */}
           {removing ? (
             <div className="space-y-2">

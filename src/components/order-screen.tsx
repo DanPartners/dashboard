@@ -207,7 +207,7 @@ export function OrderScreen({ id }: { id: string }) {
   if (!order) {
     return mine ? (
       <OrderWaiting>
-        <p className="notice" role="alert" data-testid="order-missing">
+        <p className="notice-bad" role="alert" data-testid="order-missing">
           {mine.error || t("orderMissing")}
         </p>
       </OrderWaiting>
@@ -270,7 +270,7 @@ export function OrderScreen({ id }: { id: string }) {
         <PrintButton order={order} />
       </BackToOrders>
       {cardError ? (
-        <p className="mb-4 notice text-sm" role="alert">
+        <p className="mb-4 notice-bad text-sm" role="alert">
           {cardError}
         </p>
       ) : null}
@@ -293,7 +293,7 @@ export function OrderScreen({ id }: { id: string }) {
         <div className="min-w-0 space-y-6">
           {/* To pay in person: anyone signed in takes the money (DAN-75). */}
           {isToPay(order) ? (
-            <section className="rounded-panel border border-rule bg-paper-raised p-4" aria-labelledby="pay-title" data-testid="order-to-pay">
+            <section className="card p-card" aria-labelledby="pay-title" data-testid="order-to-pay">
               <h2 id="pay-title" className="flex items-baseline justify-between gap-3 type-section">
                 <span>{t("toPay")}</span>
                 <span className="tabular-nums">{formatPence(order.totalPence)}</span>
@@ -342,12 +342,12 @@ export function OrderScreen({ id }: { id: string }) {
           {/* Each thing the owner can do opens as a page of its own. */}
           {actions.length > 0 ? (
             <nav aria-label={t("orderDo")} data-testid="order-actions">
-              <ul className="divide-y divide-rule border-y border-rule">
+              <ul className="list-card">
                 {actions.map((action) => (
                   <li key={action.section}>
                     <button
                       type="button"
-                      className="flex min-h-control w-full cursor-pointer items-center justify-between gap-4 rounded-row px-2 py-3 text-left transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2"
+                      className="list-row flex min-h-control cursor-pointer items-center justify-between gap-4 py-3 text-left"
                       onClick={() => open(action.section)}
                       data-testid={`order-open-${action.section}`}
                     >
@@ -515,7 +515,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
       </div>
 
       <div className={part === "items" ? "" : "hidden"}>
-      <ul className="mt-2 divide-y divide-rule border-y border-rule">
+      <ul className="mt-2 list-card">
         {draft.lines.length === 0 ? <li className="py-4 text-ink-soft">{t("tillEmpty")}</li> : null}
         {draft.lines.map((line, at) => {
           const priced = shown?.[at];
@@ -555,14 +555,14 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
         <input type="search" value={search} maxLength={40} onChange={(event) => setSearch(event.target.value)} className={field} data-testid="edit-add-search" />
       </label>
       {matches.length > 0 ? (
-        <ul className="divide-y divide-rule border border-t-0 border-rule bg-paper-raised" data-testid="edit-add-list">
+        <ul className="mt-2 list-card" data-testid="edit-add-list">
           {matches.map((item) => (
             <li key={item.id}>
               <button
                 type="button"
                 disabled={item.soldOut && !order.lines.some((line) => line.number === item.number)}
                 onClick={() => addDish(item)}
-                className="flex min-h-control w-full cursor-pointer items-center gap-3 rounded-row px-3 py-1 text-left transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2 disabled:hover:bg-transparent disabled:cursor-not-allowed disabled:opacity-50"
+                className="list-row flex min-h-control cursor-pointer items-center gap-3 py-1 text-left disabled:hover:bg-transparent disabled:cursor-not-allowed disabled:opacity-50"
                 data-testid="edit-add-dish"
                 data-number={item.number}
               >
@@ -579,10 +579,10 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
       ) : null}
 
       {billChoices.length > 0 ? (
-        <fieldset className="mt-6" data-testid="edit-addons">
+        <fieldset className="mt-6 min-w-0" data-testid="edit-addons">
           <legend className="type-sub">{t("editAddons")}</legend>
           <p className="type-hint text-ink-soft">{t("editAddonsNote")}</p>
-          <div className="mt-2 divide-y divide-rule border-y border-rule">
+          <div className="mt-2 list-card">
             {billChoices.map((addon) => {
               const ticked = draft.addons.includes(addon.id);
               const applied = billNow.find((entry) => entry.id === addon.id);
@@ -602,7 +602,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
                       {addon.sold ? ` · ${t("editAsSold")}` : ""}
                     </span>
                   </span>
-                  <span className="w-20 text-right font-display" data-testid="edit-addon-amount">
+                  <span className="min-w-14 text-right font-display" data-testid="edit-addon-amount">
                     {ticked && applied ? signedPence(applied.amountPence) : ""}
                   </span>
                 </label>
@@ -615,7 +615,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
       </div>
 
       {promoNow ? (
-        <p className={`mt-6 flex items-baseline justify-between gap-3 border-y border-rule py-2 ${part === "items" ? "" : "hidden"}`} data-testid="edit-promo">
+        <p className={`mt-6 tile flex items-baseline justify-between gap-3 px-5 py-3 ${part === "items" ? "" : "hidden"}`} data-testid="edit-promo">
           <span className="min-w-0">
             {t("promoCode")} {promoNow.code}
             <span className="ml-2 text-sm text-ink-soft">{t("editPromoNote")}</span>
@@ -624,7 +624,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
         </p>
       ) : null}
 
-      <div className={`mt-5 flex items-baseline justify-between border-t border-rule pt-3 ${part === "items" ? "" : "hidden"}`}>
+      <div className={`mt-6 flex items-baseline justify-between px-5 ${part === "items" ? "" : "hidden"}`}>
         <span className="type-label text-ink-soft">{t("editBill")}</span>
         <span className="type-number" data-testid="edit-total">
           {total !== order.totalPence ? <span className="mr-3 type-amount text-ink-soft line-through">{formatPence(order.totalPence)}</span> : null}
@@ -838,7 +838,7 @@ function Record({ orderId, recordKey, now }: { orderId: string; recordKey: strin
         {t("recordTitle")}
       </h2>
       {loaded?.error ? (
-        <p className="mt-2 notice text-sm" role="alert">
+        <p className="mt-2 notice-bad text-sm" role="alert">
           {messageForError(undefined, t, loaded.error)}
         </p>
       ) : edits === null ? (
@@ -848,10 +848,10 @@ function Record({ orderId, recordKey, now }: { orderId: string; recordKey: strin
           {t("recordNone")}
         </p>
       ) : (
-        <ol className="mt-3 divide-y divide-rule border-y border-rule">
+        <ol className="mt-3 list-card">
           {[...edits].reverse().map((edit) => (
             <li key={edit.id} className="py-3" data-testid="record-entry" data-kind={edit.kind}>
-              <p className="font-display text-sm tracking-[0.08em] text-ink-soft">
+              <p className="type-hint font-medium text-ink-soft">
                 {listTime(edit.at, new Date(now), locale)} · <span data-testid="record-by">{editedBy(edit, t("activityOnline"))}</span>
               </p>
               <ul className="mt-1 space-y-0.5">

@@ -45,11 +45,11 @@ export function SalesView() {
         </Segmented>
         <LiveLight link={shop.cloud} updatedAt={updatedAt} t={t} />
       </div>
-      {failed ? <p className="mt-4 notice text-accent-ink">{t("errGeneric")}</p> : null}
-      <div className="mt-section grid gap-section @4xl:grid-cols-[minmax(0,1fr)_22rem] @4xl:items-start @4xl:gap-x-8 @6xl:grid-cols-[minmax(0,1fr)_26rem]">
+      {failed ? <p className="mt-4 notice-bad">{t("errGeneric")}</p> : null}
+      <div className="mt-5 grid gap-4 @4xl:grid-cols-[minmax(0,1fr)_22rem] @4xl:items-start @6xl:grid-cols-[minmax(0,1fr)_26rem]">
         <div className="@container/main min-w-0" data-testid="sales-main">
           {!sales && !failed ? <p className="text-ink-soft">{t("salesLoading")}</p> : null}
-          {sales && sales.placed === 0 ? <p className="text-ink-soft">{t("salesEmpty")}</p> : null}
+          {sales && sales.placed === 0 ? <p className="card px-6 py-12 text-center text-ink-soft">{t("salesEmpty")}</p> : null}
           {figures ? <Figures sales={figures} range={range} board={board} t={t} locale={locale} /> : null}
         </div>
         <aside aria-label={t("salesRailLabel")} className="flex min-w-0 flex-col gap-4" data-testid="sales-rail">
@@ -66,22 +66,19 @@ export function SalesView() {
 function Figures({ sales, range, board, t, locale }: { sales: LiveSales; range: SalesRange; board: Board; t: T; locale: string }) {
   const { summary } = sales;
   return (
-    <>
-      {/* Side by side where the main column has room for them (DAN-190), the takings the widest until there is plenty. */}
-      <dl
-        className="grid gap-6 @min-[30rem]/main:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] @min-[36rem]/main:grid-cols-3 @4xl:gap-8"
-        data-testid="sales-figures"
-      >
+    <div className="flex flex-col gap-4">
+      {/* Side by side where the main column has room for three cards, whatever the menu and the reading size take (DAN-190); with less, the takings over the other two; on a phone with the words enlarged, one under another. */}
+      <dl className="grid gap-4 @min-[18.25rem]/main:grid-cols-2 @min-[36rem]/main:grid-cols-3" data-testid="sales-figures">
         <LiveStat big label={t("salesTakings")} value={summary.totalPence} show={formatPence} scope={range} />
         <LiveStat label={t("salesOrders")} value={summary.orderCount} show={String} scope={range} note={`${summary.openCount} ${t("salesOpen")}`} />
         <LiveStat label={t("salesAverage")} value={summary.averagePence} show={formatPence} scope={range} rises={false} />
       </dl>
-      <TakingsChart bars={sales.bars} range={range} t={t} />
+      <TakingsChart key={range} bars={sales.bars} range={range} t={t} />
       {/* The rings are side by side where the main column itself has room for two, and one under the other below that. */}
-      <div className="mt-section grid gap-section @[54rem]/main:grid-cols-2 @[54rem]/main:gap-x-8">
+      <div className="grid gap-4 @[54rem]/main:grid-cols-2">
         <StatusPie counts={sales.status} total={sales.placed} board={board} t={t} locale={locale} />
         <PaymentPie totals={sales.payment} takings={summary.totalPence} t={t} />
-        <section className="@[54rem]/main:col-span-2" data-testid="sales-split">
+        <section className="card p-card @[54rem]/main:col-span-2" data-testid="sales-split">
           <h2 className="type-section">{t("salesSplit")}</h2>
           {/* Quiet shares of one neutral family (DAN-113): the accent is kept for what needs a look. */}
           <div className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-tint-1" aria-hidden>
@@ -106,7 +103,7 @@ function Figures({ sales, range, board, t, locale }: { sales: LiveSales; range: 
           </p>
         </section>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -118,9 +115,9 @@ function BestSellers({ items, locale, t }: { items: LiveSales["summary"]["topIte
   const maxQty = items[0]?.qty ?? 1;
   if (items.length === 0) return null;
   return (
-    <section className="rounded-panel border border-rule bg-paper-raised p-4" data-testid="sales-top">
+    <section className="card p-card" data-testid="sales-top">
       <h2 className="type-section">{t("salesTop")}</h2>
-      <ol className="mt-2 divide-y divide-rule">
+      <ol className="mt-1 divide-y divide-rule-faint">
         {items.map((item) => (
           <li key={item.number} className="py-3 last:pb-0">
             <div className="flex items-baseline gap-3">
@@ -134,7 +131,7 @@ function BestSellers({ items, locale, t }: { items: LiveSales["summary"]["topIte
               </span>
             </div>
             <div className="mt-2 ml-[3.25rem]">
-              <div className={`h-1 rounded-full bg-tint-4 transition-[width] ${GROW}`} style={{ width: `${Math.max(8, (item.qty / maxQty) * 100)}%` }} />
+              <div className={`h-1.5 rounded-full bg-tint-5 transition-[width] ${GROW}`} style={{ width: `${Math.max(8, (item.qty / maxQty) * 100)}%` }} />
             </div>
             <p className="mt-1 ml-[3.25rem] type-hint text-ink-soft tabular-nums">{formatPence(item.totalPence)}</p>
           </li>
@@ -160,7 +157,7 @@ function LiveLight({ link, updatedAt, t }: { link: Link; updatedAt: Date | null;
   const live = link === "connected";
   const words = live ? t("salesLive") : link === "offline" ? t("salesLivePaused") : t(link === "checking" ? "statusConnecting" : "statusReconnecting");
   return (
-    <p role="status" data-testid="sales-live" data-live={live ? "true" : "false"} title={t("salesLiveNote")} className="inline-flex min-h-8 items-center gap-2 rounded-full bg-tint-2 px-3 text-sm">
+    <p role="status" data-testid="sales-live" data-live={live ? "true" : "false"} title={t("salesLiveNote")} className="inline-flex min-h-8 items-center gap-2 rounded-small bg-tint-2 px-3 text-sm">
       <span aria-hidden className="relative inline-flex size-2.5 shrink-0">
         {live ? <span className="sales-live-ring absolute inset-0 rounded-full bg-ok" /> : null}
         <span className={`relative inline-block size-2.5 rounded-full ${LIGHT[link]}`} />
@@ -201,75 +198,106 @@ function LiveStat({
   const rise = useRise(value, scope);
   const glowing = rises && rise !== null;
   return (
-    <div className="relative border-t border-rule pt-3" data-rising={glowing ? "true" : undefined}>
-      {/* The glow and the "+" note sit in the label, placed against the whole figure. */}
+    <div className={`relative overflow-hidden card p-card ${big ? "@min-[18.25rem]/main:col-span-2 @min-[36rem]/main:col-span-1" : ""}`} data-rising={glowing ? "true" : undefined}>
+      {/* The glow and the "+" note sit in the label, placed against the whole card. */}
       <dt className="type-label text-ink-soft">
         {glowing ? (
-          <span key={rise.id} aria-hidden className="sales-glow pointer-events-none absolute -inset-x-2 -top-px -bottom-2 rounded-b-control border-t-2 border-accent bg-accent-soft" />
+          <span key={rise.id} aria-hidden className="sales-glow pointer-events-none absolute inset-0 bg-ok-soft" />
         ) : null}
         <span className="relative">{label}</span>
         {glowing ? (
-          <span key={`+${rise.id}`} aria-hidden className="sales-delta absolute top-3 right-0 text-sm leading-[1.125rem] font-medium tracking-normal normal-case text-accent-ink tabular-nums">
+          <span key={`+${rise.id}`} aria-hidden className="sales-delta absolute top-5 right-5 text-sm leading-5 font-medium text-ok-ink tabular-nums">
             +{show(rise.delta)}
           </span>
         ) : null}
       </dt>
-      <dd className={`relative ${big ? "mt-2 font-display text-4xl leading-none tabular-nums" : "mt-2 type-number leading-none"}`}>{show(shown)}</dd>
-      {note ? <p className="relative mt-2 type-hint text-ink-soft">{note}</p> : null}
+      <dd className={`relative mt-2 ${big ? "type-figure" : "type-number"}`}>{show(shown)}</dd>
+      {note ? <dd className="relative mt-1 type-hint text-ink-soft">{note}</dd> : null}
     </div>
   );
 }
 
-/** The takings over the range: today hour by hour, or the week day by day, now in the accent. */
+/**
+ * The takings over the range: today hour by hour, or the week day by day. One
+ * bar is in the accent and has its figure read out above: now, until another
+ * is pointed at, touched or reached with the arrow keys (DAN-191). The chart
+ * is one control, so a finger need not find a narrow bar.
+ */
 function TakingsChart({ bars, range, t }: { bars: TakingsBar[]; range: SalesRange; t: T }) {
   const top = Math.max(1, ...bars.map((bar) => bar.pence));
   const weekdays = t("salesWeekdays").split(" ");
   const title = t(range === "today" ? "salesByHour" : "salesByDay");
   const labelOf = (bar: TakingsBar, index: number) => (range === "today" ? bar.key.padStart(2, "0") : weekdays[index] ?? bar.key);
   const spokenOf = (bar: TakingsBar, index: number) => (range === "today" ? `${bar.key.padStart(2, "0")}:00` : weekdays[index] ?? bar.key);
-  // The current bar's figure is wider than its bar. Near an end of the chart it grows inwards from the bar's edge, not off the page (DAN-190).
-  const near = bars.length > 7 ? 2 : 1;
-  const figureAt = (index: number) => (index < near ? "justify-self-start" : index >= bars.length - near ? "justify-self-end" : "");
+  const [picked, setPicked] = useState<string | null>(null);
+  const chosen = bars.findIndex((bar) => bar.key === picked);
+  const at = chosen >= 0 ? chosen : Math.max(0, bars.findIndex((bar) => bar.current));
+  const pick = (index: number) => {
+    if (bars[index] && !bars[index].ahead) setPicked(bars[index].key);
+  };
+  const pickUnder = (event: React.PointerEvent<HTMLElement>) => {
+    const { left, width } = event.currentTarget.getBoundingClientRect();
+    pick(Math.min(bars.length - 1, Math.max(0, Math.floor(((event.clientX - left) / width) * bars.length))));
+  };
+  const read = bars[at] ? { when: spokenOf(bars[at], at), takings: formatPence(bars[at].pence) } : null;
   return (
-    <section className="mt-section" data-testid="sales-chart">
-      <div className="flex items-baseline justify-between gap-4">
+    <section className="card p-card" data-testid="sales-chart">
+      <div className="flex items-start justify-between gap-4">
         <h2 className="type-section">{title}</h2>
-        <p className="text-sm text-ink-soft tabular-nums" aria-hidden>
-          {formatPence(top === 1 ? 0 : top)}
-        </p>
+        {read ? (
+          <p className="text-right" aria-hidden data-testid="sales-chart-read">
+            <span className="block type-amount">
+              <Roll>{read.takings}</Roll>
+            </span>
+            <span className="block type-hint text-ink-soft tabular-nums">{read.when}</span>
+          </p>
+        ) : null}
       </div>
-      <ol aria-label={title} className="relative mt-3 flex h-44 items-stretch gap-1 border-t border-dashed border-rule pt-2 sm:gap-2">
-        {bars.map((bar, index) => {
-          const height = bar.pence > 0 ? Math.max(3, (bar.pence / top) * 100) : 0;
-          const tone = bar.current ? "bg-accent" : "bg-ink-soft/70";
-          return (
-            <li key={bar.key} className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] justify-items-center" data-current={bar.current ? "true" : undefined}>
-              <span className={`h-5 text-[0.6875rem] leading-5 font-medium whitespace-nowrap text-accent-ink tabular-nums sm:text-xs ${figureAt(index)}`} aria-hidden>
-                {bar.current && bar.pence > 0 ? <ChartValue pence={bar.pence} /> : null}
-              </span>
-              <span className="relative flex w-full max-w-12 items-end border-b border-rule @4xl:max-w-16" title={`${spokenOf(bar, index)} · ${formatPence(bar.pence)}`}>
+      <div className="relative mt-4">
+        <ol aria-label={title} className="flex h-40 items-stretch gap-1 sm:gap-2">
+          {bars.map((bar, index) => (
+            <li key={bar.key} className="grid min-w-0 flex-1 grid-rows-[1fr_auto] justify-items-center gap-2" data-current={bar.current ? "true" : undefined} data-read={index === at ? "true" : undefined}>
+              <span className="flex w-full max-w-6 items-end">
+                {/* An hour with nothing taken keeps a low mark, so the row of hours reads as one. */}
                 <span
                   aria-hidden
-                  className={`block w-full rounded-t-[4px] transition-[height,background-color] ${GROW} ${bar.ahead ? "bg-transparent" : tone}`}
-                  style={{ height: `${height}%` }}
+                  className={`block min-h-1 w-full rounded-[0.375rem] transition-[height,background-color] ${GROW} ${index === at ? "bg-accent" : bar.pence > 0 ? "bg-ink-soft/45" : "bg-tint-3"}`}
+                  style={{ height: `${bar.pence > 0 ? Math.max(5, (bar.pence / top) * 100) : 0}%` }}
                 />
               </span>
-              <span aria-hidden className={`mt-1.5 text-[0.6875rem] leading-4 tabular-nums sm:text-xs ${bar.current ? "font-medium text-ink" : bar.ahead ? "text-ink-faint" : "text-ink-soft"}`}>
+              <span aria-hidden className={`text-[0.6875rem] leading-4 tabular-nums sm:text-xs ${index === at ? "font-semibold text-ink" : "text-ink-soft"}`}>
                 {labelOf(bar, index)}
               </span>
-              <span className="sr-only">
-                {`${spokenOf(bar, index)}: ${formatPence(bar.pence)}, ${bar.orders} ${t("salesStatusCentre")}`}
-              </span>
+              <span className="sr-only">{`${spokenOf(bar, index)}: ${formatPence(bar.pence)}, ${bar.orders} ${t("salesStatusCentre")}`}</span>
             </li>
-          );
-        })}
-      </ol>
+          ))}
+        </ol>
+        {read ? (
+          <div
+            role="slider"
+            tabIndex={0}
+            aria-label={title}
+            aria-valuemin={0}
+            aria-valuemax={bars.length - 1}
+            aria-valuenow={at}
+            aria-valuetext={`${read.when}: ${read.takings}`}
+            className="absolute -inset-1 cursor-pointer touch-pan-y rounded-small"
+            onPointerDown={pickUnder}
+            onPointerMove={pickUnder}
+            // A mouse that leaves gives the figure back to now; a finger that lifts leaves its bar chosen.
+            onPointerLeave={(event) => (event.pointerType === "mouse" ? setPicked(null) : undefined)}
+            onKeyDown={(event) => {
+              const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+              if (!by) return;
+              event.preventDefault();
+              pick(at + by);
+            }}
+            data-testid="sales-chart-scrub"
+          />
+        ) : null}
+      </div>
     </section>
   );
-}
-
-function ChartValue({ pence }: { pence: number }) {
-  return <>{formatPence(useCountUp(pence))}</>;
 }
 
 type Slice = { id: string; label: string; value: number; colour: string; shown: string };
@@ -328,8 +356,8 @@ function Legend({ slices, testId }: { slices: Slice[]; testId: string }) {
     // One column that may shrink, so a long name is cut short rather than pushing the figures off the page.
     <ul className="grid min-w-0 flex-1 grid-cols-1 content-center gap-1.5 text-sm" data-testid={testId}>
       {slices.map((slice, index) => (
-        <li key={slice.id} data-share={slice.id} className={`flex items-center gap-2 transition-opacity duration-300 ${slice.value > 0 ? "" : "opacity-45"}`}>
-          <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: slice.colour }} />
+        <li key={slice.id} data-share={slice.id} className={`flex items-center gap-2 transition-colors duration-300 ${slice.value > 0 ? "" : "text-ink-soft"}`}>
+          <span aria-hidden className={`size-2.5 shrink-0 rounded-full transition-opacity duration-300 ${slice.value > 0 ? "" : "opacity-40"}`} style={{ background: slice.colour }} />
           <span aria-hidden className="min-w-0 flex-1 truncate">
             {slice.label}
           </span>
@@ -364,9 +392,9 @@ function StatusPie({ counts, total, board, t, locale }: { counts: Record<StatusS
     return { id: share, label: columnName(column, locale), value: counts[share], colour: column.colour, shown: String(counts[share]) };
   });
   return (
-    <section data-testid="sales-status">
+    <section className="@container card p-card" data-testid="sales-status">
       <h2 className="type-section">{t("salesStatusTitle")}</h2>
-      <div className="mt-4 flex flex-col gap-5 min-[26rem]:flex-row min-[26rem]:items-center">
+      <div className="mt-4 flex flex-col gap-5 @min-[22rem]:flex-row @min-[22rem]:items-center">
         <Donut slices={slices} centre={String(shown)} centreLabel={t("salesStatusCentre")} label={t("salesStatusTitle")} />
         <Legend slices={slices} testId="sales-status-legend" />
       </div>
@@ -383,10 +411,11 @@ const PAYMENT_WORDS: Record<PaymentShare, CopyKey> = {
   none: "salesPaidNone",
 };
 
+/** Paid in ink and the two greens, still to pay in amber (DAN-191): no red, which is for what needs someone. Apart for colour-blind readers too. */
 const PAYMENT_COLOURS: Record<PaymentShare, string> = {
   card: "var(--color-ink)",
-  bank_transfer: "var(--color-ink-soft)",
-  in_person: "var(--color-accent)",
+  bank_transfer: "#6fb489",
+  in_person: "var(--color-ok-ink)",
   to_pay: "var(--color-warn)",
   none: "var(--color-tint-5)",
 };
@@ -403,9 +432,9 @@ function PaymentPie({ totals, takings, t }: { totals: Record<PaymentShare, numbe
     shown: formatPence(totals[share]),
   }));
   return (
-    <section data-testid="sales-payment">
+    <section className="@container card p-card" data-testid="sales-payment">
       <h2 className="type-section">{t("salesPaidTitle")}</h2>
-      <div className="mt-4 flex flex-col gap-5 min-[26rem]:flex-row min-[26rem]:items-center">
+      <div className="mt-4 flex flex-col gap-5 @min-[22rem]:flex-row @min-[22rem]:items-center">
         <Donut slices={slices} centre={formatPence(shown)} centreLabel={t("salesTakings")} label={t("salesPaidTitle")} />
         <Legend slices={slices} testId="sales-payment-legend" />
       </div>

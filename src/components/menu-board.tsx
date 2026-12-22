@@ -114,7 +114,7 @@ export function MenuBoard() {
       <div className="grid gap-section @4xl:grid-cols-[minmax(0,1fr)_22rem] @4xl:items-start @4xl:gap-x-8 @6xl:grid-cols-[minmax(0,1fr)_26rem]">
       <div className="min-w-0" data-testid="menu-main">
       {drafts > 0 ? (
-        <p className="mb-4 max-w-form notice type-hint text-accent-ink" role="status" data-testid="menu-drafts-notice">
+        <p className="mb-4 max-w-form notice-bad type-hint" role="status" data-testid="menu-drafts-notice">
           {withCount(t(drafts === 1 ? "menuDraftsNoticeOne" : "menuDraftsNotice"), drafts)}
         </p>
       ) : null}
@@ -176,7 +176,7 @@ export function MenuBoard() {
         />
       )}
       {notice ? (
-        <p className={`${missing.length > 0 ? "mb-2" : "mb-4"} type-hint text-accent-ink`} role="status" data-testid="menu-notice">
+        <p className={`${missing.length > 0 ? "mb-2" : "mb-4"} max-w-form notice-ok type-hint`} role="status" data-testid="menu-notice">
           {notice}
         </p>
       ) : null}
@@ -194,22 +194,22 @@ export function MenuBoard() {
         </div>
       ) : null}
       {serving?.nothing ? (
-        <p className="mb-4 max-w-form notice type-hint text-accent-ink" role="status" data-testid="timed-nothing">
+        <p className="mb-4 max-w-form notice-bad type-hint" role="status" data-testid="timed-nothing">
           {t("timedNothing")}
           {serving.next ? ` ${nextText(serving.next, t, locale)}` : ""}
         </p>
       ) : null}
       {categories.length === 0 ? (
-        <div className="border-y border-rule py-10 text-center" data-testid="menu-empty">
+        <div className="card px-6 py-12 text-center" data-testid="menu-empty">
           <p className="type-section">{t("menuEmptyTitle")}</p>
           <p className="mt-2 text-ink-soft">{t("menuEmptyLede")}</p>
         </div>
       ) : (
         <>
           {/* The categories are tabs over the items (RK, 21 Dec 2026, DAN-185): All first, then one for each.
-              The strip's rule is the top of the list, and the open tab's line sits on it. On a phone the
-              strip scrolls, fading at the edge; wider, every category is in sight (DAN-113). */}
-          <div className="flex gap-x-1 shadow-[inset_0_-1px_0_var(--color-rule)] max-md:scroll-fade md:flex-wrap" data-testid="menu-categories">
+              The open one is raised (DAN-191). On a phone the strip scrolls, fading at
+              the edge; wider, every category is in sight (DAN-113). */}
+          <div className="flex gap-1 max-md:-my-1 max-md:scroll-fade max-md:py-1 md:flex-wrap" data-testid="menu-categories">
             <button type="button" aria-pressed={all} className={MENU_TAB} onClick={() => setChosen(ALL_CATEGORIES)} data-testid="menu-tab-all">
               {t("menuTabAll")}
             </button>
@@ -228,29 +228,29 @@ export function MenuBoard() {
           </div>
           {serving && !all ? <CategoryServed categoryId={tab} serving={serving} /> : null}
           {all && sections.length === 0 ? (
-            <p className="border-b border-rule py-8 text-center text-ink-soft" data-testid="menu-all-empty">
+            <p className="mt-3 card px-6 py-10 text-center text-ink-soft" data-testid="menu-all-empty">
               {t("menuAllEmpty")}
             </p>
           ) : null}
           {!all && sections.every((section) => section.items.length === 0) ? (
-            <p className="border-b border-rule py-8 text-center text-ink-soft" data-testid="category-empty">
+            <p className="mt-3 card px-6 py-10 text-center text-ink-soft" data-testid="category-empty">
               {t("menuCategoryEmpty")}
             </p>
           ) : null}
           {sections.map(({ category, items: listed }) => (
-          <section key={category.id} data-testid="menu-section" data-category={category.nameEn}>
+          <section key={category.id} className={listed.length > 0 ? "mt-3 card px-card py-2" : undefined} data-testid="menu-section" data-category={category.nameEn}>
           {all ? (
-            <h2 className="flex items-baseline gap-2 border-b border-rule pt-6 pb-2">
+            <h2 className="flex items-baseline gap-2 pt-3 pb-1">
               <span className="type-section">{primaryName(category.nameEn, category.nameZh, locale)}</span>
               <span className="font-zh text-sm text-ink-soft">{secondaryName(category.nameEn, category.nameZh, locale)}</span>
               {serving?.notServed.includes(category.id) ? (
-                <Pill tone="accent" className="ml-1 self-center">
+                <Pill className="ml-1 self-center">
                   {t("timedNotNow")}
                 </Pill>
               ) : null}
             </h2>
           ) : null}
-          <ul className={listed.length > 0 ? "@container divide-y divide-rule border-b border-rule" : undefined}>
+          <ul className="@container divide-y divide-rule-faint">
             {listed.map((item) => (
               <li key={item.id} className={item.soldOut ? "opacity-70" : undefined}>
                 <div className={`flex flex-wrap items-start gap-x-3 gap-y-1 py-3 ${shape.row}`} data-testid="menu-row">
@@ -261,13 +261,12 @@ export function MenuBoard() {
                     disabled={visitor}
                     data-testid="menu-row-open"
                   >
-                    <span className="flex items-baseline gap-3">
-                      <span className="w-10 shrink-0 font-display text-xl text-accent-ink">{item.number}</span>
+                    <span className="flex items-baseline gap-2 @min-[20rem]:gap-3">
+                      <span className="min-w-8 shrink-0 font-display text-xl text-accent-ink @min-[20rem]:w-10">{item.number}</span>
                       <span className={item.soldOut ? "line-through" : undefined}>{primaryName(item.nameEn, item.nameZh, locale)}</span>
-                      <span className="h-px flex-1 border-b border-dotted border-rule @min-[20rem]:min-w-6" />
-                      <span className="font-display">{formatPence(item.pricePence)}</span>
+                      <span className="ml-auto font-display @min-[20rem]:pl-3">{formatPence(item.pricePence)}</span>
                     </span>
-                    <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 pl-[3.25rem] type-hint text-ink-soft">
+                    <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 pl-10 @min-[20rem]:pl-[3.25rem] type-hint text-ink-soft">
                       <span className="font-zh">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
                       {item.draft ? (
                         <Pill tone="accent" data-testid="draft-badge">
@@ -280,23 +279,23 @@ export function MenuBoard() {
                       ) : null}
                     </span>
                     {item.draft ? (
-                      <span className="mt-1 block pl-[3.25rem] type-hint text-ink-soft" data-testid="draft-note">
+                      <span className="mt-1 block pl-10 @min-[20rem]:pl-[3.25rem] type-hint text-ink-soft" data-testid="draft-note">
                         {t("menuDraftNote")}
                       </span>
                     ) : null}
                     {carriedNames(item).length > 0 ? (
-                      <span className="mt-1 block pl-[3.25rem] text-xs tracking-wide text-ink-soft uppercase" data-testid="dish-constraints">
+                      <span className="mt-1 block pl-10 @min-[20rem]:pl-[3.25rem] type-hint text-ink-soft" data-testid="dish-constraints">
                         {carriedNames(item).join(" · ")}
                       </span>
                     ) : null}
                     {(item.options?.length ?? 0) > 0 ? (
-                      <span className="mt-1 block pl-[3.25rem] type-hint text-ink-soft" data-testid="dish-options">
+                      <span className="mt-1 block pl-10 @min-[20rem]:pl-[3.25rem] type-hint text-ink-soft" data-testid="dish-options">
                         {t("optionsTitle")}: {item.options!.map((group) => primaryName(group.nameEn, group.nameZh, locale)).join(" · ")}
                       </span>
                     ) : null}
                   </button>
                   <div className={`flex min-w-0 flex-wrap items-start gap-2 ${shape.switches}`}>
-                  <DishPhoto photo={item.photo} size="thumb" className="mt-1 size-control shrink-0 border border-rule" />
+                  <DishPhoto photo={item.photo} size="thumb" className="mt-1 size-control shrink-0 rounded-small" />
                   {visitor ? null : (
                     <Button
                       type="button"
@@ -385,10 +384,10 @@ export function MenuBoard() {
 
 /**
  * One of the Menu page's tabs (DAN-185): a full 44px tap, the words in soft ink until it is open, and the
- * open one marked by ink and a line under it in the accent, so it does not rest on colour alone.
+ * open one raised (DAN-191), so it does not rest on colour alone.
  */
 const MENU_TAB =
-  "flex h-control shrink-0 cursor-pointer items-center rounded-t-control border-b-2 border-transparent px-3.5 whitespace-nowrap text-ink-soft transition-colors hover:bg-tint-1 hover:text-ink active:bg-tint-2 aria-pressed:border-accent aria-pressed:text-ink";
+  "flex h-control shrink-0 cursor-pointer items-center rounded-control px-4 whitespace-nowrap text-ink-soft transition-[background-color,color,box-shadow] duration-150 hover:bg-tint-1 hover:text-ink active:bg-tint-2 aria-pressed:bg-paper-raised aria-pressed:font-medium aria-pressed:text-ink aria-pressed:shadow-knob";
 
 /** When the chosen category is served (DAN-166): the menus it is on, or all day; and whether guests can order it now. */
 function CategoryServed({ categoryId, serving }: { categoryId: string; serving: TimedMenus }) {
@@ -396,10 +395,10 @@ function CategoryServed({ categoryId, serving }: { categoryId: string; serving: 
   const on = menusFor(categoryId, serving.menus);
   const notNow = serving.notServed.includes(categoryId);
   return (
-    <p className="flex flex-wrap items-center gap-2 border-b border-rule py-2.5 type-hint text-ink-soft" data-testid="category-served" data-served={!notNow}>
+    <p className="mt-3 flex flex-wrap items-center gap-2 px-1 type-hint text-ink-soft" data-testid="category-served" data-served={!notNow}>
       <span>{on.length > 0 ? t("timedMenusOf").replace("{menus}", on.map((menu) => primaryName(menu.nameEn, menu.nameZh, locale)).join(" · ")) : t("timedAllDay")}</span>
       {notNow ? (
-        <Pill tone="accent" data-testid="category-not-now">
+        <Pill data-testid="category-not-now">
           {t("timedNotNow")}
         </Pill>
       ) : null}
@@ -564,11 +563,11 @@ function DishForm({
       </div>
       {item && section === "photo" ? <PhotoPicker itemId={item.id} /> : null}
       {/* The item's own extras (DAN-86). Like the photo they save at once, apart from the form below; they stay on the page so nothing typed is lost between sections. */}
-      <div className={section === "extras" ? "mb-section" : "hidden"}>
+      <div className={section === "extras" ? "mb-4" : "hidden"}>
         {item ? <ItemExtras item={item} /> : <p className="notice type-hint" data-testid="extras-save-first">{t("extrasSaveFirst")}</p>}
       </div>
       <form onSubmit={save} className="space-y-stack" data-testid="dish-form" data-section={section}>
-        <div className={section === "basics" ? "space-y-stack" : "hidden"}>
+        <div className={section === "basics" ? "section-card space-y-stack" : "hidden"}>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
             <span className={FIELD_LABEL}>{t("menuNumber")}</span>
@@ -611,7 +610,7 @@ function DishForm({
         {item ? (
           counting ? (
             <label className="block" data-testid="dish-remaining" data-state="open">
-              <span className={FIELD_LABEL}>{t("menuRemaining")}</span>
+              <span className={`block ${FIELD_LABEL}`}>{t("menuRemaining")}</span>
               <input name="dish-remaining" value={remaining} onChange={(event) => setRemaining(event.target.value)} inputMode="numeric" placeholder="" className={`${FIELD_INPUT} max-w-32`} />
               <span className="mt-1 block type-hint text-ink-soft">{t("menuRemainingHint")}</span>
             </label>
@@ -630,18 +629,18 @@ function DishForm({
           )
         ) : null}
         </div>
-        <div className={section === "carries" ? "space-y-stack" : "hidden"}>
+        <div className={section === "carries" ? "section-card space-y-stack" : "hidden"}>
           <ConstraintPicker groups={groups} value={constraints} onChange={setConstraints} legendClass={FIELD_LABEL} idPrefix="item-constraints" />
           <p className="type-hint text-ink-soft">{t("menuConstraintsHint")}</p>
         </div>
         {/* A set meal has no options: its items are fixed. */}
         {item?.kind === "set" ? null : (
-          <div className={section === "options" ? "" : "hidden"}>
+          <div className={section === "options" ? "section-card" : "hidden"}>
             <OptionsEditor rows={optionRows} onChange={setOptionRows} groups={groups} />
           </div>
         )}
         {error ? (
-          <p role="alert" className="type-hint text-accent-ink" data-testid="dish-error">
+          <p role="alert" className="notice-bad type-hint" data-testid="dish-error">
             {error}
           </p>
         ) : null}
@@ -654,7 +653,7 @@ function DishForm({
           </Button>
         </div>
         {item && section === "basics" ? (
-          <div className="border-t border-rule pt-4">
+          <div className="pt-2">
             {/* Two taps: removing an item cannot be undone. */}
             {removing ? (
               <div className="flex gap-2">
@@ -711,7 +710,7 @@ function CategoriesDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open title={t("menuCategoriesTitle")} onClose={onClose}>
-      <ul className="divide-y divide-rule border-y border-rule" data-testid="categories-list">
+      <ul className="-mt-1 divide-y divide-rule-faint" data-testid="categories-list">
         {categories.map((category, index) => (
           <CategoryRow
             key={`${category.id}:${category.nameEn}:${category.nameZh}`}
@@ -859,13 +858,13 @@ function PhotoPicker({ itemId }: { itemId: string }) {
   };
 
   return (
-    <section className="mb-5 border-b border-rule pb-5" aria-label={t("menuPhoto")} data-testid="photo-picker">
+    <section className="mb-4 section-card" aria-label={t("menuPhoto")} data-testid="photo-picker">
       <p className="type-label text-ink-soft">{t("menuPhoto")}</p>
       <div className="mt-2 flex items-start gap-4">
         {item?.photo ? (
-          <DishPhoto photo={item.photo} size="thumb" className="size-24 shrink-0 border border-rule" alt={item.nameEn} />
+          <DishPhoto photo={item.photo} size="thumb" className="size-28 shrink-0 rounded-tile" alt={item.nameEn} />
         ) : (
-          <div className="grid size-24 shrink-0 place-items-center rounded-control border border-dashed border-rule text-ink-soft" aria-hidden>
+          <div className="grid size-28 shrink-0 place-items-center tile text-ink-soft" aria-hidden>
             <ImageIcon className="size-7" strokeWidth={1.75} />
           </div>
         )}

@@ -239,7 +239,7 @@ export function ActivityView() {
           {t("activityEmpty")}
         </p>
       ) : (
-        <ol className="mt-6 divide-y divide-rule border-y border-rule">
+        <ol className="mt-6 list-card">
           {entries.map((entry) => (
             <li key={entry.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-3" data-testid="activity-entry" data-action={entry.action}>
               <time className="w-32 shrink-0 type-hint text-ink-soft" dateTime={entry.at}>
