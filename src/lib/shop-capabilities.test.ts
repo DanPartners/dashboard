@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest";
 import { allergensGroup } from "./constraints";
 import { SHOP_TYPES } from "./ordering";
 import {
-  allergensDefaultOn,
+  allergensComeBackOn,
   capabilitiesOf,
-  draftsToDefaultAllergensOff,
   SHOP_CAPABILITIES,
   shopTypeSwitchNeedsConfirm,
   shownOrderWays,
@@ -26,7 +25,7 @@ describe("what each kind of shop shows", () => {
   });
 
   it("gives a stall collection, the menu, payments and kitchen tools, and hides tables and delivery", () => {
-    expect(capabilitiesOf("stall")).toMatchObject({ tableService: false, delivery: false, eatIn: false, kitchen: true, printers: true, allergensDefaultOn: true, catalogue: false });
+    expect(capabilitiesOf("stall")).toMatchObject({ tableService: false, delivery: false, eatIn: false, kitchen: true, printers: true, catalogue: false });
     expect(shownOrderWays("stall", off)).toEqual(["collection"]);
     expect(showsTableService("stall", off)).toBe(false);
     expect(showsDelivery("stall", off)).toBe(false);
@@ -37,13 +36,11 @@ describe("what each kind of shop shows", () => {
     for (const type of SHOP_TYPES.filter((kind) => kind !== "stall")) expect(showsLoyalty(type)).toBe(true);
   });
 
-  it("gives an e-commerce shop collection, the catalogue and payments, hides hospitality features, and starts allergens off", () => {
-    expect(capabilitiesOf("retail")).toMatchObject({ tableService: false, delivery: false, eatIn: false, kitchen: false, printers: false, allergensDefaultOn: false, catalogue: true });
+  it("gives an e-commerce shop collection, the catalogue and payments, and hides hospitality features", () => {
+    expect(capabilitiesOf("retail")).toMatchObject({ tableService: false, delivery: false, eatIn: false, kitchen: false, printers: false, catalogue: true });
     expect(shownOrderWays("retail", off)).toEqual(["collection"]);
     expect(showsKitchen("retail")).toBe(false);
     expect(showsPrinters("retail")).toBe(false);
-    expect(allergensDefaultOn("retail")).toBe(false);
-    expect(allergensDefaultOn("stall")).toBe(true);
     expect(usesCatalogue("retail")).toBe(true);
     expect(usesCatalogue("stall")).toBe(false);
   });
@@ -62,7 +59,7 @@ describe("what each kind of shop shows", () => {
   });
 
   it("gives a restaurant table service, delivery, collection and kitchen tools", () => {
-    expect(capabilitiesOf("restaurant")).toMatchObject({ tableService: true, delivery: true, eatIn: true, kitchen: true, printers: true, allergensDefaultOn: true });
+    expect(capabilitiesOf("restaurant")).toMatchObject({ tableService: true, delivery: true, eatIn: true, kitchen: true, printers: true });
     expect(shownOrderWays("restaurant", off)).toEqual(["collection", "table", "delivery"]);
   });
 
@@ -74,13 +71,14 @@ describe("what each kind of shop shows", () => {
     expect(showsPrinters("retail", true)).toBe(true);
   });
 
-  it("turns allergens off for e-commerce unless an item already carries one", () => {
-    const groups = [allergensGroup(true), { id: "g-legal", nameEn: "Legal", nameZh: "", locked: false, on: true, ask: "every_order" as const, confirmEn: "", confirmZh: "", entries: [] }];
-    const drafts = draftsToDefaultAllergensOff("retail", groups, false);
-    expect(drafts?.find((group) => group.id === "allergens")?.on).toBe(false);
-    expect(draftsToDefaultAllergensOff("retail", groups, true)).toBeNull();
-    expect(draftsToDefaultAllergensOff("stall", groups, false)).toBeNull();
-    expect(draftsToDefaultAllergensOff("retail", [allergensGroup(false)], false)).toBeNull();
+  it("knows when a change of kind brings allergens back on: from e-commerce, while they are off (RK, 22 Dec 2026, DAN-199)", () => {
+    for (const next of ["stall", "takeaway", "cafe", "restaurant"] as const) expect(allergensComeBackOn("retail", next, [allergensGroup(false)]), next).toBe(true);
+    // Already asked, or still an e-commerce shop: nothing changes.
+    expect(allergensComeBackOn("retail", "takeaway", [allergensGroup(true)])).toBe(false);
+    expect(allergensComeBackOn("retail", "retail", [allergensGroup(false)])).toBe(false);
+    // Switched off by hand in a shop that sells food: the owner's choice stays.
+    expect(allergensComeBackOn("takeaway", "cafe", [allergensGroup(false)])).toBe(false);
+    expect(allergensComeBackOn("takeaway", "retail", [allergensGroup(false)])).toBe(false);
   });
 
   it("asks before Settings changes the kind, and not when the same kind is picked again", () => {

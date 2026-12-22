@@ -320,6 +320,12 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     const key = `${serverUrl} ${token}`;
     const seen = new Set<string>();
     let first = true;
+    /** The groups of constraints: what an item can carry, and what customers confirm. */
+    const loadConstraints = () =>
+      void client
+        .getConstraintGroups()
+        .then((constraints) => setRemote((current) => (current ? { ...current, constraints } : current)))
+        .catch(() => undefined);
     const stop = live<{ shopEvents: ShopEvent }>({
       base: serverUrl,
       payload: { token },
@@ -371,6 +377,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             .getAddons()
             .then((addons) => setRemote((current) => (current ? { ...current, addons } : current)))
             .catch(() => undefined);
+          // What an e-commerce shop has on sale decides whether its customers check allergens (DAN-199).
+          loadConstraints();
         } else if (what === "customers") {
           // Stamp cards are the owner's: a demo's visitor has none (DAN-105).
           if (isVisitor(getSnapshot().session)) return;
@@ -392,11 +400,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
               setRemote((current) => (current ? { ...current, board } : current));
             })
             .catch(() => undefined);
-          // And its groups of constraints: what an item can carry, and what customers confirm.
-          void client
-            .getConstraintGroups()
-            .then((constraints) => setRemote((current) => (current ? { ...current, constraints } : current)))
-            .catch(() => undefined);
+          loadConstraints();
         } else if (what === "printing") {
           // A printer came or went, or a ticket printed or did not (DAN-129): the strip and the Printers page load again.
           tellPrinting();
@@ -562,8 +566,11 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       async setShopType(type) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const shopType = await new GraphQLDanClient(end.url, end.token).setShopType(type);
-        setRemote((current) => (current ? { ...current, ordering: { ...current.ordering, shopType } } : current));
+        const client = new GraphQLDanClient(end.url, end.token);
+        const shopType = await client.setShopType(type);
+        // Whether customers check allergens can change with the kind (DAN-199). Saved all the same when they cannot be read now.
+        const constraints = await client.getConstraintGroups().catch(() => null);
+        setRemote((current) => (current ? { ...current, ordering: { ...current.ordering, shopType }, constraints: constraints ?? current.constraints } : current));
         return shopType;
       },
       async setOpen(open) {

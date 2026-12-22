@@ -17,6 +17,13 @@ describe("changing the kind of shop", () => {
     expect(copyFor("zh-Hant", "shopTypeChangeConfirm")).toBe("更改店舖類型");
   });
 
+  it("says allergens go back on, and where to switch them off again (DAN-199)", () => {
+    expect(english("shopTypeChangeAllergens")).toContain("Allergens will go back on");
+    expect(english("shopTypeChangeAllergens")).toContain("Settings, Shop, Constraints");
+    expect(copyFor("zh-Hant", "shopTypeChangeAllergens")).toContain("致敏原會重新開啟");
+    expect(copyFor("zh-Hant", "shopTypeChangeAllergens")).toContain("「設定、店舖、限制事項」");
+  });
+
   it("says each kind tailors the dashboard to the features that fit it", () => {
     expect(english("shopTypeHint")).toContain("only the features that fit");
     expect(english("setupTypeLede")).toContain("only the features that fit");

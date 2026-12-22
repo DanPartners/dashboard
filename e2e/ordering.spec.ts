@@ -1,6 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
-import { checkoutTo, checkoutToPay, cloudShopOn, cloudShopSkip, makeCloudShop, orderingSite, ownerShop, signInOwner } from "./cloud-shop";
-import { openSettings } from "./settings";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { allergensAsked, checkoutTo, checkoutToPay, cloudShopOn, cloudShopSkip, makeCloudShop, openAsOwner, orderingSite, ownerShop, setItemAllergens, signInOwner, type CloudShop } from "./cloud-shop";
+import { changeShopType, openSettings } from "./settings";
 
 /**
  * Order and payment methods, each test on a shop of its own in a local Dan
@@ -196,6 +196,79 @@ test("the kind of shop changes the dashboard: New order follows it, and Settings
   await expect(await save(page)).toContainText("Saved.");
   await newOrderKinds(["Eat in", "Takeaway"]);
   await expect(page.getByTestId("order-table").filter({ visible: true })).toBeVisible();
+});
+
+/** The step after the bill, for a new customer with one egg fried rice: the allergens to check, or on to paying. */
+async function stepAfterTheBill(browser: Browser, shop: CloudShop) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const customer = await context.newPage();
+  await customer.goto(orderingSite(shop));
+  await customer.getByRole("button", { name: "Add: 81 Egg fried rice", exact: true }).click();
+  await customer.goto(`${orderingSite(shop)}/checkout`);
+  const shown = customer.getByTestId("checkout-step");
+  await expect(shown).toHaveAttribute("data-step", "order");
+  await customer.getByTestId("checkout-next").click();
+  await expect(shown).not.toHaveAttribute("data-step", "order");
+  const step = await shown.getAttribute("data-step");
+  await context.close();
+  return step;
+}
+
+/** Settings, Shop, Constraints: the switch that asks customers to check allergens. */
+const askAllergens = (page: Page) => page.locator('[data-testid="constraint-group"][data-group="allergens"]').getByTestId("constraint-on").filter({ visible: true });
+
+test("an e-commerce shop of goods has no allergens to check; changing to a takeaway says they go back on, and customers are asked (DAN-199)", async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  const shop = await makeCloudShop(page.request, "goods", { allergens: false });
+  // The live channel opens and says nothing, so what this page shows is what it read itself.
+  await page.routeWebSocket(/graphql\/ws/, (socket) => {
+    socket.onMessage((message) => {
+      if (String(message).includes("connection_init")) socket.send(JSON.stringify({ type: "connection_ack" }));
+    });
+  });
+  await openAsOwner(page, shop);
+  const backOn = page.getByTestId("shop-type-change-allergens").filter({ visible: true });
+
+  // A takeaway asks. Changed to e-commerce, with nothing on sale that carries an allergen, it does not.
+  await openSettings(page, "shop");
+  await expect(askAllergens(page)).toHaveAttribute("aria-checked", "true");
+  expect(await stepAfterTheBill(browser, shop)).toBe("check-allergens");
+  await openSettings(page, "ordering");
+  await page.getByTestId("shop-type-retail").click();
+  await expect(page.getByTestId("shop-type-change-body").filter({ visible: true })).toBeVisible();
+  await expect(backOn).toHaveCount(0);
+  await page.getByTestId("shop-type-change-confirm").click();
+  await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
+  await openSettings(page, "shop");
+  await expect(askAllergens(page)).toHaveAttribute("aria-checked", "false");
+  expect(await stepAfterTheBill(browser, shop)).toBe("method");
+
+  // Back to a takeaway: said before the change, then done.
+  await openSettings(page, "ordering");
+  await page.getByTestId("shop-type-takeaway").click();
+  await expect(backOn).toHaveText("Allergens will go back on: customers check them before they order. You can switch them off again in Settings, Shop, Constraints.");
+  await page.getByTestId("shop-type-change-confirm").click();
+  await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
+  await openSettings(page, "shop");
+  await expect(askAllergens(page)).toHaveAttribute("aria-checked", "true");
+  expect(await stepAfterTheBill(browser, shop)).toBe("check-allergens");
+});
+
+test("an item that brings an allergen into an e-commerce shop switches the check on in Settings on another device, and a save there keeps it on (DAN-199)", async ({ page }) => {
+  test.setTimeout(120_000);
+  const shop = await ownerShop(page, "biscuits", { allergens: false });
+  await changeShopType(page, "retail");
+  await openSettings(page, "shop");
+  await expect(askAllergens(page)).toHaveAttribute("aria-checked", "false");
+
+  await setItemAllergens(page.request, shop, 81, ["gluten"]);
+  await expect(askAllergens(page)).toHaveAttribute("aria-checked", "true", { timeout: 15_000 });
+
+  // Something else on the page is saved: the check stays on, as the page shows it.
+  await page.getByTestId("constraint-ask").filter({ visible: true }).first().selectOption("when_tagged");
+  await page.getByTestId("constraints-save").filter({ visible: true }).click();
+  await expect(page.getByTestId("constraints-status").filter({ visible: true })).toHaveText("Saved.");
+  expect(await allergensAsked(page.request, shop.address)).toEqual({ on: true, ask: "when_tagged" });
 });
 
 test("a customer's delivery paid by bank transfer waits until the owner marks it paid; a table link falls back to collection", async ({ page, browser, request }) => {

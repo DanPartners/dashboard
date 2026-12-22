@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { applyShopType, getShopType, homeRoute, kindOf, TYPE_CARDS, type ShopType } from "@/lib/flows";
-import { draftsToDefaultAllergensOff, itemsCarryAllergens } from "@/lib/shop-capabilities";
 import { bankIsEmpty } from "@/lib/ordering";
 import { nextSteps } from "@/lib/setup-next";
 import { shopAddressOf } from "@/lib/tables";
@@ -254,12 +253,8 @@ function TypeStep({ flow }: { flow: SetupFlow }) {
       if (selected && selected !== current) {
         stripe = (await applyShopType(cloudUrl, cloudToken, selected)).stripe;
         setCurrent(selected);
-        // The ordering settings and the kind changed: read them again, so the next steps show them.
+        // The kind, the ordering settings and whether customers check allergens (DAN-199) changed: read them again, so the next steps show them.
         await shop.retryRemote().catch(() => undefined);
-        // E-commerce starts with allergens off, unless an item already carries one.
-        const snap = shop.snapshot;
-        const drafts = snap ? draftsToDefaultAllergensOff(selected, snap.constraints ?? [], itemsCarryAllergens(snap.items ?? [])) : null;
-        if (drafts) await shop.saveConstraintGroups(drafts).catch(() => undefined);
       }
       // Whether card is part of what the kind starts with decides if the card payments step is on the path.
       await flow.leave("continue", stripe);

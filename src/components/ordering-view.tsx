@@ -7,7 +7,7 @@ import { CALL_WORDS, getTableCalls, getTableOpening, setTableCalls, setTableOpen
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { kindOf, TYPE_CARDS } from "@/lib/flows";
 import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings, type ShopType } from "@/lib/ordering";
-import { draftsToDefaultAllergensOff, itemsCarryAllergens, shopTypeSwitchNeedsConfirm, shownOrderWays } from "@/lib/shop-capabilities";
+import { allergensComeBackOn, shopTypeSwitchNeedsConfirm, shownOrderWays } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
 import Link from "next/link";
 import { settingsRoute } from "@/lib/settings";
@@ -37,7 +37,8 @@ export const ORDER_ROWS: { key: Flag; label: CopyKey; hint: CopyKey }[] = [
  * The kind of shop (DAN-143): a stall, an e-commerce shop, a takeaway, a cafe or a
  * restaurant. Each kind shows only the features that fit it. Changing the
  * kind in Settings asks first: the dashboard and the features shown change
- * with it. A cloud from before the kind has none, so none is shown.
+ * with it, and the question says when allergens go back on (DAN-199). A cloud
+ * from before the kind has none, so none is shown.
  */
 function KindOfShop() {
   const { t } = useI18n();
@@ -57,13 +58,7 @@ function KindOfShop() {
     setMessage(null);
     void shop
       .setShopType(type)
-      .then(async () => {
-        // E-commerce starts with allergens off, unless an item already carries one.
-        const snap = shop.snapshot;
-        const drafts = snap ? draftsToDefaultAllergensOff(type, snap.constraints ?? [], itemsCarryAllergens(snap.items ?? [])) : null;
-        if (drafts) await shop.saveConstraintGroups(drafts).catch(() => undefined);
-        setMessage({ text: t("shopTypeSaved"), failed: false });
-      })
+      .then(() => setMessage({ text: t("shopTypeSaved"), failed: false }))
       .catch((error: unknown) => setMessage({ text: messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined), failed: true }))
       .finally(() => {
         setPicked(null);
@@ -112,6 +107,11 @@ function KindOfShop() {
         <p className="text-ink-soft" data-testid="shop-type-change-body">
           {t("shopTypeChangeBody")}
         </p>
+        {pending !== null && allergensComeBackOn(current, pending, shop.snapshot?.constraints ?? []) ? (
+          <p className="mt-3" data-testid="shop-type-change-allergens">
+            {t("shopTypeChangeAllergens")}
+          </p>
+        ) : null}
         <div className="mt-4 flex flex-wrap gap-2">
           <Button
             variant="accent"

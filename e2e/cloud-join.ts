@@ -19,6 +19,12 @@ export type ShopKind = "stall" | "retail" | "takeaway" | "cafe" | "restaurant";
  * orders board. Every shop starts the same: an empty menu.
  */
 export async function joinNewShop(page: Page, kind: ShopKind, label: string) {
+  await joinToSetup(page, label);
+  await chooseKindAndSkipSetup(page, kind);
+}
+
+/** Joins as `joinNewShop` does, and stops where the guided setup opens. The shop's address name. */
+export async function joinToSetup(page: Page, label: string): Promise<string> {
   const stamp = Date.now().toString(36);
   const invite = execFileSync(cloudBin!, ["waitlist", "invite", `${label}-${stamp}@e2e.example`], {
     encoding: "utf8",
@@ -39,8 +45,10 @@ export async function joinNewShop(page: Page, kind: ShopKind, label: string) {
   await page.getByTestId("step-next").click();
   await page.getByLabel("Shop name").fill(`${label} ${stamp}`);
   await expect(page.getByTestId("join-address")).toHaveAttribute("data-available", "true");
+  const address = await page.getByLabel("Address name").inputValue();
   await finishJoining(page);
-  await chooseKindAndSkipSetup(page, kind);
+  await expect(page.getByTestId("setup-step-type")).toBeVisible({ timeout: 20_000 });
+  return address;
 }
 
 /**

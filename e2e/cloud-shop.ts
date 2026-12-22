@@ -137,13 +137,16 @@ const CATEGORIES: Record<string, string> = { Appetisers: "小食", Beef: "牛", 
 
 const EVERY_WAY = (inPerson: boolean, card: boolean) => ({ inPerson, card, bankTransfer: false });
 
+type ShopOptions = { acceptDeal?: boolean; allergens?: boolean };
+
 /**
  * A new shop in the test cloud, joined as Dan's invite allows, with its
  * setup finished, the items above, collection paid in person or by card,
  * and Stripe connected through the stand-in. `acceptDeal: false` leaves
- * Dan's deal for the spec to accept.
+ * Dan's deal for the spec to accept; `allergens: false` sells the same items
+ * with none of them carrying an allergen, as a shop of goods does.
  */
-export async function makeCloudShop(request: APIRequestContext, label: string, { acceptDeal = true }: { acceptDeal?: boolean } = {}): Promise<CloudShop> {
+export async function makeCloudShop(request: APIRequestContext, label: string, { acceptDeal = true, allergens = true }: ShopOptions = {}): Promise<CloudShop> {
   const termsVersion = ensureTerms();
   const stamp = `${Date.now().toString(36)}${crypto.randomBytes(2).toString("hex")}`;
   const email = `${label}-${stamp}@e2e.example`;
@@ -174,7 +177,7 @@ export async function makeCloudShop(request: APIRequestContext, label: string, {
   }
   for (const item of ITEMS) {
     const { category, ...rest } = item;
-    await owner("mutation($i: NewItem!) { createItem(input: $i) { id } }", { i: { ...rest, categoryId: categoryIds[category] } });
+    await owner("mutation($i: NewItem!) { createItem(input: $i) { id } }", { i: { ...rest, allergens: allergens ? rest.allergens : [], categoryId: categoryIds[category] } });
   }
 
   // Stripe, connected through the stand-in; the next look at the payments finds the account ready.
@@ -245,7 +248,7 @@ export async function openAsOwner(page: Page, shop: CloudShop) {
 }
 
 /** A new shop of the spec's own (makeCloudShop), its owner signed in on the Orders page. */
-export async function ownerShop(page: Page, label: string, options?: { acceptDeal?: boolean }): Promise<CloudShop> {
+export async function ownerShop(page: Page, label: string, options?: ShopOptions): Promise<CloudShop> {
   const shop = await makeCloudShop(page.request, label, options);
   await openAsOwner(page, shop);
   return shop;
@@ -325,6 +328,24 @@ export async function counterOrder(
     shop.token,
   );
   return made.createOrder;
+}
+
+/** The allergens group as a shop's customers read it: whether they are asked, and when (DAN-199). By the shop's address. */
+export async function allergensAsked(request: APIRequestContext, address: string): Promise<{ on: boolean; ask: string }> {
+  const read = await request.post(`${cloud}/graphql?shop=${address}`, {
+    headers: { origin: customerSite || "http://localhost:3001", "do-connecting-ip": caller() },
+    data: { query: "{ constraintGroups { id on ask } }" },
+  });
+  const { data } = (await read.json()) as { data: { constraintGroups: { id: string; on: boolean; ask: string }[] } };
+  const { on, ask } = data.constraintGroups.find((group) => group.id === "allergens")!;
+  return { on, ask };
+}
+
+/** One item's allergens, changed as the owner does on another device. By the item's number. */
+export async function setItemAllergens(request: APIRequestContext, shop: CloudShop, number: number, allergens: string[]) {
+  const { catalog } = await cloudGraphql<{ catalog: { items: { id: string; number: number }[] } }>(request, "{ catalog { items { id number } } }", {}, shop.token);
+  const { id } = catalog.items.find((item) => item.number === number)!;
+  await cloudGraphql(request, "mutation($id: ID!, $p: ItemPatch!) { updateItem(id: $id, patch: $p) { id } }", { id, p: { allergens } }, shop.token);
 }
 
 /** Table service on (or off with `on` false), beside collection, each paid in person or by card (DAN-143). */

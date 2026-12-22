@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import { openSettings } from "./settings";
 import { expect, test, type Page } from "@playwright/test";
 import { addDish, backToOrders, openTill, placeOrder } from "./create-order";
-import { chooseKindAndSkipSetup, finishJoining } from "./cloud-join";
+import { chooseKindAndSkipSetup, finishJoining, joinToSetup, type ShopKind } from "./cloud-join";
+import { allergensAsked } from "./cloud-shop";
 
 /**
  * Accounts in the Dan cloud, end to end: the waiting list, an invite link made
@@ -344,4 +345,21 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   const shops = danCloud("shop", "list");
   expect(shops).toMatch(new RegExp(`${shopName}\\s+${address}\\s.*${email}`));
   expect(shops).not.toContain("shop server");
+});
+
+test("a new shop that picks E-commerce, goes back and picks Takeaway asks its customers about allergens (DAN-199)", async ({ page }) => {
+  test.skip(!on, "Needs a running Dan cloud and its command; see the comment at the top.");
+  test.setTimeout(120_000);
+  const address = await joinToSetup(page, "wrong-pick");
+  const pick = async (kind: ShopKind) => {
+    await page.getByTestId(`setup-type-${kind}`).getByRole("radio").check();
+    await page.getByTestId("setup-continue").click();
+    await expect(page.getByTestId("setup-step-details")).toBeVisible({ timeout: 20_000 });
+  };
+  await pick("retail");
+  // Nothing on sale yet, so nothing that carries an allergen.
+  expect(await allergensAsked(page.request, address)).toMatchObject({ on: false });
+  await page.getByTestId("setup-back").click();
+  await pick("takeaway");
+  expect(await allergensAsked(page.request, address)).toMatchObject({ on: true });
 });
