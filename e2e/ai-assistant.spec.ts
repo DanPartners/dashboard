@@ -137,7 +137,7 @@ test("chat with a key, and an imported draft to review", async ({ page }) => {
   await expect(page.getByTestId("imported-draft-note")).toContainText("Published");
   await expect(page.getByTestId("imported-draft")).toHaveCount(0);
 
-  // Another import, discarded this time: nothing reaches the menu.
+  // Another import, discarded this time: nothing reaches the menu. Discard asks first, and Keep it changes nothing.
   await page.getByTestId("ai-open").click();
   await page.getByTestId("ai-attach-input").setInputFiles({ name: "menu.txt", mimeType: "text/plain", buffer: Buffer.from("12 Wings 7.80") });
   await page.getByTestId("ai-send").click();
@@ -145,6 +145,13 @@ test("chat with a key, and an imported draft to review", async ({ page }) => {
   await page.getByTestId("ai-close").click();
   await expect(page.getByTestId("imported-draft")).toBeVisible();
   await page.getByTestId("imported-draft-discard").click();
+  await expect(page.getByTestId("imported-draft-discard-sure")).toContainText("Discard this draft? Your menu stays as it is.");
+  await expect(page.getByTestId("imported-draft-publish")).toHaveCount(0);
+  await page.getByTestId("imported-draft-discard-keep").click();
+  await expect(page.getByTestId("imported-draft-publish")).toBeVisible();
+  await expect(page.getByTestId("imported-draft-row")).toHaveCount(2);
+  await page.getByTestId("imported-draft-discard").click();
+  await page.getByTestId("imported-draft-discard-yes").click();
   await expect(page.getByTestId("imported-draft-note")).toContainText("discarded");
   await expect(page.getByTestId("imported-draft")).toHaveCount(0);
 

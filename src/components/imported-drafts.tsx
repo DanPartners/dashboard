@@ -69,6 +69,7 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
   const [edits, setEdits] = useState<Record<string, ImportEdit>>({});
   const [busy, setBusy] = useState<"" | "publish" | "discard" | "hide" | "undo">("");
   const [asking, setAsking] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
   const [note, setNote] = useState<{ tone: "ok" | "problem"; text: string } | null>(null);
   const [changed, setChanged] = useState(0);
 
@@ -85,6 +86,7 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
         setDraft(now.draft);
         setUndoable(now.undoable);
         setEdits({});
+        setDiscarding(false);
       })
       .catch(() => {
         if (current) setDraft(null);
@@ -206,6 +208,7 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
       await discardImport(cloudUrl, token, draft.id);
       setDraft(null);
       setEdits({});
+      setDiscarding(false);
       setNote({ tone: "ok", text: t("aiImportDiscarded") });
     } catch (error) {
       setNote({ tone: "problem", text: cloudMessage(error, t) });
@@ -391,15 +394,28 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
             </ul>
           </details>
         ) : null}
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <Button type="button" disabled={busy !== ""} onClick={() => void publish()} data-testid="imported-draft-publish">
-            {busy === "publish" ? t("aiImportPublishing") : t("aiImportPublish")}
-          </Button>
-          {/* Quiet, so it is not pressed for Publish beside it. Nothing on the menu is lost. */}
-          <Button type="button" variant="neutral" disabled={busy !== ""} onClick={() => void discard()} data-testid="imported-draft-discard">
-            {busy === "discard" ? t("aiImportDiscarding") : t("aiImportDiscard")}
-          </Button>
-        </div>
+        {discarding ? (
+          // In the place of the two buttons, so the red one never stands beside Publish.
+          <div role="group" aria-labelledby="imported-draft-sure" className="notice mt-3 flex flex-wrap items-center gap-3" data-testid="imported-draft-discard-sure">
+            <p id="imported-draft-sure" className="type-hint">{t("aiImportDiscardSure")}</p>
+            <Button type="button" variant="danger" disabled={busy !== ""} onClick={() => void discard()} data-testid="imported-draft-discard-yes">
+              {busy === "discard" ? t("aiImportDiscarding") : t("aiImportDiscardYes")}
+            </Button>
+            <Button type="button" variant="neutral" autoFocus disabled={busy !== ""} onClick={() => setDiscarding(false)} data-testid="imported-draft-discard-keep">
+              {t("importUndoKeep")}
+            </Button>
+          </div>
+        ) : (
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button type="button" disabled={busy !== ""} onClick={() => void publish()} data-testid="imported-draft-publish">
+              {busy === "publish" ? t("aiImportPublishing") : t("aiImportPublish")}
+            </Button>
+            {/* Quiet, so it is not pressed for Publish beside it. */}
+            <Button type="button" variant="neutral" disabled={busy !== ""} onClick={() => setDiscarding(true)} data-testid="imported-draft-discard">
+              {t("aiImportDiscard")}
+            </Button>
+          </div>
+        )}
       </section>
       {undoPanel}
     </>
