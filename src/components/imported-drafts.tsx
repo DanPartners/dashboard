@@ -395,7 +395,8 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
           <Button type="button" disabled={busy !== ""} onClick={() => void publish()} data-testid="imported-draft-publish">
             {busy === "publish" ? t("aiImportPublishing") : t("aiImportPublish")}
           </Button>
-          <Button type="button" variant="danger" disabled={busy !== ""} onClick={() => void discard()} data-testid="imported-draft-discard">
+          {/* Quiet, so it is not pressed for Publish beside it. Nothing on the menu is lost. */}
+          <Button type="button" variant="neutral" disabled={busy !== ""} onClick={() => void discard()} data-testid="imported-draft-discard">
             {busy === "discard" ? t("aiImportDiscarding") : t("aiImportDiscard")}
           </Button>
         </div>
