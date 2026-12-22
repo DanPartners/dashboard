@@ -153,7 +153,7 @@ export function completedCount(board: Board, orders: Pick<Order, "status" | "col
 }
 
 /**
- * The narrowest column whose tickets can still be read: an item's name keeps room for a word like Strawberry beside its
+ * The narrowest column whose tickets can still be read: an item's name keeps room for a word like mushrooms beside its
  * quantity (DAN-190; 8rem before). On a tablet held upright all four fit with the menu put away, and three beside the menu,
  * the board sliding sideways for the fourth.
  */

@@ -561,16 +561,24 @@ test("a tablet held upright shows whole columns, each title with its count and t
   }
 });
 
-test("a very long word in an item's name breaks before it reaches the quantity (DAN-190)", async ({ page }) => {
+test("a very long word in an item's name breaks before it reaches the quantity, and one as long as mushrooms stays whole (DAN-190)", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   const shop = await makeCloudShop(page.request, "long-name");
   const owner = <T>(query: string, variables: Record<string, unknown> = {}) => cloudGraphql<T>(page.request, query, variables, shop.token);
   const { catalog } = await owner<{ catalog: { categories: { id: string }[] } }>("{ catalog { categories { id } } }");
-  await owner("mutation($i: NewItem!) { createItem(input: $i) { id } }", {
-    i: { number: 555, nameEn: "Strawberrycheesecake slice", nameZh: "士多啤梨芝士蛋糕", descriptionEn: "", pricePence: 450, allergens: [], categoryId: catalog.categories[0].id },
-  });
-  await counterOrder(page.request, shop, { lines: [{ number: 555, qty: 12 }] });
+  for (const item of [
+    { number: 555, nameEn: "Strawberrycheesecake slice", nameZh: "士多啤梨芝士蛋糕" },
+    { number: 63, nameEn: "King prawn with mushrooms", nameZh: "鮮菇大蝦" },
+  ]) {
+    await owner("mutation($i: NewItem!) { createItem(input: $i) { id } }", { i: { ...item, descriptionEn: "", pricePence: 450, allergens: [], categoryId: catalog.categories[0].id } });
+  }
+  await counterOrder(page.request, shop, { lines: [{ number: 555, qty: 12 }, { number: 63, qty: 2 }] });
   await openAsOwner(page, shop);
   await expect(page.locator("article[data-order-id]").filter({ visible: true })).toHaveCount(1);
   expect(await misread(page, { broken: false })).toEqual([]);
+  const larger = page.getByTestId("corner-tools").getByTestId("reading-larger");
+  for (const size of ["standard", "larger", "largest"]) {
+    if (size !== "standard") await larger.click();
+    await expect.poll(async () => (await misread(page)).filter((what) => !what.startsWith("Strawberrycheesecake")), { message: `${size} words` }).toEqual([]);
+  }
 });

@@ -34,6 +34,11 @@ test.beforeAll(async ({ request, browser }) => {
     addons: [{ id: "service-charge", nameEn: "Service charge", nameZh: "服務費", scope: "bill", level: "bill", targets: [], kind: "percent", value: 1000, auto: true, required: true, channels: "both" }],
   });
   await owner("mutation($input: PrinterInput!) { savePrinter(input: $input) { id } }", { input: { name: "Kitchen printer by the pass", paper: "mm80" } });
+  const { catalog } = await cloudGraphql<{ catalog: { items: { id: string; number: number }[] } }>(request, "{ catalog { items { id number } } }", {}, shop.token);
+  await owner("mutation($id: ID!, $p: ItemPatch!) { updateItem(id: $id, patch: $p) { id } }", {
+    id: catalog.items.find((item) => item.number === 81)!.id,
+    p: { options: [{ id: "size", nameEn: "Size", nameZh: "份量", kind: "one", choices: [{ id: "small", nameEn: "Small", nameZh: "小" }, { id: "large", nameEn: "Large", nameZh: "大", pricePence: 200 }] }] },
+  });
   // The menu's longest names, a table's name as long as one may be, and a day's takings over £1,000.
   await customerOrder(request, shop.address, { name: "Alexandra Constantinou-Wright", lines: [{ number: 60, qty: 12 }, { number: 63, qty: 3 }, { number: 20, qty: 2 }] });
   await counterOrder(request, shop, { name: "A party", lines: [{ number: 60, qty: 99 }, { number: 63, qty: 30 }] });
@@ -65,6 +70,16 @@ const views = (): View[] => [
     then: async (page) => {
       await choose(page, [1, 6, 6, 20]);
       await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  {
+    // An item with sizes asks which: Cancel, and a button that says what it adds and for how much, side by side.
+    name: "an item's sizes on Create order",
+    path: "/shop/orders/new",
+    ready: "menu-picker-dish",
+    then: async (page) => {
+      await choose(page, [81]);
+      await shown(page, "dish-chooser").waitFor();
     },
   },
   {

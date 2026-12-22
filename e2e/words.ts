@@ -117,7 +117,9 @@ export function unreadable(page: Page): Promise<string[]> {
       for (let up = control.parentElement; up && up !== document.body; up = up.parentElement) {
         const look = getComputedStyle(up);
         if (look.overflowX !== "visible") break;
-        if (parseFloat(look.borderLeftWidth) === 0 || parseFloat(look.borderRightWidth) === 0) continue;
+        // A card: an edge drawn on both sides, or a surface of its own with round corners (DAN-191).
+        const drawn = parseFloat(look.borderLeftWidth) > 0 && parseFloat(look.borderRightWidth) > 0;
+        if (!drawn && (parseFloat(look.borderTopLeftRadius) === 0 || !solid(up))) continue;
         const card = up.getBoundingClientRect();
         const past = Math.round(Math.max(at.right - card.right, card.left - at.left));
         if (past > 1) problems.add(`${place(control)} is ${past}px outside ${place(up)}`);

@@ -640,10 +640,11 @@ function Slip({
             {fulfilmentLabel(order, t)}
           </p>
         ) : null}
-        {/* Each item: its number, its name, how many. The quantity takes no more than its digits, so the name has the rest (DAN-190). */}
+        {/* Each item: its number, its name, how many. The quantity takes no more than its digits, so the name has the rest; on the
+            narrowest ticket, a tablet held upright, the number does the same, so a word like mushrooms stays whole (DAN-190). */}
         <ul className="mt-3.5 space-y-2 snug:mt-2.5 snug:space-y-1.5">
           {order.lines.map((line) => (
-            <li key={lineSignature(line)} className="grid grid-cols-[minmax(1.75rem,auto)_minmax(0,1fr)_auto] gap-x-1.5 text-[0.9375rem] leading-snug snug:grid-cols-[minmax(1.5rem,auto)_minmax(0,1fr)_auto] snug:gap-x-1 snug:text-sm">
+            <li key={lineSignature(line)} className="grid grid-cols-[minmax(1.75rem,auto)_minmax(0,1fr)_auto] gap-x-1.5 text-[0.9375rem] leading-snug snug:grid-cols-[minmax(1.5rem,auto)_minmax(0,1fr)_auto] snug:gap-x-1 snug:text-sm snug:@max-[9rem]/docket:grid-cols-[minmax(1.1875rem,auto)_minmax(0,1fr)_auto]">
               <span className={`font-display tabular-nums ${held ? "text-accent-deep" : "text-accent-ink"}`}>{line.number}</span>
               <span className="min-w-0 break-words">
                 <span className={`font-medium ${held ? "" : "text-ink"}`}>{primaryName(line.nameEn, line.nameZh, locale)}</span>

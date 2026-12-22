@@ -553,8 +553,8 @@ export function CreateOrder() {
             className="fixed inset-x-0 bottom-0 z-20 bg-paper px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:sticky md:inset-x-auto md:bottom-3 md:z-10 md:mt-4 md:p-0"
             data-testid="order-bar"
           >
-            <Button className="w-full justify-between gap-3" disabled={lines.length === 0} onClick={() => next && go(next)} data-testid="step-next">
-              <span>
+            <Button className="w-full flex-wrap justify-between gap-x-3 gap-y-1" disabled={lines.length === 0} onClick={() => next && go(next)} data-testid="step-next">
+              <span className="whitespace-nowrap">
                 {t("newOrderBar")} · ×{count}
               </span>
               <span className="tabular-nums" data-testid="order-bar-total">
@@ -680,26 +680,28 @@ function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { 
               >
                 <DishPhoto photo={item.photo} size="thumb" className="hidden size-control shrink-0 @min-[18rem]:block" />
                 <span className="min-w-8 shrink-0 font-display text-xl text-accent-ink @min-[18rem]:w-10">{item.number}</span>
-                <span className="min-w-0 flex-1 break-words">
-                  <span className="block leading-tight">{primaryName(item.nameEn, item.nameZh, locale)}</span>
-                  <span className="font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
+                {/* What is said of the item stands beside its name where both fit, else on a line under it: the name keeps its words whole (DAN-190). */}
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
+                  <span className="min-w-0 flex-[1_1_12rem] break-words">
+                    <span className="block leading-tight">{primaryName(item.nameEn, item.nameZh, locale)}</span>
+                    <span className="font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
+                  </span>
+                  <span className="flex flex-wrap gap-x-3 type-hint text-ink-soft empty:hidden">
+                    {notNow(item) ? <span data-testid="dish-not-served">{t("timedNotNow")}</span> : null}
+                    {!item.soldOut && leftOf(item, counting) !== null ? (
+                      <span data-testid="dish-left">{t("menuLeft").replace("{count}", String(leftOf(item, counting)))}</span>
+                    ) : null}
+                  </span>
                 </span>
-                {inSlip > 0 ? (
-                  <span className="rounded-[0.375rem] bg-ink px-2 py-0.5 font-display text-sm text-paper" aria-label={`${t("createInSlip")} ${inSlip}`}>
-                    ×{inSlip}
-                  </span>
-                ) : null}
-                {notNow(item) ? (
-                  <span className="shrink-0 type-hint text-ink-soft" data-testid="dish-not-served">
-                    {t("timedNotNow")}
-                  </span>
-                ) : null}
-                {!item.soldOut && leftOf(item, counting) !== null ? (
-                  <span className="shrink-0 type-hint text-ink-soft" data-testid="dish-left">
-                    {t("menuLeft").replace("{count}", String(leftOf(item, counting)))}
-                  </span>
-                ) : null}
-                <span className="shrink-0 text-right font-display @min-[18rem]:w-16">{item.soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
+                {/* How many are on the order, before the price; over it on the narrowest phone with the largest words. */}
+                <span className="flex shrink-0 items-center gap-2 @max-[15rem]:flex-col @max-[15rem]:items-end @max-[15rem]:gap-0.5 @min-[18rem]:gap-3">
+                  {inSlip > 0 ? (
+                    <span className="rounded-[0.375rem] bg-ink px-2 py-0.5 font-display text-sm text-paper" aria-label={`${t("createInSlip")} ${inSlip}`}>
+                      ×{inSlip}
+                    </span>
+                  ) : null}
+                  <span className="text-right font-display @min-[18rem]:w-16">{item.soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
+                </span>
               </button>
             </li>
           );

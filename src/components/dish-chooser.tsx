@@ -161,7 +161,9 @@ export function DishChooser({
             </IconButton>
           </span>
         </div>
-        <div className="flex gap-2">
+        {/* Each as wide as its words at least, so none stacks them (Chinese may break between any two characters); with no
+            room for both, on two lines (DAN-190). */}
+        <div className="flex flex-wrap gap-2 *:min-w-fit">
           <Button type="button" variant="neutral" className="flex-1" onClick={onClose}>
             {t("cancel")}
           </Button>

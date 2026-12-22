@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { checkoutTo, checkoutToPay, cloudCommand, cloudGraphql, cloudShopOn, cloudShopSkip, makeCloudShop, orderingSite, signInOwner, tableService, type CloudShop } from "./cloud-shop";
+import { checkoutTo, checkoutToPay, cloudCommand, cloudGraphql, cloudShopOn, cloudShopSkip, goldenDragonMenu, makeCloudShop, openAsOwner, orderingSite, signInOwner, tableService, type CloudShop } from "./cloud-shop";
 import { addDish } from "./create-order";
+import { unreadable } from "./words";
 
 /**
  * Menus by time of day (RK, 17 Dec 2026, DAN-166), a Dan Pro feature, end to
@@ -172,6 +173,42 @@ test("locked on Dan Basic; on Pro the owner makes Breakfast and Dinner, guests s
   await page.getByRole("link", { name: "Back to orders" }).click();
   await nav(page, /^Menu/);
   await expect(page.getByTestId("timed-nothing")).toHaveText(off.from === "18:00" ? "Nothing is being served right now. Next: Dinner at 18:00." : "Nothing is being served right now. Next: Dinner tomorrow at 00:00.");
+});
+
+test("on a phone with categories off now, the Menu page is as wide as the screen, and on Create order its items' names read beside what is said of them (DAN-190)", async ({ page }) => {
+  test.setTimeout(180_000);
+  const shop = await makeCloudShop(page.request, "off-now");
+  await goldenDragonMenu(page.request, shop);
+  await moveToPro(page, shop);
+  const categories = await categoriesOf(page, shop);
+  await saveMenu(page, shop, { nameEn: "Later", nameZh: "稍後", hours: everyDay(away()), categories: [categories.Rice, categories.Drinks] });
+  const owner = <T>(query: string, variables: Record<string, unknown> = {}) => cloudGraphql<T>(page.request, query, variables, shop.token);
+  const { catalog } = await owner<{ catalog: { items: { id: string; number: number }[] } }>("{ catalog { items { id number } } }");
+  await owner("mutation($id: ID!) { setItemRemaining(id: $id, remaining: 120) { id } }", { id: catalog.items.find((item) => item.number === 86)!.id });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openAsOwner(page, shop);
+
+  // Drinks is out of sight along the strip, and so is what a screen reader says of it: neither makes the page wider.
+  await page.goto("/shop/menu");
+  const off = page.getByTestId("menu-categories").getByTestId("category-not-served");
+  await expect(off).toHaveCount(2);
+  expect((await off.last().boundingBox())!.x).toBeGreaterThan(390);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+  // "Not served now", "120 left", how many are on the order and the price, all beside the longest of its names, with the largest words.
+  for (const locale of ["en", "zh-Hant"]) {
+    await page.evaluate((locale) => localStorage.setItem("dan.v1", JSON.stringify({ ...JSON.parse(localStorage.getItem("dan.v1") ?? "{}"), readingSize: 3, locale })), locale);
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/shop/orders/new");
+      const mushroom = page.locator('[data-testid="menu-picker-dish"][data-number="86"]').filter({ visible: true });
+      await mushroom.click();
+      await expect(mushroom.getByTestId("dish-not-served")).toBeVisible();
+      await expect(mushroom.getByTestId("dish-left")).toBeVisible();
+      await page.setViewportSize({ width, height: await page.evaluate(() => document.documentElement.scrollHeight) });
+      await expect.poll(() => unreadable(page), { message: `${locale}, ${width} wide` }).toEqual([]);
+    }
+  }
 });
 
 test("an order sent after an item's hours ended loses the item and says which; the rest can be sent", async ({ page, browser }) => {

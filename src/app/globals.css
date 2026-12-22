@@ -409,6 +409,8 @@ html[data-ticket-drag] * {
    cut there reads as "more this way", not as cut off. It ends with room past
    its last chip, and a chip scrolled into view stops clear of the fade. */
 @utility scroll-fade {
+  /* What it scrolls stays inside it, words for a screen reader as well: those would stand on the page itself, out past its edge, and make the whole page as wide as the strip (DAN-190). */
+  position: relative;
   overflow-x: auto;
   padding-right: 2rem;
   scroll-padding-inline-end: 2rem;
