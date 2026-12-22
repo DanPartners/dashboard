@@ -273,6 +273,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const site = orderingSiteLink(session);
   // The address as a customer would type it: the link's title (DAN-172).
   const siteLabel = orderingSiteLabel(site);
+  /** Where the shop's own part of the address starts: after the slash, or at once on a domain of its own. */
+  const ownPart = siteLabel.indexOf("/") + 1;
 
   // The side menu tucked into a rail of icons, as this device left it.
   const collapsed = shop.persisted.menuCollapsed;
@@ -435,8 +437,10 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
               >
                 <QrCode text={site} label={t("viewOrderingSite")} className="size-28 rounded-small" />
                 <span className="mt-2 flex items-start gap-1 text-sm leading-snug font-medium text-ink">
-                  <span className="min-w-0 break-all decoration-1 underline-offset-2 group-hover:underline" data-testid="ordering-site-address">
-                    {siteLabel}
+                  {/* With no room for all of it on one line, the shop's own part goes under the site's, whole: only one too long for a line breaks. */}
+                  <span className="min-w-0 wrap-anywhere decoration-1 underline-offset-2 group-hover:underline" data-testid="ordering-site-address">
+                    {siteLabel.slice(0, ownPart)}
+                    <span className="inline-block max-w-full decoration-1 underline-offset-2 group-hover:underline">{siteLabel.slice(ownPart)}</span>
                   </span>
                   <ArrowUpRight className="mt-0.5 size-4 shrink-0 text-ink-soft" aria-hidden />
                 </span>

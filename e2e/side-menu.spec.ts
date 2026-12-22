@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { unreadable } from "./words";
 
 /*
  * The side menu on a tablet or desktop collapses to a rail of icons and opens
@@ -140,6 +141,19 @@ test("leaves a phone's menu as it was, even with the side menu collapsed", async
  * as the clock beside it. The reading size next to the clock is in
  * e2e/reading-size.spec.ts.
  */
+test("with no answer from the cloud, a phone says so beside the corner's Disconnected, not under it (DAN-191)", async ({ page }) => {
+  test.setTimeout(120_000);
+  for (const locale of ["en", "zh-Hant"] as const) {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await signIn(page, locale);
+    for (const width of [320, 390, 768]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(page.getByTestId("no-shop-yet")).toBeVisible();
+      await expect.poll(() => unreadable(page), { message: `${width} wide, ${locale}` }).toEqual([]);
+    }
+  }
+});
+
 test("the menu's button is on the red block, open or collapsed", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await signIn(page);
