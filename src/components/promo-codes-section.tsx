@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatClock, formatPence, orderLabel } from "@/lib/format";
+import { dayAndClock, formatPence, orderLabel } from "@/lib/format";
 import { isDanError } from "@/lib/errors";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { wayOn } from "@/lib/ordering";
@@ -419,7 +419,7 @@ function PromoCodeOrders({ code, load, onClose }: { code: PromoCode; load: () =>
                   <span className="font-display">{orderLabel(use.number)}</span>
                   <span className="text-ink-soft">
                     {" "}
-                    · {new Date(use.at).toLocaleDateString(locale, { day: "numeric", month: "short" })} {formatClock(new Date(use.at))}
+                    · {dayAndClock(use.at, locale)}
                     {use.customerName ? ` · ${use.customerName}` : ""} · {t(PROMO_WAY_WORDS[use.fulfilment])}
                   </span>
                   {use.cancelled ? (

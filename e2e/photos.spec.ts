@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { aPhoto } from "./a-photo";
 import { cloudShopOn, cloudShopSkip, makeCloudShop, orderingSite, signInOwner } from "./cloud-shop";
 import { backToOrders, openTill } from "./create-order";
 
@@ -8,28 +9,6 @@ import { backToOrders, openTill } from "./create-order";
  * order at once, and on the ordering site; then it is removed.
  */
 test.skip(!cloudShopOn, cloudShopSkip);
-
-/** A real JPEG, drawn by the browser: a plate of egg fried rice, roughly. */
-async function aPhoto(page: Page): Promise<Buffer> {
-  const dataUrl = await page.evaluate(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1200;
-    canvas.height = 900;
-    const context = canvas.getContext("2d")!;
-    context.fillStyle = "#3b2a1a";
-    context.fillRect(0, 0, 1200, 900);
-    context.fillStyle = "#f4f1ea";
-    context.beginPath();
-    context.arc(600, 450, 380, 0, Math.PI * 2);
-    context.fill();
-    context.fillStyle = "#e8c35a";
-    context.beginPath();
-    context.arc(600, 450, 260, 0, Math.PI * 2);
-    context.fill();
-    return canvas.toDataURL("image/jpeg", 0.9);
-  });
-  return Buffer.from(dataUrl.split(",")[1], "base64");
-}
 
 test("the owner adds an item photo through the cloud; the menu, New order and the ordering site show it", async ({ page, browser, request }) => {
   test.setTimeout(120_000);

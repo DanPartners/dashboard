@@ -29,7 +29,7 @@ import { Docket } from "./orders-board";
 import { PaidDifference } from "./paid-difference";
 import { PayButtons } from "./pay-buttons";
 import { PrintButton, printOrder } from "./print-ticket";
-import { Button, buttonClass, IconButton, PageTitle } from "./ui";
+import { Button, buttonClass, CornerSpace, IconButton, OtherName, PageTitle } from "./ui";
 
 /**
  * The pages of one order (RK, 30 Nov 2026, DAN-77): the order itself first,
@@ -238,12 +238,13 @@ export function OrderScreen({ id }: { id: string }) {
   if (section !== "order" && actions.some((action) => action.section === section)) {
     return (
       <div data-testid="order-screen" data-order={order.id} data-section={section}>
-        <p className="mb-4">
+        <div className="mb-4 flow-root">
+          <CornerSpace />
           <Button type="button" variant="neutral" onClick={() => open("order")} data-testid="order-back">
             <ArrowLeft className="size-4 shrink-0" aria-hidden />
             {title}
           </Button>
-        </p>
+        </div>
         <div className="max-w-read">
           {section === "details" || section === "items" ? (
             // A new editor for each saved state of the order, so the form always starts from what is saved.
@@ -261,7 +262,7 @@ export function OrderScreen({ id }: { id: string }) {
   }
 
   return (
-    <div data-testid="order-screen" data-order={order.id} data-section="order">
+    <div className="@container" data-testid="order-screen" data-order={order.id} data-section="order">
       {/* The number is shown once, on the ticket below (DAN-113); the heading still says it to a screen reader. */}
       <PageTitle className="mb-4" title={t("orderTitle")} spoken={orderLabel(order.number, t("numberWaiting"))} gloss={locale === "zh-Hant" ? "Order" : "訂單"} />
       {/* Print is here, not on the ticket (RK, 20 Dec 2026, DAN-172): this device's own print dialog (DAN-107), a cancelled order too. */}
@@ -273,7 +274,8 @@ export function OrderScreen({ id }: { id: string }) {
           {cardError}
         </p>
       ) : null}
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 lg:grid-cols-[22rem_minmax(0,1fr)]">
+      {/* What can be done sits beside the ticket where the page has room for both, the menu and the reading size counted (DAN-190). */}
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 @min-[40rem]:grid-cols-[22rem_minmax(0,1fr)]">
         <div>
           <Docket
             order={order}
@@ -567,7 +569,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
                 <span className="w-10 shrink-0 font-display text-lg text-accent-ink">{item.number}</span>
                 <span className="min-w-0 flex-1">
                   {primaryName(item.nameEn, item.nameZh, locale)}
-                  <span className="ml-2 font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
+                  <OtherName>{secondaryName(item.nameEn, item.nameZh, locale)}</OtherName>
                 </span>
                 <span className="shrink-0 font-display">{item.soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
               </button>

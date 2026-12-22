@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { cloudOn, cloudSkip, joinNewShop } from "./cloud-join";
 import { cloudShopOn, cloudShopSkip, ownerShop } from "./cloud-shop";
+import { unreadable } from "./words";
 
 /**
  * Open and closed (DAN-88). The owner closes the shop at the foot of the
@@ -57,6 +58,22 @@ test("the owner closes the shop, every screen says so, and the overlay opens it 
   // The cloud keeps it: a reload stays closed.
   await page.reload();
   await expect(page.getByTestId("closed-band")).toBeVisible();
+
+  // On a tablet held upright with the words enlarged there is little room beside the corner tools: the band's words and its
+  // button go beneath them and take the whole width (DAN-190: a strip of one or two words a line, and the button in two lines).
+  await page.setViewportSize({ width: 768, height: 1024 });
+  const larger = page.getByTestId("corner-tools").getByTestId("reading-larger");
+  await larger.click();
+  await larger.click();
+  await expect.poll(() => band.evaluate((element) => element.querySelector("p")!.clientWidth / element.clientWidth)).toBeGreaterThan(0.8);
+  // The side menu opens to its new width in a moment.
+  await expect.poll(() => unreadable(page)).toEqual([]);
+  // The tools are over the band then, so the page's title starts right under it, and keeps no room for them of its own.
+  const gap = async () => (await page.locator("main h1").boundingBox())!.y - ((await band.boundingBox())!.y + (await band.boundingBox())!.height);
+  await expect.poll(gap).toBeLessThan(48);
+  const smaller = page.getByTestId("corner-tools").getByTestId("reading-smaller");
+  await smaller.click();
+  await smaller.click();
 
   // On a phone, the switch is at the top of the menu behind the round button (DAN-152).
   await page.setViewportSize({ width: 390, height: 844 });

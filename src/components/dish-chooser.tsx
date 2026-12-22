@@ -9,7 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { asApplied, lineFromMenu, lineTotal, optionsFor, withAddons } from "@/lib/pricing";
 import type { Addon, MenuItem } from "@/lib/types";
-import { Button, Dialog, IconButton } from "./ui";
+import { Button, Dialog, IconButton, OtherName } from "./ui";
 
 /** What was chosen for an item: the ids of its option choices and of the add-ons on it, and how many. */
 export type DishChoice = { options: string[]; addons: string[]; qty: number };
@@ -92,7 +92,7 @@ export function DishChooser({
           <fieldset key={group.id} data-testid="chooser-group" data-group={group.id}>
             <legend className="type-sub">
               {primaryName(group.nameEn, group.nameZh, locale)}
-              <span className="ml-2 font-zh text-sm text-ink-soft">{secondaryName(group.nameEn, group.nameZh, locale)}</span>
+              <OtherName>{secondaryName(group.nameEn, group.nameZh, locale)}</OtherName>
               <span className="ml-2 type-label text-ink-soft">{t(group.kind === "one" ? "chooseOne" : "chooseAny")}</span>
             </legend>
             <div className="mt-1 divide-y divide-rule border-y border-rule">
@@ -108,7 +108,7 @@ export function DishChooser({
                   />
                   <span className="min-w-0 flex-1">
                     {primaryName(choice.nameEn, choice.nameZh, locale)}
-                    <span className="ml-2 font-zh text-sm text-ink-soft">{secondaryName(choice.nameEn, choice.nameZh, locale)}</span>
+                    <OtherName>{secondaryName(choice.nameEn, choice.nameZh, locale)}</OtherName>
                     {labels(carried(choice), constraintGroups, locale).length > 0 ? (
                       <span className="block text-xs tracking-wide text-ink-soft uppercase">{labels(carried(choice), constraintGroups, locale).join(" · ")}</span>
                     ) : null}
@@ -137,7 +137,7 @@ export function DishChooser({
                     />
                     <span className="min-w-0 flex-1">
                       {primaryName(addon.nameEn, addon.nameZh, locale)}
-                      <span className="ml-2 font-zh text-sm text-ink-soft">{secondaryName(addon.nameEn, addon.nameZh, locale)}</span>
+                      <OtherName>{secondaryName(addon.nameEn, addon.nameZh, locale)}</OtherName>
                       {locked ? <span className="block type-hint text-ink-soft">{t("chooseRequired")}</span> : null}
                     </span>
                     <span className="font-display">{amountLabel(addon)}</span>

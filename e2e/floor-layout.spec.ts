@@ -195,6 +195,10 @@ test("on a tablet a finger drags a table without scrolling the page, and a tap o
   await page.touchscreen.tap(two.x + two.width / 2, two.y + two.height / 2);
   await expect(page.getByTestId("floor-layout-menu")).toBeVisible();
   await expect(page.getByTestId("floor-layout-name")).toHaveValue("2");
+  // How many it seats: the word keeps clear of its box (DAN-190).
+  const word = await box(page.locator('label[for="floor-layout-seats"]'));
+  const seats = await box(page.getByTestId("floor-layout-seats"));
+  expect(seats.x - (word.x + word.width)).toBeGreaterThanOrEqual(8);
   await picture(page, "floor-layout-tablet");
 });
 

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { detailWords } from "@/lib/activity-details";
-import { formatClock, orderLabel } from "@/lib/format";
+import { dayAndClock, orderLabel } from "@/lib/format";
 import { type CopyKey, messageForError, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import type { ActivityEntry } from "@/lib/types";
@@ -243,12 +243,13 @@ export function ActivityView() {
           {entries.map((entry) => (
             <li key={entry.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-3" data-testid="activity-entry" data-action={entry.action}>
               <time className="w-32 shrink-0 type-hint text-ink-soft" dateTime={entry.at}>
-                {new Date(entry.at).toLocaleDateString(locale, { day: "numeric", month: "short" })} {formatClock(new Date(entry.at))}
+                {dayAndClock(entry.at, locale)}
               </time>
               <span className="w-32 shrink-0 font-display" data-testid="activity-who">
                 {entry.byRole === "online" ? t("activityOnline") : entry.byName}
               </span>
-              <span className="min-w-0 flex-1" data-testid="activity-what">
+              {/* What was done goes beneath when and who where little room is left beside them (DAN-190). */}
+              <span className="min-w-0 grow basis-48" data-testid="activity-what">
                 {ACTIONS[entry.action] ? t(ACTIONS[entry.action]) : actionWords(entry.action)}
                 {entry.orderNumber && entry.orderId ? (
                   <>

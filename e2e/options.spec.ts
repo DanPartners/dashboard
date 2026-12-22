@@ -163,6 +163,13 @@ async function takeOrder(page: Page): Promise<string> {
   await expect(addons.locator('[data-addon="service-charge"]')).toBeChecked();
   await expect(addons.locator('[data-addon="service-charge"]')).toBeDisabled();
   await expect(addons.locator('[data-addon="carrier-bag"]')).not.toBeChecked();
+  // "+10% · Always applied" stays together, beneath the name where there is no room beside it (DAN-190).
+  const lines = await addons.getByText("Always applied").evaluate((element) => {
+    const words = document.createRange();
+    words.selectNodeContents(element);
+    return new Set([...words.getClientRects()].map((part) => Math.round(part.bottom))).size;
+  });
+  expect(lines).toBe(1);
   // The total stays put beneath the lines, in the order's panel (DAN-82).
   await expect(order.getByTestId("slip-total")).toHaveText("£25.96");
   await addons.locator('[data-addon="carrier-bag"]').check();

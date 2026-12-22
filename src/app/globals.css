@@ -680,6 +680,18 @@ dialog.sheet:not([open])::backdrop {
 }
 
 /*
+ * A rolling count or figure (the kit's Roll) measures its digits once, in
+ * pixels, when it is made or changes, and hides what is past that. At rest its
+ * box is as wide as its digits instead (DAN-190), so they stay whole when the
+ * reading size changes, when a font arrives late, and when the count was made
+ * out of sight, as Completed's is on a page opened with that column put away.
+ * While old digits are still rolling out, the kit's own width holds.
+ */
+.ss-roll__mid:not(:has([data-out])) {
+  width: auto !important;
+}
+
+/*
  * Sales, live. The light beside the range breathes while the figures are
  * live; a figure that has just gone up glows in the soft accent and fades,
  * with its "+" note rising beside it. With reduced motion the glow and the
@@ -831,14 +843,27 @@ dialog.sheet:not([open])::backdrop {
   color: #000;
   padding: 1.25rem;
   text-align: center;
+  container-type: inline-size;
 }
 
 .qr-image {
   width: 12rem;
   height: 12rem;
+  flex-shrink: 0;
+}
+
+/* A table's name in one line, as large as its card has room for: `--letters` is how long it is, ten at most (DAN-190). */
+.qr-table {
+  font-size: min(3.75rem, 140cqw / var(--letters));
+  overflow-wrap: anywhere;
 }
 
 @media print {
+  /* The reading size is for the screen: paper has the standard one (DAN-190). */
+  html {
+    font-size: 100% !important;
+  }
+
   /* Printing from Tools prints the sheet alone, on white (A4 is set by the Tools page). */
   html:has(.qr-sheet),
   body:has(.qr-sheet) {
@@ -854,6 +879,7 @@ dialog.sheet:not([open])::backdrop {
     width: 190mm;
     grid-template-columns: 95mm 95mm;
     gap: 0;
+    margin: 0;
   }
 
   .qr-card {
@@ -864,13 +890,14 @@ dialog.sheet:not([open])::backdrop {
     padding: 5mm;
   }
 
+  /* What is left of the 80 mm inside a card, under a table's name. Never less, or a phone could not read it (DAN-190). */
   .qr-image {
-    width: 46mm;
-    height: 46mm;
+    width: 30mm;
+    height: 30mm;
   }
 
   .qr-table {
-    font-size: 20mm;
+    font-size: min(20mm, 140cqw / var(--letters));
   }
 
   .no-print {

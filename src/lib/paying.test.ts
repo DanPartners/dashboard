@@ -3,7 +3,7 @@ import { MockDanServer } from "./testing/mock-server";
 import { DEFAULT_ORDERING, type OrderingSettings } from "./ordering";
 import { choiceFilter } from "./history";
 import { isPaidInPerson, isToPay, mayPayLater, staffPayment, wayOf } from "./paying";
-import { paymentBadge, paymentLabel } from "./format";
+import { paymentBadge, paymentLabel, paymentWords } from "./format";
 import { english } from "./i18n";
 import { summarizeSales } from "./sales";
 import type { Order } from "./types";
@@ -57,6 +57,17 @@ describe("paying in person (DAN-75)", () => {
     expect(isPaidInPerson({ ...free, payment: { method: "at_shop", status: "paid" } })).toBe(true);
     expect(paymentLabel(free, english)).toEqual({ text: "Free order", paid: true });
     expect(paymentLabel({ ...free, payment: { method: "at_shop", status: "paid" } }, english)?.text).toBe("Paid");
+  });
+
+  it("says how an order is paid without the amount for the list, whose total stands beside it (DAN-190)", () => {
+    const due = { payment: { method: "at_shop", status: "due" }, fulfilment: "collection", totalPence: 2250 };
+    expect(paymentLabel(due, english)).toEqual({ text: "To pay at the shop · £22.50", paid: false });
+    expect(paymentWords(due, english)).toEqual({ text: "To pay at the shop", paid: false });
+    expect(paymentWords({ ...due, fulfilment: "delivery" }, english)).toEqual({ text: "Cash on delivery", paid: false });
+    // Paid, there is no amount to leave out.
+    const card = { ...due, payment: { method: "card", status: "paid" } };
+    expect(paymentWords(card, english)).toEqual(paymentLabel(card, english));
+    expect(paymentWords({ ...due, payment: null }, english)).toBeNull();
   });
 
   it("says only To pay or Paid on a ticket's badge, however it is paid (RK, 21 Dec 2026, DAN-183)", () => {

@@ -17,6 +17,58 @@ async function openShop(page: Page, shop: CloudShop) {
   await openAsOwner(page, shop);
 }
 
+/** Words of the list that are cut short, or drawn over the words beside them. */
+const crowded = (page: Page) =>
+  page.getByTestId("orders-list").evaluate((list) => {
+    const wrong: string[] = [];
+    const rows = [...list.querySelectorAll("[data-testid='list-headings'], [data-testid='list-row'] button[aria-expanded]")].filter((row) => row.checkVisibility());
+    for (const row of rows) {
+      const cells = ([...row.children] as HTMLElement[]).filter((cell) => cell.checkVisibility() && cell.textContent!.trim());
+      const words = cells.map((cell) => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        const lines = [...range.getClientRects()].filter((line) => line.width > 0);
+        return { cell, lines };
+      });
+      for (const { cell } of words) if (cell.scrollWidth > cell.clientWidth + 1) wrong.push(`${cell.textContent}: cut`);
+      for (const [at, one] of words.entries())
+        for (const other of words.slice(at + 1))
+          if (one.lines.some((a) => other.lines.some((b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 4)))
+            wrong.push(`${one.cell.textContent}: over ${other.cell.textContent}`);
+    }
+    return { rows: rows.length, wrong };
+  });
+
+test("the list keeps every word whole and apart at every width, on the page's own room and not the window's (DAN-190)", async ({ page }) => {
+  const shop = await makeCloudShop(page.request, "list-room");
+  await customerOrder(page.request, shop.address, { name: "Mrs Wong" });
+  await paidCardOrder(page.request, shop, "Tom Bradley");
+  const collected = await counterOrder(page.request, shop, { name: "Ann Hill" });
+  await moveTo(page.request, shop, collected.id, "completed");
+  await openShop(page, shop);
+  await page.getByTestId("orders-layout-list").click();
+  await expect(page.getByTestId("list-row")).toHaveCount(3);
+  const headings = page.getByTestId("list-headings");
+  // Room for a table: its headings are over its columns. Less, and a row takes two lines, with no headings.
+  for (const [width, table] of [[1440, true], [1280, true], [1194, false], [1024, false], [834, false], [768, false], [390, false]] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(headings, `${width} wide`).toBeVisible({ visible: table });
+    await expect.poll(async () => (await crowded(page)).wrong, { message: `${width} wide` }).toEqual([]);
+  }
+  // The menu put away gives the list more room.
+  await page.setViewportSize({ width: 1194, height: 834 });
+  await page.getByTestId("menu-toggle").filter({ visible: true }).click();
+  await expect(headings).toBeVisible();
+  await expect.poll(async () => (await crowded(page)).wrong).toEqual([]);
+  // Larger words need more room, so the table gives way.
+  for (let i = 0; i < 2; i++) await page.getByTestId("corner-tools").getByTestId("reading-larger").click();
+  await expect(headings).toBeHidden();
+  for (const width of [1194, 1024, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(async () => (await crowded(page)).wrong, { message: `largest words, ${width} wide` }).toEqual([]);
+  }
+});
+
 test("orders as a list: searched, narrowed, opened and moved on; the choice is kept on the device", async ({ page }) => {
   const shop = await makeCloudShop(page.request, "list");
   // Customers' orders in New, two of them from Mrs Wong; two taken at the counter, one of them since collected.

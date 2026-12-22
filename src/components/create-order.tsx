@@ -255,7 +255,8 @@ export function CreateOrder() {
         ))}
       </Segmented>
       {fulfilment === "eat_in" && tables ? (
-        <label className="flex min-w-0 flex-1 items-center gap-2">
+        // On a line of its own where the kinds leave it less than its hint takes (DAN-190).
+        <label className="flex min-w-0 grow basis-40 items-center gap-2">
           <span className="shrink-0 type-label text-ink-soft">{t("newOrderTable")}</span>
           <input
             value={table}
@@ -343,11 +344,14 @@ export function CreateOrder() {
                     data-addon={addon.id}
                   />
                   <span className="min-w-0 flex-1">
-                    {primaryName(addon.nameEn, addon.nameZh, locale)}
-                    <span className="ml-2 text-sm text-ink-soft">{amountLabel(addon)}</span>
-                    {addon.required ? <span className="ml-2 text-sm text-ink-soft">· {t("chooseRequired")}</span> : null}
+                    <span className="mr-2">{primaryName(addon.nameEn, addon.nameZh, locale)}</span>
+                    {/* In one piece: beneath the name where there is no room beside it (DAN-190). */}
+                    <span className="inline-block text-sm text-ink-soft">
+                      {amountLabel(addon)}
+                      {addon.required ? ` · ${t("chooseRequired")}` : ""}
+                    </span>
                   </span>
-                  <span className="w-20 text-right font-display" data-testid="slip-addon-amount">
+                  <span className="min-w-14 text-right font-display" data-testid="slip-addon-amount">
                     {applied && lines.length > 0 ? signedPence(applied.amountPence) : ""}
                   </span>
                 </label>
@@ -358,9 +362,10 @@ export function CreateOrder() {
     </>
   );
   const slipTotal = (
-    <div className={`flex items-baseline justify-between ${wide ? "" : "mt-4"}`}>
+    // The total goes beneath its label where there is no room beside it, and is never wider than a phone's slip (DAN-190).
+    <div className={`flex flex-wrap items-baseline gap-x-3 ${wide ? "" : "mt-4"}`}>
       <span className="type-label text-ink-soft">{t("tillTotal")}</span>
-      <span className={`font-display ${wide ? "text-4xl" : "text-5xl"}`} data-testid="slip-total">
+      <span className={`ml-auto font-display ${wide ? "text-4xl" : "text-[min(3rem,15vw)] leading-none"}`} data-testid="slip-total">
         {formatPence(total)}
       </span>
     </div>
@@ -552,9 +557,9 @@ export function CreateOrder() {
               <span className="tabular-nums" data-testid="order-bar-total">
                 {formatPence(total)}
               </span>
-              <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
                 {t("newOrderToBill")}
-                <ArrowRight className="size-4" aria-hidden />
+                <ArrowRight className="size-4 shrink-0" aria-hidden />
               </span>
             </Button>
           </div>
@@ -656,7 +661,8 @@ function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { 
           ))}
         </ul>
       ) : (
-      <ul className="mt-3 divide-y divide-rule border-y border-rule">
+      // Where the words are large for the phone, the name comes first: no photo, and less between the rest (DAN-190).
+      <ul className="@container mt-3 divide-y divide-rule border-y border-rule">
         {shown.map((item) => {
           const inSlip = lines.filter((line) => line.number === item.number).reduce((sum, line) => sum + line.qty, 0);
           return (
@@ -665,13 +671,13 @@ function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { 
                 type="button"
                 disabled={item.soldOut}
                 onClick={() => onPick(item)}
-                className="flex min-h-control w-full cursor-pointer items-center gap-3 rounded-row px-2 py-2 text-left transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2 disabled:hover:bg-transparent disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex min-h-control w-full cursor-pointer items-center gap-2 rounded-row px-1 py-2 text-left transition-colors duration-150 hover:bg-tint-1 active:bg-tint-2 disabled:hover:bg-transparent disabled:cursor-not-allowed disabled:opacity-50 @min-[20rem]:gap-3 @min-[20rem]:px-2"
                 data-testid="menu-picker-dish"
                 data-number={item.number}
               >
-                <DishPhoto photo={item.photo} size="thumb" className="size-control shrink-0" />
-                <span className="w-10 shrink-0 font-display text-xl text-accent-ink">{item.number}</span>
-                <span className="min-w-0 flex-1">
+                <DishPhoto photo={item.photo} size="thumb" className="hidden size-control shrink-0 @min-[20rem]:block" />
+                <span className="min-w-8 shrink-0 font-display text-xl text-accent-ink @min-[20rem]:w-10">{item.number}</span>
+                <span className="min-w-0 flex-1 break-words">
                   <span className="block leading-tight">{primaryName(item.nameEn, item.nameZh, locale)}</span>
                   <span className="font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
                 </span>
@@ -690,7 +696,7 @@ function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { 
                     {t("menuLeft").replace("{count}", String(leftOf(item, counting)))}
                   </span>
                 ) : null}
-                <span className="w-16 shrink-0 text-right font-display">{item.soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
+                <span className="shrink-0 text-right font-display @min-[20rem]:w-16">{item.soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
               </button>
             </li>
           );

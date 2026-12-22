@@ -18,6 +18,10 @@
 //   admin key drops the sign-in from them, and the board stays empty (the
 //   wiki's AI session guide has the address). The live channel is a
 //   WebSocket, which such a session cannot open: "Connecting…" is expected.
+//
+// One look at a time: several browsers at once make Vercel, which serves the
+// dashboard, answer with its own check for robots in the dashboard's place
+// (DAN-190).
 import { chromium } from "@playwright/test";
 
 const SITE = "https://online.dan.partners";
@@ -46,7 +50,9 @@ try {
   const url = new URL(path, SITE);
   url.searchParams.set("demo", demo);
   await page.goto(url.href, { waitUntil: "domcontentloaded" });
-  await page.getByTestId("menu-toggle").first().waitFor({ timeout: 60_000 });
+  const turnedAway = page.getByText("Failed to verify your browser");
+  await page.getByTestId("menu-toggle").or(turnedAway).first().waitFor({ timeout: 60_000 });
+  if (await turnedAway.isVisible()) throw new Error("Vercel's check for robots answered, not the dashboard. Look with one browser at a time, and try again later.");
   await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
 
   const counts = await page.evaluate(() => {

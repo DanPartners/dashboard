@@ -11,7 +11,7 @@ import { useShop } from "@/lib/shop-context";
 import type { SalesRange } from "@/lib/types";
 import { useLiveSales } from "@/lib/use-live-sales";
 import { Roll } from "@/stageshow/kit/motion/Roll";
-import { PageTitle, Segment, Segmented } from "./ui";
+import { OtherName, PageTitle, Segment, Segmented } from "./ui";
 import { ProFeatureCard } from "./pro-feature";
 
 type T = (key: CopyKey) => string;
@@ -67,7 +67,11 @@ function Figures({ sales, range, board, t, locale }: { sales: LiveSales; range: 
   const { summary } = sales;
   return (
     <>
-      <dl className="grid gap-6 sm:grid-cols-3 @4xl:gap-8" data-testid="sales-figures">
+      {/* Side by side where the main column has room for them (DAN-190), the takings the widest until there is plenty. */}
+      <dl
+        className="grid gap-6 @min-[30rem]/main:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] @min-[36rem]/main:grid-cols-3 @4xl:gap-8"
+        data-testid="sales-figures"
+      >
         <LiveStat big label={t("salesTakings")} value={summary.totalPence} show={formatPence} scope={range} />
         <LiveStat label={t("salesOrders")} value={summary.orderCount} show={String} scope={range} note={`${summary.openCount} ${t("salesOpen")}`} />
         <LiveStat label={t("salesAverage")} value={summary.averagePence} show={formatPence} scope={range} rises={false} />
@@ -123,7 +127,7 @@ function BestSellers({ items, locale, t }: { items: LiveSales["summary"]["topIte
               <span className="w-10 font-display text-accent-ink">{item.number}</span>
               <span className="min-w-0 flex-1">
                 {primaryName(item.nameEn, item.nameZh, locale)}
-                <span className="ml-2 font-zh text-sm text-ink-soft">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
+                <OtherName>{secondaryName(item.nameEn, item.nameZh, locale)}</OtherName>
               </span>
               <span className="font-display tabular-nums">
                 ×<Roll>{String(item.qty)}</Roll>
@@ -223,6 +227,9 @@ function TakingsChart({ bars, range, t }: { bars: TakingsBar[]; range: SalesRang
   const title = t(range === "today" ? "salesByHour" : "salesByDay");
   const labelOf = (bar: TakingsBar, index: number) => (range === "today" ? bar.key.padStart(2, "0") : weekdays[index] ?? bar.key);
   const spokenOf = (bar: TakingsBar, index: number) => (range === "today" ? `${bar.key.padStart(2, "0")}:00` : weekdays[index] ?? bar.key);
+  // The current bar's figure is wider than its bar. Near an end of the chart it grows inwards from the bar's edge, not off the page (DAN-190).
+  const near = bars.length > 7 ? 2 : 1;
+  const figureAt = (index: number) => (index < near ? "justify-self-start" : index >= bars.length - near ? "justify-self-end" : "");
   return (
     <section className="mt-section" data-testid="sales-chart">
       <div className="flex items-baseline justify-between gap-4">
@@ -236,9 +243,9 @@ function TakingsChart({ bars, range, t }: { bars: TakingsBar[]; range: SalesRang
           const height = bar.pence > 0 ? Math.max(3, (bar.pence / top) * 100) : 0;
           const tone = bar.current ? "bg-accent" : "bg-ink-soft/70";
           return (
-            <li key={bar.key} className="grid min-w-0 flex-1 grid-rows-[auto_1fr_auto] justify-items-center" data-current={bar.current ? "true" : undefined}>
-              <span className={`h-5 text-[0.6875rem] leading-5 whitespace-nowrap tabular-nums sm:text-xs ${bar.current ? "font-medium text-accent-ink" : "text-transparent"}`} aria-hidden>
-                {bar.current && bar.pence > 0 ? <ChartValue pence={bar.pence} /> : "·"}
+            <li key={bar.key} className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] justify-items-center" data-current={bar.current ? "true" : undefined}>
+              <span className={`h-5 text-[0.6875rem] leading-5 font-medium whitespace-nowrap text-accent-ink tabular-nums sm:text-xs ${figureAt(index)}`} aria-hidden>
+                {bar.current && bar.pence > 0 ? <ChartValue pence={bar.pence} /> : null}
               </span>
               <span className="relative flex w-full max-w-12 items-end border-b border-rule @4xl:max-w-16" title={`${spokenOf(bar, index)} · ${formatPence(bar.pence)}`}>
                 <span

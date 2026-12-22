@@ -819,27 +819,29 @@ function ItemMenu({
       ) : null}
       {table ? (
         <div className="mt-3">
-          <label className="type-label text-ink-soft" htmlFor="floor-layout-seats">
-            {t("floorLayoutSeats")}
-          </label>
-          <input
-            id="floor-layout-seats"
-            className="field mt-1 w-24"
-            value={seats}
-            inputMode="numeric"
-            maxLength={2}
-            autoComplete="off"
-            onChange={(event) => setSeatsText(event.target.value.replace(/\D/g, ""))}
-            onBlur={commitSeats}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                commitSeats();
-              }
-            }}
-            aria-describedby="floor-layout-seats-hint"
-            data-testid="floor-layout-seats"
-          />
+          <div className="flex items-center gap-3">
+            <label className="type-label text-ink-soft" htmlFor="floor-layout-seats">
+              {t("floorLayoutSeats")}
+            </label>
+            <input
+              id="floor-layout-seats"
+              className="field w-24"
+              value={seats}
+              inputMode="numeric"
+              maxLength={2}
+              autoComplete="off"
+              onChange={(event) => setSeatsText(event.target.value.replace(/\D/g, ""))}
+              onBlur={commitSeats}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  commitSeats();
+                }
+              }}
+              aria-describedby="floor-layout-seats-hint"
+              data-testid="floor-layout-seats"
+            />
+          </div>
           <p id="floor-layout-seats-hint" className="mt-1 type-hint text-ink-soft">
             {t("floorLayoutSeatsHint")}
           </p>

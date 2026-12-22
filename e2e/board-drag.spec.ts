@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
-import { boardOrders, cloudShopOn, cloudShopSkip, counterOrder, customerOrder, demoOn, demoSkip, makeCloudShop, openAsOwner, openAsVisitor, sample, type CloudShop } from "./cloud-shop";
+import { boardOrders, cloudShopOn, cloudShopSkip, counterOrder, customerOrder, demoOn, demoSkip, makeCloudShop, moveTo, openAsOwner, openAsVisitor, sample, type CloudShop } from "./cloud-shop";
 import { orderLabel } from "../src/lib/format";
 
 /*
@@ -33,6 +33,24 @@ const over = async (page: Page, id: string) => {
 };
 const where = async (page: Page, shop: CloudShop, number: number) => (await boardOrders(page.request, shop)).find((order) => order.number === number)?.column;
 
+/** How much of a sliver of the screen is drawn in the shop's accent colour, from 0 to 1. */
+const edgeColour = async (page: Page, clip: { x: number; y: number; width: number; height: number }) => {
+  const picture = (await page.screenshot({ clip })).toString("base64");
+  return page.evaluate(async (data) => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const canvas = new OffscreenCanvas(image.width, image.height);
+    const paint = canvas.getContext("2d")!;
+    paint.drawImage(image, 0, 0);
+    const seen = paint.getImageData(0, 0, image.width, image.height).data;
+    paint.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--dan-accent");
+    paint.fillRect(0, 0, 1, 1);
+    const [red, green, blue] = paint.getImageData(0, 0, 1, 1).data;
+    let marked = 0;
+    for (let at = 0; at < seen.length; at += 4) if (Math.abs(seen[at] - red) + Math.abs(seen[at + 1] - green) + Math.abs(seen[at + 2] - blue) < 40) marked += 1;
+    return marked / (seen.length / 4);
+  }, picture);
+};
+
 /** Picks a ticket up with the mouse and carries it over a column, without letting go. */
 async function carry(page: Page, card: Locator, to: string) {
   const from = await grip(card);
@@ -51,8 +69,11 @@ test.describe("with a mouse", () => {
     const shop = await makeCloudShop(page.request, "drag");
     const taken = await counterOrder(page.request, shop);
     const toPay = await customerOrder(page.request, shop.address, { name: "Counter Customer" });
+    const waiting = await counterOrder(page.request, shop);
+    await moveTo(page.request, shop, waiting.id, "ready");
     await openAsOwner(page, shop);
     const card = ticket(page, taken.number);
+    await expect(column(page, "ready").locator("article", { hasText: orderLabel(waiting.number) })).toBeVisible();
     await expect(column(page, "preparing").locator("article", { hasText: orderLabel(taken.number) })).toBeVisible();
 
     // A press that barely moves is still a click in the making: nothing is carried.
@@ -80,12 +101,10 @@ test.describe("with a mouse", () => {
     await page.mouse.move(ready.x, ready.y, { steps: 8 });
     await expect(column(page, "ready")).toHaveAttribute("data-drop", "true");
     await expect(page.locator("section[data-column][data-drop='true']")).toHaveCount(1);
-    const edge = await column(page, "ready").evaluate((section) => {
-      const style = getComputedStyle(section);
-      return { style: style.outlineStyle, offset: parseFloat(style.outlineOffset) };
-    });
-    expect(edge.style).toBe("dashed");
-    expect(edge.offset).toBeLessThan(0);
+    // The edge is over the column's tickets, so it is seen however full the column is (DAN-190).
+    const there = await column(page, "ready").locator("article").first().boundingBox();
+    expect(there).not.toBeNull();
+    await expect.poll(() => edgeColour(page, { x: there!.x, y: there!.y + 20, width: 2, height: there!.height - 40 })).toBeGreaterThan(0.3);
 
     // Let go: the popup asks, naming the order and the column. Nothing has moved, and the page has not changed.
     await page.mouse.up();

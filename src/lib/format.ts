@@ -34,15 +34,15 @@ export function fulfilmentLabel(
 
 type PaymentKey = "paymentPaidCard" | "paymentPaidBank" | "paymentDueShop" | "paymentCashOnDelivery" | "paidShort" | "paymentFree";
 
+type PaidOrder = { payment?: { method: string; status: string; paidWith?: string | null; free?: boolean } | null; fulfilment: string };
+
 /**
- * How an order is paid, as the docket says it: paid by card or by bank
- * transfer, or the amount still to take (at the shop, or cash on delivery).
- * A promo code that took the bill to £0 makes a free order (DAN-67).
+ * How an order is paid, in words alone: paid by card or by bank transfer, or
+ * still to take at the shop or on delivery. For the order list, whose total
+ * stands in the same row (DAN-190). A promo code that took the bill to £0
+ * makes a free order (DAN-67).
  */
-export function paymentLabel(
-  order: { payment?: { method: string; status: string; paidWith?: string | null; free?: boolean } | null; fulfilment: string; totalPence: number },
-  t: (key: PaymentKey) => string,
-): { text: string; paid: boolean } | null {
+export function paymentWords(order: PaidOrder, t: (key: PaymentKey) => string): { text: string; paid: boolean } | null {
   if (!order.payment) return null;
   if (order.payment.free) return { text: t("paymentFree"), paid: true };
   if (order.payment.status === "paid") {
@@ -50,15 +50,20 @@ export function paymentLabel(
     const key = order.payment.method === "bank_transfer" ? "paymentPaidBank" : order.payment.method === "card" ? "paymentPaidCard" : "paidShort";
     return { text: t(key), paid: true };
   }
-  const due = order.fulfilment === "delivery" ? t("paymentCashOnDelivery") : t("paymentDueShop");
-  return { text: `${due} · ${formatPence(order.totalPence)}`, paid: false };
+  return { text: order.fulfilment === "delivery" ? t("paymentCashOnDelivery") : t("paymentDueShop"), paid: false };
+}
+
+/** The same with the amount still to take, as the printed ticket and the order's own page say it. */
+export function paymentLabel(order: PaidOrder & { totalPence: number }, t: (key: PaymentKey) => string): { text: string; paid: boolean } | null {
+  const words = paymentWords(order, t);
+  return words && !words.paid ? { ...words, text: `${words.text} · ${formatPence(order.totalPence)}` } : words;
 }
 
 /**
  * A ticket's payment badge (RK, 21 Dec 2026, DAN-183): only To pay or Paid,
  * however it is paid. A free order has nothing to collect, so it is Paid.
- * The full words (by card, at the shop, the amount) are `paymentLabel`'s,
- * for the list, the printed ticket and the order's own page.
+ * The full words (by card, at the shop, the amount) are `paymentLabel`'s
+ * and, without the amount, `paymentWords`'.
  */
 export function paymentBadge(
   order: { payment?: { status: string; method?: string; paidWith?: string | null; free?: boolean } | null },
@@ -168,6 +173,15 @@ export function inLondonRange(iso: string, range: "today" | "week", now: Date): 
   return key >= weekStartKey(now) && key <= dayKey(now);
 }
 
+/** The day and the time, by London's day and clock: "22 Dec 14:16", "12月22日 14:16". */
+export function dayAndClock(iso: string, locale: string): string {
+  const at = new Date(iso);
+  const parts = zonedParts(at);
+  // Written out for Chinese: a browser's own short date there is 12/18.
+  const day = locale === "zh-Hant" ? `${parts.month}月${parts.day}日` : new Intl.DateTimeFormat("en-GB", { timeZone: LONDON, day: "numeric", month: "short" }).format(at);
+  return `${day} ${formatClock(at)}`;
+}
+
 /**
  * When an order was placed, on its ticket (RK, 20 Dec 2026, DAN-172): the time
  * alone for one placed today, and the day before it for an older one
@@ -175,12 +189,7 @@ export function inLondonRange(iso: string, range: "today" | "week", now: Date): 
  */
 export function placedAt(iso: string, now: number, locale: string): string {
   const placed = new Date(iso);
-  const time = formatClock(placed);
-  if (dayKey(placed) === dayKey(new Date(now))) return time;
-  const parts = zonedParts(placed);
-  // Written out for Chinese: a browser's own short date there is 12/18.
-  const day = locale === "zh-Hant" ? `${parts.month}月${parts.day}日` : new Intl.DateTimeFormat("en-GB", { timeZone: LONDON, day: "numeric", month: "short" }).format(placed);
-  return `${day} ${time}`;
+  return dayKey(placed) === dayKey(new Date(now)) ? formatClock(placed) : dayAndClock(iso, locale);
 }
 
 /** How long ago, short: "just now", "4m", "2h", "1d" (or 分 / 小時 / 日). */

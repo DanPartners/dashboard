@@ -49,17 +49,17 @@ test("the owner finds every setting under Settings, a page per section", async (
   await nav.getByRole("link", { name: /^Settings/ }).click();
   const index = page.getByTestId("settings-index").filter({ visible: true });
   await expect(index.getByTestId("settings-section")).toHaveText([
-    /^Shop店舖Name, address, colour and logo/,
-    /^Domain網址/,
-    /^Ordering點餐/,
-    /^QR codes二維碼/,
+    /^Shop 店舖Name, address, colour and logo/,
+    /^Domain 網址/,
+    /^Ordering 點餐/,
+    /^QR codes 二維碼/,
     // No Table bookings: this shop has no table service (DAN-162).
-    /^Printers打印機/,
-    /^Kitchen screens廚房螢幕/,
-    /^Activity活動記錄Everything done in the shop/,
-    /^Integrations整合服務/,
-    /^AI assistantAI 助手/,
-    /^Account帳戶Your account, your password, your Dan Plan, and signing out/,
+    /^Printers 打印機/,
+    /^Kitchen screens 廚房螢幕/,
+    /^Activity 活動記錄Everything done in the shop/,
+    /^Integrations 整合服務/,
+    /^AI assistant AI 助手/,
+    /^Account 帳戶Your account, your password, your Dan Plan, and signing out/,
   ]);
   // The language is the first row of Settings, and nowhere in the menu (RK, 17 Dec 2026, DAN-161).
   await expect(nav.getByTestId("language-toggle")).toHaveCount(0);
@@ -158,6 +158,28 @@ test("the owner finds every setting under Settings, a page per section", async (
     expect(card.line).toBe("1px");
     if (at > 0) expect(card.top - edges[at - 1].bottom).toBeGreaterThanOrEqual(12);
   }
+  // Each fact is beside its name where the card has the room, and under it with less, as on a tablet held upright with the
+  // words enlarged (DAN-190: the address in three pieces beside an empty column).
+  const beside = () =>
+    info.evaluate((card) => {
+      const name = card.querySelector("dt:last-of-type")!.getBoundingClientRect();
+      const site = card.querySelector('[data-testid="account-site"]')!;
+      const words = document.createRange();
+      words.selectNodeContents(site.firstChild!);
+      return { beside: site.getBoundingClientRect().left > name.right - 1, lines: words.getClientRects().length };
+    });
+  const roomy = page.viewportSize()!;
+  expect(await beside()).toEqual({ beside: true, lines: 1 });
+  await page.setViewportSize({ width: 768, height: 1024 });
+  const larger = page.getByTestId("corner-tools").getByTestId("reading-larger");
+  await larger.click();
+  await larger.click();
+  await expect.poll(beside).toEqual({ beside: false, lines: 1 });
+  const smaller = page.getByTestId("corner-tools").getByTestId("reading-smaller");
+  await smaller.click();
+  await smaller.click();
+  await page.setViewportSize(roomy);
+
   // The password's three fields stay shut until they are asked for, and Cancel shuts them again.
   const password = account.getByTestId("account-password");
   await expect(password.getByTestId("account-password-form")).toHaveCount(0);

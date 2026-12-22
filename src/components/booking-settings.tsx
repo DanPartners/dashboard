@@ -193,7 +193,7 @@ export function BookingSettingsSection() {
             return (
               <li key={key} className="space-y-3 px-2 py-3" data-testid="bookings-weekday" data-weekday={weekday}>
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 grow basis-28">
                     <span className="block type-sub leading-tight">{t(key)}</span>
                     {periods.length === 0 ? <span className="block type-hint text-ink-soft">{t("bookingsHoursNone")}</span> : null}
                   </span>

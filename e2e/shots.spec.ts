@@ -67,10 +67,18 @@ const BOARD = { width: 1536, height: 960 };
 /**
  * A picture once nothing on the page is still moving: the page's crossfade,
  * cards arriving and the counts rolling. Reduced motion (set below) makes
- * them near instant; this waits out whatever is left.
+ * them near instant; this waits out whatever is left, and for the logos and
+ * photos on show, which arrive after their cards.
  */
 async function shot(page: Page, name: string) {
   await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+  await page.evaluate(() => {
+    const onShow = (image: HTMLImageElement) => {
+      const at = image.getBoundingClientRect();
+      return at.width > 0 && at.bottom > 0 && at.top < innerHeight;
+    };
+    return Promise.all([...document.images].filter(onShow).map((image) => image.decode().catch(() => undefined)));
+  });
   await page.screenshot({ path: `${out}/${name}.png` });
 }
 

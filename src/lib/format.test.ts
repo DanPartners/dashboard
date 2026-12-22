@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orderLabel, placedAt } from "./format";
+import { dayAndClock, orderLabel, placedAt } from "./format";
 
 describe("orderLabel", () => {
   it("shows at least four digits (DAN-149)", () => {
@@ -16,6 +16,21 @@ describe("orderLabel", () => {
   it("says the order is waiting for its number until it has one", () => {
     expect(orderLabel(0)).toBe("…");
     expect(orderLabel(0, "Mrs Wong")).toBe("Mrs Wong");
+  });
+});
+
+describe("dayAndClock (DAN-190)", () => {
+  it("writes the day before the month, as the UK does", () => {
+    expect(dayAndClock("2026-12-22T14:16:00Z", "en")).toBe("22 Dec 14:16");
+  });
+
+  it("goes by London's day and clock, whatever the device's", () => {
+    // 23:30 UTC on 1 July is 00:30 on 2 July in London.
+    expect(dayAndClock("2026-07-01T23:30:00Z", "en")).toBe("2 Jul 00:30");
+  });
+
+  it("is written out in Chinese for a Chinese screen", () => {
+    expect(dayAndClock("2026-12-22T14:16:00Z", "zh-Hant")).toBe("12月22日 14:16");
   });
 });
 

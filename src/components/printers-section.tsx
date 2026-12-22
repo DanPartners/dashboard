@@ -196,7 +196,8 @@ function PrinterRow({ printer, status, tested, onEdit, onTest }: { printer: Prin
   const bad = printer.enabled && ["offline", "paper_out", "cover_open", "paper_jam", "error"].includes(state);
   return (
     <li className="flex flex-wrap items-center gap-3 px-2 py-3" data-testid="printer-row" data-printer={printer.id} data-state={state}>
-      <span className="min-w-0 flex-1">
+      {/* Its name and state keep 10rem: the two buttons go beneath them, together, where a page has less (DAN-190). */}
+      <span className="min-w-0 grow basis-40">
         <span className="flex flex-wrap items-baseline gap-2">
           <span className="type-sub leading-tight" data-testid="printer-name">
             {printer.name}
@@ -217,12 +218,14 @@ function PrinterRow({ printer, status, tested, onEdit, onTest }: { printer: Prin
           </span>
         ) : null}
       </span>
-      <Button type="button" variant="neutral" onClick={onTest} data-testid="printer-test">
-        {t("printerTest")}
-      </Button>
-      <Button type="button" variant="neutral" onClick={onEdit} data-testid="printer-edit">
-        {t("printerEdit")}
-      </Button>
+      <span className="flex gap-3">
+        <Button type="button" variant="neutral" onClick={onTest} data-testid="printer-test">
+          {t("printerTest")}
+        </Button>
+        <Button type="button" variant="neutral" onClick={onEdit} data-testid="printer-edit">
+          {t("printerEdit")}
+        </Button>
+      </span>
     </li>
   );
 }

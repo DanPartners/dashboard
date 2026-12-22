@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { boardOrders, cloud, cloudShopOn, cloudShopSkip, counterOrder, customerOrder, customerSite, makeCloudShop, moveTo, openAsOwner, paidCardOrder } from "./cloud-shop";
+import { expect, test, type Page } from "@playwright/test";
+import { boardOrders, cloud, cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, customerOrder, customerSite, makeCloudShop, moveTo, openAsOwner, openAsVisitor, paidCardOrder, sample } from "./cloud-shop";
 import { orderLabel } from "../src/lib/format";
 
 /*
@@ -238,10 +238,12 @@ test("the eye in Completed's title hides Completed on this device: it becomes a 
   await expect(strip).toBeVisible();
   await expect(ticket).toBeHidden();
 
-  // A tap on the strip brings Completed back.
+  // A tap on the strip brings Completed back, its count with it, though the page was loaded without it (DAN-190).
   await strip.click();
   await expect(ticket).toBeVisible();
   await expect(strip).toBeHidden();
+  const digits = served.getByTestId("column-count").locator("[data-live]");
+  await expect.poll(async () => (await box(served.getByTestId("column-count"))).width).toBeGreaterThanOrEqual((await box(digits)).width - 0.5);
   await eye.click();
   await expect(strip).toBeVisible();
 
@@ -437,4 +439,127 @@ test("a ticket moved to another column travels there from where it stood, and on
   expect(left).toHaveLength(1);
   expect(Math.abs(left[0].left - before.x)).toBeLessThanOrEqual(2);
   expect(Math.abs(left[0].top - before.y)).toBeLessThanOrEqual(2);
+});
+
+/**
+ * What is wrong with how the tickets' items read: a name drawn over its
+ * quantity, a word broken over two lines, a Chinese name on a line of its own
+ * that does not start at the edge, or one split over two lines that one holds.
+ */
+const misread = (page: Page, { broken = true } = {}) =>
+  page.locator("article[data-order-id] ul > li").evaluateAll(
+    (rows, broken) =>
+      rows
+        .filter((row) => row.checkVisibility())
+        .flatMap((row) => {
+          const [, name, quantity] = [...row.children] as HTMLElement[];
+          const lines = (node: Node, from?: number, to?: number) => {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            if (from !== undefined && to !== undefined) {
+              range.setStart(node, from);
+              range.setEnd(node, to);
+            }
+            return [...range.getClientRects()].filter((line) => line.width > 0);
+          };
+          const wrong: string[] = [];
+          const right = Math.max(...lines(name).map((line) => line.right));
+          if (right > lines(quantity)[0].left - 2) wrong.push(`${name.textContent}: over its quantity`);
+          const english = [...name.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!;
+          for (const word of broken ? english.textContent!.matchAll(/\S+/g) : []) {
+            if (new Set(lines(english, word.index, word.index + word[0].length).map((line) => Math.round(line.top))).size > 1) wrong.push(`${word[0]}: broken`);
+          }
+          const chinese = name.querySelector(".font-zh");
+          const start = chinese ? lines(chinese)[0] : undefined;
+          const above = lines(english).at(-1)!;
+          if (start && start.top > above.bottom - 4 && Math.abs(start.left - name.getBoundingClientRect().left) > 1) wrong.push(`${chinese!.textContent}: indented`);
+          const pieces = chinese ? lines(chinese) : [];
+          if (pieces.length > 1 && pieces.reduce((sum, line) => sum + line.width, 0) < name.clientWidth - 1) wrong.push(`${chinese!.textContent}: split, though it fits one line`);
+          return wrong;
+        }),
+    broken,
+  );
+
+/** The tickets whose badge has dropped under the order number, though the number's line has room for it. */
+const dropped = (page: Page) =>
+  page.locator("article[data-order-id]").evaluateAll((tickets) =>
+    tickets
+      .filter((ticket) => ticket.checkVisibility())
+      .flatMap((ticket) => {
+        const [number, placed, badge] = ["docket-number", "docket-placed", "docket-payment"].map((id) => ticket.querySelector(`[data-testid=${id}]`)!.getBoundingClientRect());
+        const style = getComputedStyle(ticket);
+        const room = ticket.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const beside = (box: DOMRect) => Math.abs(box.top + box.height / 2 - number.top - number.height / 2) < number.height / 2;
+        const gap = parseFloat(getComputedStyle(document.documentElement).fontSize) / 2;
+        return !beside(placed) && !beside(badge) && number.width + gap + badge.width <= room ? [ticket.querySelector("[data-testid=docket-head]")!.textContent] : [];
+      }),
+  );
+
+test("on a tablet held upright a ticket can still be read, at every reading size (DAN-190)", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  // The demo's four sample orders, its items named in both languages.
+  await openAsVisitor(page);
+  await expect(sample(page, 1)).toBeVisible();
+  const larger = page.getByTestId("corner-tools").getByTestId("reading-larger");
+  for (const size of ["standard", "larger", "largest"]) {
+    if (size !== "standard") await larger.click();
+    for (const width of [768, 820, 1024]) {
+      await page.setViewportSize({ width, height: 1024 });
+      await expect.poll(() => misread(page), { message: `${size} words, ${width} wide` }).toEqual([]);
+      expect(await dropped(page), `${size} words, ${width} wide: the badge beside the number`).toEqual([]);
+    }
+  }
+});
+
+test("a tablet held upright shows whole columns, each title with its count and the eye inside it: three beside the menu, all four with it put away (DAN-190)", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  const shop = await makeCloudShop(page.request, "whole-columns");
+  // Twelve orders done today: a count of two digits beside the longest name and the eye.
+  const done = await Promise.all(Array.from({ length: 12 }, () => counterOrder(page.request, shop)));
+  await Promise.all(done.map((order) => moveTo(page.request, shop, order.id, "completed")));
+  await openAsOwner(page, shop);
+  await expect(page.locator("section[data-column='completed']").getByTestId("column-count")).toHaveText("12");
+
+  /** How many columns stand whole on the board, and what sticks out of its column's title or runs into its neighbour. */
+  const columns = () =>
+    page.getByTestId("board-columns").evaluate((board) => {
+      const right = (el: Element) => el.getBoundingClientRect().right;
+      const all = [...board.querySelectorAll<HTMLElement>("section[data-column]")];
+      return {
+        whole: all.filter((column) => right(column) <= right(board) + 0.5).length,
+        wrong: all.flatMap((column) => {
+          const [name, count, eye] = ["h2", "[data-testid=column-count]", "[data-testid=toggle-completed-mark]"].map((part) => column.querySelector(part));
+          const id = column.dataset.column;
+          return [
+            ...[name, count, eye].filter((part) => part && right(part) > right(column) + 0.5).map((part) => `${id}: ${part!.textContent || "the eye"} is outside`),
+            ...(right(name!) > count!.getBoundingClientRect().left ? [`${id}: the name is over the count`] : []),
+            ...(name!.querySelector(".font-zh")!.getClientRects().length > 1 ? [`${id}: its other name is split`] : []),
+            ...(eye && right(count!) > eye.getBoundingClientRect().left + 0.5 ? [`${id}: the count is over the eye`] : []),
+          ];
+        }),
+      };
+    });
+  await expect.poll(columns, { message: "768 wide, beside the menu" }).toEqual({ whole: 3, wrong: [] });
+  await page.setViewportSize({ width: 1024, height: 1024 });
+  await expect.poll(columns, { message: "1024 wide, beside the menu" }).toEqual({ whole: 4, wrong: [] });
+  await page.getByTestId("menu-toggle").filter({ visible: true }).click();
+  for (const width of [768, 820]) {
+    await page.setViewportSize({ width, height: 1024 });
+    await expect.poll(columns, { message: `${width} wide, the menu put away` }).toEqual({ whole: 4, wrong: [] });
+  }
+});
+
+test("a very long word in an item's name breaks before it reaches the quantity (DAN-190)", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  const shop = await makeCloudShop(page.request, "long-name");
+  const owner = <T>(query: string, variables: Record<string, unknown> = {}) => cloudGraphql<T>(page.request, query, variables, shop.token);
+  const { catalog } = await owner<{ catalog: { categories: { id: string }[] } }>("{ catalog { categories { id } } }");
+  await owner("mutation($i: NewItem!) { createItem(input: $i) { id } }", {
+    i: { number: 555, nameEn: "Strawberrycheesecake slice", nameZh: "士多啤梨芝士蛋糕", descriptionEn: "", pricePence: 450, allergens: [], categoryId: catalog.categories[0].id },
+  });
+  await counterOrder(page.request, shop, { lines: [{ number: 555, qty: 12 }] });
+  await openAsOwner(page, shop);
+  await expect(page.locator("article[data-order-id]").filter({ visible: true })).toHaveCount(1);
+  expect(await misread(page, { broken: false })).toEqual([]);
 });

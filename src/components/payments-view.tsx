@@ -368,7 +368,7 @@ export function DealSection({
         </p>
       ) : null}
       {accepted ? (
-        <p className="type-hint text-ink-soft" data-testid="deal-accepted">
+        <p className="type-hint break-words text-ink-soft" data-testid="deal-accepted">
           {t("dealAcceptedBy")} {accepted.ownerName} ({accepted.ownerEmail}), {new Date(accepted.acceptedAt).toLocaleDateString(locale === "zh-Hant" ? "zh-HK" : "en-GB", { timeZone: "Europe/London" })} · {t("dealTermsVersion")} {accepted.termsVersion}
         </p>
       ) : null}
