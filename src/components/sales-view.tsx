@@ -108,7 +108,8 @@ function Figures({ sales, range, lastWeek, t }: { sales: LiveSales; range: Sales
   );
 }
 
-type LastWeek = { then: SalesLastWeek | null | undefined; asking: boolean };
+/** What last week had taken by now: null when the shop had taken no order by then, undefined while it is not known. */
+type LastWeek = SalesLastWeek | null | undefined;
 
 /**
  * Up or down on last week, beside the takings (DAN-224): the same day last week up to this time of the day,
@@ -122,7 +123,7 @@ function Answer({ sales, range, lastWeek, t }: { sales: LiveSales; range: SalesR
   const when = range === "today" ? t("salesLastDays").split(",")[sales.weekday - 1] : t("salesLastWeek");
   const say = (key: CopyKey, amount = 0) => t(key).replace("{amount}", formatPence(amount)).replace("{when}", when);
   const none = sales.placed === 0 ? t(range === "today" ? "salesNoneToday" : "salesNoneWeek") : null;
-  const against = lastWeek.then === undefined ? null : againstLastWeek(totalPence, lastWeek.then);
+  const against = lastWeek === undefined ? null : againstLastWeek(totalPence, lastWeek);
   const quiet = "type-hint text-ink-soft";
   const head = "flex items-center gap-2 type-sub";
   if (visitor) return none ? <p className={head}>{none}</p> : <p className={quiet}>{t("salesCompareDemo")}</p>;

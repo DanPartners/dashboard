@@ -3,8 +3,9 @@ import { cloudCommand, cloudShopOn, cloudShopSkip, makeCloudShop, ownerShop, sig
 import { openSettings } from "./settings";
 
 /**
- * Dan's plans (RK, 2 Dec 2026, DAN-109). Every Pro feature not built yet
- * shows where it will live: locked on Dan Basic, "Coming soon" either way.
+ * Dan's plans (RK, 2 Dec 2026, DAN-109). A Pro feature not built yet shows
+ * where it will live: locked on Dan Basic, "Coming soon" either way. The two
+ * that belong to Sales are not shown: that page has only what is built (DAN-224).
  * The shop's own address is built (DAN-121): locked in Settings, Domain on
  * Basic, switched on there on Pro. So are promo codes (DAN-67), on the Menu
  * page, and table bookings (DAN-157), on the Bookings page. Dan moves a shop to Dan Pro, and the
