@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { checkoutToPay, cloudShopOn, cloudShopSkip, makeCloudShop, orderingSite, signInOwner, stripeAsked, TERMS_VERSION } from "./cloud-shop";
+import { checkoutToPay, cloudShopOn, cloudShopSkip, makeCloudShop, orderingSite, signInOwner, standInStripe, stripeAsked, TERMS_VERSION } from "./cloud-shop";
 import { openSettings } from "./settings";
 
 /**
@@ -26,6 +26,7 @@ test("card payments wait for the owner to accept Dan's terms and deal; then cust
 
   // The ordering site offers no card yet.
   const customer = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await standInStripe(customer);
   await customer.goto(orderingSite(shop));
   await customer.getByRole("button", { name: /^Add: 81/ }).click();
   await customer.goto(`${orderingSite(shop)}/checkout`);
@@ -33,6 +34,7 @@ test("card payments wait for the owner to accept Dan's terms and deal; then cust
   await checkoutToPay(customer, "Kai");
   await expect(customer.getByTestId("paying-by")).toHaveAttribute("data-pay", "at_shop");
   await expect(customer.getByTestId("pay-card")).toHaveCount(0);
+  await expect(customer.getByTestId("stripe-methods")).toHaveCount(0);
 
   // Accepting needs a name and the tick.
   await page.getByTestId("deal-accept-button").click();
