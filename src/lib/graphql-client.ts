@@ -20,6 +20,7 @@ import type {
   NewMenuItem,
   Order,
   OrderStatus,
+  SalesLastWeek,
   SalesRange,
   SalesSummary,
   ServerPing,
@@ -802,6 +803,14 @@ export class GraphQLDanClient implements DanClient {
       if (!older(error)) throw error;
       return (await ask(SALES)).sales;
     }
+  }
+
+  /** What last week had taken by this time, for today and for the week in one call (DAN-224). */
+  async getLastWeek(): Promise<Record<SalesRange, SalesLastWeek | null>> {
+    const { today, week } = await this.run<Record<SalesRange, { lastWeek: SalesLastWeek | null }>>(
+      "query LastWeek { today: sales(range: today) { lastWeek { orderCount totalPence } } week: sales(range: week) { lastWeek { orderCount totalPence } } }",
+    );
+    return { today: today.lastWeek, week: week.lastWeek };
   }
 }
 

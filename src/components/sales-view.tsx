@@ -1,18 +1,19 @@
 "use client";
 
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { useState } from "react";
 import { columnName, DEFAULT_BOARD, type Board, type ColumnRole } from "@/lib/board";
 import type { Link } from "@/lib/cloud-light";
 import { useCountUp, useRise } from "@/lib/count-up";
 import { formatClock, formatPence, primaryName, secondaryName } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
-import { PAYMENT_SHARES, percentages, ringArcs, STATUS_SHARES, type LiveSales, type PaymentShare, type StatusShare, type TakingsBar } from "@/lib/sales";
+import { againstLastWeek, dayIndex, PAYMENT_SHARES, percentages, ringArcs, STATUS_SHARES, type LiveSales, type PaymentShare, type StatusShare, type TakingsBar } from "@/lib/sales";
 import { useShop } from "@/lib/shop-context";
-import type { SalesRange } from "@/lib/types";
-import { useLiveSales } from "@/lib/use-live-sales";
+import type { SalesLastWeek, SalesRange } from "@/lib/types";
+import { useLastWeek, useLiveSales } from "@/lib/use-live-sales";
 import { Roll } from "@/stageshow/kit/motion/Roll";
 import { OtherName, PageTitle, Segment, Segmented } from "./ui";
-import { ProFeatureCard } from "./pro-feature";
+import { useVisitor } from "./visitor-view";
 
 type T = (key: CopyKey) => string;
 
@@ -24,13 +25,16 @@ export function SalesView() {
   const shop = useShop();
   const [range, setRange] = useState<SalesRange>("today");
   const { sales, failed, updatedAt } = useLiveSales(range);
+  const lastWeek = useLastWeek(range);
   const board = shop.snapshot?.board ?? DEFAULT_BOARD;
 
-  // The page takes the whole of the content's width (RK, 20 Dec 2026, DAN-174), as a main column and a rail
-  // (RK, 21 Dec 2026, DAN-185), like the Menu page: the figures, the chart, the rings and the order split are
-  // the main column, and the rail starts at Best sellers. Side by side where the page itself has 56rem to
-  // give them, whatever the side menu is doing; below that the rail goes under the main column.
-  const figures = sales && sales.placed > 0 ? sales : null;
+  // The page answers in the order an owner asks (DAN-224): what the shop took and whether that is up or down,
+  // the busiest hour, what sold, then the detail. It takes the whole of the content's width (RK, 20 Dec 2026,
+  // DAN-174), as a main column and a rail (RK, 21 Dec 2026, DAN-185), like the Menu page: the rail is Best
+  // sellers, at the top beside the figures where the page itself has 56rem to give the two, whatever the side
+  // menu is doing. Below that it is one column, and Best sellers comes between the figures and the detail.
+  const placed = sales && sales.placed > 0 ? sales : null;
+  const sellers = placed && placed.summary.topItems.length > 0 ? placed.summary.topItems : null;
   return (
     <div className="@container" data-testid="sales-page">
       <PageTitle title={t("salesTitle")} gloss={locale === "zh-Hant" ? "Sales" : "營業"} />
@@ -46,38 +50,125 @@ export function SalesView() {
         <LiveLight link={shop.cloud} updatedAt={updatedAt} t={t} />
       </div>
       {failed ? <p className="mt-4 notice-bad">{t("errGeneric")}</p> : null}
-      <div className="mt-5 grid gap-4 @4xl:grid-cols-[minmax(0,1fr)_22rem] @4xl:items-start @6xl:grid-cols-[minmax(0,1fr)_26rem]">
-        <div className="@container/main min-w-0" data-testid="sales-main">
-          {!sales && !failed ? <p className="text-ink-soft">{t("salesLoading")}</p> : null}
-          {sales && sales.placed === 0 ? <p className="card px-6 py-12 text-center text-ink-soft">{t("salesEmpty")}</p> : null}
-          {figures ? <Figures sales={figures} range={range} board={board} t={t} locale={locale} /> : null}
+      {!sales && !failed ? <p className="mt-5 text-ink-soft">{t("salesLoading")}</p> : null}
+      {sales ? (
+        <div className={`mt-5 grid gap-4 ${sellers ? "@4xl:grid-cols-[minmax(0,1fr)_22rem] @4xl:grid-rows-[auto_1fr] @4xl:items-start @6xl:grid-cols-[minmax(0,1fr)_26rem]" : ""}`}>
+          <div className="@container/main min-w-0" data-testid="sales-lead">
+            <Figures sales={sales} range={range} lastWeek={lastWeek} t={t} />
+          </div>
+          {sellers ? (
+            <aside aria-label={t("salesTop")} className="min-w-0 @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1" data-testid="sales-rail">
+              <BestSellers items={sellers} locale={locale} t={t} />
+            </aside>
+          ) : null}
+          {placed ? (
+            <div className="@container/main min-w-0" data-testid="sales-main">
+              <Detail sales={placed} range={range} board={board} t={t} locale={locale} />
+            </div>
+          ) : null}
         </div>
-        <aside aria-label={t("salesRailLabel")} className="flex min-w-0 flex-col gap-4" data-testid="sales-rail">
-          {figures ? <BestSellers items={figures.summary.topItems} locale={locale} t={t} /> : null}
-          {/* Dan Pro (DAN-109): more detail, and downloads, where the sales are. Coming soon. */}
-          <ProFeatureCard feature="SALES_ANALYTICS" />
-          <ProFeatureCard feature="REPORTS" />
-        </aside>
-      </div>
+      ) : null}
     </div>
   );
 }
 
-function Figures({ sales, range, board, t, locale }: { sales: LiveSales; range: SalesRange; board: Board; t: T; locale: string }) {
+/**
+ * The figures an owner opens the page for (DAN-224): the takings with last week's beside them, across the
+ * column, then the orders, the average bill and the busiest hour. With no order yet there is only the first,
+ * which says so and what last week had by now.
+ */
+function Figures({ sales, range, lastWeek, t }: { sales: LiveSales; range: SalesRange; lastWeek: LastWeek; t: T }) {
+  const { summary, busiest } = sales;
+  const weekday = busiest ? t("salesWeekdays").split(" ")[dayIndex(busiest.day)] : "";
+  const hour = busiest ? `${String(busiest.hour).padStart(2, "0")}:00` : "";
+  return (
+    // Three cards in a row where the column has room for them, whatever the menu and the reading size take (DAN-190); with less, two and the busiest hour under them; on a phone with the words enlarged, one under another.
+    <dl className={`grid gap-4 @min-[18.25rem]/main:grid-cols-2 ${busiest ? "@min-[36rem]/main:grid-cols-3" : ""}`} data-testid="sales-figures">
+      <LiveStat big label={t("salesTakings")} value={summary.totalPence} show={formatPence} scope={range} testId="sales-takings">
+        <Answer key={range} sales={sales} range={range} lastWeek={lastWeek} t={t} />
+      </LiveStat>
+      {sales.placed > 0 ? (
+        <>
+          <LiveStat label={t("salesOrders")} value={summary.orderCount} show={String} scope={range} note={`${summary.openCount} ${t("salesOpen")}`} />
+          <LiveStat label={t("salesAverage")} value={summary.averagePence} show={formatPence} scope={range} rises={false} />
+        </>
+      ) : null}
+      {busiest ? (
+        <div className="card p-card @min-[18.25rem]/main:col-span-2 @min-[36rem]/main:col-span-1" data-testid="sales-busiest">
+          <dt className="type-label text-ink-soft">{t("salesBusiest")}</dt>
+          <dd className="mt-2 type-number">
+            <Roll>{range === "today" ? hour : `${weekday} ${hour}`}</Roll>
+          </dd>
+          <dd className="mt-1 type-hint text-ink-soft tabular-nums">
+            {busiest.orders === 1 ? t("floorOneOrder") : t("floorOrders").replace("{n}", String(busiest.orders))} · {formatPence(busiest.pence)}
+          </dd>
+        </div>
+      ) : null}
+    </dl>
+  );
+}
+
+type LastWeek = { then: SalesLastWeek | null | undefined; asking: boolean };
+
+/**
+ * Up or down on last week, beside the takings (DAN-224): the same day last week up to this time of the day,
+ * or last week up to this moment. The words say which way, so nothing rests on the colour: green for a rise,
+ * quiet ink for a fall. A first week, and a week that had no order by now, say so rather than a rise from
+ * nothing. While the cloud is asked, its place is kept, so the page does not jump when it answers.
+ */
+function Answer({ sales, range, lastWeek, t }: { sales: LiveSales; range: SalesRange; lastWeek: LastWeek; t: T }) {
+  const visitor = useVisitor();
+  const { totalPence } = sales.summary;
+  const when = range === "today" ? t("salesLastDays").split(",")[sales.weekday - 1] : t("salesLastWeek");
+  const say = (key: CopyKey, amount = 0) => t(key).replace("{amount}", formatPence(amount)).replace("{when}", when);
+  const none = sales.placed === 0 ? t(range === "today" ? "salesNoneToday" : "salesNoneWeek") : null;
+  const against = lastWeek.then === undefined ? null : againstLastWeek(totalPence, lastWeek.then);
+  const quiet = "type-hint text-ink-soft";
+  const head = "flex items-center gap-2 type-sub";
+  if (visitor) return none ? <p className={head}>{none}</p> : <p className={quiet}>{t("salesCompareDemo")}</p>;
+  if (none) {
+    return (
+      <>
+        <p className={head}>{none}</p>
+        {against?.kind === "none_then" ? <p className={quiet}>{say("salesNoneByThen")}</p> : null}
+        {against && "thenPence" in against ? <p className={quiet}>{say("salesByThen", against.thenPence)}</p> : null}
+      </>
+    );
+  }
+  if (!against) return null;
+  if (against.kind === "first_week") return <p className={quiet}>{t("salesFirstWeek")}</p>;
+  if (against.kind === "none_then") return <p className={quiet}>{say("salesNoneByThen")}</p>;
+  return (
+    <>
+      <p className={head}>
+        {against.kind === "same" ? (
+          say("salesSame")
+        ) : (
+          <>
+            <span aria-hidden className={`grid size-6 shrink-0 place-items-center rounded-full ${against.kind === "up" ? "bg-ok-soft text-ok-ink" : "bg-tint-2 text-ink-soft"}`}>
+              {against.kind === "up" ? <ArrowUp className="size-4" strokeWidth={2.5} /> : <ArrowDown className="size-4" strokeWidth={2.5} />}
+            </span>
+            <span>
+              <Roll>{say(against.kind === "up" ? "salesUp" : "salesDown", against.byPence)}</Roll>
+            </span>
+          </>
+        )}
+      </p>
+      <p className={`${quiet} tabular-nums`}>{say("salesByThen", against.thenPence)}</p>
+    </>
+  );
+}
+
+/** The detail under the answers: the takings over the range, where the orders stand, how they were paid and how they went out. */
+function Detail({ sales, range, board, t, locale }: { sales: LiveSales; range: SalesRange; board: Board; t: T; locale: string }) {
   const { summary } = sales;
   return (
     <div className="flex flex-col gap-4">
-      {/* Side by side where the main column has room for three cards, whatever the menu and the reading size take (DAN-190); with less, the takings over the other two; on a phone with the words enlarged, one under another. */}
-      <dl className="grid gap-4 @min-[18.25rem]/main:grid-cols-2 @min-[36rem]/main:grid-cols-3" data-testid="sales-figures">
-        <LiveStat big label={t("salesTakings")} value={summary.totalPence} show={formatPence} scope={range} />
-        <LiveStat label={t("salesOrders")} value={summary.orderCount} show={String} scope={range} note={`${summary.openCount} ${t("salesOpen")}`} />
-        <LiveStat label={t("salesAverage")} value={summary.averagePence} show={formatPence} scope={range} rises={false} />
-      </dl>
       <TakingsChart key={range} bars={sales.bars} range={range} t={t} />
       {/* The rings are side by side where the main column itself has room for two, and one under the other below that. */}
       <div className="grid gap-4 @[54rem]/main:grid-cols-2">
-        <StatusPie counts={sales.status} total={sales.placed} board={board} t={t} locale={locale} />
         <PaymentPie totals={sales.payment} takings={summary.totalPence} t={t} />
+        <StatusPie counts={sales.status} total={sales.placed} board={board} t={t} locale={locale} />
         <section className="card p-card @[54rem]/main:col-span-2" data-testid="sales-split">
           <h2 className="type-section">{t("salesSplit")}</h2>
           {/* Quiet shares of one neutral family (DAN-113): the accent is kept for what needs a look. */}
@@ -107,13 +198,9 @@ function Figures({ sales, range, board, t, locale }: { sales: LiveSales; range: 
   );
 }
 
-/**
- * Best sellers, at the top of the rail (DAN-185): the items sold most in the range, each with how many
- * and what they took. A card, like the rail's others. Nothing sold yet: no card.
- */
+/** Best sellers, the rail (DAN-185): the items sold most in the range, each with how many and what they took. */
 function BestSellers({ items, locale, t }: { items: LiveSales["summary"]["topItems"]; locale: string; t: T }) {
   const maxQty = items[0]?.qty ?? 1;
-  if (items.length === 0) return null;
   return (
     <section className="card p-card" data-testid="sales-top">
       <h2 className="type-section">{t("salesTop")}</h2>
@@ -175,7 +262,8 @@ function LiveLight({ link, updatedAt, t }: { link: Link; updatedAt: Date | null;
 
 /**
  * One figure, counting to each new value. One that goes up glows for a
- * moment and says by how much. Only the takings is big (DAN-113).
+ * moment and says by how much. Only the takings is big (DAN-113): across the
+ * column, with what it means beside it where there is room (DAN-224).
  */
 function LiveStat({
   label,
@@ -185,6 +273,8 @@ function LiveStat({
   note,
   big = false,
   rises = true,
+  testId,
+  children,
 }: {
   label: string;
   value: number;
@@ -193,12 +283,17 @@ function LiveStat({
   note?: string;
   big?: boolean;
   rises?: boolean;
+  testId?: string;
+  children?: React.ReactNode;
 }) {
   const shown = useCountUp(value);
   const rise = useRise(value, scope);
   const glowing = rises && rise !== null;
   return (
-    <div className={`relative overflow-hidden card p-card ${big ? "@min-[18.25rem]/main:col-span-2 @min-[36rem]/main:col-span-1" : ""}`} data-rising={glowing ? "true" : undefined}>
+    <div
+      className={`relative overflow-hidden card p-card ${big ? "col-span-full @min-[36rem]/main:grid @min-[36rem]/main:grid-cols-[auto_minmax(0,1fr)] @min-[36rem]/main:gap-x-8" : ""}`}
+      data-rising={glowing ? "true" : undefined}
+    >
       {/* The glow and the "+" note sit in the label, placed against the whole card. */}
       <dt className="type-label text-ink-soft">
         {glowing ? (
@@ -211,8 +306,11 @@ function LiveStat({
           </span>
         ) : null}
       </dt>
-      <dd className={`relative mt-2 ${big ? "type-figure" : "type-number"}`}>{show(shown)}</dd>
+      <dd className={`relative mt-2 ${big ? "type-figure" : "type-number"}`} data-testid={testId}>
+        {show(shown)}
+      </dd>
       {note ? <dd className="relative mt-1 type-hint text-ink-soft">{note}</dd> : null}
+      {children ? <dd className="relative mt-3 min-h-[3.125rem] space-y-1 @min-[36rem]/main:col-start-2 @min-[36rem]/main:row-span-2 @min-[36rem]/main:row-start-1 @min-[36rem]/main:mt-0 @min-[36rem]/main:self-end">{children}</dd> : null}
     </div>
   );
 }

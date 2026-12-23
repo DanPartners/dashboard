@@ -43,9 +43,11 @@ async function everyFeature(page: Page, state: "locked" | "soon") {
   await expect(card(page, "LOYALTY")).toHaveAttribute("data-state", state);
   // Under its title, on every plan (DAN-162).
   await expect(page.getByTestId("pro-page-lede").filter({ visible: true })).toHaveText("Part of Dan Pro. Coming soon.");
+  // Sales shows what is built, and nothing of what is not (DAN-224).
   await menu.getByRole("link", { name: /^Sales/ }).click();
-  await expect(card(page, "SALES_ANALYTICS")).toHaveAttribute("data-state", state);
-  await expect(card(page, "REPORTS")).toHaveAttribute("data-state", state);
+  await expect(page.getByTestId("sales-figures").filter({ visible: true })).toBeVisible();
+  await expect(card(page, "SALES_ANALYTICS")).toHaveCount(0);
+  await expect(card(page, "REPORTS")).toHaveCount(0);
   await menu.getByRole("link", { name: /^Menu/ }).click();
   // Promo codes are built (DAN-67): their own section on the Menu page, locked on Basic, open on Pro.
   const promo = page.getByTestId("promo-codes");

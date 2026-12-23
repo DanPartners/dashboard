@@ -100,8 +100,13 @@ type Zoned = {
   weekday: string;
 };
 
-export function zonedParts(date: Date, timeZone = LONDON): Zoned {
-  const fmt = new Intl.DateTimeFormat("en-GB", {
+/** The formatter of each time zone, kept: making one costs several times what using it does, and Sales reads the hour of every order. */
+const zonedFormats = new Map<string, Intl.DateTimeFormat>();
+
+function zonedFormat(timeZone: string): Intl.DateTimeFormat {
+  const kept = zonedFormats.get(timeZone);
+  if (kept) return kept;
+  const made = new Intl.DateTimeFormat("en-GB", {
     timeZone,
     year: "numeric",
     month: "2-digit",
@@ -111,6 +116,12 @@ export function zonedParts(date: Date, timeZone = LONDON): Zoned {
     hourCycle: "h23",
     weekday: "short",
   });
+  zonedFormats.set(timeZone, made);
+  return made;
+}
+
+export function zonedParts(date: Date, timeZone = LONDON): Zoned {
+  const fmt = zonedFormat(timeZone);
   const parts = Object.fromEntries(
     fmt.formatToParts(date).map((part) => [part.type, part.value]),
   );
