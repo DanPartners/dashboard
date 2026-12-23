@@ -17,8 +17,8 @@ export type Persisted = {
   soundMuted: boolean;
   /** How this device shows the Orders page: the board, or the list. */
   ordersLayout: "board" | "list";
-  /** The board on this device leaves out its completed column (Completed). Shown until hidden. */
-  hideCompleted: boolean;
+  /** The board's completed column (Completed) as this device last had it. Null until someone chooses: shown, or on a tablet put away as a strip (DAN-225). */
+  completed: "shown" | "hidden" | null;
   /**
    * What is left to finish once customers can order, hidden on this device
    * by its owner (DAN-220): the shop and the step, as `<shop id>:<step>`.
@@ -32,8 +32,8 @@ export type Persisted = {
   printOnAccept: boolean;
   /** The kitchen stations this device's Kitchen page shows, by id (DAN-133). None until picked. */
   screenStations: string[];
-  /** The side menu on a tablet or desktop is a slim rail of icons on this device. Open in full until collapsed. */
-  menuCollapsed: boolean;
+  /** The side menu as this device last had it: open in full, or folded into a slim rail of icons. Null until someone chooses: open, or on a tablet folded (DAN-225). */
+  menu: "open" | "folded" | null;
   /** How large the dashboard's words are on this device (DAN-184). */
   readingSize: ReadingSize;
 };
@@ -55,11 +55,11 @@ export const EMPTY_PERSISTED: Persisted = {
   orderingAddress: null,
   soundMuted: false,
   ordersLayout: "board",
-  hideCompleted: false,
+  completed: null,
   leftHidden: null,
   printOnAccept: false,
   screenStations: [],
-  menuCollapsed: false,
+  menu: null,
   readingSize: READING_STANDARD,
 };
 
@@ -139,7 +139,8 @@ function usableSession(session: Session | null | undefined): Session | null {
  */
 export function normalizePersisted(value: unknown): Persisted {
   if (!value || typeof value !== "object") return EMPTY_PERSISTED;
-  const record = value as Partial<Persisted>;
+  // Before DAN-225 a device saved `menuCollapsed` and `hideCompleted`: true is a choice, false may only be what nobody had chosen.
+  const record = value as Partial<Persisted> & { menuCollapsed?: unknown; hideCompleted?: unknown };
   return {
     version: 1,
     session: usableSession(record.session),
@@ -148,11 +149,11 @@ export function normalizePersisted(value: unknown): Persisted {
     orderingAddress: typeof record.orderingAddress === "string" && record.orderingAddress.length <= 200 ? record.orderingAddress : null,
     soundMuted: record.soundMuted === true,
     ordersLayout: record.ordersLayout === "list" ? "list" : "board",
-    hideCompleted: record.hideCompleted === true,
+    completed: record.completed === "shown" || record.completed === "hidden" ? record.completed : record.hideCompleted === true ? "hidden" : null,
     leftHidden: typeof record.leftHidden === "string" && record.leftHidden.length <= 200 ? record.leftHidden : null,
     printOnAccept: record.printOnAccept === true,
     screenStations: Array.isArray(record.screenStations) ? record.screenStations.filter((id): id is string => typeof id === "string" && id.length <= 64).slice(0, 8) : [],
-    menuCollapsed: record.menuCollapsed === true,
+    menu: record.menu === "open" || record.menu === "folded" ? record.menu : record.menuCollapsed === true ? "folded" : null,
     readingSize: normalizeReadingSize(record.readingSize),
   };
 }

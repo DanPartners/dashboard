@@ -2,7 +2,7 @@ import { DEFAULT_BOARD, waitsToPay, type Board } from "./board";
 import { dayKey, inLondonRange, weekStartKey, zonedParts } from "./format";
 import { lineTotal } from "./pricing";
 import { isSample } from "./samples";
-import type { Order, SalesRange, SalesSummary, SalesTopItem } from "./types";
+import type { Order, SalesLastWeek, SalesRange, SalesSummary, SalesTopItem } from "./types";
 
 /**
  * The Sales page (DAN-94 onwards), live: everything here is worked out from
@@ -76,6 +76,11 @@ export function weekDays(now: Date): string[] {
     day.setUTCDate(monday.getUTCDate() + index);
     return day.toISOString().slice(0, 10);
   });
+}
+
+/** A London day's place in its week: 0 Monday to 6 Sunday. */
+export function dayIndex(day: string): number {
+  return (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
 }
 
 /**
@@ -271,9 +276,54 @@ export function takingsByDay(orders: Order[], now: Date): TakingsBar[] {
   }));
 }
 
+/** An hour of the shop's time: the London day (YYYY-MM-DD) and its hour (0 to 23), with what it took. */
+export type BusiestHour = { day: string; hour: number; orders: number; pence: number };
+
+/**
+ * The hour with the most orders (DAN-224): the kitchen's busiest, whatever
+ * they came to. With as many in two hours, the one that took more, then the
+ * earlier. Cancelled orders are not counted. Null with none.
+ */
+export function busiestHour(orders: Order[]): BusiestHour | null {
+  const hours = new Map<string, BusiestHour>();
+  for (const order of orders) {
+    if (order.status === "cancelled") continue;
+    const at = new Date(order.createdAt);
+    const day = dayKey(at);
+    const { hour } = zonedParts(at);
+    const key = `${day} ${String(hour).padStart(2, "0")}`;
+    const entry = hours.get(key) ?? { day, hour, orders: 0, pence: 0 };
+    entry.orders += 1;
+    entry.pence += order.totalPence;
+    hours.set(key, entry);
+  }
+  const [busiest] = [...hours].sort(([aKey, a], [bKey, b]) => b.orders - a.orders || b.pence - a.pence || aKey.localeCompare(bKey));
+  return busiest?.[1] ?? null;
+}
+
+/** How the takings stand against last week's by this time of the day (DAN-224). */
+export type AgainstLastWeek =
+  | { kind: "up" | "down"; byPence: number; thenPence: number }
+  | { kind: "same"; thenPence: number }
+  /** Last week had no order by this time: a rise from nothing says nothing. */
+  | { kind: "none_then" }
+  /** The shop had taken no order at all by then: its first week. */
+  | { kind: "first_week" };
+
+export function againstLastWeek(totalPence: number, then: SalesLastWeek | null): AgainstLastWeek {
+  if (then === null) return { kind: "first_week" };
+  if (then.orderCount === 0) return { kind: "none_then" };
+  const byPence = totalPence - then.totalPence;
+  if (byPence === 0) return { kind: "same", thenPence: then.totalPence };
+  return { kind: byPence > 0 ? "up" : "down", byPence: Math.abs(byPence), thenPence: then.totalPence };
+}
+
 /** What the Sales page shows for a range, from the orders in hand. */
 export type LiveSales = {
   summary: SalesSummary;
+  /** Today in London, 1 Monday to 7 Sunday: which day of last week to compare with. */
+  weekday: number;
+  busiest: BusiestHour | null;
   /** Every order placed in the range, cancelled ones included. */
   placed: number;
   status: Record<StatusShare, number>;
@@ -285,6 +335,8 @@ export function liveSales(orders: Order[], range: SalesRange, now: Date, board: 
   const placed = ordersInRange(orders, range, now);
   return {
     summary: summarizeSales(placed, range, now),
+    weekday: dayIndex(dayKey(now)) + 1,
+    busiest: busiestHour(placed),
     placed: placed.length,
     status: statusCounts(placed, board),
     payment: paymentTotals(placed),

@@ -21,6 +21,7 @@ import { orderingSiteLabel, orderingSiteLink } from "@/lib/tables";
 import { useSetupGate } from "@/lib/use-setup";
 import { useTermsGate } from "@/lib/use-terms-gate";
 import { useKitchen } from "@/lib/use-kitchen";
+import { useTablet } from "@/lib/use-wide";
 import { isVisitor } from "@/lib/visitor";
 import { AiAssistant } from "./ai-assistant";
 import { PrintingStrip } from "./printing-strip";
@@ -146,6 +147,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const [focusOpen, setFocusOpen] = useState(false);
   // Set as the menu's toggle is pressed, so that the toggle that takes its place takes the focus (DAN-172).
   const refocusRef = useRef(false);
+  const tablet = useTablet();
   const [now, setNow] = useState(() => new Date());
   const router = useRouter();
   // While the shop is open, leaving the dashboard is asked first (DAN-88).
@@ -276,11 +278,11 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   /** Where the shop's own part of the address starts: after the slash, or at once on a domain of its own. */
   const ownPart = siteLabel.indexOf("/") + 1;
 
-  // The side menu tucked into a rail of icons, as this device left it.
-  const collapsed = shop.persisted.menuCollapsed;
+  // The side menu tucked into a rail of icons, as this device left it; until then, open, and folded on a tablet (DAN-225).
+  const collapsed = shop.persisted.menu ? shop.persisted.menu === "folded" : tablet;
   const toggle = () => {
     refocusRef.current = true;
-    writePersisted({ menuCollapsed: !collapsed });
+    writePersisted({ menu: collapsed ? "open" : "folded" });
   };
 
   return (

@@ -565,37 +565,29 @@ export async function paidCardOrder(
   return { intent, totalPence };
 }
 
-/** Presses "Continue" on the ordering site's checkout until it is on this step (DAN-76: one step at a time). */
-export async function checkoutTo(customer: Page, step: string) {
-  const shown = customer.getByTestId("checkout-step");
-  for (let pressed = 0; pressed < 8 && (await shown.getAttribute("data-step")) !== step; pressed++) await customer.getByTestId("checkout-next").click();
-  await expect(shown).toHaveAttribute("data-step", step);
-}
-
 /**
- * From the bill to its last step, as the ordering site asks (DAN-165): the allergens confirmed, the way to pay chosen
- * on How to pay where there is a choice (`payWith`), and the name and phone given only where the order needs them,
- * paid on collection or delivered. A table's order, or one paid as it is placed, goes without them: the customer can
- * add them on the order's page after. A way to pay the shop does not offer yet fails within two seconds, for
- * `toPass` to try again.
+ * From the order to paying for it, the two pages of the ordering site's checkout (DAN-218): the allergens confirmed
+ * where the order has them, the way to pay chosen where there is a choice (`payWith`), and the name and phone given
+ * only where the order needs them (DAN-165), paid on collection or delivered. A table's order, or one paid as it is
+ * placed, goes without them: the customer can add them on the order's page after. A way to pay the shop does not
+ * offer yet fails within two seconds, for `toPass` to try again.
  */
 export async function checkoutToPay(customer: Page, name: string, payWith?: "card" | "at_shop" | "bank_transfer", phone = `07700 9${String(Date.now()).slice(-5)}`) {
   const shown = customer.getByTestId("checkout-step");
-  for (let pressed = 0; pressed < 10; pressed++) {
-    const step = (await shown.getAttribute("data-step")) ?? "";
-    if (step === "pay") break;
-    if (step === "check-allergens") await customer.getByTestId("allergen-confirm").check();
-    if (step === "method" && payWith) {
-      await expect(customer.getByTestId(`pay-${payWith}`)).toBeVisible({ timeout: 2000 });
-      await customer.getByTestId(`pay-${payWith}`).check();
-    }
-    if (step === "details") {
-      await customer.getByLabel("Name").fill(name);
-      await customer.getByLabel("Phone").fill(phone);
-    }
+  if ((await shown.getAttribute("data-step")) === "order") {
+    const tick = customer.getByTestId("allergen-confirm");
+    if (await tick.count()) await tick.check();
     await customer.getByTestId("checkout-next").click();
-    await expect(shown).not.toHaveAttribute("data-step", step);
   }
   await expect(shown).toHaveAttribute("data-step", "pay");
-  if (payWith) await expect(customer.getByTestId("paying-by")).toHaveAttribute("data-pay", payWith, { timeout: 2000 });
+  if (payWith) {
+    // Chosen from several, or the only one there is.
+    const choice = customer.getByTestId(`pay-${payWith}`);
+    if (await choice.count()) await choice.check();
+    await expect(customer.locator(`[data-testid="pay-${payWith}"]:checked, [data-testid="paying-by"][data-pay="${payWith}"]`)).toHaveCount(1, { timeout: 2000 });
+  }
+  if (await customer.getByTestId("checkout-details").count()) {
+    await customer.getByLabel("Name").fill(name);
+    await customer.getByLabel("Phone").fill(phone);
+  }
 }

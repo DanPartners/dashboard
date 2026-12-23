@@ -3,8 +3,9 @@ import { cloudCommand, cloudShopOn, cloudShopSkip, makeCloudShop, ownerShop, sig
 import { openSettings } from "./settings";
 
 /**
- * Dan's plans (RK, 2 Dec 2026, DAN-109). Every Pro feature not built yet
- * shows where it will live: locked on Dan Basic, "Coming soon" either way.
+ * Dan's plans (RK, 2 Dec 2026, DAN-109). A Pro feature not built yet shows
+ * where it will live: locked on Dan Basic, "Coming soon" either way. The two
+ * that belong to Sales are not shown: that page has only what is built (DAN-224).
  * The shop's own address is built (DAN-121): locked in Settings, Domain on
  * Basic, switched on there on Pro. So are promo codes (DAN-67), on the Menu
  * page, and table bookings (DAN-157), on the Bookings page. Dan moves a shop to Dan Pro, and the
@@ -43,9 +44,11 @@ async function everyFeature(page: Page, state: "locked" | "soon") {
   await expect(card(page, "LOYALTY")).toHaveAttribute("data-state", state);
   // Under its title, on every plan (DAN-162).
   await expect(page.getByTestId("pro-page-lede").filter({ visible: true })).toHaveText("Part of Dan Pro. Coming soon.");
+  // Sales shows what is built, and nothing of what is not (DAN-224).
   await menu.getByRole("link", { name: /^Sales/ }).click();
-  await expect(card(page, "SALES_ANALYTICS")).toHaveAttribute("data-state", state);
-  await expect(card(page, "REPORTS")).toHaveAttribute("data-state", state);
+  await expect(page.getByTestId("sales-figures").filter({ visible: true })).toBeVisible();
+  await expect(card(page, "SALES_ANALYTICS")).toHaveCount(0);
+  await expect(card(page, "REPORTS")).toHaveCount(0);
   await menu.getByRole("link", { name: /^Menu/ }).click();
   // Promo codes are built (DAN-67): their own section on the Menu page, locked on Basic, open on Pro.
   const promo = page.getByTestId("promo-codes");

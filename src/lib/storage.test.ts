@@ -111,13 +111,16 @@ describe("what a device saved before DAN-93", () => {
     expect(storage.normalizePersisted({ screenStations: Array.from({ length: 12 }, (_, index) => `s${index}`) }).screenStations).toHaveLength(8);
   });
 
-  it("shows the board's completed column until this device hides it", async () => {
+  it("keeps whether this device shows the board's completed column, once someone has chosen (DAN-225)", async () => {
     const storage = await import("./storage");
-    expect(storage.getSnapshot().hideCompleted).toBe(false);
-    expect(storage.normalizePersisted({ hideCompleted: true }).hideCompleted).toBe(true);
-    expect(storage.normalizePersisted({ hideCompleted: "yes" }).hideCompleted).toBe(false);
-    storage.writePersisted({ hideCompleted: true });
-    expect(storage.normalizePersisted(JSON.parse(device.kept.get(storage.STORAGE_KEY)!)).hideCompleted).toBe(true);
+    expect(storage.getSnapshot().completed).toBeNull();
+    expect(storage.normalizePersisted({ completed: "hidden" }).completed).toBe("hidden");
+    expect(storage.normalizePersisted({ completed: "yes" }).completed).toBeNull();
+    storage.writePersisted({ completed: "shown" });
+    expect(storage.normalizePersisted(JSON.parse(device.kept.get(storage.STORAGE_KEY)!)).completed).toBe("shown");
+    // Before, a device saved only whether it was hidden: true was chosen, and false was also what nobody had chosen.
+    expect(storage.normalizePersisted({ hideCompleted: true }).completed).toBe("hidden");
+    expect(storage.normalizePersisted({ hideCompleted: false }).completed).toBeNull();
   });
 
   it("keeps what an owner hid of the first day on this device, and nothing that is not a name (DAN-220)", async () => {
@@ -225,21 +228,24 @@ describe("the side menu on a tablet or desktop", () => {
     vi.stubGlobal("window", { localStorage: device, sessionStorage: fakeStore(), addEventListener: () => undefined });
   });
 
-  it("opens the side menu in full until collapsed, and keeps it as the device left it across a reload", async () => {
+  it("keeps the side menu as this device left it across a reload, once someone has chosen (DAN-225)", async () => {
     let storage = await import("./storage");
-    expect(storage.getSnapshot().menuCollapsed).toBe(false);
-    expect(storage.normalizePersisted({ menuCollapsed: "yes" }).menuCollapsed).toBe(false);
+    expect(storage.getSnapshot().menu).toBeNull();
+    expect(storage.normalizePersisted({ menu: "yes" }).menu).toBeNull();
+    // Before, a device saved only whether it was collapsed: true was chosen, and false was also what nobody had chosen.
+    expect(storage.normalizePersisted({ menuCollapsed: true }).menu).toBe("folded");
+    expect(storage.normalizePersisted({ menuCollapsed: false }).menu).toBeNull();
 
-    storage.writePersisted({ menuCollapsed: true });
-    expect(JSON.parse(device.kept.get(storage.STORAGE_KEY) ?? "{}").menuCollapsed).toBe(true);
+    storage.writePersisted({ menu: "folded" });
+    expect(JSON.parse(device.kept.get(storage.STORAGE_KEY) ?? "{}").menu).toBe("folded");
     // A reload reads the device's storage afresh.
     vi.resetModules();
     storage = await import("./storage");
-    expect(storage.getSnapshot().menuCollapsed).toBe(true);
+    expect(storage.getSnapshot().menu).toBe("folded");
 
-    storage.writePersisted({ menuCollapsed: false });
+    storage.writePersisted({ menu: "open" });
     vi.resetModules();
     storage = await import("./storage");
-    expect(storage.getSnapshot().menuCollapsed).toBe(false);
+    expect(storage.getSnapshot().menu).toBe("open");
   });
 });

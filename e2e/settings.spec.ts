@@ -165,11 +165,13 @@ test("the owner finds every setting under Settings, a page per section", async (
     if (at > 0) expect(card.top - edges[at - 1].bottom).toBeGreaterThanOrEqual(12);
   }
   // Each fact is beside its name where the card has the room, and under it with less, as on a tablet held upright with the
-  // words enlarged (DAN-190: the address in three pieces beside an empty column).
+  // words enlarged (DAN-190: the address in three pieces beside an empty column). Measured with a real shop's address:
+  // a made-up one is as long, and wider or narrower by the letters it happened to get.
   const beside = () =>
     info.evaluate((card) => {
       const name = card.querySelector("dt:last-of-type")!.getBoundingClientRect();
       const site = card.querySelector('[data-testid="account-site"]')!;
+      site.firstChild!.textContent = "order.dan.partners/golden-dragon";
       const words = document.createRange();
       words.selectNodeContents(site.firstChild!);
       return { beside: site.getBoundingClientRect().left > name.right - 1, lines: words.getClientRects().length };
