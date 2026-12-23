@@ -8,6 +8,12 @@ export type Persisted = {
   version: 1;
   /** The owner's sign-in to their shop in the Dan cloud, or a demo shop's visitor's (DAN-111). */
   session: Session | null;
+  /**
+   * The shop whose sign-in ended here without anyone on this device signing
+   * out (DAN-256), by its id: the sign-in page says so, until somebody signs
+   * in. Null: nobody is waiting to be told.
+   */
+  signedOut: string | null;
   locale: Locale;
   /** Focus mode: this tablet locked to one position. */
   focus: Focus | null;
@@ -50,6 +56,7 @@ export const SUPPORT_KEY = "dan.support";
 export const EMPTY_PERSISTED: Persisted = {
   version: 1,
   session: null,
+  signedOut: null,
   locale: "en",
   focus: null,
   orderingAddress: null,
@@ -144,6 +151,7 @@ export function normalizePersisted(value: unknown): Persisted {
   return {
     version: 1,
     session: usableSession(record.session),
+    signedOut: typeof record.signedOut === "string" && record.signedOut.length <= 200 ? record.signedOut : null,
     locale: isLocale(record.locale) ? record.locale : "en",
     focus: normalizeFocus(record.focus),
     orderingAddress: typeof record.orderingAddress === "string" && record.orderingAddress.length <= 200 ? record.orderingAddress : null,

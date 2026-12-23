@@ -32,6 +32,9 @@ test("a drop says Reconnecting… in the corner, Disconnected after 10 seconds, 
   expect(Date.now() - dropped).toBeGreaterThanOrEqual(9_000);
   await expect(light).toContainText("Disconnected");
   await expect(page.getByText("The Dan cloud stopped answering.")).toHaveCount(0);
+  // A lost connection signs nobody out (DAN-256): the board stays.
+  await expect(page).toHaveURL("/shop/orders");
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
   await page.screenshot({ path: "test-results/connection-disconnected.png" });
 
   // Back online, a tap on Disconnected tries again at once.

@@ -6,7 +6,9 @@ import type { Order } from "./types";
  * new-order sound is made of (DAN-26, DAN-93).
  *
  * What the tablet loads (opening the page, a refresh, a reconnect) is only
- * noted, never told, so nothing is replayed. A ticket the cloud remapped to
+ * noted, never told, so nothing is replayed. The one exception is a sign-in
+ * that ended without the staff knowing (DAN-256): what came until someone
+ * signed in again is told then. A ticket the cloud remapped to
  * another column (`columnRemap`, kept from the column presets, which DAN-118
  * removed) is noted, not told. A move this tablet
  * made itself is not news to it. An unpaid order is not on the board, so it
@@ -36,6 +38,36 @@ export function noteBoard(orders: Order[], board: Board) {
     const column = columnOf(board, order);
     if (column) known.set(order.id, keyOf(order, column));
   }
+}
+
+/** How long what came meanwhile is still news once someone has signed in again. */
+const STILL_NEWS_MS = 60_000;
+/** The orders this tablet knew as its sign-in was made good again, and when that was. Null: nothing was missed. */
+let away: { knew: Set<string>; until: number } | null = null;
+
+/**
+ * Someone signs in again on a tablet that had been signed out without its
+ * staff knowing (DAN-256). Said before the board is loaded, so that the
+ * orders which came meanwhile are told once it is (`missedOrders`).
+ */
+export function signedInAgain() {
+  away = { knew: new Set(known.keys()), until: Date.now() + STILL_NEWS_MS };
+}
+
+/**
+ * The orders that came while this tablet was signed out, as arrivals, once.
+ * Asked by the Orders page with the board it shows: any other load is only
+ * noted.
+ */
+export function missedOrders(orders: Order[], board: Board): Arrival[] {
+  const before = away;
+  away = null;
+  if (!before || before.until < Date.now()) return [];
+  return orders.flatMap((order) => {
+    const column = columnOf(board, order);
+    if (!column || order.status === "cancelled" || before.knew.has(order.id)) return [];
+    return [{ key: keyOf(order, column), order, column, fresh: true }];
+  });
 }
 
 /** This tablet is about to move a ticket: it does not need telling. */
@@ -83,4 +115,5 @@ export function onArrival(listener: (arrival: Arrival) => void): () => void {
 export function forgetArrivals() {
   known.clear();
   mine.clear();
+  away = null;
 }

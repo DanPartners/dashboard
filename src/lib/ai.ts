@@ -3,6 +3,7 @@ import { FEATURES } from "./features";
 import { DanError } from "./errors";
 import { graphql } from "./graphql-client";
 import { live } from "./live";
+import { tellSignInEnded } from "./sign-in-ended";
 import { clearImportListeners, holdMockImport, noteImportsChanged, resetMenuImportForTests, SAMPLE_IMPORT, type ImportRow } from "./menu-import";
 
 export { aiFieldMissing, aiMockOn } from "./ai-mode";
@@ -535,6 +536,7 @@ export function streamChat(base: string, token: string, input: ChatInput, handle
       }
     },
     onRefused: (code, message) => {
+      if (code === "unauthorized") tellSignInEnded(token);
       if (settled && code === "unreachable") return;
       settled = true;
       handlers.onError(new DanError(code, message || code));

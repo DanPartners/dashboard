@@ -2,7 +2,7 @@
 
 import { Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { onArrival } from "@/lib/arrivals";
+import { missedOrders, onArrival } from "@/lib/arrivals";
 import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { soundForArrival } from "@/lib/sound-queue";
@@ -28,6 +28,7 @@ export type NewOrderSound = {
  */
 export function useNewOrderSound(): NewOrderSound {
   const sound = useSoundSetting();
+  const { snapshot } = useShop();
   const latestMuted = useRef(sound.muted);
 
   useEffect(() => {
@@ -41,6 +42,12 @@ export function useNewOrderSound(): NewOrderSound {
       }),
     [],
   );
+
+  // Signed in again after a sign-in that ended unnoticed (DAN-256): the orders that came meanwhile, as soon as they are on the board.
+  useEffect(() => {
+    if (!snapshot) return;
+    for (const arrival of missedOrders(snapshot.orders, snapshot.board)) soundForArrival(arrival, latestMuted.current);
+  }, [snapshot]);
 
   return sound;
 }

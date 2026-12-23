@@ -2,6 +2,7 @@ import { BASIC_PLAN, readPlan, type ShopPlan } from "./plans";
 import { allergensOf, carried, groupsInput, normalizeGroups, type ConstraintGroup, type GroupDraft } from "./constraints";
 import { normalizeAddons } from "./addons";
 import { asDanError, DanError } from "./errors";
+import { tellSignInEnded } from "./sign-in-ended";
 import { normalizeServerUrl } from "./url";
 import type {
   ActivityPage,
@@ -180,6 +181,12 @@ function errorFrom(error: GraphQLError | undefined, status: number): DanError {
   return new (error ? NotKnownError : DanError)("bad_response", "The server answered in a way Dan could not read.");
 }
 
+/** The error to throw. One that says the sign-in has ended is told on the way, whatever was asked (DAN-256). */
+function refusal(error: DanError, token?: string | null): DanError {
+  if (token && error.code === "unauthorized") tellSignInEnded(token);
+  return error;
+}
+
 /** Sends one GraphQL operation and returns its data, or throws a DanError with the server's code. */
 export async function graphql<T>(
   baseUrl: string,
@@ -210,8 +217,8 @@ export async function graphql<T>(
   } catch {
     body = null;
   }
-  if (body?.errors?.length) throw errorFrom(body.errors[0], response.status);
-  if (!response.ok || !body || body.data == null) throw errorFrom(undefined, response.status);
+  if (body?.errors?.length) throw refusal(errorFrom(body.errors[0], response.status), options.token);
+  if (!response.ok || !body || body.data == null) throw refusal(errorFrom(undefined, response.status), options.token);
   return body.data;
 }
 
@@ -860,7 +867,7 @@ export async function uploadLogo(base: string, token: string, logo: Blob, fetchI
   }
   const body = (await response.json().catch(() => null)) as { logo?: string; code?: string; message?: string } | null;
   if (!response.ok || !body?.logo) {
-    throw new DanError(body?.code ?? "photo_failed", body?.message ?? "The logo was not saved. Try again.");
+    throw refusal(new DanError(body?.code ?? "photo_failed", body?.message ?? "The logo was not saved. Try again."), token);
   }
   return body.logo;
 }
@@ -882,7 +889,7 @@ export async function uploadMenuPhoto(base: string, token: string, itemId: strin
   }
   const body = (await response.json().catch(() => null)) as { photo?: string; code?: string; message?: string } | null;
   if (!response.ok || !body?.photo) {
-    throw new DanError(body?.code ?? "photo_failed", body?.message ?? "The photo was not saved. Try again.");
+    throw refusal(new DanError(body?.code ?? "photo_failed", body?.message ?? "The photo was not saved. Try again."), token);
   }
   return body.photo;
 }

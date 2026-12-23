@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { expectMine, forgetArrivals, isNewOrder, noteBoard, onArrival, seeOrder, type Arrival } from "./arrivals";
+import { expectMine, forgetArrivals, isNewOrder, missedOrders, noteBoard, onArrival, seeOrder, signedInAgain, type Arrival } from "./arrivals";
 import { DEFAULT_BOARD } from "./board";
 import { normalizePersisted } from "./storage";
 import type { Order } from "./types";
@@ -65,6 +65,45 @@ describe("what counts as a ticket arriving", () => {
       ["b", "new", true],
       ["b", "preparing", false],
     ]);
+  });
+});
+
+describe("signed in again after a sign-in that ended unnoticed (DAN-256)", () => {
+  const board = [
+    order("known", "new", "new", "t1"),
+    order("missed", "new", "new", "t2"),
+    order("taken", "preparing", "preparing", "t3"),
+    { ...order("off", "cancelled", "new", "t4") },
+  ];
+  const missed = () => missedOrders(board, DEFAULT_BOARD).filter(isNewOrder).map((arrival) => arrival.order.id);
+
+  it("tells the orders that came meanwhile and are still in New, once", () => {
+    noteBoard([board[0]], DEFAULT_BOARD);
+    signedInAgain();
+    // The board can be loaded, and noted, before the Orders page asks.
+    noteBoard(board, DEFAULT_BOARD);
+    expect(missed()).toEqual(["missed"]);
+    expect(missed()).toEqual([]);
+    expect(heard).toHaveLength(0);
+  });
+
+  it("tells every order still in New on a tablet that was started again meanwhile", () => {
+    signedInAgain();
+    expect(missed()).toEqual(["known", "missed"]);
+  });
+
+  it("tells nothing after any other load, nor once it is no longer news", () => {
+    noteBoard(board, DEFAULT_BOARD);
+    expect(missed()).toEqual([]);
+    vi.useFakeTimers();
+    try {
+      forgetArrivals();
+      signedInAgain();
+      vi.advanceTimersByTime(61_000);
+      expect(missed()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

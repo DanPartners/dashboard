@@ -11,10 +11,12 @@ import { historyPage, type OrderHistoryFilter, type OrderPage } from "./history"
 import type { OrderEdit, OrderEditInput } from "./order-edit";
 import { GraphQLDanClient, orderFields, uploadLogo, uploadMenuPhoto, type CourierAction } from "./graphql-client";
 import { shrinkPhoto } from "./photos";
-import { expectMine, noteBoard, seeOrder } from "./arrivals";
+import { expectMine, noteBoard, seeOrder, signedInAgain } from "./arrivals";
 import { backStep, columnOf, DEFAULT_BOARD, nextAfter, statusAfter, type Board } from "./board";
 import type { BankDetails, Opening, OrderingSettings, OrderingSetup, ShopType } from "./ordering";
 import { live, type LiveHandle, type LiveStatus } from "./live";
+import { onSignInEnded, tellSignInEnded } from "./sign-in-ended";
+import { SUPPORT_END } from "./support";
 import { CHECK_SOON_MS, useCloudPing, useLink, type Link } from "./cloud-light";
 import {
   getServerSnapshot,
@@ -258,16 +260,12 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const cloud = useLink(signInKey, ping === true && liveOpen && remoteError === null);
   const liveChannel = useRef<LiveHandle | null>(null);
 
-  /** The cloud refused this device's sign-in (it ended, or the password changed): signed out. */
-  const signInRefused = useCallback(() => {
-    writePersisted({ session: null });
-    setRemote(null);
-  }, []);
-
   /** Saves a sign-in and loads the shop it is for. */
   const openSession = useCallback(async (next: Session) => {
     if (!next.serverUrl || !next.token) throw new Error("Sign in first.");
-    writePersisted({ session: next });
+    // Back in the shop whose sign-in had ended here: the orders that came meanwhile are to be heard (DAN-256).
+    if (getSnapshot().signedOut === next.shop.id) signedInAgain();
+    writePersisted({ session: next, signedOut: null });
     const loaded = await pullRemote(next.serverUrl, next.token, isVisitor(next));
     boardNow = loaded.board;
     noteBoard(loaded.orders, loaded.board);
@@ -279,6 +277,37 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
 
   /** Opens a sign-in at the cloud's one address. */
   const openCloudSession = useCallback((signedIn: CloudSession) => openSession(cloudHome(signedIn)), [openSession]);
+
+  /*
+   * The cloud no longer takes a sign-in (DAN-256): a new password, its 30
+   * days, or signed out elsewhere. Whatever was asked, the staff are told at
+   * once: this device leaves the shop, and the sign-in page says why. Dan's
+   * support session ends on its own page. A demo's visitor has no password to
+   * give, so they are signed in to the demo again where they are.
+   */
+  const router = useRouter();
+  useEffect(
+    () =>
+      onSignInEnded((token) => {
+        const ended = getSnapshot().session;
+        // An answer about an earlier sign-in says nothing of this one.
+        if (!ended || ended.token !== token) return;
+        if (isVisitor(ended)) {
+          void visitAgain(ended, openCloudSession, () => {
+            writePersisted({ session: null });
+            setRemote(null);
+          });
+          return;
+        }
+        if (ended.support) {
+          router.replace(SUPPORT_END);
+          return;
+        }
+        writePersisted({ session: null, signedOut: ended.shop.id });
+        setRemote(null);
+      }),
+    [openCloudSession, router],
+  );
 
   const refreshRemote = useCallback(async () => {
     const current = getSnapshot().session;
@@ -298,14 +327,12 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       setRemote({ ...next, shop: current.shop });
       setRemoteError(null);
     } catch (error) {
-      if (isDanError(error) && error.code === "unauthorized") {
-        signInRefused();
-        return;
-      }
+      // The sign-in has ended, and whoever is here has been told (onSignInEnded).
+      if (isDanError(error) && error.code === "unauthorized") return;
       setRemoteError(error instanceof Error ? error.message : english("serverDown"));
       throw error;
     }
-  }, [signInRefused]);
+  }, []);
 
   /*
    * The shop's live channel at the Dan cloud. Each (re)connection fetches
@@ -313,7 +340,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
    * order change arrives in full and is put on the board; a menu, stamp card
    * or settings notice fetches just that part, and a floor plan or table
    * notice only tells the Floor plan pages, and a booking notice what shows
-   * bookings (`reloadFor`). Nothing polls.
+   * bookings (`reloadFor`). Nothing polls. The cloud ending the channel is
+   * never the end of it: it is opened again, or the sign-in has ended (DAN-256).
    */
   const liveMode = session?.mode;
   const liveServer = session?.serverUrl;
@@ -336,6 +364,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       base: serverUrl,
       payload: { token },
       query: shopEvents(),
+      endless: true,
       onOpen: () => {
         // The floor plan and the kitchen's stations may have changed while the channel was closed (DAN-81, DAN-133).
         tellFloorPlan();
@@ -352,7 +381,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       // Told by the light in the corner, not a notice across the top (RK, 14 Dec 2026, DAN-154).
       onStatus: (status) => setLiveNow({ key, status }),
       onRefused: (code) => {
-        if (code === "unauthorized") signInRefused();
+        if (code === "unauthorized") tellSignInEnded(token);
       },
       onData: ({ shopEvents: event }) => {
         const what = reloadFor(event.kind);
@@ -429,7 +458,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       stop();
       if (liveChannel.current === stop) liveChannel.current = null;
     };
-  }, [ready, liveMode, liveServer, liveToken, refreshRemote, signInRefused]);
+  }, [ready, liveMode, liveServer, liveToken, refreshRemote]);
 
   // A load that failed while the cloud is otherwise there is tried again every few seconds.
   useEffect(() => {
@@ -843,6 +872,34 @@ function demoWanted(): string | null {
 
 /** The demo this page is signing in to, so a second render does not sign in again. */
 let openingDemo: string | null = null;
+/** The demo this page's visitor was in is gone: the sign-in page they leave for says that it could not be opened. */
+let demoGone = false;
+/** How long after a try to go back to a demo that failed before the next. */
+const VISIT_AGAIN_MS = 60_000;
+let visitAgainFrom = 0;
+
+/**
+ * Signs a visitor whose sign-in ended (12 hours, or a busy demo's oldest) in
+ * to the same demo again, where they are and with the samples they have
+ * moved. Only a demo that is gone sends them away (`gone`).
+ */
+async function visitAgain(ended: Session, open: (signedIn: CloudSession) => Promise<void>, gone: () => void) {
+  if (openingDemo || Date.now() < visitAgainFrom) return;
+  openingDemo = ended.addressName ?? "";
+  try {
+    const signedIn = await demoSignIn(openingDemo);
+    // They may have left the demo meanwhile.
+    if (getSnapshot().session?.token === ended.token) await open(signedIn);
+  } catch (error) {
+    visitAgainFrom = Date.now() + VISIT_AGAIN_MS;
+    if (isDanError(error) && error.code === "not_a_demo" && getSnapshot().session?.token === ended.token) {
+      demoGone = true;
+      gone();
+    }
+  } finally {
+    openingDemo = null;
+  }
+}
 
 export function useSessionRedirect(destination: "home" | "shop") {
   const { ready, persisted, openDemo } = useShop();
@@ -850,6 +907,7 @@ export function useSessionRedirect(destination: "home" | "shop") {
   const session = ready ? persisted.session : null;
   useEffect(() => {
     if (!ready) return;
+    if (session) demoGone = false;
     // /shop/orders?demo=pearl-party with nobody signed in opens that demo
     // there, as its visitor; a visitor to another demo moves to it. Someone
     // signed in to a real shop stays signed in.
@@ -864,7 +922,7 @@ export function useSessionRedirect(destination: "home" | "shop") {
         });
       return;
     }
-    if (destination === "home" && !session && !openingDemo) router.replace("/");
+    if (destination === "home" && !session && !openingDemo) router.replace(demoGone ? "/?demo-failed=1" : "/");
     if (destination === "shop" && session) router.replace("/shop/orders");
   }, [destination, ready, router, session, openDemo]);
   return { ready, session };

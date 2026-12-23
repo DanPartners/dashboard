@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { boardOrders, cloudShopOn, cloudShopSkip, customerOrder, makeCloudShop, openAsOwner, type CloudShop } from "./cloud-shop";
+import { cloudShopOn, cloudShopSkip, makeCloudShop, openAsOwner, type CloudShop } from "./cloud-shop";
 import { addDish, openTill, placeOrder } from "./create-order";
+import { arrive, ours, played, soundWaitsForATap, ticket } from "./new-order-sound";
 
 /*
  * The new-order sound, DAN-93: one 叮 on the Orders page when an order
@@ -9,45 +10,10 @@ import { addDish, openTill, placeOrder } from "./create-order";
  * pages record what they play in window.__danSounds; the tests read that.
  */
 test.skip(!cloudShopOn, cloudShopSkip);
-/**
- * The browser keeps sound off until a real tap on the page, as a tablet's does. Chromium counts
- * Playwright's own checks on a page as a tap, so whether a page starts with sound allowed would
- * depend on timing: here sound waits for a real tap or key press (a click, a tap or a key in a
- * test) on each page, whatever the browser would allow.
- */
-function soundWaitsForATap() {
-  let tapped = false;
-  const tap = (event: Event) => {
-    if (event.isTrusted) tapped = true;
-  };
-  window.addEventListener("pointerdown", tap, true);
-  window.addEventListener("keydown", tap, true);
-  const state = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, "state")!.get!;
-  const resume = AudioContext.prototype.resume;
-  Object.defineProperty(AudioContext.prototype, "state", {
-    configurable: true,
-    get(this: AudioContext) {
-      return tapped ? state.call(this) : "suspended";
-    },
-  });
-  AudioContext.prototype.resume = function (this: AudioContext) {
-    return tapped ? resume.call(this) : Promise.resolve();
-  };
-}
 
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(soundWaitsForATap);
 });
-
-const played = (page: Page) => page.evaluate(() => ((window as unknown as { __danSounds?: { key: string }[] }).__danSounds ?? []).slice());
-/** The orders that played on these pages, by id: the shop is the test's own, so every one is the test's. */
-const ours = async (...pages: Page[]) => (await Promise.all(pages.map(played))).flat().map((entry) => entry.key.split("|")[0]).sort();
-
-/** A customer's online order from the shop's ordering site, to pay at the counter: it reaches every open board live, in New under To pay. Its id. */
-async function arrive(page: Page, shop: CloudShop, name: string): Promise<string> {
-  const number = await customerOrder(page.request, shop.address, { name });
-  return (await boardOrders(page.request, shop)).find((order) => order.number === number)!.id;
-}
 
 /** A new shop, its owner on the Orders page. */
 async function openOrders(page: Page, label: string): Promise<CloudShop> {
@@ -55,8 +21,6 @@ async function openOrders(page: Page, label: string): Promise<CloudShop> {
   await openAsOwner(page, shop);
   return shop;
 }
-
-const ticket = (page: Page, id: string) => page.locator(`article[data-order-id="${id}"]`).filter({ visible: true });
 
 test("a new order plays one 叮 on the Orders page by default, once per device; marking it Paid, moves, manual orders and reloads stay quiet", async ({ context }) => {
   test.setTimeout(150_000);

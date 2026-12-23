@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { live, liveUrl } from "./live";
 
 /** A stand-in WebSocket that records what is sent and lets a test play the server. */
@@ -115,6 +115,103 @@ describe("live channel", () => {
     expect(done.events.done).toBe(1);
     expect(FakeSocket.all).toHaveLength(1);
     vi.useRealTimers();
+  });
+
+  describe("a subscription with no end of its own: the shop's (DAN-256)", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    /** The shop's channel, open. */
+    function shop() {
+      const statuses: string[] = [];
+      const started = start({ endless: true, onStatus: (status) => statuses.push(status) });
+      const accept = () => {
+        started.socket().onopen?.();
+        started.socket().server({ type: "connection_ack" });
+      };
+      accept();
+      return { ...started, accept, statuses };
+    }
+
+    it("is opened again at once when the cloud ends it without a reason, and loads the shop again", () => {
+      const { events, socket, accept, statuses } = shop();
+      vi.advanceTimersByTime(60_000);
+      const first = socket();
+      first.server({ type: "complete", id: "1" });
+      expect(FakeSocket.all).toHaveLength(2);
+      expect(events.done).toBe(0);
+      // Not shown as connected until it is.
+      expect(statuses.at(-1)).toBe("connecting");
+      accept();
+      expect(statuses.at(-1)).toBe("live");
+      expect(events.opened).toBe(2);
+      // The first is done with: what it still says, and its close, change nothing.
+      first.server({ type: "next", id: "1", payload: { data: { x: "late" } } });
+      first.server({ type: "complete", id: "1" });
+      first.onclose?.({ code: 1006 });
+      vi.advanceTimersByTime(60_000);
+      expect(FakeSocket.all).toHaveLength(2);
+      expect(events.data).toEqual([]);
+    });
+
+    it("leads to the refusal when the sign-in has ended: said on the channel, or as it is opened again", () => {
+      const told = shop();
+      vi.advanceTimersByTime(60_000);
+      told.socket().server({ type: "next", id: "1", payload: { data: null, errors: [{ message: "Sign in again.", extensions: { code: "unauthorized" } }] } });
+      told.socket().server({ type: "complete", id: "1" });
+      vi.advanceTimersByTime(60_000);
+      expect(told.events.refused).toEqual(["unauthorized"]);
+      expect(FakeSocket.all).toHaveLength(1);
+
+      // A cloud that only ends it: the next one is refused.
+      const ended = shop();
+      vi.advanceTimersByTime(60_000);
+      ended.socket().server({ type: "complete", id: "1" });
+      ended.socket().onopen?.();
+      ended.socket().onclose?.({ code: 1002 });
+      vi.advanceTimersByTime(60_000);
+      expect(ended.events.refused).toEqual(["unauthorized"]);
+      expect(FakeSocket.all).toHaveLength(2);
+    });
+
+    it("waits longer each time when it ends as soon as it opens, and says it is not connected", () => {
+      const { events, socket, accept, statuses } = shop();
+      /** How long until the next one is opened. */
+      const wait = () => {
+        const before = FakeSocket.all.length;
+        let ms = 0;
+        while (FakeSocket.all.length === before && ms < 60_000) {
+          vi.advanceTimersByTime(100);
+          ms += 100;
+        }
+        return ms;
+      };
+      const waits: number[] = [];
+      for (let time = 0; time < 5; time += 1) {
+        socket().server({ type: "complete", id: "1" });
+        expect(statuses.at(-1)).toBe("offline");
+        waits.push(wait());
+        accept();
+      }
+      expect(waits[0]).toBeGreaterThanOrEqual(700);
+      expect(waits[0]).toBeLessThanOrEqual(1_300);
+      expect(waits[4]).toBeGreaterThan(waits[0] * 4);
+      expect(Math.max(...waits)).toBeLessThan(20_000);
+      // Once one has held, the next end is a first one again.
+      vi.advanceTimersByTime(60_000);
+      const before = FakeSocket.all.length;
+      socket().server({ type: "complete", id: "1" });
+      expect(FakeSocket.all).toHaveLength(before + 1);
+      expect(events.refused).toEqual([]);
+    });
+
+    it("is opened again when the cloud refuses it for anything but the sign-in", () => {
+      const { events, socket } = shop();
+      vi.advanceTimersByTime(60_000);
+      socket().server({ type: "error", id: "1", payload: [{ message: "Something went wrong.", extensions: { code: "internal" } }] });
+      expect(FakeSocket.all).toHaveLength(2);
+      expect(events.refused).toEqual([]);
+    });
   });
 
   it("does not reconnect a one-off stream after a drop", () => {

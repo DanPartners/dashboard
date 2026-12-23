@@ -1,7 +1,7 @@
 /**
  * A small client for the Dan cloud's live channel, speaking the standard
- * GraphQL WebSocket protocol (graphql-transport-ws). The same file is in the
- * dashboard and the customer site.
+ * GraphQL WebSocket protocol (graphql-transport-ws). The customer site has a
+ * smaller copy, for one order at a time.
  *
  * It reconnects by itself, waiting a little longer each time (up to 15
  * seconds), and calls `onOpen` on every connection so the page can fetch the
@@ -29,6 +29,14 @@ export type LiveOptions<T> = {
   /** The server finished the subscription. No reconnect follows. */
   onDone?: () => void;
   /**
+   * A subscription with no end of its own: the shop's (DAN-256). When the
+   * cloud ends it, or refuses it for anything but the sign-in, it is opened
+   * again: at once if it had held for a while, and otherwise after a wait that
+   * grows. A sign-in that has ended is refused as it opens, and told by
+   * `onRefused`. So the shop never sits on a channel that has gone quiet.
+   */
+  endless?: boolean;
+  /**
    * One subscription, then stop. A drop is reported and not tried again.
    * The shop's live channel leaves this unset, so it keeps reconnecting.
    */
@@ -51,6 +59,9 @@ export function liveUrl(base: string, params?: Record<string, string>): string {
   return `${base.replace(/\/+$/, "").replace(/^http/, "ws")}/graphql/ws${search}`;
 }
 
+/** A channel that held this long was a good one: when the cloud ends it, it is opened again without a wait. */
+const HELD_MS = 5_000;
+
 /** Stops the channel for good when called; `reconnect()` tries again now while it is waiting to. */
 export type LiveHandle = (() => void) & { reconnect: () => void };
 
@@ -61,6 +72,9 @@ export function live<T>(options: LiveOptions<T>): LiveHandle {
   let stopped = false;
   let attempt = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  /** When the channel last opened, and how many times in a row the cloud has ended it soon after. */
+  let openedAt = 0;
+  let endedSoon = 0;
 
   const status = (value: LiveStatus) => options.onStatus?.(value);
 
@@ -68,6 +82,35 @@ export function live<T>(options: LiveOptions<T>): LiveHandle {
     stopped = true;
     if (timer) clearTimeout(timer);
     socket?.close(1000, "done");
+  };
+
+  /** Opens it again after a wait, longer each time. */
+  const later = () => {
+    status("offline");
+    attempt += 1;
+    const wait = Math.min(15_000, 500 * 2 ** Math.min(attempt, 5)) * (0.75 + Math.random() / 2);
+    timer = setTimeout(() => {
+      timer = null;
+      connect();
+    }, wait);
+  };
+
+  /** The cloud ended an endless subscription: this connection is done with, and another is opened. */
+  const openAgain = () => {
+    const ended = socket;
+    socket = null;
+    ended?.close(1000, "again");
+    endedSoon = Date.now() - openedAt < HELD_MS ? endedSoon + 1 : 0;
+    if (endedSoon === 0) return connect();
+    attempt = endedSoon - 1;
+    later();
+  };
+
+  const refused = (error?: { message?: string; extensions?: { code?: string } }) => {
+    const code = error?.extensions?.code ?? "error";
+    if (options.endless && code !== "unauthorized") return openAgain();
+    finish();
+    options.onRefused?.(code, error?.message);
   };
 
   const connect = () => {
@@ -78,6 +121,8 @@ export function live<T>(options: LiveOptions<T>): LiveHandle {
     socket = ws;
     ws.onopen = () => ws.send(JSON.stringify({ type: "connection_init", payload: options.payload ?? {} }));
     ws.onmessage = (event) => {
+      // Nothing more is taken from one that is done with.
+      if (stopped || socket !== ws) return;
       let message: ServerMessage;
       try {
         message = JSON.parse(String(event.data)) as ServerMessage;
@@ -87,6 +132,7 @@ export function live<T>(options: LiveOptions<T>): LiveHandle {
       switch (message.type) {
         case "connection_ack":
           acknowledged = true;
+          openedAt = Date.now();
           attempt = 0;
           ws.send(JSON.stringify({ type: "subscribe", id: "1", payload: { query: options.query, variables: options.variables ?? {} } }));
           status("live");
@@ -96,26 +142,26 @@ export function live<T>(options: LiveOptions<T>): LiveHandle {
           ws.send(JSON.stringify({ type: "pong" }));
           break;
         case "next":
-          if (message.payload.errors?.length) {
-            finish();
-            const refusal = message.payload.errors[0];
-            options.onRefused?.(refusal.extensions?.code ?? "error", refusal.message);
-          } else {
-            options.onData(message.payload.data as T);
-          }
+          if (message.payload.errors?.length) refused(message.payload.errors[0]);
+          else options.onData(message.payload.data as T);
           break;
         case "error":
-          finish();
-          options.onRefused?.(message.payload[0]?.extensions?.code ?? "error", message.payload[0]?.message);
+          refused(message.payload[0]);
           break;
         case "complete":
+          if (options.endless) {
+            openAgain();
+            break;
+          }
           finish();
           options.onDone?.();
           break;
       }
     };
     ws.onclose = (event) => {
-      if (socket === ws) socket = null;
+      // One that was done with already, and another opened in its place.
+      if (socket !== ws) return;
+      socket = null;
       if (stopped) return;
       // Closed before it was accepted, with a protocol refusal: the sign-in was not accepted.
       if (!acknowledged && event.code === 1002) {
@@ -131,13 +177,7 @@ export function live<T>(options: LiveOptions<T>): LiveHandle {
         options.onRefused?.("unreachable");
         return;
       }
-      status("offline");
-      attempt += 1;
-      const wait = Math.min(15_000, 500 * 2 ** Math.min(attempt, 5)) * (0.75 + Math.random() / 2);
-      timer = setTimeout(() => {
-        timer = null;
-        connect();
-      }, wait);
+      later();
     };
     ws.onerror = () => ws.close();
   };

@@ -8,6 +8,7 @@ import { isDanError } from "@/lib/errors";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { afterSignInRoute } from "@/lib/setup";
 import { useSessionRedirect, useShop } from "@/lib/shop-context";
+import { unlockAudio } from "@/lib/sounds";
 import { useSteps } from "@/lib/steps";
 import { SignedOutPage } from "./brand-header";
 import { Button, buttonClass, Kicker, Splash, TextField } from "./ui";
@@ -55,9 +56,14 @@ export function SignInScreen() {
     setError(code === "unauthorized" ? t(wrong) : messageForError(code, t, caught instanceof Error ? caught.message : undefined));
   };
 
+  // This device's sign-in ended without anyone here signing out (DAN-256).
+  const signedOut = ready && shop.persisted.signedOut !== null;
+
   async function signIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    // The tap that signs in also lets the page play sound: the orders that came meanwhile are to be heard.
+    if (signedOut) void unlockAudio();
     // What the fields hold, and not only what this page heard typed: some of it can be from before its code was there.
     const typed = new FormData(event.currentTarget);
     const address = String(typed.get("email") ?? "").trim();
@@ -101,7 +107,13 @@ export function SignInScreen() {
 
   return (
     <SignedOutPage>
-      <p className="mt-4 type-lede text-ink-soft">{t("signInLede")}</p>
+      {signedOut ? (
+        <p className="mt-4 notice-bad" role="alert" data-testid="signed-out">
+          {t("signedOutNotice")}
+        </p>
+      ) : (
+        <p className="mt-4 type-lede text-ink-soft">{t("signInLede")}</p>
+      )}
 
       {/* This form is in the page before the page's code is. Until that runs, the browser would send the form itself, and
           put the password in the address: so the button waits for it, and whatever is sent goes in the post (DAN-190).

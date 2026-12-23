@@ -61,6 +61,14 @@ describe("a support session is this tab's own (DAN-62)", () => {
     expect(storage.getSnapshot().locale).toBe("zh-Hant");
   });
 
+  it("ends without a word on the sign-in page: that is for the device's own (DAN-256)", () => {
+    storage.startSupport(session("theirs"), "2026-11-30T12:30:00Z");
+    storage.writePersisted({ session: null, signedOut: "theirs" });
+    expect(storage.inSupport()).toBe(false);
+    expect(storage.getSnapshot().session).toBeNull();
+    expect(storage.getSnapshot().signedOut).toBeNull();
+  });
+
   it("carries on after a reload of the tab, and is not there in a new one", async () => {
     storage.startSupport(session("theirs"), "2026-11-30T12:30:00Z");
     vi.resetModules();
@@ -130,6 +138,16 @@ describe("what a device saved before DAN-93", () => {
     expect(storage.normalizePersisted(JSON.parse(device.kept.get(storage.STORAGE_KEY)!)).leftHidden).toBe("shop-1:connect_card");
     expect(storage.normalizePersisted({}).leftHidden).toBeNull();
     for (const wrong of [true, 3, {}, "x".repeat(201)]) expect(storage.normalizePersisted({ leftHidden: wrong }).leftHidden).toBeNull();
+  });
+
+  it("keeps which shop's sign-in ended on this device, through a reload, until somebody signs in (DAN-256)", async () => {
+    const storage = await import("./storage");
+    expect(storage.getSnapshot().signedOut).toBeNull();
+    storage.writePersisted({ session: null, signedOut: "shop-1" });
+    expect(storage.normalizePersisted(JSON.parse(device.kept.get(storage.STORAGE_KEY)!)).signedOut).toBe("shop-1");
+    storage.writePersisted({ session: session("mine"), signedOut: null });
+    expect(storage.normalizePersisted(JSON.parse(device.kept.get(storage.STORAGE_KEY)!)).signedOut).toBeNull();
+    for (const wrong of [true, 3, {}, "x".repeat(201)]) expect(storage.normalizePersisted({ signedOut: wrong }).signedOut).toBeNull();
   });
 
   it("prints on accept only once this device is switched to (DAN-107)", async () => {
