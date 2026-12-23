@@ -41,7 +41,8 @@ async function aLogo(page: Page): Promise<Buffer> {
 }
 
 test("the owner finds every setting under Settings, a page per section", async ({ page }) => {
-  const shop = await openShop(page, "settings");
+  // A short label: the shop's ordering address is then as long as a real one's (order.dan.partners/golden-dragon).
+  const shop = await openShop(page, "set");
   // One Settings link in place of Ordering & payments, Order board, Payments and Tools; no Theme button beside the menu.
   const nav = page.getByRole("navigation", { name: "Dan" }).first();
   for (const gone of [/^Ordering & payments/, /^Order board/, /^Payments/, /^Tools/]) await expect(nav.getByRole("link", { name: gone })).toHaveCount(0);
@@ -179,7 +180,9 @@ test("the owner finds every setting under Settings, a page per section", async (
   const larger = page.getByTestId("corner-tools").getByTestId("reading-larger");
   await larger.click();
   await larger.click();
-  await expect.poll(beside).toEqual({ beside: false, lines: 1 });
+  // Measured once the page has settled: the words grow over a moment.
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+  expect(await beside()).toEqual({ beside: false, lines: 1 });
   const smaller = page.getByTestId("corner-tools").getByTestId("reading-smaller");
   await smaller.click();
   await smaller.click();

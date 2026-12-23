@@ -58,11 +58,12 @@ test("the owner cancels a card order: the cloud refunds the card through Stripe,
   await open("record");
   await expect(screen.getByTestId("order-record").getByTestId("record-entry").first()).toContainText("Card refund asked for: £7.80");
   await toOrder();
-  // Once, in full, on the shop's own Stripe account, with Dan's fee on that payment returned.
+  // Once, in full, on the shop's own Stripe account. Dan took no fee on it (the launch offer), so none is asked back:
+  // Stripe would refuse the whole refund (DAN-207).
   await page.waitForTimeout(12_000);
   const refunds = (await stripeAsked()).refunds.filter((refund) => refund.paymentIntent === paid.intent);
   expect(refunds).toHaveLength(1);
-  expect(refunds[0]).toMatchObject({ status: "succeeded", amount: 780, feeRefunded: true, account: shop.account });
+  expect(refunds[0]).toMatchObject({ status: "succeeded", amount: 780, feeRefunded: false, account: shop.account });
 
   // A refund Stripe cannot make: the order says so, and so does the Orders page.
   await refundsFail(shop.account, true);

@@ -59,7 +59,8 @@ test("the owner rejects a new card order from its ticket: refunded in full, logg
   await expect(entry).toContainText("Card refund asked for: £7.80");
   const refunds = (await stripeAsked()).refunds.filter((refund) => refund.paymentIntent === paid.intent);
   expect(refunds).toHaveLength(1);
-  expect(refunds[0]).toMatchObject({ status: "succeeded", amount: 780, feeRefunded: true, account: shop.account });
+  // Dan took no fee on it (the launch offer), so none is asked back: Stripe would refuse the whole refund (DAN-207).
+  expect(refunds[0]).toMatchObject({ status: "succeeded", amount: 780, feeRefunded: false, account: shop.account });
 
   // A refund Stripe holds as pending (the shop's Stripe balance is short): shown as waiting, then made.
   await refundsAs(shop.account, "pending");

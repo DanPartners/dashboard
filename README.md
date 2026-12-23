@@ -121,7 +121,7 @@ Prices are integer pence. Times are ISO-8601. The sales day and week are calenda
 
 ### The e2e suites
 
-The Playwright suites in `e2e/` are 126 tests in 45 files against a local Dan cloud (counted 23 Dec 2026), plus 15 that need none: the 5 in `e2e/ai-assistant.spec.ts`, which stands in for the shop (it needs `npm run dev`: a production build ignores the stand-in and those 5 fail), the 3 in `e2e/closed-overlay.spec.ts`, which do the same on either build, and the 7 in `e2e/side-menu.spec.ts`, which put an owner's sign-in in storage and point it at a cloud that never answers. Since DAN-111 there is no demo in the browser to test on. A test that lacks what it needs skips itself and says why, so `npx playwright test` with nothing set runs only those 15. On 23 Dec 2026 (DAN-201) all 141 passed: the 126 on a production build with every stand-in running, and the 15 that need no cloud on a development server. Run them in parts, with the cloud restarted between: it lets one address sign in 20 times in 5 minutes, and the whole suite at once is more.
+The Playwright suites in `e2e/` are 126 tests in 45 files against a local Dan cloud (counted 23 Dec 2026), plus 15 that need none: the 5 in `e2e/ai-assistant.spec.ts`, which stands in for the shop (it needs `npm run dev`: a production build ignores the stand-in and those 5 fail), the 3 in `e2e/closed-overlay.spec.ts`, which do the same on either build, and the 7 in `e2e/side-menu.spec.ts`, which put an owner's sign-in in storage and point it at a cloud that never answers. Since DAN-111 there is no demo in the browser to test on. A test that lacks what it needs skips itself and says why, so `npx playwright test` with nothing set runs only those 15. On 23 Dec 2026 (DAN-210) all 141 passed with the cloud at `69db4f4`: the 126 on a production build with every stand-in running, and the 15 that need no cloud on a development server. Run them in parts, with the cloud restarted between: it lets one address sign in 20 times in 5 minutes, and the whole suite at once is more.
 
 | Group | Needs | Tests |
 |---|---|---|
@@ -135,7 +135,7 @@ The other group signs in to the cloud as a shop's owner: there is no shop server
 To run them all:
 
 1. MongoDB on `127.0.0.1:27017`.
-2. The stand-in Stripe, [`e2e/stand-ins/fake-stripe.mjs`](e2e/stand-ins/fake-stripe.mjs): `node e2e/stand-ins/fake-stripe.mjs 9130`. It makes a Stripe account for each shop, takes payments and refunds, and holds one account's payouts, fails or holds its refunds (and settles a held one) when a test asks. It is never the real Stripe, and it takes no card: a test sends the cloud Stripe's own "payment succeeded" notice, signed with the cloud's webhook secret.
+2. The stand-in Stripe, [`e2e/stand-ins/fake-stripe.mjs`](e2e/stand-ins/fake-stripe.mjs): `node e2e/stand-ins/fake-stripe.mjs 9130`. It makes a Stripe account for each shop, takes payments and refunds, and holds one account's payouts, fails or holds its refunds (and settles a held one) when a test asks. A refund that asks for Dan's fee back on a payment that had none is refused, as Stripe does (DAN-207). It is never the real Stripe, and it takes no card: a test sends the cloud Stripe's own "payment succeeded" notice, signed with the cloud's webhook secret.
 3. A Dan cloud built from the cloud's repository (`cargo build`), on port 2290, with a database of its own and Stripe pointed at the stand-in. The `sk_`, `pk_` and `whsec_` values are made up; the stand-in takes any:
 
    ```bash
