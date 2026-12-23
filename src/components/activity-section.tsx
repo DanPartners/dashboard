@@ -81,6 +81,7 @@ const ACTIONS: Record<string, CopyKey> = {
   card_refunded: "actCardRefunded",
   card_refund_pending: "actCardRefundPending",
   card_refund_failed: "actCardRefundFailed",
+  square_cancel_failed: "actSquareCancelFailed",
   addStaff: "actStaffAdded",
   renameStaff: "actStaffRenamed",
   setStaffPin: "actStaffPin",

@@ -73,5 +73,9 @@ describe("Settings", () => {
     expect(squareState(squareOn, true)).toBe("connected");
     expect(squareState({ till: "square", squareReady: false }, true)).toBe("not_connected");
     expect(squareState({ till: "square", squareRevoked: true }, true)).toBe("attention");
+    // The location in use lost its card payments at Square (DAN-254). Another one without them is no matter.
+    const places = [{ id: "L_HIGH", name: "High Street", takesCards: true }, { id: "L_NEW", name: "New shop", takesCards: false }];
+    expect(squareState({ ...squareOn, squareLocationId: "L_NEW", squareLocations: places }, true)).toBe("attention");
+    expect(squareState({ ...squareOn, squareLocationId: "L_HIGH", squareLocations: places }, true)).toBe("connected");
   });
 });

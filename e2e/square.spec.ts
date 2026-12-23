@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { cloud, cloudGraphql, cloudShopOn, cloudShopSkip, fakeSquare, makeCloudShop, signInOwner, squareSkip, type CloudShop } from "./cloud-shop";
+import { boardOrders, caller, cloud, cloudGraphql, cloudShopOn, cloudShopSkip, customerSite, fakeSquare, makeCloudShop, signInOwner, squareSkip, type CloudShop } from "./cloud-shop";
 import { openSettings } from "./settings";
 
 /**
@@ -68,7 +68,7 @@ test("the owner connects Square, picks a location, matches an item and disconnec
   await chooseSquare(page, shop);
 
   // The POS was chosen on Integrations: this page does not ask again. It says what Square's test system needs first,
-  // since Square's own page is blank without it.
+  // since Square's own page refuses without it.
   await expect(page.getByTestId("till-picker").filter({ visible: true })).toHaveCount(0);
   await expect(seen(page, "square-sandbox")).toContainText("Square Dashboard");
   await expect(seen(page, "square-sandbox").getByRole("link")).toHaveAttribute("href", "https://developer.squareup.com/apps");
@@ -140,4 +140,85 @@ test("an owner who says no at Square, or comes back too late, is told so on Dan'
   await tab.goto(allow!);
   await expect(seen(tab, "square-returned")).toHaveAttribute("data-returned", "expired", { timeout: 20_000 });
   expect(await cards(page, shop)).toMatchObject({ squareReady: false });
+});
+
+/** Connects the shop's Square and comes back to its page, in the tab it finished in. */
+async function connected(page: Page): Promise<Page> {
+  const tab = await toSquare(page);
+  await tab.getByRole("link", { name: "Allow" }).click();
+  await expect(seen(tab, "square-locations")).toBeVisible({ timeout: 20_000 });
+  return tab;
+}
+
+test("a location that cannot take cards is shown but cannot be chosen, and the owner is told when the one in use stops", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const shop = await makeCloudShop(request, "square-cards");
+  const merchant = await asSeller(page);
+  const cardsOff = (names: string) => request.post(`${fakeSquare}/__cards?merchant=${merchant}&off=${encodeURIComponent(names)}`);
+  await cardsOff("High Street,Harbour");
+  await chooseSquare(page, shop);
+  const tab = await connected(page);
+  const location = seen(tab, "square-location");
+  await expect(location.locator("option")).toHaveText(["Choose…", "High Street (cannot take cards yet)", "Harbour (cannot take cards yet)"]);
+  await expect(location.locator("option:disabled")).toHaveCount(2);
+  await expect(seen(tab, "square-location-no-cards")).toBeVisible();
+  await expect(seen(tab, "square-on")).toHaveCount(0);
+
+  // Finished at Square for one of them: it can be chosen now.
+  await cardsOff("Harbour");
+  await tab.reload();
+  await location.selectOption({ label: "High Street" });
+  await seen(tab, "square-save-location").click();
+  await expect(seen(tab, "square-on")).toBeVisible({ timeout: 15_000 });
+  await expect(location.locator("option:disabled")).toHaveText(["Harbour (cannot take cards yet)"]);
+
+  // Square stops cards at the one in use: said here, and on Integrations.
+  await cardsOff("High Street");
+  await tab.reload();
+  await expect(seen(tab, "square-cards-off")).toContainText("customers' cards will be refused", { timeout: 15_000 });
+  await expect(seen(tab, "square-on")).toHaveCount(0);
+  await openSettings(tab, "integrations");
+  await expect(tab.locator('[data-integration="square"]').filter({ visible: true })).toHaveAttribute("data-state", "attention", { timeout: 15_000 });
+});
+
+test("an order cancelled in Dan is cancelled on Square, and Activity says so when Square keeps it", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const shop = await makeCloudShop(request, "square-cancel");
+  const merchant = await asSeller(page);
+  await chooseSquare(page, shop);
+  const tab = await connected(page);
+  await seen(tab, "square-location").selectOption({ label: "High Street" });
+  await seen(tab, "square-save-location").click();
+  await expect(seen(tab, "square-on")).toBeVisible({ timeout: 15_000 });
+
+  const customer = async <T>(query: string, variables: Record<string, unknown>): Promise<T> => {
+    const answer = await request.post(`${cloud}/graphql?shop=${shop.address}`, { headers: { origin: customerSite, "do-connecting-ip": caller() }, data: { query, variables } });
+    const body = (await answer.json()) as { data?: T; errors?: { message: string }[] };
+    expect(body.errors, JSON.stringify(body.errors)).toBeUndefined();
+    return body.data!;
+  };
+  /** Paid by a customer, then cancelled by the owner. */
+  const paidAndCancelled = async () => {
+    const input = { customerName: "Alex", phone: "07700 900556", lines: [{ number: 80, qty: 1 }], payWith: "card", allergensConfirmed: true };
+    const { placeOrder } = await customer<{ placeOrder: { token: string } }>("mutation($i: PlaceOrderInput!) { placeOrder(input: $i) { token } }", { i: input });
+    const { paySquareOrder } = await customer<{ paySquareOrder: { number: number } }>("mutation($t: String!) { paySquareOrder(token: $t, sourceId: \"cnon:ok\") { number } }", { t: placeOrder.token });
+    const order = (await boardOrders(request, shop)).find((row) => row.number === paySquareOrder.number)!;
+    await cloudGraphql(request, "mutation($id: ID!) { cancelOrder(id: $id) { status } }", { id: order.id }, shop.token);
+  };
+  const onSquare = async () => {
+    const state = (await (await request.get(`${fakeSquare}/__state?merchant=${merchant}`)).json()) as { orders: Record<string, { fulfillments: { state: string }[] }>; refunds: unknown[] };
+    return { states: Object.values(state.orders).map((order) => order.fulfillments[0].state), refunds: state.refunds.length };
+  };
+
+  await paidAndCancelled();
+  await expect.poll(onSquare, { timeout: 30_000 }).toEqual({ states: ["CANCELED"], refunds: 1 });
+
+  // Square will not have it changed: the refund is made all the same, and the owner is told what to do.
+  await request.post(`${fakeSquare}/__orders/keep?merchant=${merchant}`);
+  await paidAndCancelled();
+  await expect.poll(onSquare, { timeout: 30_000 }).toEqual({ states: ["CANCELED", "PROPOSED"], refunds: 2 });
+  await tab.goto("/shop/settings/activity");
+  const told = tab.locator('[data-testid="activity-entry"][data-action="square_cancel_failed"]').filter({ visible: true });
+  await expect(told).toHaveCount(1);
+  await expect(told.getByTestId("activity-what")).toContainText("cancel it there");
 });

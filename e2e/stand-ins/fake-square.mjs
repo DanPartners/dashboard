@@ -20,6 +20,8 @@
 //   POST /__refunds/pending?merchant=ML_…   refunds wait, as while a bank is slow
 //   POST /__refunds/ok?merchant=ML_…        refunds are made at once (the default)
 //   POST /__refunds/settle?id=…&status=COMPLETED   a waiting refund is made (or FAILED, or REJECTED)
+//   POST /__cards?merchant=ML_…&off=Harbour,High Street   the locations Square has not switched on card payments for (none unless set)
+//   POST /__orders/keep?merchant=ML_…       that seller's orders cannot be changed from now on
 //   POST /__fulfil?merchant=ML_…&order=…&state=PREPARED   the kitchen moves an order on (the test then sends Square's notice)
 //
 // Card tokens: "cnon:declined" is refused; "cnon:lost" is charged but never
@@ -35,7 +37,7 @@ const keys = new Map();
 const refunds = new Map();
 const id = (kind) => `${kind}_${crypto.randomBytes(8).toString("hex")}`;
 const seller = (merchant) => {
-  if (!sellers.has(merchant)) sellers.set(merchant, { merchant, orders: {}, payments: {}, refunds: [], revoked: [], applePay: [], refundsAs: "COMPLETED" });
+  if (!sellers.has(merchant)) sellers.set(merchant, { merchant, orders: {}, payments: {}, refunds: [], revoked: [], applePay: [], refundsAs: "COMPLETED", noCards: [], keepsOrders: false });
   return sellers.get(merchant);
 };
 const LOCATIONS = [
@@ -90,6 +92,15 @@ http
         return send(200, refund);
       }
 
+      if (path === "/__cards") {
+        seller(url.searchParams.get("merchant")).noCards = (url.searchParams.get("off") ?? "").split(",");
+        return send(200, {});
+      }
+      if (path === "/__orders/keep") {
+        seller(url.searchParams.get("merchant")).keepsOrders = true;
+        return send(200, {});
+      }
+
       if (path === "/__fulfil") {
         const order = seller(url.searchParams.get("merchant")).orders[url.searchParams.get("order")];
         if (!order) return send(404, {});
@@ -127,7 +138,10 @@ http
       if (!merchant) return refuse(401, "AUTHENTICATION_ERROR", "ACCESS_TOKEN_REVOKED");
       const shop = seller(merchant);
       if (Date.now() < (shop.downUntil ?? 0)) return send(503, {});
-      if (path === "/v2/locations") return send(200, { locations: LOCATIONS.map((place, n) => ({ id: `L${n + 1}_${merchant}`, ...place })) });
+      if (path === "/v2/locations") {
+        const can = (place) => [...(shop.noCards.includes(place.name) ? [] : ["CREDIT_CARD_PROCESSING"]), "AUTOMATIC_TRANSFERS"];
+        return send(200, { locations: LOCATIONS.map((place, n) => ({ id: `L${n + 1}_${merchant}`, ...place, capabilities: can(place) })) });
+      }
       if (path === "/v2/catalog/list") return send(200, { objects: CATALOGUE });
       if (path === "/v2/apple-pay/domains") {
         shop.applePay.push(body.domain_name);
@@ -138,7 +152,8 @@ http
         const found = kind === "refunds" ? refunds.get(one) : shop[kind]?.[one];
         return found ? send(200, { [kind.slice(0, -1)]: found }) : refuse(404, "INVALID_REQUEST_ERROR", "NOT_FOUND");
       }
-      if (req.method !== "POST" || !["orders", "payments", "refunds"].includes(kind)) return refuse(404, "INVALID_REQUEST_ERROR", "NOT_FOUND");
+      const changes = req.method === "PUT" && kind === "orders" && one;
+      if (!changes && (req.method !== "POST" || !["orders", "payments", "refunds"].includes(kind))) return refuse(404, "INVALID_REQUEST_ERROR", "NOT_FOUND");
 
       const key = body.idempotency_key ?? "";
       if (!key || key.length > 45) return refuse(400, "INVALID_REQUEST_ERROR", "VALUE_TOO_LONG");
@@ -152,8 +167,22 @@ http
         return send(504, {});
       };
 
+      if (changes) {
+        const order = shop.orders[one];
+        if (!order) return refuse(404, "INVALID_REQUEST_ERROR", "NOT_FOUND");
+        if (body.order.version !== order.version) return refuse(409, "INVALID_REQUEST_ERROR", "VERSION_MISMATCH");
+        if (shop.keepsOrders || order.state !== "OPEN") return refuse(400, "INVALID_REQUEST_ERROR", "BAD_REQUEST");
+        for (const change of body.order.fulfillments ?? []) {
+          const part = order.fulfillments.find((entry) => entry.uid === change.uid);
+          if (!part || ["COMPLETED", "CANCELED"].includes(part.state)) return refuse(400, "INVALID_REQUEST_ERROR", "BAD_REQUEST");
+          part.state = change.state;
+        }
+        order.version += 1;
+        return done({ order });
+      }
       if (kind === "orders") {
-        const order = { ...body.order, id: id("ord"), version: 1, state: "OPEN", total_money: { amount: comesTo(body.order), currency: "GBP" } };
+        const fulfillments = (body.order.fulfillments ?? []).map((part) => ({ ...part, uid: id("part") }));
+        const order = { ...body.order, fulfillments, id: id("ord"), version: 1, state: "OPEN", total_money: { amount: comesTo(body.order), currency: "GBP" } };
         shop.orders[order.id] = order;
         return done({ order });
       }

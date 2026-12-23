@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { primaryName } from "@/lib/format";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
-import { connectSquare, disconnectSquare, getSquareItems, mapSquareItem, setSquareLocation, type PaymentsStatus, type SquareItem } from "@/lib/payments";
+import { connectSquare, disconnectSquare, getSquareItems, mapSquareItem, setSquareLocation, squareCardsOff, type PaymentsStatus, type SquareItem } from "@/lib/payments";
 import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
 import { useBusyUntilBack, usePaymentsStatus, type SquareReturned } from "./payments-view";
@@ -72,6 +72,7 @@ export function SquarePanel({ payments, returnTo }: { payments: ReturnType<typeo
   const [busy, setBusy] = useState(false);
   if (!status || !cloudUrl || !cloudToken) return null;
   const problem = problemWords(status);
+  const cardsOff = squareCardsOff(status);
 
   /** One change to the connection: the answer is how it stands now. */
   async function change(ask: () => Promise<PaymentsStatus>) {
@@ -100,7 +101,11 @@ export function SquarePanel({ payments, returnTo }: { payments: ReturnType<typeo
         </p>
       ) : null}
       {!status.squareConnected || problem ? <ConnectSquare payments={payments} returnTo={returnTo} again={Boolean(problem)} /> : null}
-      {status.squareReady ? (
+      {cardsOff ? (
+        <p className="notice-bad" role="alert" data-testid="square-cards-off">
+          {t("squareCardsOff")}
+        </p>
+      ) : status.squareReady ? (
         <p className="notice-ok" data-testid="square-on">
           {t("squareOn")}
         </p>
@@ -138,7 +143,7 @@ export function SquarePanel({ payments, returnTo }: { payments: ReturnType<typeo
 
 /**
  * Sends the owner to Square. While Dan is on Square's test system (Sandbox),
- * Square's page is blank unless a test account's dashboard is open in the
+ * Square's page refuses unless a test account's dashboard is open in the
  * same browser. So the steps come first, and Square opens in a tab of its own:
  * whatever it shows, this page and what to do are still there (DAN-243).
  */
@@ -196,7 +201,7 @@ function ConnectSquare({ payments, returnTo, again }: { payments: ReturnType<typ
             <li>{t("squareTestAccounts")}</li>
             <li>{t("squareTestThen")}</li>
           </ol>
-          <p>{t("squareTestBlank")}</p>
+          <p>{t("squareTestError")}</p>
         </div>
       ) : null}
       <Button variant="accent" disabled={busy} onClick={() => void connect()} data-testid="square-connect">
@@ -214,7 +219,11 @@ function ConnectSquare({ payments, returnTo, again }: { payments: ReturnType<typ
   );
 }
 
-/** The Square location that takes the shop's orders. The owner may change it at any time. */
+/**
+ * The Square location that takes the shop's orders. The owner may change it at
+ * any time. One Square has not switched on card payments for is shown, so the
+ * owner sees what to finish in Square, but cannot be chosen (DAN-254).
+ */
 function SquareLocation({ status, busy, onPick }: { status: PaymentsStatus; busy: boolean; onPick: (id: string) => void }) {
   const { t } = useI18n();
   const current = status.squareLocationId ?? "";
@@ -237,12 +246,17 @@ function SquareLocation({ status, busy, onPick }: { status: PaymentsStatus; busy
         <select className="mt-1 field" value={value} onChange={(event) => setPicked(event.target.value)} data-testid="square-location">
           {current ? null : <option value="">{t("squareChoose")}</option>}
           {locations.map((row) => (
-            <option key={row.id} value={row.id}>
-              {row.name}
+            <option key={row.id} value={row.id} disabled={row.takesCards === false}>
+              {row.takesCards === false ? t("squareLocationNoCards").replace("{name}", row.name) : row.name}
             </option>
           ))}
         </select>
       </label>
+      {locations.some((row) => row.takesCards === false && row.id !== current) ? (
+        <p className="notice-warn" data-testid="square-location-no-cards">
+          {t("squareFinishCards")}
+        </p>
+      ) : null}
       {value && value !== current ? (
         <Button variant="accent" disabled={busy} onClick={() => onPick(value)} data-testid="square-save-location">
           {t("squareSaveLocation")}
