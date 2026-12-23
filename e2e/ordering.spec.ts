@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { allergensAsked, checkoutTo, checkoutToPay, cloudShopOn, cloudShopSkip, makeCloudShop, openAsOwner, orderingSite, ownerShop, setItemAllergens, signInOwner, type CloudShop } from "./cloud-shop";
+import { allergensAsked, checkoutToPay, cloudShopOn, cloudShopSkip, makeCloudShop, openAsOwner, orderingSite, ownerShop, setItemAllergens, signInOwner, type CloudShop } from "./cloud-shop";
 import { changeShopType, openSettings } from "./settings";
 
 /**
@@ -229,8 +229,8 @@ test("the kind of shop changes the dashboard: New order follows it, and Settings
   await expect(page.getByTestId("order-table").filter({ visible: true })).toBeVisible();
 });
 
-/** The step after the bill, for a new customer with one egg fried rice: the allergens to check, or on to paying. */
-async function stepAfterTheBill(browser: Browser, shop: CloudShop) {
+/** Whether a new customer with one egg fried rice is asked to check the allergens. Asked, paying waits for the tick; not asked, nothing is in the way. */
+async function customersAsked(browser: Browser, shop: CloudShop) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const customer = await context.newPage();
   await customer.goto(orderingSite(shop));
@@ -238,11 +238,12 @@ async function stepAfterTheBill(browser: Browser, shop: CloudShop) {
   await customer.goto(`${orderingSite(shop)}/checkout`);
   const shown = customer.getByTestId("checkout-step");
   await expect(shown).toHaveAttribute("data-step", "order");
+  const asked = (await customer.getByTestId("allergen-check").count()) > 0;
   await customer.getByTestId("checkout-next").click();
-  await expect(shown).not.toHaveAttribute("data-step", "order");
-  const step = await shown.getAttribute("data-step");
+  if (asked) await expect(customer.getByTestId("confirm-problem")).toBeVisible();
+  await expect(shown).toHaveAttribute("data-step", asked ? "order" : "pay");
   await context.close();
-  return step;
+  return asked;
 }
 
 /** Settings, Shop, Constraints: the switch that asks customers to check allergens. */
@@ -263,7 +264,7 @@ test("an e-commerce shop of goods has no allergens to check; changing to a takea
   // A takeaway asks. Changed to e-commerce, with nothing on sale that carries an allergen, it does not.
   await openSettings(page, "shop");
   await expect(askAllergens(page)).toHaveAttribute("aria-checked", "true");
-  expect(await stepAfterTheBill(browser, shop)).toBe("check-allergens");
+  expect(await customersAsked(browser, shop)).toBe(true);
   await openSettings(page, "ordering");
   await page.getByTestId("shop-type-retail").click();
   await expect(page.getByTestId("shop-type-change-body").filter({ visible: true })).toBeVisible();
@@ -272,7 +273,7 @@ test("an e-commerce shop of goods has no allergens to check; changing to a takea
   await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
   await openSettings(page, "shop");
   await expect(askAllergens(page)).toHaveAttribute("aria-checked", "false");
-  expect(await stepAfterTheBill(browser, shop)).toBe("method");
+  expect(await customersAsked(browser, shop)).toBe(false);
 
   // Back to a takeaway: said before the change, then done.
   await openSettings(page, "ordering");
@@ -282,7 +283,7 @@ test("an e-commerce shop of goods has no allergens to check; changing to a takea
   await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
   await openSettings(page, "shop");
   await expect(askAllergens(page)).toHaveAttribute("aria-checked", "true");
-  expect(await stepAfterTheBill(browser, shop)).toBe("check-allergens");
+  expect(await customersAsked(browser, shop)).toBe(true);
 });
 
 test("an e-commerce shop's items are Available, not on a menu, on its Catalogue and in Activity, and promo codes take money off items, in English and Chinese (DAN-201)", async ({ page }) => {
@@ -361,27 +362,26 @@ test("a customer's delivery paid by bank transfer waits until the owner marks it
   const addFromMenu = customer.getByRole("button", { name: "Add: 81 Egg fried rice", exact: true });
   await addFromMenu.click();
   await addFromMenu.click();
-  // The checkout is one step at a time (DAN-76): the order, then how to get it.
+  // How to get it is asked with the order, on the first of the checkout's two pages (DAN-218).
   await customer.goto(`${orderingSite(shop)}/checkout`);
-  await checkoutTo(customer, "way");
   await customer.getByTestId("way-delivery").check();
   await expect(customer.getByTestId("way-delivery").locator("..")).toContainText("£2.50");
-  // Two egg fried rice (£7.80) is under the £10 minimum.
+  // Two egg fried rice (£7.80) is under the £10 minimum: paying waits, the allergens confirmed or not.
   await expect(customer.getByTestId("below-minimum")).toBeVisible();
-  // One more is added back on the order's step; delivery stays chosen.
-  await customer.getByTestId("checkout-back").click();
+  await customer.getByTestId("allergen-confirm").check();
+  await customer.getByTestId("checkout-next").click();
   await expect(customer.getByTestId("checkout-step")).toHaveAttribute("data-step", "order");
+  // One more is added on the same page; delivery stays chosen.
   await customer.getByTestId("checkout-line").getByRole("button", { name: "Add: 81", exact: true }).click();
   await expect(customer.getByTestId("below-minimum")).toHaveCount(0);
   await expect(customer.getByTestId("checkout-fee")).toContainText("£2.50");
   await expect(customer.getByTestId("checkout-total")).toHaveText("£14.20");
-  await checkoutTo(customer, "way");
+  // How to pay, and the details, which a delivery needs (DAN-165). It does not go without its address.
+  await checkoutToPay(customer, who, "bank_transfer");
+  await customer.getByTestId("send-order").click();
+  await expect(customer.getByText("Enter the delivery address.")).toBeInViewport();
   await customer.getByRole("textbox", { name: "Delivery address" }).fill("14 Whippendell Road");
   await customer.getByLabel("Postcode").fill("wd18 1aa");
-  await checkoutTo(customer, "check-allergens");
-  await customer.getByTestId("allergen-confirm").check();
-  // How to pay, then the details, which a delivery needs (DAN-165).
-  await checkoutToPay(customer, who, "bank_transfer");
   await customer.getByTestId("send-order").click();
 
   const box = customer.getByTestId("bank-transfer");

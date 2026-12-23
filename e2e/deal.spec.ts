@@ -29,10 +29,10 @@ test("card payments wait for the owner to accept Dan's terms and deal; then cust
   await customer.goto(orderingSite(shop));
   await customer.getByRole("button", { name: /^Add: 81/ }).click();
   await customer.goto(`${orderingSite(shop)}/checkout`);
-  // Paying at the shop is the only way: no choice to make, so no Change on the last step.
+  // Paying at the shop is the only way: said, with no choice to make.
   await checkoutToPay(customer, "Kai");
   await expect(customer.getByTestId("paying-by")).toHaveAttribute("data-pay", "at_shop");
-  await expect(customer.getByTestId("change-pay")).toHaveCount(0);
+  await expect(customer.getByTestId("pay-card")).toHaveCount(0);
 
   // Accepting needs a name and the tick.
   await page.getByTestId("deal-accept-button").click();
