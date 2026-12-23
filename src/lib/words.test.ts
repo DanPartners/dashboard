@@ -54,7 +54,9 @@ describe("the side menu's toggle", () => {
 describe("Stripe and Square as one POS", () => {
   it("warns that switching integration will disable the other POS", () => {
     expect(english("integrationsPos")).toBe("POS");
+    expect(english("integrationsPosZh")).toBe("銷售點系統");
     expect(copyFor("zh-Hant", "integrationsPos")).toBe("銷售點系統");
+    expect(copyFor("zh-Hant", "integrationsPosZh")).toBe("POS");
     expect(english("integrationsDisabled")).toBe("Disabled");
     expect(copyFor("zh-Hant", "integrationsDisabled")).toBe("已停用");
     expect(english("integrationsSwitchBody")).toContain("Switching integration will disable the other POS");

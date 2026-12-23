@@ -7,7 +7,7 @@ import { kindOf, tableFeatures } from "@/lib/flows";
 import { showsKitchen, showsPrinters } from "@/lib/shop-capabilities";
 import { useHasPrinter } from "@/lib/use-has-printer";
 import { useKitchen } from "@/lib/use-kitchen";
-import { cloudMessage, copyFor, useI18n, type CopyKey } from "@/lib/i18n";
+import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { setTill } from "@/lib/payments";
 import { SETTINGS_ROUTE, SETTINGS_SECTIONS, settingsRoute, shownSections, showsSquarePos, squareState, stripePosState, type IntegrationState, type PosChoice, type SettingsSection } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
@@ -234,9 +234,10 @@ export function IntegrationsList() {
   return (
     <div className="max-w-list">
       <p className="mb-6 max-w-form text-ink-soft">{t("integrationsLede")}</p>
-      <h2 className="mb-3 type-section" data-testid="integrations-pos">
-        {copyFor("zh-Hant", "integrationsPos")}
-        <OtherName>{copyFor("en", "integrationsPos")}</OtherName>
+      {/* Same bilingual heading as the page title: the current language first, then the other. */}
+      <h2 className="mb-4 type-section" data-testid="integrations-pos">
+        {t("integrationsPos")}
+        <OtherName>{t("integrationsPosZh")}</OtherName>
       </h2>
       <ul className="list-card">
         {rows.map((row) => (
