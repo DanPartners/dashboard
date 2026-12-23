@@ -11,7 +11,7 @@ import { cardStepReady, SETUP_ROUTE } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
 import { MenuWays } from "./menu-ways";
 import { BankFields, DeliveryFields, ORDER_ROWS, type Flag } from "./ordering-view";
-import { DealSection, StripeConnect, usePaymentsStatus } from "./payments-view";
+import { DealSection, SquareIntegration, StripeConnect, TillPicker, usePaymentsStatus } from "./payments-view";
 import { ChoiceRow, StepFrame, type SetupFlow } from "./setup-frame";
 import { WayPaymentsFields } from "./way-payments";
 import { Button } from "./ui";
@@ -96,8 +96,8 @@ export function PaymentsStep({ flow }: { flow: SetupFlow }) {
     body = <p className="text-ink-soft">{t(why)}</p>;
   } else if (!status) {
     body = error ? null : <p className="text-ink-soft">{t("paymentsChecking")}</p>;
-  } else if (!status.available) {
-    body = <p className="text-ink-soft">{t("paymentsNotAvailable")}</p>;
+  } else if (status.till === "square" ? !status.squareAvailable : !status.available) {
+    body = <p className="text-ink-soft">{status.till === "square" ? t("squareNotAvailable") : t("paymentsNotAvailable")}</p>;
   } else if (!status.deal || !status.terms) {
     // Dan has not finished setting up card payments (no deal or terms to
     // accept yet): nothing the owner can do here, so say so and point to Skip.
@@ -111,11 +111,20 @@ export function PaymentsStep({ flow }: { flow: SetupFlow }) {
     const stripeReady = status.cardPayments || (status.accountReady ?? status.connected);
     body = (
       <div className="space-y-6">
+        {cloudUrl && cloudToken ? <TillPicker status={status} cloudUrl={cloudUrl} cloudToken={cloudToken} onChanged={setStatus} onError={setError} /> : null}
         <p className="notice-strong" data-testid="setup-terms-state">
           {status.needsAcceptance ? t("setupPaymentsTermsFirst") : t("setupPaymentsTermsDone")}
         </p>
         {cloudUrl && cloudToken ? <DealSection status={status} onAccepted={setStatus} cloudUrl={cloudUrl} cloudToken={cloudToken} /> : null}
-        {status.needsAcceptance ? null : stripeReady ? (
+        {status.needsAcceptance ? null : status.till === "square" ? (
+          status.squareReady ? (
+            <p className="notice-ok" data-testid="setup-square-ready">
+              {t("squareOn")}
+            </p>
+          ) : (
+            <SquareIntegration />
+          )
+        ) : stripeReady ? (
           <p className="notice-ok" data-testid="setup-stripe-ready">
             {t("setupPaymentsReady")}
           </p>

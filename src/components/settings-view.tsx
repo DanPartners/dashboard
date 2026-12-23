@@ -188,7 +188,21 @@ export function IntegrationsList() {
   const cloud = Boolean(session?.cloudUrl);
   const payments = usePaymentsStatus();
   const stripe: IntegrationState = payments.error ? "attention" : stripeState(payments.status, cloud && Boolean(session?.cloudToken));
-  const rows: { id: "stripe"; name: CopyKey; what: CopyKey; state: IntegrationState }[] = [{ id: "stripe", name: "stripeName", what: "stripeWhat", state: stripe }];
+  const square: IntegrationState = payments.error
+    ? "attention"
+    : !cloud || !session?.cloudToken
+      ? "needs_cloud"
+      : !payments.status
+        ? "checking"
+        : payments.status.squareRevoked || payments.status.squareProblem
+          ? "attention"
+          : payments.status.squareReady
+            ? "connected"
+            : "not_connected";
+  const rows: { id: "stripe" | "square"; name: CopyKey; what: CopyKey; state: IntegrationState }[] = [
+    { id: "stripe", name: "stripeName", what: "stripeWhat", state: stripe },
+    ...(payments.status?.squareAvailable || payments.status?.till === "square" ? [{ id: "square" as const, name: "squareName" as CopyKey, what: "squareWhat" as CopyKey, state: square }] : []),
+  ];
   return (
     <div className="max-w-list">
       <p className="mb-6 max-w-form text-ink-soft">{t("integrationsLede")}</p>
