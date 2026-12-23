@@ -35,12 +35,18 @@ export const SETTINGS_SECTIONS: { id: SettingsSection; label: CopyKey; gloss: Co
   { id: "account", label: "settingsAccount", gloss: "settingsAccountZh", hint: "settingsAccountHint" },
 ];
 
-export type IntegrationState = "connected" | "attention" | "not_connected" | "needs_cloud" | "checking";
+export type IntegrationState = "connected" | "attention" | "not_connected" | "needs_cloud" | "checking" | "disabled";
+
+/** The POS the shop takes Dan card payments on: Square, or Stripe. */
+export type PosChoice = "stripe" | "square";
 
 /**
  * How the Stripe integration stands, from the cloud's payments status. It
  * needs attention when the account is started but cannot take charges, or
  * when Stripe holds its payouts.
+ *
+ * When the shop's till is Square, the cloud reports `connected` for Square,
+ * not Stripe. Callers that show Stripe as a POS must use `stripePosState`.
  */
 export function stripeState(status: { available: boolean; connected: boolean; accountReady?: boolean; payoutsEnabled?: boolean } | null, cloud: boolean): IntegrationState {
   if (!cloud) return "needs_cloud";
@@ -50,6 +56,51 @@ export function stripeState(status: { available: boolean; connected: boolean; ac
   // An older cloud does not say: no news is not a hold.
   if (status.payoutsEnabled === false) return "attention";
   return "connected";
+}
+
+/** The POS in use. An older cloud with no till is Stripe. */
+export function chosenPos(status: { till?: string } | null | undefined): PosChoice {
+  return status?.till === "square" ? "square" : "stripe";
+}
+
+/** Whether Square belongs on the Integrations list. */
+export function showsSquarePos(status: { squareAvailable?: boolean; till?: string } | null | undefined): boolean {
+  return Boolean(status?.squareAvailable || status?.till === "square");
+}
+
+/**
+ * How Square stands as a POS. The other POS is disabled while Stripe is in
+ * use, even when Square itself is not connected.
+ */
+export function squareState(
+  status: {
+    till?: string;
+    squareReady?: boolean;
+    squareRevoked?: boolean;
+    squareProblem?: string | null;
+  } | null,
+  cloud: boolean,
+): IntegrationState {
+  if (!cloud) return "needs_cloud";
+  if (!status) return "checking";
+  if (chosenPos(status) !== "square") return "disabled";
+  if (status.squareRevoked || status.squareProblem) return "attention";
+  if (status.squareReady) return "connected";
+  return "not_connected";
+}
+
+/**
+ * How Stripe stands as a POS. Disabled while Square is in use, so switching
+ * till does not make Stripe look disconnected.
+ */
+export function stripePosState(
+  status: { available: boolean; connected: boolean; accountReady?: boolean; payoutsEnabled?: boolean; till?: string } | null,
+  cloud: boolean,
+): IntegrationState {
+  if (!cloud) return "needs_cloud";
+  if (!status) return "checking";
+  if (chosenPos(status) === "square") return "disabled";
+  return stripeState(status, cloud);
 }
 
 /**

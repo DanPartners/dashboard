@@ -51,6 +51,20 @@ describe("the side menu's toggle", () => {
   });
 });
 
+describe("Stripe and Square as one POS", () => {
+  it("warns that switching integration will disable the other POS", () => {
+    expect(english("integrationsPos")).toBe("POS");
+    expect(copyFor("zh-Hant", "integrationsPos")).toBe("銷售點系統");
+    expect(english("integrationsDisabled")).toBe("Disabled");
+    expect(copyFor("zh-Hant", "integrationsDisabled")).toBe("已停用");
+    expect(english("integrationsSwitchBody")).toContain("Switching integration will disable the other POS");
+    expect(copyFor("zh-Hant", "integrationsSwitchBody")).toContain("轉換整合服務將停用其他 POS");
+    expect(copyFor("zh-Hant", "integrationsSwitchBody")).toContain("店舖");
+    expect(english("integrationsSwitchBody")).not.toMatch(/[—–]/);
+    expect(copyFor("zh-Hant", "integrationsSwitchBody")).not.toMatch(/[—–]/);
+  });
+});
+
 describe("the closed shop overlay", () => {
   it("says the shop is closed, in English and in written Chinese", () => {
     expect(english("closedOverlayTitle")).toBe("Shop is closed");
