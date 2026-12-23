@@ -165,6 +165,12 @@ export function StripeIntegration() {
     body = <p className="text-ink-soft">{t(why)}</p>;
   } else if (!status) {
     body = error ? null : <p className="text-ink-soft">{t("paymentsChecking")}</p>;
+  } else if (status.till === "square") {
+    body = (
+      <p className="text-ink-soft" data-testid="stripe-disabled">
+        {t("stripeDisabledHint")}
+      </p>
+    );
   } else if (!status.available) {
     body = <p className="text-ink-soft">{t("paymentsNotAvailable")}</p>;
   } else if (status.accountReady || status.cardPayments) {
@@ -337,17 +343,21 @@ export function SquareIntegration() {
   if (why) body = <p className="text-ink-soft">{t(why)}</p>;
   else if (!status) body = error ? null : <p className="text-ink-soft">{t("paymentsChecking")}</p>;
   else if (!status.squareAvailable) body = <p className="text-ink-soft">{t("squareNotAvailable")}</p>;
-  else {
+  else if (status.till !== "square") {
+    body = (
+      <p className="text-ink-soft" data-testid="square-choose-first">
+        {t("squareChooseFirst")}
+      </p>
+    );
+  } else {
     body = (
       <div className="space-y-stack">
-        {cloudUrl && cloudToken ? <TillPicker status={status} cloudUrl={cloudUrl} cloudToken={cloudToken} onChanged={setStatus} onError={setError} /> : null}
         {status.squareRevoked || status.squareProblem ? (
           <p className="notice-bad" data-testid="square-problem">
             {status.squareRevoked ? t("squareRevoked") : status.squareProblem}
           </p>
         ) : null}
-        {status.till !== "square" ? <p className="type-hint text-ink-soft">{t("tillNoneHint")}</p> : null}
-        {status.till === "square" && !status.squareConnected && cloudUrl && cloudToken ? (
+        {!status.squareConnected && cloudUrl && cloudToken ? (
           <>
             <p>{t("squareIntro")}</p>
             <Button variant="accent" disabled={busy} onClick={() => void connect()} data-testid="square-connect">
@@ -356,7 +366,7 @@ export function SquareIntegration() {
             <p className="type-hint text-ink-soft">{t("squareHow")}</p>
           </>
         ) : null}
-        {status.till === "square" && status.squareConnected && !status.squareLocationId ? (
+        {status.squareConnected && !status.squareLocationId ? (
           <div className="space-y-2" data-testid="square-locations">
             <p>{t("squarePickLocation")}</p>
             <select className="min-h-control" value={location} onChange={(event) => setLocation(event.target.value)} aria-label={t("squareLocation")}>
