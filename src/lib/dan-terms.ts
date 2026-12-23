@@ -5,7 +5,7 @@ import { graphql } from "./graphql-client";
  * Dan's terms for shops, and where the owner stands with them (RK, 30 Nov
  * 2026, DAN-73). The owner accepts the terms as they join, and before
  * carrying on whenever the terms in force are ones they have not accepted.
- * The terms alone: the card fee is accepted apart, in Settings, Account, Dan Plan.
+ * The terms alone: Dan's fee is accepted apart, in Settings, Account, Dan Plan.
  */
 
 /** One version of the terms. */
@@ -17,7 +17,7 @@ export type TermsAccepted = { termsVersion: string; ownerName: string; ownerEmai
 export type DanTerms = {
   /** The terms in force, or null while Dan has published none. */
   terms: TermsText | null;
-  /** The owner's latest acceptance, alone or with the card fee. */
+  /** The owner's latest acceptance, alone or with Dan's fee. */
   accepted: TermsAccepted | null;
   /** The owner accepts before carrying on. */
   needsAcceptance: boolean;
