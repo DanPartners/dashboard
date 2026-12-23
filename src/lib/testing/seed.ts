@@ -628,6 +628,10 @@ export type DemoState = {
   opening?: Opening;
   /** Whether customers see the estimated wait (DAN-58). Kept in this browser; off when missing. */
   showWait?: boolean;
+  /** Whether a table that pays at the counter pays at the end (DAN-239). Kept in this browser; at the end when missing. */
+  tablePaysAtEnd?: boolean;
+  /** The order each send key placed (DAN-257). */
+  sentKeys?: Record<string, string>;
   /** The record of the owner's changes to orders. Kept in this browser. */
   orderEdits?: OrderEdit[];
   /** The demo shop's add-ons. Kept in this browser; none when missing. */

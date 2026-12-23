@@ -69,6 +69,7 @@ export function OrderingStep({ flow }: { flow: SetupFlow }) {
           settings={settings}
           cardReady={cards.status?.cardPayments ?? false}
           bankReady={!bankIsEmpty(bank)}
+          tablePaysAtEnd={shop.snapshot?.ordering.tablePaysAtEnd ?? false}
           onChange={(payments) => setSettings((current) => normalised({ ...current, payments }))}
         />
         {takesBank ? (

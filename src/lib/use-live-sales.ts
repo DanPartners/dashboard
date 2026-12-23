@@ -35,6 +35,7 @@ export function useLiveSales(range: SalesRange): { sales: LiveSales | null; fail
   const now = useNow();
   const boardOrders = shop.snapshot?.orders ?? null;
   const board = shop.snapshot?.board ?? DEFAULT_BOARD;
+  const tablesPayAtEnd = shop.snapshot?.ordering.tablePaysAtEnd ?? false;
   const ready = boardOrders !== null;
   const covered = boardOrders ? coversRange(boardOrders, range, now) : true;
   const days = rangeDays(range, now).join(",");
@@ -68,7 +69,7 @@ export function useLiveSales(range: SalesRange): { sales: LiveSales | null; fail
     return fetchedHere?.orders ? mergeOrders(fetchedHere.orders, boardOrders) : null;
   }, [boardOrders, covered, fetchedHere]);
 
-  const sales = useMemo(() => (orders ? liveSales(orders, range, now, board) : null), [orders, range, now, board]);
+  const sales = useMemo(() => (orders ? liveSales(orders, range, now, board, tablesPayAtEnd) : null), [orders, range, now, board, tablesPayAtEnd]);
 
   // When the figures last changed, said beside the live light.
   const signature = sales ? JSON.stringify([sales.summary.totalPence, sales.summary.orderCount, sales.status, sales.payment]) : null;

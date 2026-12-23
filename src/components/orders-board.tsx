@@ -227,7 +227,7 @@ function OrdersBoard() {
       const found = planFor(id, to);
       if (!found || found.plan.kind === "none") return;
       if (found.plan.kind === "refused") {
-        setCardError(found.plan.code === "payment_due" ? t("errPaymentDue") : t("dragOneStep"));
+        setCardError(t("dragOneStep"));
         return;
       }
       setCardError(null);
@@ -401,6 +401,12 @@ function OrdersBoard() {
           data-testid="move-confirm"
         >
           <p className="text-ink-soft">{t("dragAskFrom").replace("{column}", columnName(columnOf(board, asking.order) ?? asking.column, locale))}</p>
+          {/* Carried out of New before it is paid (DAN-239): it may go, and whoever carries it is told. */}
+          {isToPay(asking.order) && isAccepting(board, asking.order, asking.column.id) ? (
+            <p className="mt-1 font-medium text-warn-ink" data-testid="move-to-pay">
+              {t("dragAskToPay").replace("{amount}", formatPence(asking.order.totalPence))}
+            </p>
+          ) : null}
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             <Button variant="neutral" disabled={moving} onClick={() => setAsking(null)} data-testid="move-cancel">
               {t("cancel")}
@@ -547,15 +553,16 @@ function Slip({
   // Reject on a new ticket (DAN-131): asks once, saying what happens to the money.
   const [rejecting, setRejecting] = useState(false);
   const rejectable = canReject(order, shop.persisted.session);
-  const step = nextStep(board, order);
+  // Waiting in New to be paid (RK, 21 Dec 2026, DAN-183): the ticket is muted, flat on grey, until it is. Its buttons stay as they are.
+  const held = waitsToPay(board, order, shop.snapshot?.ordering.tablePaysAtEnd ?? false);
+  // Such a ticket has Mark Paid and no Accept, but on the order's own page, where it can be accepted before it is paid (RK, 23 Dec 2026, DAN-239).
+  const step = held && details ? null : nextStep(board, order);
   const next = step ? { label: stepLabel(step, order, t, locale) } : null;
   // Moving an order back is the owner's: the cloud refuses a visitor's (DAN-105).
   const back = visitor ? null : backStep(board, order);
   const problem = Boolean(order.courier?.problem);
   // Where the order is, as a dot in its column's colour (RK, 22 Dec 2026, DAN-191); a cancelled one is nowhere.
   const stage = order.status === "cancelled" ? null : columnOf(board, order);
-  // Waiting in New to be paid (RK, 21 Dec 2026, DAN-183): the ticket is muted, flat on grey, until it is. Its buttons stay as they are.
-  const held = waitsToPay(board, order);
   const badge = paymentBadge(order, t);
   const placed = placedAt(order.createdAt, now, locale);
   // Placed on another day: the day is with the time, which then needs more room.

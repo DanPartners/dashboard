@@ -70,8 +70,8 @@ async function openOrders(page: Page, label: string, { delivery = false }: { del
 
 /**
  * A customer's online order paid by card: it reaches every open board live, in
- * New under Paid, ready to accept (an order to pay at the counter waits for
- * Paid first, DAN-118). A phone of its own: the cloud takes 3 orders in 10
+ * New under Paid, ready to accept (one to pay at the counter waits to be
+ * marked Paid, DAN-118). A phone of its own: the cloud takes 3 orders in 10
  * minutes from one phone. Its id.
  */
 async function arrive(page: Page, shop: CloudShop, name: string): Promise<string> {

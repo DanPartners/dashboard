@@ -86,7 +86,7 @@ test("a new order plays one 叮 on the Orders page by default, once per device; 
   await expect(async () => expect(await ours(orders, second)).toEqual(both)).toPass({ timeout: 10_000 });
   expect(await ours(writer)).toEqual([]);
 
-  // Marked Paid on the other tab (paid first, DAN-118): the same order, still in New, so no sound.
+  // Marked Paid on the other tab: the same order, still in New, so no sound.
   await ticket(second, first).getByTestId("docket-paid").click();
   await expect(second.locator(`section[data-column='new'] article[data-to-pay="false"][data-order-id="${first}"]`)).toBeVisible();
   await orders.waitForTimeout(1500);

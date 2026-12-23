@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cloudShopOn, cloudShopSkip, counterOrder, customerOrder, makeCloudShop, moveTo, openAsOwner, paidCardOrder, type CloudShop } from "./cloud-shop";
-import { backToOrders, placeOrder } from "./create-order";
+import { boardOrders, cloudShopOn, cloudShopSkip, counterOrder, customerOrder, makeCloudShop, moveTo, openAsOwner, paidCardOrder, type CloudShop } from "./cloud-shop";
+import { addDish, backToOrders, placeOrder } from "./create-order";
 import { orderLabel } from "../src/lib/format";
 
 /**
@@ -278,6 +278,72 @@ test("new order: picked from the menu, paid now or later, and To pay finds what 
   await expect(page.getByTestId("order-slip").getByTestId("slip-line")).toHaveCount(1);
   await expect(page.getByTestId("pay-paid")).toBeInViewport();
   await expect(page.getByTestId("order-pay").getByRole("button")).toHaveText(["Take payment now", "Pay later"]);
+});
+
+test("an order whose answer is lost is placed once, however often it is pressed; and only a failed reload after it is not a failed order (DAN-257)", async ({ page }) => {
+  const shop = await makeCloudShop(page.request, "lost-answer");
+  await openShop(page, shop);
+  const placed = async () => (await boardOrders(page.request, shop)).map((order) => order.number).sort((a, b) => a - b);
+  // What goes wrong with the next order: its answer is lost once the cloud has it, or it is answered and nothing after it is.
+  let next: "answered" | "lost" | "only-the-order" = "answered";
+  let cut = false;
+  const keys: string[] = [];
+  await page.route("**/graphql", async (route) => {
+    const asked = route.request().postDataJSON() as { query?: string; variables?: { input?: { sendKey?: string } } } | null;
+    if (!asked?.query?.includes("createOrder")) return cut ? route.abort("connectionreset") : route.fallback();
+    keys.push(asked.variables?.input?.sendKey ?? "");
+    const wrong = next;
+    next = "answered";
+    if (wrong === "answered") return route.fallback();
+    const answer = await route.fetch();
+    if (wrong === "lost") return route.abort("connectionreset");
+    cut = true;
+    await route.fulfill({ response: answer });
+  });
+  await page.getByTestId("create-order").click();
+  const order = page.getByTestId("till-order");
+  await addDish(page, 81, 2);
+
+  // Lost on its way back: the page cannot know, says so, and keeps the slip. The shop has the order.
+  next = "lost";
+  await order.getByTestId("pay-later").click();
+  await expect(page.getByTestId("create-error")).toHaveText("The Dan cloud could not be reached. Check this device's internet connection, then try again.");
+  await expect(order.getByTestId("slip-line")).toHaveCount(1);
+  const [first] = await placed();
+  expect(await placed()).toEqual([first]);
+
+  // Pressed again: the same order, and still one.
+  await placeOrder(page, "later");
+  const sent = order.getByTestId("order-sent");
+  await expect(sent).toContainText(orderLabel(first));
+  expect(await placed()).toEqual([first]);
+  expect(keys[0]).toMatch(/^[0-9a-f]{32}$/);
+  expect(keys).toEqual([keys[0], keys[0]]);
+
+  // The next customer with the same dishes is another order.
+  await sent.getByTestId("create-another").click();
+  await addDish(page, 81, 2);
+  await placeOrder(page, "later");
+  await expect(sent).toContainText(orderLabel(first + 1));
+  expect(await placed()).toEqual([first, first + 1]);
+  expect(keys[2]).not.toBe(keys[0]);
+
+  // Answered, and the connection goes before the board can be read again: it was placed, and the slip is clean for the next.
+  await sent.getByTestId("create-another").click();
+  await addDish(page, 42);
+  next = "only-the-order";
+  await placeOrder(page, "paid");
+  await expect(sent).toContainText(orderLabel(first + 2));
+  await expect(page.getByTestId("create-error")).toHaveCount(0);
+  await sent.getByTestId("create-another").click();
+  await expect(order.getByTestId("slip-line")).toHaveCount(0);
+  cut = false;
+  expect(await placed()).toEqual([first, first + 1, first + 2]);
+  expect(new Set(keys).size).toBe(3);
+
+  // The kitchen has three tickets.
+  await backToOrders(page);
+  await expect(page.locator("section[data-column='preparing'] article[data-order-id]").filter({ visible: true })).toHaveCount(3);
 });
 
 test("the owner changes an order: details and dishes, what was paid, the record, and a move back", async ({ page }) => {

@@ -269,6 +269,50 @@ function TableOpeningSwitch() {
 }
 
 /**
+ * When a table that pays at the counter pays (RK, 23 Dec 2026, DAN-239): at
+ * the end, so the board offers Accept on its order, or before the shop
+ * starts, so it offers Mark Paid. Saved at once. Shown while a table can
+ * order and pay at the counter; a cloud from before has no such choice, so
+ * none is shown.
+ */
+function TablePaySwitch() {
+  const { t } = useI18n();
+  const shop = useShop();
+  const ordering = shop.snapshot?.ordering;
+  const atEnd = ordering?.tablePaysAtEnd;
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!ordering || atEnd === undefined || !ordering.settings.table || !byWay(ordering.settings).table.inPerson) return null;
+  const flip = () => {
+    setBusy(true);
+    setFailed(null);
+    void shop
+      .setTablePaysAtEnd(!atEnd)
+      .catch((error: unknown) => setFailed(messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <section aria-labelledby="ordering-table-pay" className="section-card" data-testid="table-pay" data-at-end={atEnd}>
+      <h2 id="ordering-table-pay" className="type-section">
+        {t("tablePayTitle")}
+      </h2>
+      <div className="mt-3 flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <p className="type-sub">{t("tablePayEnd")}</p>
+          <p className="type-hint text-ink-soft">{t("tablePayEndHint")}</p>
+        </div>
+        <Switch on={atEnd} aria-label={t("tablePayEnd")} disabled={busy} data-testid="switch-table-pays-at-end" onClick={flip} />
+      </div>
+      {failed ? (
+        <p className="mt-2 notice-bad" role="alert">
+          {failed}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/**
  * Calls from tables (RK, 8 Dec 2026, DAN-132): on Dan Pro, guests at a table
  * call staff from their phone. On for every eat-in Pro shop; the owner turns
  * it off, or turns off what guests can ask for, one by one. Saved at once.
@@ -432,6 +476,9 @@ export function OrderingView() {
       {/* Who opens a table (DAN-130): saved at once too. */}
       <TableOpeningSwitch />
 
+      {/* When a table that pays at the counter pays (DAN-239): saved at once too. */}
+      <TablePaySwitch />
+
       {/* Calls from tables (DAN-132): Dan Pro, saved at once too. */}
       <TableCallsSection />
 
@@ -460,6 +507,7 @@ export function OrderingView() {
           settings={settings}
           cardReady={!stripeMissing}
           bankReady={!bankIsEmpty(bank)}
+          tablePaysAtEnd={setup.tablePaysAtEnd ?? false}
           onChange={(payments) => setSettings((current) => normalised({ ...current, payments }))}
         />
         {/* Card is ticked somewhere but Stripe, or the shop's Square, is not connected: the way to connect it. */}

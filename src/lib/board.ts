@@ -10,8 +10,9 @@ import type { Order, OrderSource, OrderStatus } from "./types";
  *
  * New is one column (RK, 21 Dec 2026, DAN-183: it was split into To pay and
  * Paid). An order to pay at the counter, not yet marked Paid, waits in it,
- * drawn muted: it leaves New only once it is Paid, the cloud's rule
- * (`payment_due`).
+ * drawn muted, with Mark Paid as its step. A table's order does not wait
+ * where tables pay at the end, and any order can be accepted before it is
+ * paid (RK, 23 Dec 2026, DAN-239): see `waitsToPay`.
  *
  * An order's status is the role of the furthest column it has reached; its
  * `column` is where it sits. One without a column sits in the first column
@@ -111,8 +112,8 @@ export function columnGloss(column: BoardColumn, locale: string): string {
 }
 
 /**
- * The next step for a ticket: the column it moves to and what the button
- * says. Accept from incoming; Mark ready into a ready column; Collected,
+ * The next step for a ticket, paid or not (DAN-239): the column it moves to
+ * and what the button says. Accept from incoming; Mark ready into a ready column; Collected,
  * Delivered or Served into the completed column; otherwise Move to the column's name.
  */
 export type NextStep = { column: BoardColumn; kind: "accept" | "ready" | "done" | "move" };
@@ -120,8 +121,6 @@ export type NextStep = { column: BoardColumn; kind: "accept" | "ready" | "done" 
 export function nextStep(board: Board, order: Order): NextStep | null {
   const here = columnOf(board, order);
   if (!here || order.status === "completed" || order.status === "cancelled") return null;
-  // To pay: Paid first, then it moves on (DAN-118).
-  if (waitsToPay(board, order)) return null;
   const next = nextAfter(board, here.id);
   if (!next) return null;
   if (here.role === "incoming") return { column: next, kind: "accept" };
@@ -131,12 +130,17 @@ export function nextStep(board: Board, order: Order): NextStep | null {
 }
 
 /**
- * Paid first (RK, 3 Dec 2026, DAN-118): an order to pay at the counter waits
- * in New until the shop marks it Paid. The cloud refuses to
- * move it on before then (`payment_due`). An order the shop took itself
- * starts in Preparing and is not held.
+ * Whether an order waits in New to be paid (RK, 3 Dec 2026, DAN-118): the
+ * board draws it muted and offers Mark Paid in place of Accept. Not a table's
+ * order where tables pay at the end, which the owner chooses (RK, 23 Dec
+ * 2026, DAN-239): that one is accepted on the board as a paid one is. An
+ * order the shop took itself starts in Preparing and does not wait.
+ *
+ * It says what the board offers first, and is no rule: any order can be
+ * accepted before it is paid, from its own page or by carrying its ticket on.
  */
-export function waitsToPay(board: Board, order: Pick<Order, "status" | "column" | "payment">): boolean {
+export function waitsToPay(board: Board, order: Pick<Order, "status" | "column" | "payment" | "fulfilment">, tablesPayAtEnd: boolean): boolean {
+  if (tablesPayAtEnd && order.fulfilment === "eat_in") return false;
   return isToPay(order) && columnOf(board, order)?.role === "incoming";
 }
 

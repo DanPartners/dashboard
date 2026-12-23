@@ -4,7 +4,7 @@ import { ArrowLeft, ChevronRight, Minus, Plus } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useEffect, useEffectEvent, useMemo, useState, ViewTransition } from "react";
-import { columnName, columnOf, DEFAULT_BOARD } from "@/lib/board";
+import { columnName, columnOf, DEFAULT_BOARD, waitsToPay } from "@/lib/board";
 import { amountLabel, isOn, signedPence } from "@/lib/addons";
 import { dishesFor, draftKey } from "@/lib/create-order";
 import { sellable } from "@/lib/drafts";
@@ -298,6 +298,12 @@ export function OrderScreen({ id }: { id: string }) {
                 <span>{t("toPay")}</span>
                 <span className="tabular-nums">{formatPence(order.totalPence)}</span>
               </h2>
+              {/* The board offers Mark Paid alone on it: that it can be accepted first is said here, beside its ticket's Accept (DAN-239). */}
+              {waitsToPay(board, order, shop.snapshot?.ordering.tablePaysAtEnd ?? false) ? (
+                <p className="mt-1 type-hint text-ink-soft" data-testid="order-accept-now">
+                  {t("toPayAcceptNow")}
+                </p>
+              ) : null}
               <div className="mt-3">
                 <PayButtons order={order} onPaid={changed} onError={setCardError} />
               </div>

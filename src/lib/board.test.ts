@@ -51,18 +51,28 @@ describe("the orders board", () => {
     expect(startFor(DEFAULT_BOARD, "counter").id).toBe("preparing");
   });
 
-  it("keeps an order to pay at the counter in New until it is paid, as the cloud does (DAN-118)", () => {
-    const toPay = { ...order("a", "new"), source: "online", payment: { method: "at_shop", status: "due" } } as Order;
-    expect(waitsToPay(DEFAULT_BOARD, toPay)).toBe(true);
-    expect(nextStep(DEFAULT_BOARD, toPay)).toBeNull();
+  it("has an order to pay at the counter wait in New to be paid (DAN-118), though it can be accepted before (DAN-239)", () => {
+    const toPay = { ...order("a", "new"), source: "online", fulfilment: "collection", payment: { method: "at_shop", status: "due" } } as Order;
+    // Whenever tables pay: this one is collected.
+    expect(waitsToPay(DEFAULT_BOARD, toPay, false)).toBe(true);
+    expect(waitsToPay(DEFAULT_BOARD, toPay, true)).toBe(true);
+    expect(nextStep(DEFAULT_BOARD, toPay)).toMatchObject({ kind: "accept", column: { id: "preparing" } });
     const paid = { ...toPay, payment: { method: "at_shop", status: "paid" } } as Order;
-    expect(waitsToPay(DEFAULT_BOARD, paid)).toBe(false);
+    expect(waitsToPay(DEFAULT_BOARD, paid, false)).toBe(false);
     expect(nextStep(DEFAULT_BOARD, paid)).toMatchObject({ kind: "accept", column: { id: "preparing" } });
-    // Paid by card, or an order the shop took Not paid yet, which starts in Preparing: not held.
-    expect(waitsToPay(DEFAULT_BOARD, { ...toPay, payment: { method: "card", status: "paid" } } as Order)).toBe(false);
+    // Paid by card, or an order the shop took Not paid yet, which starts in Preparing: it does not wait.
+    expect(waitsToPay(DEFAULT_BOARD, { ...toPay, payment: { method: "card", status: "paid" } } as Order, false)).toBe(false);
     const counter = { ...toPay, source: "counter", status: "preparing", column: "preparing" } as Order;
-    expect(waitsToPay(DEFAULT_BOARD, counter)).toBe(false);
+    expect(waitsToPay(DEFAULT_BOARD, counter, false)).toBe(false);
     expect(nextStep(DEFAULT_BOARD, counter)).toMatchObject({ kind: "ready" });
+  });
+
+  it("has a table's order wait to be paid only where tables pay before the shop starts (DAN-239)", () => {
+    const table = { ...order("a", "new"), source: "online", fulfilment: "eat_in", table: "4", payment: { method: "at_shop", status: "due" } } as Order;
+    expect(waitsToPay(DEFAULT_BOARD, table, true)).toBe(false);
+    expect(waitsToPay(DEFAULT_BOARD, table, false)).toBe(true);
+    // Accepted first either way: on the board, or from its own page.
+    expect(nextStep(DEFAULT_BOARD, table)).toMatchObject({ kind: "accept" });
   });
 
   it("sends a ticket back only within its stage", () => {

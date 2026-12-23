@@ -98,9 +98,9 @@ describe("a cloud from before open and closed (DAN-88)", () => {
     const setup = await client.getOrderingSettings();
     expect(setup.opening ?? null).toBeNull();
     expect(setup.settings.collection).toBe(true);
-    // With the kind of shop first (DAN-143), then the estimated wait's switch (DAN-58), then with open and closed, then without either.
-    expect(asked).toHaveLength(5);
-    expect(asked[4]).not.toContain("opening");
+    // With when a table pays first (DAN-239), then the ways customers can order (DAN-220), the kind of shop (DAN-143), the estimated wait's switch (DAN-58), then with open and closed, then without either.
+    expect(asked).toHaveLength(6);
+    expect(asked[5]).not.toContain("opening");
   });
 });
 
@@ -125,9 +125,9 @@ describe("a cloud from before the estimated wait (DAN-58)", () => {
     const setup = await client.getOrderingSettings();
     expect(setup.showWait).toBeUndefined();
     expect(setup.opening?.open).toBe(true);
-    expect(asked).toHaveLength(4);
-    expect(asked[2]).toContain("showWait");
-    expect(asked[3]).not.toContain("showWait");
+    expect(asked).toHaveLength(5);
+    expect(asked[3]).toContain("showWait");
+    expect(asked[4]).not.toContain("showWait");
   });
 });
 
@@ -153,8 +153,36 @@ describe("a cloud from before the ways customers can order by now (DAN-220)", ()
     expect(setup.waysReady).toBeUndefined();
     expect(setup.shopType).toBe("takeaway");
     expect(setup.opening?.open).toBe(true);
+    expect(asked).toHaveLength(3);
+    expect(asked[2]).not.toContain("waysReady");
+  });
+});
+
+describe("a cloud from before the owner said when a table pays (DAN-239)", () => {
+  it("reads the ordering settings without it, so there is no choice to show and every order to pay is paid first", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const { query } = JSON.parse(String(init.body)) as { query: string };
+        asked.push(query);
+        if (query.includes("tablePaysAtEnd")) return reply({ data: null, errors: [{ message: 'Unknown field "tablePaysAtEnd" on type "OrderingSetup".' }] });
+        return reply({
+          data: {
+            orderingSettings: { settings: { till: true, table: true, collection: false, delivery: false, uberDirect: false, payInPerson: true, stripe: false, bankTransfer: false, deliveryFeePence: 0, deliveryMinimumPence: 0, payments: null }, bank: null, showWait: false, uberReady: false },
+            opening: { open: true, reason: "owner", since: null },
+            shopType: "restaurant",
+            waysReady: { table: true, collection: false, delivery: false, cards: false },
+          },
+        });
+      }),
+    );
+    const setup = await new GraphQLDanClient("http://shop.test", "token").getOrderingSettings();
+    expect(setup.tablePaysAtEnd).toBeUndefined();
+    expect(setup.waysReady?.table).toBe(true);
+    expect(setup.shopType).toBe("restaurant");
     expect(asked).toHaveLength(2);
-    expect(asked[1]).not.toContain("waysReady");
+    expect(asked[1]).toContain("waysReady");
   });
 });
 
@@ -179,9 +207,9 @@ describe("a cloud from before the kind of shop (DAN-143)", () => {
     const setup = await client.getOrderingSettings();
     expect(setup.shopType).toBeUndefined();
     expect(setup.showWait).toBe(false);
-    expect(asked).toHaveLength(3);
-    expect(asked[1]).toContain("shopType");
-    expect(asked[2]).not.toContain("shopType");
+    expect(asked).toHaveLength(4);
+    expect(asked[2]).toContain("shopType");
+    expect(asked[3]).not.toContain("shopType");
   });
 
   it("reads the kind the cloud gives, and none for a name it does not know", async () => {
@@ -535,6 +563,45 @@ describe("a shop server from before paying in person (DAN-75)", () => {
     expect(sent[0].input.pay).toBe("paid");
     expect(sent[1].input.pay).toBe("cash");
     expect("pay" in sent[2].input).toBe(false);
+  });
+
+  it("asks a cloud from before send keys once more, without the key and the same in all else (DAN-257)", async () => {
+    const sent: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const { variables } = JSON.parse(String(init.body)) as { variables: { input: Record<string, unknown> } };
+        sent.push(variables.input);
+        if ("sendKey" in variables.input) return unknown("sendKey");
+        return reply({ data: { createOrder: { id: "o1", number: 7, payment: { method: "at_shop", status: "due" } } } });
+      }),
+    );
+    const slip = { source: "counter" as const, fulfilment: "collection" as const, lines: [{ number: 81, qty: 1 }], pay: "later" as const };
+    expect((await new GraphQLDanClient("http://shop.test", "token").createOrder({ ...slip, sendKey: "k".repeat(32) })).number).toBe(7);
+    expect(sent).toEqual([{ ...slip, sendKey: "k".repeat(32) }, slip]);
+  });
+
+  it("does not send an order again by itself when its answer is lost or cannot be read: the shop may have it (DAN-257)", async () => {
+    const page = (status: number) => new Response("<html>Bad gateway</html>", { status });
+    for (const [answer, code] of [
+      [() => Promise.reject(new TypeError("Failed to fetch")), "unreachable"],
+      [() => Promise.resolve(page(502)), "bad_response"],
+      [() => Promise.resolve(page(200)), "bad_response"],
+      [() => Promise.resolve(new Response("", { status: 504 })), "bad_response"],
+    ] as const) {
+      const sent: unknown[] = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((_url: string, init: RequestInit) => {
+          sent.push(init.body);
+          return answer();
+        }),
+      );
+      await expect(
+        new GraphQLDanClient("http://shop.test", "token").createOrder({ source: "counter", fulfilment: "collection", lines: [{ number: 81, qty: 1 }], pay: "paid", sendKey: "k".repeat(32) }),
+      ).rejects.toMatchObject({ code });
+      expect(sent).toHaveLength(1);
+    }
   });
 
   it("does not send an order twice for any other refusal", async () => {

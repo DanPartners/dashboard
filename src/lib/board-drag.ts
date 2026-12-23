@@ -1,4 +1,4 @@
-import { columnOf, nextAfter, waitsToPay, type Board, type BoardColumn } from "./board";
+import { columnOf, nextAfter, type Board, type BoardColumn } from "./board";
 import type { Order } from "./types";
 
 /**
@@ -46,21 +46,20 @@ export type DropPlan =
   /** Its own column, or nowhere: nothing to ask. */
   | { kind: "none" }
   /** The cloud would refuse it, for this reason: say so, ask nothing. */
-  | { kind: "refused"; code: "payment_due" | "forbidden" }
+  | { kind: "refused"; code: "forbidden" }
   /** Ask, then move: the owner's move to any column, or a demo visitor's one step on. */
   | { kind: "move"; column: BoardColumn; by: "owner" | "step" };
 
 /**
  * What letting a ticket go over column `to` means. The cloud decides; this
- * says the same first, so the board asks only about a move that can happen:
- * an order still to pay stays in New (DAN-118), and a demo's visitor moves an
- * order one step on, never back (DAN-105).
+ * says the same first, so the board asks only about a move that can happen: a
+ * demo's visitor moves an order one step on, never back (DAN-105). An order
+ * still to pay moves as any other, and the board says so as it asks (DAN-239).
  */
 export function dropPlan(board: Board, order: Order, to: string | null, owner: boolean): DropPlan {
   const here = columnOf(board, order);
   const column = to ? board.columns.find((entry) => entry.id === to) : undefined;
   if (!here || !column || column.id === here.id) return { kind: "none" };
-  if (waitsToPay(board, order) && column.role !== "incoming") return { kind: "refused", code: "payment_due" };
   if (owner) return { kind: "move", column, by: "owner" };
   return nextAfter(board, here.id)?.id === column.id ? { kind: "move", column, by: "step" } : { kind: "refused", code: "forbidden" };
 }

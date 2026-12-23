@@ -125,23 +125,24 @@ export function mergeOrders(fetched: Order[], live: Order[]): Order[] {
 }
 
 /**
- * Where an order stands, as the board shows it (DAN-118): New split into To
- * pay and the rest, then Preparing, Ready and Completed, and Cancelled, off the
- * board.
+ * Where an order stands, as the board shows it (DAN-118): New split into the
+ * ones that wait to be paid and the rest, then Preparing, Ready and Completed,
+ * and Cancelled, off the board. Where tables pay at the end, a table's order
+ * does not wait in New (DAN-239).
  */
 export const STATUS_SHARES = ["to_pay", "new", "preparing", "ready", "completed", "cancelled"] as const;
 export type StatusShare = (typeof STATUS_SHARES)[number];
 
-export function statusShareOf(order: Order, board: Board = DEFAULT_BOARD): StatusShare {
+export function statusShareOf(order: Order, board: Board = DEFAULT_BOARD, tablesPayAtEnd = false): StatusShare {
   if (order.status === "cancelled") return "cancelled";
-  if (waitsToPay(board, order)) return "to_pay";
+  if (waitsToPay(board, order, tablesPayAtEnd)) return "to_pay";
   return order.status;
 }
 
 /** How many orders stand at each share. */
-export function statusCounts(orders: Order[], board: Board = DEFAULT_BOARD): Record<StatusShare, number> {
+export function statusCounts(orders: Order[], board: Board = DEFAULT_BOARD, tablesPayAtEnd = false): Record<StatusShare, number> {
   const counts = Object.fromEntries(STATUS_SHARES.map((share) => [share, 0])) as Record<StatusShare, number>;
-  for (const order of orders) counts[statusShareOf(order, board)] += 1;
+  for (const order of orders) counts[statusShareOf(order, board, tablesPayAtEnd)] += 1;
   return counts;
 }
 
@@ -331,14 +332,14 @@ export type LiveSales = {
   bars: TakingsBar[];
 };
 
-export function liveSales(orders: Order[], range: SalesRange, now: Date, board: Board = DEFAULT_BOARD): LiveSales {
+export function liveSales(orders: Order[], range: SalesRange, now: Date, board: Board = DEFAULT_BOARD, tablesPayAtEnd = false): LiveSales {
   const placed = ordersInRange(orders, range, now);
   return {
     summary: summarizeSales(placed, range, now),
     weekday: dayIndex(dayKey(now)) + 1,
     busiest: busiestHour(placed),
     placed: placed.length,
-    status: statusCounts(placed, board),
+    status: statusCounts(placed, board, tablesPayAtEnd),
     payment: paymentTotals(placed),
     bars: range === "today" ? takingsByHour(placed, now) : takingsByDay(placed, now),
   };

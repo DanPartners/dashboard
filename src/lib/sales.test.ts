@@ -78,6 +78,14 @@ describe("the Sales page's figures, live", () => {
     expect(counts).toEqual({ to_pay: 1, new: 1, preparing: 1, ready: 2, completed: 1, cancelled: 1 });
   });
 
+  it("counts a table's order in New as New where tables pay at the end, as the board has it (DAN-239)", () => {
+    const orders = [order({ status: "new", fulfilment: "eat_in", payment: pay("at_shop", "due") }), order({ status: "new", payment: pay("at_shop", "due") })];
+    expect(statusCounts(orders, DEFAULT_BOARD, true)).toMatchObject({ to_pay: 1, new: 1 });
+    expect(statusCounts(orders, DEFAULT_BOARD, false)).toMatchObject({ to_pay: 2, new: 0 });
+    // What is still to pay in money does not depend on it.
+    expect(liveSales(orders, "today", NOW, DEFAULT_BOARD, true).payment).toEqual(liveSales(orders, "today", NOW, DEFAULT_BOARD, false).payment);
+  });
+
   it("says how the takings were paid, and what is still to pay", () => {
     expect(paymentShareOf({ payment: pay("card", "paid") })).toBe("card");
     // Every way of paying online is one figure (DAN-244).

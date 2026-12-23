@@ -1,4 +1,4 @@
-import { columnOf, nextAfter, statusAfter, waitsToPay, type Board, type ColumnRole } from "./board";
+import { columnOf, nextAfter, statusAfter, type Board, type ColumnRole } from "./board";
 import { optionsFor } from "./pricing";
 import type { MenuItem, Order, OrderLine } from "./types";
 
@@ -23,14 +23,14 @@ export function isSample(id: string): boolean {
 const ROLES: ColumnRole[] = ["incoming", "incoming", "in_progress", "ready"];
 /** How long ago each was placed, in minutes. */
 const AGES = [1, 3, 6, 12];
-/** The newest is to pay at the counter (DAN-118): it waits under To pay until the visitor marks it Paid. */
+/** The newest is to pay at the counter (DAN-118): it waits in New, greyed, until the visitor marks it Paid. */
 const TO_PAY = 0;
 
 /**
  * Four sample orders for a shop's menu and board: one or two of its items
  * each, taken as they come (an item's first choice in each of its options),
- * collection, online. The newest is to pay at the counter, so the visitor
- * marks it Paid before accepting it (paid first, DAN-118); the others were
+ * collection, online. The newest is to pay at the counter, so the board
+ * offers Mark Paid on it before Accept (DAN-118); the others were
  * paid by card. Fewer when the board has no column for a step, none when
  * nothing on the menu can be taken.
  */
@@ -81,11 +81,9 @@ export function makeSamples(items: MenuItem[], board: Board, now: Date): Order[]
 
 /**
  * A sample moved into a column, as the cloud moves a visitor's real order: on
- * one column, never back (moving back is the owner's), and out of New only
- * once paid (DAN-118).
+ * one column, never back (moving back is the owner's), paid or not (DAN-239).
  */
 export function moveSample(order: Order, board: Board, to: string, now: Date): Order {
-  if (waitsToPay(board, order)) return order;
   const here = columnOf(board, order);
   const column = here ? nextAfter(board, here.id) : null;
   if (!column || column.id !== to) return order;

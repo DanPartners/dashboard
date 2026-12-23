@@ -59,10 +59,11 @@ describe("a ticket let go over a column", () => {
     expect(dropPlan(DEFAULT_BOARD, order("completed"), "preparing", true)).toMatchObject({ kind: "move", by: "owner", column: { id: "preparing" } });
   });
 
-  it("keeps an order still to pay in New, as the cloud does (DAN-118)", () => {
+  it("moves an order still to pay as any other (DAN-239)", () => {
     const toPay = { ...order("new"), payment: { method: "at_shop", status: "due" } } as Order;
-    expect(dropPlan(DEFAULT_BOARD, toPay, "preparing", true)).toEqual({ kind: "refused", code: "payment_due" });
-    expect(dropPlan(DEFAULT_BOARD, toPay, "completed", false)).toEqual({ kind: "refused", code: "payment_due" });
+    expect(dropPlan(DEFAULT_BOARD, toPay, "preparing", true)).toMatchObject({ kind: "move", by: "owner", column: { id: "preparing" } });
+    expect(dropPlan(DEFAULT_BOARD, toPay, "preparing", false)).toMatchObject({ kind: "move", by: "step", column: { id: "preparing" } });
+    expect(dropPlan(DEFAULT_BOARD, toPay, "completed", false)).toEqual({ kind: "refused", code: "forbidden" });
   });
 
   it("is one step on for a demo's visitor, whose orders never go back or skip a step (DAN-105)", () => {

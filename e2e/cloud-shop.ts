@@ -288,13 +288,13 @@ type Line = { number: number; qty: number };
 
 /**
  * A customer's order on the shop's ordering site, to pay at the counter, as the
- * ordering site sends it: it reaches the board live, in New under To pay, and
- * waits there until it is marked Paid (DAN-118). Its number.
+ * ordering site sends it: it reaches the board live, in New, and one to
+ * collect waits there greyed until it is marked Paid (DAN-118). Its number.
  */
 export async function customerOrder(
   request: APIRequestContext,
   address: string,
-  order: { name: string; phone?: string; lines?: Line[]; notes?: string; fulfilment?: "collection" | "delivery"; street?: string; postcode?: string },
+  order: { name: string; phone?: string; lines?: Line[]; notes?: string; fulfilment?: "collection" | "delivery"; street?: string; postcode?: string; tableToken?: string },
 ): Promise<number> {
   const placed = await request.post(`${cloud}/graphql?shop=${address}`, {
     headers: { origin: customerSite || "http://localhost:3001", "do-connecting-ip": caller() },
@@ -311,6 +311,7 @@ export async function customerOrder(
           ...(order.notes ? { notes: order.notes } : {}),
           ...(order.fulfilment ? { fulfilment: order.fulfilment } : {}),
           ...(order.street ? { address: order.street, postcode: order.postcode ?? "" } : {}),
+          ...(order.tableToken ? { tableToken: order.tableToken } : {}),
         },
       },
     },
@@ -318,6 +319,21 @@ export async function customerOrder(
   const answer = (await placed.json()) as { data?: { placeOrder: { order: { number: number } } }; errors?: { message: string }[] };
   expect(answer.errors, JSON.stringify(answer.errors)).toBeUndefined();
   return answer.data!.placeOrder.order.number;
+}
+
+/**
+ * A customer's order from a table on the shop's floor plan, to pay at the
+ * counter: a phone scans the table's card, which opens the table (DAN-130),
+ * and orders for it. Its number.
+ */
+export async function customerAtTable(request: APIRequestContext, shop: CloudShop, tableId: string, order: { name: string; lines?: Line[] }): Promise<number> {
+  const { tableCodes } = await cloudGraphql<{ tableCodes: { tableId: string; code: string }[] }>(request, "{ tableCodes { tableId code } }", {}, shop.token);
+  const joined = await request.post(`${cloud}/graphql?shop=${shop.address}`, {
+    headers: { origin: customerSite || "http://localhost:3001", "do-connecting-ip": caller() },
+    data: { query: "mutation($c: String) { joinTable(code: $c) { token } }", variables: { c: tableCodes.find((entry) => entry.tableId === tableId)!.code } },
+  });
+  const { data } = (await joined.json()) as { data: { joinTable: { token: string } } };
+  return customerOrder(request, shop.address, { ...order, tableToken: data.joinTable.token });
 }
 
 /** An order the owner took at the counter (New order), straight into Preparing. Its id and number. */

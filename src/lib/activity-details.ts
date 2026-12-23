@@ -6,6 +6,8 @@ import { languageWords } from "./menu-languages";
 /** An entry's detail in the page's language, where it is a word the cloud keeps rather than a name. */
 const DETAILS: Record<string, Record<string, CopyKey>> = {
   table_opening: { staff: "tableOpeningStaff", guest: "actOpeningGuest" },
+  // When a table that pays at the counter pays (DAN-239).
+  table_pays: { "at the end": "actPaysAtEnd", before: "actPaysBefore" },
   // How an order was paid before it reached the board (DAN-244).
   order_placed_online: { card: "paymentPaidCard", "bank app": "paymentPaidBankApp", online: "paymentPaidOnline", "bank transfer": "paymentPaidBank" },
   table_calls: { off: "actCallsOff", none: "actCallsNone", ...CALL_WORDS },

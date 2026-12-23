@@ -7,9 +7,9 @@ import { orderLabel } from "../src/lib/format";
  * mouse, or with press and hold under a finger on a tablet. Let go over
  * another column, a popup asks ("Move #0001 to Ready?") and nothing moves
  * until Confirm. Any column to any column for the owner, as the order's own
- * page moves it; an order still to pay stays in New (DAN-118); not on a
- * phone, which shows one column at a time. On a shop of the spec's own in a
- * local Dan cloud (e2e/cloud-shop.ts).
+ * page moves it; an order still to pay too, and the popup says so (DAN-239);
+ * not on a phone, which shows one column at a time. On a shop of the spec's
+ * own in a local Dan cloud (e2e/cloud-shop.ts).
  */
 
 const column = (page: Page, id: string) => page.locator(`section[data-column='${id}']`);
@@ -111,6 +111,7 @@ test.describe("with a mouse", () => {
     await expect(ghost(page)).toHaveCount(0);
     await expect(popup(page)).toBeVisible();
     await expect(popup(page).getByRole("heading")).toHaveText(`Move ${orderLabel(taken.number)} to Ready?`);
+    await expect(popup(page).getByTestId("move-to-pay")).toHaveCount(0);
     // Confirm is the button in hand: the carry was the ask, so Enter says yes and Escape says no.
     await expect(popup(page).getByTestId("move-yes")).toBeFocused();
     await expect(page.locator("section[data-column][data-drop='true']")).toHaveCount(0);
@@ -151,15 +152,17 @@ test.describe("with a mouse", () => {
     await expect(popup(page)).toHaveCount(0);
     await expect(page).toHaveURL(/\/shop\/orders$/);
 
-    // An order still to pay stays in New (DAN-118): no column is marked for it, and the board says why, with no popup.
+    // An order still to pay is carried as any other (DAN-239): the popup says what it still owes, and it is still to pay after.
     const due = ticket(page, toPay);
     await carry(page, due, "preparing");
-    await expect(ghost(page)).toBeVisible();
-    await expect(page.locator("section[data-column][data-drop='true']")).toHaveCount(0);
+    await expect(column(page, "preparing")).toHaveAttribute("data-drop", "true");
     await page.mouse.up();
-    await expect(popup(page)).toHaveCount(0);
-    await expect(page.getByRole("alert").filter({ hasText: "Mark this order Paid before moving it on." })).toBeVisible();
-    await expect(column(page, "new").locator("article", { hasText: orderLabel(toPay) })).toBeVisible();
+    await expect(popup(page).getByRole("heading")).toHaveText(`Move ${orderLabel(toPay)} to Preparing?`);
+    await expect(popup(page).getByTestId("move-to-pay")).toHaveText("It is still to pay: £3.90.");
+    await popup(page).getByTestId("move-yes").click();
+    await expect(column(page, "preparing").locator("article", { hasText: orderLabel(toPay) })).toBeVisible();
+    await expect(due.getByTestId("docket-payment")).toHaveText("To pay");
+    await expect.poll(() => where(page, shop, toPay)).toBe("preparing");
 
     // A plain click still opens the order.
     await card.getByTestId("docket-total").click();

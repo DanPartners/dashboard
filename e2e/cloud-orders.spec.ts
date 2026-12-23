@@ -103,15 +103,15 @@ test("an order from a table's link shows its table and is marked served", async 
   const docket = page.locator("article", { hasText: customer });
   await expect(docket).toBeVisible({ timeout: 10_000 });
   await expect(docket.getByTestId("docket-table")).toHaveText("Eat in · Table 7");
-  // A table pays at the counter first (DAN-118): no Accept until it is marked Paid.
-  await expect(docket.getByRole("button", { name: "Accept", exact: true })).toHaveCount(0);
-  await docket.getByTestId("docket-paid").click();
-  await expect(page.locator("section[data-column='new'] article[data-to-pay='false']", { hasText: customer })).toBeVisible();
+  // A table pays at the counter at the end (DAN-239): accepted first, and marked Paid once it has eaten.
+  await expect(docket.getByTestId("docket-payment")).toHaveText("To pay");
   await docket.getByRole("button", { name: "Accept", exact: true }).click();
   // A person's pause: taps in the moment after a change count as a double tap.
   await page.waitForTimeout(1500);
   await docket.getByRole("button", { name: "Ready", exact: true }).click();
   await page.waitForTimeout(1500);
+  await docket.getByTestId("docket-paid").click();
+  await expect(docket.getByTestId("docket-payment")).toHaveText("Paid");
   await docket.getByRole("button", { name: "Served", exact: true }).click();
   await expect(page.locator("section[data-column='completed'] article", { hasText: customer })).toBeVisible();
 });

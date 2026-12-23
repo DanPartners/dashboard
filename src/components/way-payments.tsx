@@ -4,9 +4,10 @@ import { useI18n, type CopyKey } from "@/lib/i18n";
 import { byWay, PAY_KINDS, takesAny, usableNow, wayOn, WAYS, type OrderingSettings, type PayKind, type PaymentsByWay, type Way } from "@/lib/ordering";
 
 export const WAY_LABEL: Record<Way, CopyKey> = { table: "wayTable", collection: "wayCollection", delivery: "wayDelivery" };
-/** In person is at the counter, paid first, for a table and for collection alike (DAN-118). */
-function kindLabel(kind: PayKind): CopyKey {
-  return kind === "inPerson" ? "payKindCounter" : kind === "card" ? "payKindCard" : "payKindBank";
+/** In person is at the counter, paid first (DAN-118); a table's at the end, where the shop has tables pay then (DAN-239). */
+function kindLabel(kind: PayKind, way: Way, tablePaysAtEnd: boolean): CopyKey {
+  if (kind === "inPerson") return way === "table" && tablePaysAtEnd ? "payKindCounterEnd" : "payKindCounter";
+  return kind === "card" ? "payKindCard" : "payKindBank";
 }
 
 /** A delivery is paid online: cash on delivery is off (RK, 3 Dec 2026, DAN-118), so it has no in-person tick. */
@@ -16,8 +17,8 @@ function kindsFor(way: Way): readonly PayKind[] {
 
 /**
  * How each way of ordering is paid (DAN-63): for every way that is switched
- * on, its own ticks for at the counter (paid first, DAN-118; not for a
- * delivery), card and bank transfer. A way whose only
+ * on, its own ticks for at the counter (paid first, DAN-118, or a table's at
+ * the end, DAN-239; not for a delivery), card and bank transfer. A way whose only
  * payments cannot be used yet (card with no Stripe, bank transfer with no
  * bank details) says customers are not offered it until then. Used by
  * Settings, Ordering and by the guided setup.
@@ -27,6 +28,7 @@ export function WayPaymentsFields({
   onChange,
   cardReady,
   bankReady,
+  tablePaysAtEnd,
   idPrefix,
 }: {
   settings: OrderingSettings;
@@ -35,6 +37,8 @@ export function WayPaymentsFields({
   cardReady: boolean;
   /** The bank details are filled in (as typed now, before saving). */
   bankReady: boolean;
+  /** A table that pays at the counter pays at the end (DAN-239). */
+  tablePaysAtEnd: boolean;
   idPrefix: string;
 }) {
   const { t } = useI18n();
@@ -77,7 +81,7 @@ export function WayPaymentsFields({
                         onChange={(event) => onChange({ ...payments, [way]: { ...takes, [kind]: event.target.checked } })}
                         data-testid={id}
                       />
-                      <span>{t(kindLabel(kind))}</span>
+                      <span>{t(kindLabel(kind, way, tablePaysAtEnd))}</span>
                     </label>
                   );
                 })}

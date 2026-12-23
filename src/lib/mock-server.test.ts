@@ -90,14 +90,30 @@ describe("mock shop", () => {
     });
     expect(created.status).toBe("new");
     await expect(shop.updateOrder(created.id, { status: "ready" })).rejects.toMatchObject({ code: "bad_status" });
-    // To pay at the counter: Paid first, on every way of moving it (DAN-118).
+    // To pay at the counter: it moves on all the same, and is still to pay (DAN-239).
     expect(created.payment).toEqual({ method: "at_shop", status: "due" });
-    await expect(shop.updateOrder(created.id, { status: "preparing" })).rejects.toMatchObject({ code: "payment_due" });
-    await expect(shop.moveOrder(created.id, "preparing")).rejects.toMatchObject({ code: "payment_due" });
-    await expect(shop.moveOrderTo(created.id, "ready")).rejects.toMatchObject({ code: "payment_due" });
-    await shop.markOrderPaid(created.id);
     const preparing = await shop.updateOrder(created.id, { status: "preparing" });
-    expect(preparing.status).toBe("preparing");
+    expect(preparing).toMatchObject({ status: "preparing", payment: { method: "at_shop", status: "due" } });
+    expect(await shop.markOrderPaid(created.id)).toMatchObject({ status: "preparing", payment: { method: "at_shop", status: "paid" } });
+  });
+
+  it("answers the same send key with the same order, as it stands now (DAN-257)", async () => {
+    const shop = server();
+    const slip = { source: "counter" as const, fulfilment: "collection" as const, lines: [{ number: 71, qty: 1 }], pay: "later" as const };
+    const placed = await shop.createOrder({ ...slip, sendKey: "a".repeat(32) });
+    await shop.markOrderPaid(placed.id);
+    const again = await shop.createOrder({ ...slip, sendKey: "a".repeat(32) });
+    expect(again).toMatchObject({ id: placed.id, number: placed.number, payment: { status: "paid" } });
+    // Another key, and none, is a new order each time.
+    const others = [await shop.createOrder({ ...slip, sendKey: "b".repeat(32) }), await shop.createOrder(slip), await shop.createOrder(slip)];
+    expect(new Set([placed.id, ...others.map((order) => order.id)]).size).toBe(4);
+  });
+
+  it("has a table pay at the end until the owner says before (DAN-239)", async () => {
+    const shop = server();
+    expect((await shop.getOrderingSettings()).tablePaysAtEnd).toBe(true);
+    expect(await shop.setTablePaysAtEnd(false)).toBe(false);
+    expect((await shop.getOrderingSettings()).tablePaysAtEnd).toBe(false);
   });
 
   it("keeps an eat-in order's table, tidied, and refuses a table name a link should not carry", async () => {

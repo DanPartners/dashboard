@@ -13,6 +13,11 @@ describe("detailWords", () => {
     expect(detailWords("table_calls", "none", zh)).toBe("沒有");
   });
 
+  it("says when the owner has a table pay, in the page's language (DAN-239)", () => {
+    expect(["at the end", "before"].map((when) => detailWords("table_pays", when, en))).toEqual(["At the end", "Before the shop starts"]);
+    expect(["at the end", "before"].map((when) => detailWords("table_pays", when, zh))).toEqual(["用餐後", "開始製作前"]);
+  });
+
   it("says the minutes before a kitchen ticket is late (DAN-133)", () => {
     expect(detailWords("kitchen_delay", "20", en)).toBe("20 minutes");
     expect(detailWords("kitchen_delay", "20", zh)).toBe("20 分鐘");

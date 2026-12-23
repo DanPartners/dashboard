@@ -165,11 +165,19 @@ export function endpoint(baseUrl: string): string {
   return `${normalizeServerUrl(baseUrl)}/graphql`;
 }
 
+/**
+ * The cloud read the request and refused it whole, as one from before a field
+ * or a value in it does: nothing was done, so it may be sent again without
+ * it. A `bad_response` that is not one of these is an answer nobody could
+ * read, and what was asked for may have been done.
+ */
+class NotKnownError extends DanError {}
+
 function errorFrom(error: GraphQLError | undefined, status: number): DanError {
   const code = typeof error?.extensions?.code === "string" ? error.extensions.code : undefined;
   if (code) return new DanError(code, error?.message || "The server could not do that.");
   if (status === 401) return new DanError("unauthorized", "Those details were not recognised.");
-  return new DanError("bad_response", "The server answered in a way Dan could not read.");
+  return new (error ? NotKnownError : DanError)("bad_response", "The server answered in a way Dan could not read.");
 }
 
 /** Sends one GraphQL operation and returns its data, or throws a DanError with the server's code. */
@@ -499,14 +507,17 @@ export class GraphQLDanClient implements DanClient {
 
   /** How the shop takes orders and payment. A shop server from before them: v0.1's defaults. */
   async getOrderingSettings(): Promise<OrderingSetup> {
-    // With the ways customers can order by now (DAN-220), the kind of shop (DAN-143), whether customers see the estimated wait (DAN-58), and whether the shop is open (DAN-88).
-    try {
-      const data = await this.run<{ orderingSettings: OrderingSetup; opening: Opening; shopType: string | null; waysReady: WaysReady }>(
-        `query Ordering { orderingSettings { ${ORDERING} showWait } opening { ${OPENING} } shopType waysReady { ${WAYS_READY} } }`,
-      );
-      return { ...withWays(data.orderingSettings), opening: data.opening, shopType: isShopType(data.shopType) ? data.shopType : null, waysReady: data.waysReady };
-    } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+    // With when a table pays (DAN-239), the ways customers can order by now (DAN-220), the kind of shop (DAN-143), whether customers see the estimated wait (DAN-58), and whether the shop is open (DAN-88).
+    // Then as a cloud from before when a table pays knows them: no choice to show, and every order to pay is paid first.
+    for (const tablePays of ["tablePaysAtEnd", ""]) {
+      try {
+        const data = await this.run<{ orderingSettings: OrderingSetup; opening: Opening; shopType: string | null; waysReady: WaysReady }>(
+          `query Ordering { orderingSettings { ${ORDERING} showWait ${tablePays} } opening { ${OPENING} } shopType waysReady { ${WAYS_READY} } }`,
+        );
+        return { ...withWays(data.orderingSettings), opening: data.opening, shopType: isShopType(data.shopType) ? data.shopType : null, waysReady: data.waysReady };
+      } catch (error) {
+        if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      }
     }
     // A cloud from before the ways customers can order by now: the dashboard does not say whether they can.
     try {
@@ -554,6 +565,12 @@ export class GraphQLDanClient implements DanClient {
   async setShowWait(show: boolean): Promise<boolean> {
     const data = await this.run<{ setShowWait: { showWait: boolean } }>("mutation SetShowWait($show: Boolean!) { setShowWait(show: $show) { showWait } }", { show });
     return data.setShowWait.showWait;
+  }
+
+  /** Owner only. Whether a table that pays at the counter pays at the end, or before the shop starts (DAN-239). */
+  async setTablePaysAtEnd(atEnd: boolean): Promise<boolean> {
+    const data = await this.run<{ setTablePaysAtEnd: { tablePaysAtEnd: boolean } }>("mutation SetTablePaysAtEnd($atEnd: Boolean!) { setTablePaysAtEnd(atEnd: $atEnd) { tablePaysAtEnd } }", { atEnd });
+    return data.setTablePaysAtEnd.tablePaysAtEnd;
   }
 
   /** Owner only. Opens or closes the shop (DAN-88). */
@@ -681,26 +698,31 @@ export class GraphQLDanClient implements DanClient {
   }
 
   async createOrder(input: CreateOrderInput): Promise<Order> {
-    const send = (sent: CreateOrderInput) =>
-      this.run<{ createOrder: Order }>(`mutation CreateOrder($input: CreateOrderInput!) { createOrder(input: $input) { ${orderFields()} } }`, { input: sent });
-    const older = (error: unknown) => error instanceof DanError && error.code === "bad_response";
-    try {
-      return (await send(input)).createOrder;
-    } catch (error) {
-      if (input.pay === undefined || !older(error)) throw error;
-    }
-    if (input.pay === "paid") {
-      // A cloud from before Paid only (DAN-91) knows Paid as cash; it reads Paid all the same.
+    const send = async (sent: CreateOrderInput) =>
+      (await this.run<{ createOrder: Order }>(`mutation CreateOrder($input: CreateOrderInput!) { createOrder(input: $input) { ${orderFields()} } }`, { input: sent })).createOrder;
+    // What an older cloud is asked instead, one from before each in turn. Only after a refusal that did nothing: an order whose answer
+    // was lost or could not be read may be on the board, and is sent again only by the shop's own press, with the same key (DAN-257).
+    const before: CreateOrderInput[] = [];
+    // From before send keys (DAN-257).
+    const keyless = { ...input };
+    delete keyless.sendKey;
+    if (input.sendKey !== undefined) before.push(keyless);
+    // From before Paid only (DAN-91): it knows Paid as cash, and reads Paid all the same.
+    if (input.pay === "paid") before.push({ ...keyless, pay: "cash" as unknown as CreateOrderInput["pay"] });
+    // From before paying in person (DAN-75): it does not know `pay`, and the order carries no payment record.
+    const payless = { ...keyless };
+    delete payless.pay;
+    if (input.pay !== undefined) before.push(payless);
+    let sent = input;
+    for (;;) {
       try {
-        return (await send({ ...input, pay: "cash" as unknown as CreateOrderInput["pay"] })).createOrder;
+        return await send(sent);
       } catch (error) {
-        if (!older(error)) throw error;
+        const next = error instanceof NotKnownError ? before.shift() : undefined;
+        if (!next) throw error;
+        sent = next;
       }
     }
-    // A shop server from before paying in person (DAN-75) does not know `pay`: sent again without it, and the order carries no payment record.
-    const before = { ...input };
-    delete before.pay;
-    return (await send(before)).createOrder;
   }
 
   /** Paid, with one tap (DAN-91). A cloud from before asks how: it is told cash, and reads Paid all the same. */

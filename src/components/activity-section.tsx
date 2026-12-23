@@ -102,6 +102,7 @@ const ACTIONS: Record<string, CopyKey> = {
   table_closed: "actTableClosed",
   table_key_reissued: "actTableKey",
   table_opening: "actTableOpening",
+  table_pays: "actTablePays",
   table_paying: "actTablePaying",
   table_reopened: "actTableReopened",
   table_calls: "actTableCalls",

@@ -13,13 +13,14 @@ import { eatsIn, kindOf, tableFeatures } from "@/lib/flows";
 import { DEFAULT_ORDERING } from "@/lib/ordering";
 import { mayPayLater, type StaffPay } from "@/lib/paying";
 import { lineTotal, offered } from "@/lib/pricing";
+import { sendKeyFor, type SentKeys } from "@/lib/send-key";
 import { useShop } from "@/lib/shop-context";
 import { stepAfter, stepBefore, stepPlace, useSteps } from "@/lib/steps";
 import { useDock } from "@/lib/use-dock";
 import { useTimedMenus } from "@/lib/use-timed-menus";
 import { useWide } from "@/lib/use-wide";
 import { lineDetails } from "@/lib/ticket";
-import type { MenuItem, OrderPayment } from "@/lib/types";
+import type { CreateOrderInput, MenuItem, OrderPayment } from "@/lib/types";
 import { defaultChoice, DishChooser, type DishChoice } from "./dish-chooser";
 import { sellable } from "@/lib/drafts";
 import { featureState } from "@/lib/plans";
@@ -129,6 +130,12 @@ export function CreateOrder() {
     if (lineCount > seenLines.current) slipScroll.current?.scrollTo({ top: slipScroll.current.scrollHeight });
     seenLines.current = lineCount;
   }, [lineCount]);
+  // What each slip was sent with, until it is answered: pressed again, it brings back the order the shop may already have, not a
+  // second one (DAN-257). An empty slip is the next customer's, who may well have the same dishes.
+  const sentKeys = useRef<SentKeys>(new Map());
+  useEffect(() => {
+    if (lineCount === 0) sentKeys.current.clear();
+  }, [lineCount]);
   const place = stepPlace(steps, step);
 
   /** Adds an item as chosen; with nothing chosen, as it comes: the first of each "choose one", and the add-ons ticked by default. */
@@ -195,7 +202,7 @@ export function CreateOrder() {
     setBusy(true);
     setError(null);
     try {
-      const order = await shop.placeOrder({
+      const wants: CreateOrderInput = {
         source: "counter",
         fulfilment,
         // Whatever is typed is on the bill's page to be seen, so it is what is sent.
@@ -206,8 +213,10 @@ export function CreateOrder() {
         notes,
         ...slip.input,
         pay,
-      });
-      // A new order is a new customer: nothing of this one is left in the form.
+      };
+      const order = await shop.placeOrder({ ...wants, sendKey: sendKeyFor(wants, sentKeys.current) });
+      // A new order is a new customer: nothing of this one is left in the form, nor its key.
+      sentKeys.current.clear();
       setLines([]);
       setBillTicked(null);
       setNotes("");

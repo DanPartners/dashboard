@@ -100,6 +100,13 @@ export type OrderingSetup = {
    */
   showWait?: boolean;
   /**
+   * A table that pays at the counter pays at the end, so the board offers to
+   * accept its order first (DAN-239). False: it pays before the shop starts.
+   * On until the owner changes it. Undefined: a cloud from before the choice,
+   * where every order to pay at the counter was paid first.
+   */
+  tablePaysAtEnd?: boolean;
+  /**
    * The kind of shop (DAN-143). Null: the owner has not picked yet.
    * Undefined: a cloud from before the kind. Either way `kindOf` counts it
    * by what the shop offers.

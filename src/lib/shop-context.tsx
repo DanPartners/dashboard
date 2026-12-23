@@ -12,7 +12,7 @@ import type { OrderEdit, OrderEditInput } from "./order-edit";
 import { GraphQLDanClient, orderFields, uploadLogo, uploadMenuPhoto, type CourierAction } from "./graphql-client";
 import { shrinkPhoto } from "./photos";
 import { expectMine, noteBoard, seeOrder } from "./arrivals";
-import { backStep, columnOf, DEFAULT_BOARD, nextAfter, statusAfter, waitsToPay, type Board } from "./board";
+import { backStep, columnOf, DEFAULT_BOARD, nextAfter, statusAfter, type Board } from "./board";
 import type { BankDetails, Opening, OrderingSettings, OrderingSetup, ShopType } from "./ordering";
 import { live, type LiveHandle, type LiveStatus } from "./live";
 import { CHECK_SOON_MS, useCloudPing, useLink, type Link } from "./cloud-light";
@@ -112,6 +112,8 @@ type ShopContextValue = {
   setOpen: (open: boolean) => Promise<Opening>;
   /** Owner only: whether customers see the estimated wait on their order's page (DAN-58). Saved at once. */
   setShowWait: (show: boolean) => Promise<boolean>;
+  /** Owner only: whether a table that pays at the counter pays at the end, or before the shop starts (DAN-239). Saved at once. */
+  setTablePaysAtEnd: (atEnd: boolean) => Promise<boolean>;
   removeItemPhoto: (id: string) => Promise<void>;
   placeOrder: (input: CreateOrderInput) => Promise<Order>;
   /** One order, wherever it is (the board has only the latest). */
@@ -566,9 +568,21 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const saved = await client.updateOrderingSettings(settings, bank);
         // What is on, and how it is paid, decides whether customers can order (DAN-220). Saved all the same when it cannot be read now: then nothing is said until it is.
         const waysReady = await client.getWaysReady().catch(() => undefined);
-        // Saving the settings says nothing about open or closed, the wait or the kind of shop: keep what is known.
+        // Saving the settings says nothing about open or closed, the wait, when a table pays or the kind of shop: keep what is known.
         setRemote((current) =>
-          current ? { ...current, ordering: { ...saved, opening: current.ordering.opening, showWait: current.ordering.showWait, shopType: current.ordering.shopType, waysReady } } : current,
+          current
+            ? {
+                ...current,
+                ordering: {
+                  ...saved,
+                  opening: current.ordering.opening,
+                  showWait: current.ordering.showWait,
+                  tablePaysAtEnd: current.ordering.tablePaysAtEnd,
+                  shopType: current.ordering.shopType,
+                  waysReady,
+                },
+              }
+            : current,
         );
         return saved;
       },
@@ -595,6 +609,13 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const showWait = await new GraphQLDanClient(end.url, end.token).setShowWait(show);
         setRemote((current) => (current ? { ...current, ordering: { ...current.ordering, showWait } } : current));
         return showWait;
+      },
+      async setTablePaysAtEnd(atEnd) {
+        const end = endpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        const tablePaysAtEnd = await new GraphQLDanClient(end.url, end.token).setTablePaysAtEnd(atEnd);
+        setRemote((current) => (current ? { ...current, ordering: { ...current.ordering, tablePaysAtEnd } } : current));
+        return tablePaysAtEnd;
       },
       async addItemPhoto(id, file) {
         const end = endpointFor(getSnapshot().session);
@@ -642,7 +663,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const order = await new GraphQLDanClient(end.url, end.token).createOrder(input);
-        await refreshRemote();
+        // The order is placed: a board that could not be read again just now does not undo it, and the light in the corner says so (DAN-257).
+        await refreshRemote().catch(() => undefined);
         return order;
       },
       async loadOrder(id) {
@@ -740,8 +762,6 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const here = columnOf(board, order);
         const next = here ? nextAfter(board, here.id) : null;
         if (!next) return;
-        // Paid first (DAN-118): the cloud refuses it too, and a sample follows the same rule.
-        if (waitsToPay(board, order)) throw new DanError("payment_due", "Mark this order Paid before moving it on.");
         const status = statusAfter(order, next);
         // This tablet's own move is not news to it.
         expectMine(order.id, next.id);

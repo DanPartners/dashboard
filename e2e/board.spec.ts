@@ -1,13 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { boardOrders, cloud, cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, customerOrder, customerSite, makeCloudShop, moveTo, openAsOwner, openAsVisitor, paidCardOrder, sample } from "./cloud-shop";
+import { boardOrders, cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, customerAtTable, customerOrder, customerSite, makeCloudShop, moveTo, openAsOwner, openAsVisitor, paidCardOrder, sample, tableService } from "./cloud-shop";
 import { orderLabel } from "../src/lib/format";
 
 /*
  * The one board every shop has (RK, 3 Dec 2026, DAN-118): New, Preparing,
  * Ready, Completed. New is one column (RK, 21 Dec 2026, DAN-183): an order
- * to pay at the counter waits there, greyed, until it is marked Paid; the
- * cloud refuses to move it on before then. On a shop of the spec's own in a
- * local Dan cloud (e2e/cloud-shop.ts).
+ * to pay at the counter waits there, greyed, with Mark Paid. Any order can be
+ * accepted before it is paid (RK, 23 Dec 2026, DAN-239): a table's on the
+ * board itself while tables pay at the end, every other from its own page. On
+ * a shop of the spec's own in a local Dan cloud (e2e/cloud-shop.ts).
  */
 test.skip(!cloudShopOn, cloudShopSkip);
 
@@ -25,20 +26,13 @@ test("New is one column; an order to pay waits there greyed until it is Paid, an
   await expect(page.getByTestId("split-title")).toHaveCount(0);
   await expect(newColumn.locator("[data-split]")).toHaveCount(0);
 
-  // The customer's order waits in New, marked as to pay, with Mark Paid and no Accept.
+  // The customer's order waits in New, marked as to pay, with Mark Paid and no Accept on the board.
   const ticket = page.locator("article[data-order-id]", { hasText: orderLabel(online) });
   await expect(newColumn.locator("article[data-to-pay='true']", { hasText: orderLabel(online) })).toBeVisible();
   await expect(ticket.getByTestId("docket-payment")).toHaveText("To pay");
   await expect(ticket.getByTestId("docket-payment")).toHaveAttribute("data-paid", "false");
   await expect(ticket.getByTestId("docket-paid")).toHaveText("Mark Paid");
   await expect(ticket.getByRole("button", { name: "Accept" })).toHaveCount(0);
-  // The cloud refuses to move it on, by any way of moving it.
-  const id = (await boardOrders(page.request, shop)).find((order) => order.number === online)!.id;
-  const early = await page.request.post(`${cloud}/graphql`, {
-    headers: { authorization: `Bearer ${shop.token}` },
-    data: { query: "mutation($id: ID!) { moveOrder(id: $id, column: \"preparing\") { id } }", variables: { id } },
-  });
-  expect(((await early.json()) as { errors?: { extensions?: { code?: string } }[] }).errors?.[0]?.extensions?.code).toBe("payment_due");
 
   // The owner took the other at the counter: it starts in Preparing, is not held, and is not greyed though it is still to pay.
   const taken = page.locator("section[data-column='preparing'] article", { hasText: orderLabel(counter.number) });
@@ -59,6 +53,74 @@ test("New is one column; an order to pay waits there greyed until it is Paid, an
   await expect(page.locator('[data-testid="settings-section"][data-section="flow"]')).toHaveCount(0);
   await page.goto("/shop/settings/flow");
   await expect(page).toHaveURL(/\/shop\/orders$/);
+});
+
+test("any order can be accepted before it is paid: a table's on the board while tables pay at the end, every other from its own page (RK, 23 Dec 2026, DAN-239)", async ({ page }) => {
+  const FOUR = "t4444444444444444";
+  const shop = await makeCloudShop(page.request, "accept-first");
+  await tableService(page.request, shop);
+  await cloudGraphql(page.request, "mutation($p: FloorPlanInput!) { saveFloorPlan(plan: $p) { tables { id } } }", { p: { areas: [], tables: [{ id: FOUR, name: "4", areaId: null }] } }, shop.token);
+  const collecting = await customerOrder(page.request, shop.address, { name: "Collects" });
+  const seated = await customerAtTable(page.request, shop, FOUR, { name: "Sits" });
+  await openAsOwner(page, shop);
+  const ticket = (number: number, on = page) => on.locator("article[data-order-id]", { hasText: orderLabel(number) }).filter({ visible: true });
+  const actions = (number: number, on = page) => ticket(number, on).getByTestId("docket-actions").getByRole("button");
+  const inColumn = (id: string, number: number) => page.locator(`section[data-column='${id}'] article`, { hasText: orderLabel(number) });
+
+  // A table pays at the end, until the owner says otherwise: its order is not greyed, says To pay, and Accept comes first.
+  await expect(ticket(seated)).toHaveAttribute("data-to-pay", "false");
+  await expect(ticket(seated).getByTestId("docket-payment")).toHaveText("To pay");
+  await expect(actions(seated)).toHaveText(["Accept", "Mark Paid", "Reject"]);
+  // The one to collect waits to be paid: greyed, with Mark Paid and no Accept.
+  await expect(ticket(collecting)).toHaveAttribute("data-to-pay", "true");
+  await expect(actions(collecting)).toHaveText(["Mark Paid", "Reject"]);
+
+  // Its own page offers Accept too, and says so. Accepted there, it is being made and still to pay.
+  await ticket(collecting).getByTestId("docket-number").click();
+  const own = page.getByTestId("order-screen").filter({ visible: true });
+  await expect(own.getByTestId("order-accept-now")).toHaveText("You can accept it now and mark it paid later.");
+  await expect(own.getByTestId("docket-actions").getByRole("button")).toHaveText(["Accept", "Mark Paid", "Reject"]);
+  await own.getByTestId("docket-actions").getByRole("button", { name: "Accept" }).click();
+  await expect(own.getByTestId("docket-actions").getByRole("button")).toHaveText(["Ready", "Mark Paid"]);
+  await expect(own.getByTestId("docket-payment")).toHaveText("To pay");
+  await expect(own.getByTestId("order-accept-now")).toHaveCount(0);
+  await expect(own.getByTestId("order-to-pay")).toBeVisible();
+  await page.goto("/shop/orders");
+  await expect(inColumn("preparing", collecting)).toHaveAttribute("data-to-pay", "false");
+
+  // The table's is accepted on the board, and is still to pay in every column until it is marked Paid.
+  await actions(seated).filter({ hasText: "Accept" }).click();
+  await expect(inColumn("preparing", seated)).toBeVisible();
+  await expect(ticket(seated).getByTestId("docket-payment")).toHaveText("To pay");
+  await actions(seated).filter({ hasText: "Mark Paid" }).click();
+  await expect(ticket(seated).getByTestId("docket-payment")).toHaveText("Paid");
+  await expect(inColumn("preparing", seated)).toBeVisible();
+
+  // The owner has tables pay before the shop starts. A board that is open elsewhere follows at once.
+  const again = await customerAtTable(page.request, shop, FOUR, { name: "Sits again" });
+  const elsewhere = await page.context().newPage();
+  await elsewhere.goto("/shop/orders");
+  await expect(ticket(again, elsewhere)).toHaveAttribute("data-to-pay", "false");
+  await page.goto("/shop/settings/ordering");
+  const when = page.getByTestId("table-pay").filter({ visible: true });
+  await expect(when).toHaveAttribute("data-at-end", "true");
+  await expect(page.getByTestId("ordering-way-table")).toContainText("At the counter, paid at the end");
+  await expect(page.getByTestId("ordering-way-collection")).toContainText("At the counter, paid first");
+  await when.getByRole("switch", { name: "Tables pay at the end" }).click();
+  await expect(when).toHaveAttribute("data-at-end", "false");
+  await expect(page.getByTestId("ordering-way-table")).toContainText("At the counter, paid first");
+  await expect(ticket(again, elsewhere)).toHaveAttribute("data-to-pay", "true");
+  await expect(actions(again, elsewhere)).toHaveText(["Mark Paid", "Reject"]);
+  await elsewhere.close();
+  // It is kept, through a reload and through saving the rest of the page, and Activity names it.
+  await page.getByTestId("ordering-collection-card").uncheck();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByTestId("ordering-message")).toContainText("Saved.");
+  await expect(when).toHaveAttribute("data-at-end", "false");
+  await page.reload();
+  await expect(when).toHaveAttribute("data-at-end", "false");
+  await page.goto("/shop/settings/activity");
+  await expect(page.getByTestId("activity-entry").filter({ hasText: "Set when a table pays" }).first()).toContainText("Before the shop starts");
 });
 
 test("on a phone the four columns are tabs fixed at the top, Completed always among them, and the ticket's foot is one row (RK, 21 Dec 2026, DAN-183)", async ({ page }) => {

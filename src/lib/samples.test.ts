@@ -41,7 +41,7 @@ describe("a demo's sample orders (DAN-111)", () => {
     const withOptions = samples.flatMap((order) => order.lines).find((line) => line.number === 6);
     expect(withOptions?.options).toEqual([{ groupId: "pieces", choiceId: "6", groupEn: "Pieces", groupZh: "粒數", nameEn: "6 pieces", nameZh: "6粒", pricePence: 0 }]);
     for (const order of samples) expect(order.totalPence).toBe(order.lines.reduce((sum, line) => sum + line.qty * line.unitPricePence, 0));
-    // The newest is to pay at the counter, under To pay until it is marked Paid (DAN-118); the rest were paid by card.
+    // The newest is to pay at the counter (DAN-118); the rest were paid by card.
     expect(samples[0].payment).toEqual({ method: "at_shop", status: "due" });
     expect(samples.slice(1).map((order) => order.payment)).toEqual(Array(3).fill({ method: "card", status: "paid" }));
     // Newest first, placed in the last few minutes.
@@ -52,11 +52,11 @@ describe("a demo's sample orders (DAN-111)", () => {
     expect(makeSamples([item(1, { soldOut: true })], board, now)).toEqual([]);
   });
 
-  it("move as a visitor's real order does: on one column, never back and never further, and out of New only once paid", () => {
+  it("move as a visitor's real order does: on one column, never back and never further, paid or not", () => {
     const [due, fresh, cooking] = makeSamples(menu, board, now);
-    // To pay at the counter: Paid first (DAN-118).
-    expect(moveSample(due, board, "preparing", now)).toBe(due);
-    expect(moveSample(paySample(due), board, "preparing", now)).toMatchObject({ column: "preparing", status: "preparing" });
+    // To pay at the counter: accepted before it is paid, and still to pay (DAN-239).
+    expect(moveSample(due, board, "preparing", now)).toMatchObject({ column: "preparing", status: "preparing", payment: { method: "at_shop", status: "due" } });
+    expect(moveSample(paySample(due), board, "preparing", now)).toMatchObject({ column: "preparing", status: "preparing", payment: { status: "paid" } });
     const accepted = moveSample(fresh, board, "preparing", now);
     expect(accepted).toMatchObject({ column: "preparing", status: "preparing" });
     expect(moveSample(fresh, board, "ready", now)).toBe(fresh);

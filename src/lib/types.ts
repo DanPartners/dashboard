@@ -409,6 +409,12 @@ export type CreateOrderInput = {
    * rule for this way of ordering is to pay first.
    */
   pay?: StaffPay;
+  /**
+   * The same key again answers with the order it already placed, not a second
+   * one (DAN-257; see send-key.ts). As private as the order: never in a log
+   * or an error.
+   */
+  sendKey?: string;
 };
 
 export type Customer = {
