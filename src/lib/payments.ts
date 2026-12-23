@@ -27,6 +27,17 @@ export type PaymentsStatus = {
   needsAcceptance?: boolean;
   /** The launch offer of the deal in force (DAN-41). Missing from an older cloud. */
   offer?: Offer | null;
+  /** The till: `square`, or `none` (Stripe Connect). Missing from an older cloud: none. */
+  till?: string;
+  squareAvailable?: boolean;
+  squareConnected?: boolean;
+  squareReady?: boolean;
+  squareLocationId?: string | null;
+  squareLocations?: { id: string; name: string }[];
+  squareProblem?: string | null;
+  squareRevoked?: boolean;
+  squareCatalog?: { id: string; name: string }[];
+  squareMappings?: { itemId: string; squareId: string | null }[];
 };
 
 export type Offer = {
@@ -105,7 +116,7 @@ export function dealSentences(deal: Deal, copy: (key: DealCopy) => string, offer
 export type DealCopy = "dealFirstFree" | "dealOfferUntil" | "dealOfferMonths" | "dealFee" | "dealFeeAfter" | "dealFeeOtherwise";
 
 const DEAL = "freeCardOrders percentBp fixedPence capPence offerOrdersPerMonth offerMonths";
-const PAYMENTS = `available connected cardPayments accountReady payoutsEnabled deal { ${DEAL} } cardOrdersPaid terms { version text } agreement { termsVersion deal { ${DEAL} } ownerName ownerEmail acceptedAt } needsAcceptance offer { ordersPerMonth endsAt monthUsed monthEndsAt }`;
+const PAYMENTS = `available connected cardPayments accountReady payoutsEnabled deal { ${DEAL} } cardOrdersPaid terms { version text } agreement { termsVersion deal { ${DEAL} } ownerName ownerEmail acceptedAt } needsAcceptance offer { ordersPerMonth endsAt monthUsed monthEndsAt } till squareAvailable squareConnected squareReady squareLocationId squareLocations { id name } squareProblem squareRevoked squareCatalog { id name } squareMappings { itemId squareId }`;
 
 /** One owner call to the cloud's one address (DAN-43): GraphQL, signed in. */
 function ask<T>(cloudUrl: string, token: string, query: string, variables: Record<string, unknown> = {}): Promise<T> {
@@ -145,4 +156,40 @@ function stripeLink(url: string | null | undefined): string {
 export async function connectPayments(cloudUrl: string, token: string, returnTo: string): Promise<string> {
   const data = await ask<{ connectStripe: string }>(cloudUrl, token, "mutation($returnTo: String!) { connectStripe(returnTo: $returnTo) }", { returnTo });
   return stripeLink(data.connectStripe);
+}
+
+export async function setTill(cloudUrl: string, token: string, till: "square" | "none"): Promise<PaymentsStatus> {
+  const data = await ask<{ setTill: PaymentsStatus }>(cloudUrl, token, `mutation($till: String!) { setTill(till: $till) { ${PAYMENTS} } }`, { till });
+  return data.setTill;
+}
+
+export async function connectSquare(cloudUrl: string, token: string, returnTo: string): Promise<string> {
+  const data = await ask<{ connectSquare: string }>(cloudUrl, token, "mutation($returnTo: String!) { connectSquare(returnTo: $returnTo) }", { returnTo });
+  if (!data.connectSquare || !/^https:\/\//.test(data.connectSquare)) throw new DanError("bad_square_link", "Square's link was not as expected. Try again.");
+  return data.connectSquare;
+}
+
+export async function setSquareLocation(cloudUrl: string, token: string, locationId: string): Promise<PaymentsStatus> {
+  const data = await ask<{ setSquareLocation: PaymentsStatus }>(
+    cloudUrl,
+    token,
+    `mutation($locationId: String!) { setSquareLocation(locationId: $locationId) { ${PAYMENTS} } }`,
+    { locationId },
+  );
+  return data.setSquareLocation;
+}
+
+export async function disconnectSquare(cloudUrl: string, token: string): Promise<PaymentsStatus> {
+  const data = await ask<{ disconnectSquare: PaymentsStatus }>(cloudUrl, token, `mutation { disconnectSquare { ${PAYMENTS} } }`);
+  return data.disconnectSquare;
+}
+
+export async function mapSquareItem(cloudUrl: string, token: string, itemId: string, squareId: string | null): Promise<PaymentsStatus> {
+  const data = await ask<{ mapSquareItem: PaymentsStatus }>(
+    cloudUrl,
+    token,
+    `mutation($itemId: String!, $squareId: String) { mapSquareItem(itemId: $itemId, squareId: $squareId) { ${PAYMENTS} } }`,
+    { itemId, squareId },
+  );
+  return data.mapSquareItem;
 }

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { getDanTerms, type DanTerms } from "@/lib/dan-terms";
 import { isDanError } from "@/lib/errors";
-import { acceptTerms, connectPayments, dealSentences, getPayments, sameDeal, type Deal, type PaymentsStatus } from "@/lib/payments";
+import { acceptTerms, connectPayments, connectSquare, dealSentences, disconnectSquare, getPayments, sameDeal, setSquareLocation, setTill, type Deal, type PaymentsStatus } from "@/lib/payments";
 import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
 import { TermsBox } from "./terms-gate";
@@ -266,6 +266,160 @@ export function SubscriptionView() {
 }
 
 /** A part's heading: a section's own on a page of its own, or a smaller one a level down inside a card. */
+/** Picks the shop's till: Square, or none / other (Stripe). */
+export function TillPicker({
+  status,
+  cloudUrl,
+  cloudToken,
+  onChanged,
+  onError,
+}: {
+  status: PaymentsStatus;
+  cloudUrl: string;
+  cloudToken: string;
+  onChanged: (status: PaymentsStatus) => void;
+  onError: (message: string | null) => void;
+}) {
+  const { t } = useI18n();
+  const till = status.till === "square" ? "square" : "none";
+  async function pick(next: "square" | "none") {
+    onError(null);
+    try {
+      onChanged(await setTill(cloudUrl, cloudToken, next));
+    } catch (error) {
+      onError(cloudMessage(error, t));
+    }
+  }
+  return (
+    <fieldset className="space-y-2" data-testid="till-picker">
+      <legend className="type-sub">{t("paymentsTillTitle")}</legend>
+      <p className="type-hint text-ink-soft">{t("tillLede")}</p>
+      <label className="flex min-h-control items-start gap-3">
+        <input type="radio" name="till" checked={till === "none"} onChange={() => void pick("none")} />
+        <span>
+          <span className="block">{t("tillNone")}</span>
+          <span className="block type-hint text-ink-soft">{t("tillNoneHint")}</span>
+        </span>
+      </label>
+      <label className="flex min-h-control items-start gap-3">
+        <input type="radio" name="till" checked={till === "square"} onChange={() => void pick("square")} disabled={!status.squareAvailable && till !== "square"} />
+        <span>
+          <span className="block">{t("tillSquare")}</span>
+          <span className="block type-hint text-ink-soft">{t("tillSquareHint")}</span>
+        </span>
+      </label>
+    </fieldset>
+  );
+}
+
+export const SQUARE_RETURN = `${settingsRoute("integrations")}/square`;
+
+/** Settings, Integrations, Square: connect, pick a location, map items, disconnect. */
+export function SquareIntegration() {
+  const { t } = useI18n();
+  const { status, setStatus, error, setError, why, cloudUrl, cloudToken } = usePaymentsStatus();
+  const [location, setLocation] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function connect() {
+    if (!cloudUrl || !cloudToken) return;
+    setBusy(true);
+    setError(null);
+    try {
+      window.location.assign(await connectSquare(cloudUrl, cloudToken, `${window.location.origin}${SQUARE_RETURN}`));
+    } catch (error) {
+      setError(cloudMessage(error, t));
+      setBusy(false);
+    }
+  }
+
+  let body: React.ReactNode;
+  if (why) body = <p className="text-ink-soft">{t(why)}</p>;
+  else if (!status) body = error ? null : <p className="text-ink-soft">{t("paymentsChecking")}</p>;
+  else if (!status.squareAvailable) body = <p className="text-ink-soft">{t("squareNotAvailable")}</p>;
+  else {
+    body = (
+      <div className="space-y-stack">
+        {cloudUrl && cloudToken ? <TillPicker status={status} cloudUrl={cloudUrl} cloudToken={cloudToken} onChanged={setStatus} onError={setError} /> : null}
+        {status.squareRevoked || status.squareProblem ? (
+          <p className="notice-bad" data-testid="square-problem">
+            {status.squareRevoked ? t("squareRevoked") : status.squareProblem}
+          </p>
+        ) : null}
+        {status.till !== "square" ? <p className="type-hint text-ink-soft">{t("tillNoneHint")}</p> : null}
+        {status.till === "square" && !status.squareConnected && cloudUrl && cloudToken ? (
+          <>
+            <p>{t("squareIntro")}</p>
+            <Button variant="accent" disabled={busy} onClick={() => void connect()} data-testid="square-connect">
+              {t("squareConnect")}
+            </Button>
+            <p className="type-hint text-ink-soft">{t("squareHow")}</p>
+          </>
+        ) : null}
+        {status.till === "square" && status.squareConnected && !status.squareLocationId ? (
+          <div className="space-y-2" data-testid="square-locations">
+            <p>{t("squarePickLocation")}</p>
+            <select className="min-h-control" value={location} onChange={(event) => setLocation(event.target.value)} aria-label={t("squareLocation")}>
+              <option value="">{t("squareLocation")}</option>
+              {(status.squareLocations ?? []).map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.name}
+                </option>
+              ))}
+            </select>
+            <Button
+              variant="accent"
+              disabled={!location || !cloudUrl || !cloudToken}
+              onClick={() => {
+                if (!cloudUrl || !cloudToken) return;
+                void setSquareLocation(cloudUrl, cloudToken, location).then(setStatus).catch((error: unknown) => setError(cloudMessage(error, t)));
+              }}
+            >
+              {t("squareSaveLocation")}
+            </Button>
+          </div>
+        ) : null}
+        {status.squareReady ? (
+          <p className="notice-ok" data-testid="square-on">
+            {t("squareOn")}
+          </p>
+        ) : null}
+        {status.squareReady && (status.squareCatalog?.length ?? 0) > 0 ? (
+          <section className="space-y-2" data-testid="square-map">
+            <h3 className="type-sub">{t("squareMapTitle")}</h3>
+            <p className="type-hint text-ink-soft">{t("squareMapLede")}</p>
+            {(status.squareCatalog ?? []).length ? (
+              <p className="type-hint text-ink-soft">{t("squareUnmapped")}</p>
+            ) : null}
+          </section>
+        ) : null}
+        {status.squareConnected && cloudUrl && cloudToken ? (
+          <Button
+            variant="neutral"
+            onClick={() => {
+              void disconnectSquare(cloudUrl, cloudToken).then(setStatus).catch((error: unknown) => setError(cloudMessage(error, t)));
+            }}
+            data-testid="square-disconnect"
+          >
+            {t("squareDisconnect")}
+          </Button>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-read space-y-stack" data-testid="square-integration">
+      {body}
+      {error ? (
+        <p className="notice-bad type-hint" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function PartTitle({ id, sub, children }: { id: string; sub: boolean; children: React.ReactNode }) {
   return sub ? (
     <h3 id={id} className="type-sub">

@@ -105,8 +105,10 @@ export function normalizeProgress(value: { done?: unknown; step?: unknown; skipp
 }
 
 /** The card step is complete: the terms are accepted and the Stripe account is connected (and ready, where the cloud says). */
-export function cardStepReady(status: { connected: boolean; cardPayments: boolean; accountReady?: boolean; needsAcceptance?: boolean }): boolean {
-  return !status.needsAcceptance && (status.cardPayments || (status.accountReady ?? status.connected));
+export function cardStepReady(status: { connected: boolean; cardPayments: boolean; accountReady?: boolean; needsAcceptance?: boolean; till?: string; squareReady?: boolean }): boolean {
+  if (status.needsAcceptance) return false;
+  if (status.till === "square") return Boolean(status.squareReady || status.cardPayments);
+  return status.cardPayments || (status.accountReady ?? status.connected);
 }
 
 const PROGRESS = "done step skipped";
