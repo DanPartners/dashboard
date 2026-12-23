@@ -4,7 +4,7 @@ Dan (單, Cantonese *daan1*, an order slip) helps small UK businesses take order
 
 The owner signs in to their shop in the **Dan cloud**. Anyone can **try a demo shop**: one of the cloud's own demo shops, with no password (DAN-111).
 
-![Sign in, join the waiting list, or try a demo shop](docs/screenshots/sign-in.png)
+![Sign in, ask to join, or try a demo shop](docs/screenshots/sign-in.png)
 
 ![Try a demo shop: the Dan cloud's demo shops, each with its ordering page](docs/screenshots/demos.png)
 
@@ -33,7 +33,7 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-- **Sign in** (the first page) is for the owner of a shop in the Dan cloud: their email and password, on any device. The owner is the only person who signs in: there are no staff accounts and no PINs (RK, 1 Dec 2026, DAN-94). Below it, anyone can **join the waiting list** with an email. See [Accounts in the Dan cloud](#accounts-in-the-dan-cloud). The old Connect page (`/connect`) forwards here.
+- **Sign in** (the first page) is for the owner of a shop in the Dan cloud: their email and password, on any device. The owner is the only person who signs in: there are no staff accounts and no PINs (RK, 1 Dec 2026, DAN-94). Below it, **New to Dan?** opens the form to join on the website (`https://www.dan.partners/join/`, DAN-196). See [Accounts in the Dan cloud](#accounts-in-the-dan-cloud). The old Connect page (`/connect`) forwards here.
 - **Try the demo / 試用示範** lists the Dan cloud's demo shops, each with a link to its ordering page. Choosing one signs in as its **visitor**, with no password. See [Demo shops](#demo-shops).
 
 ```bash
@@ -67,7 +67,7 @@ The in-browser Golden Dragon (its mock server, seed and **Reset demo**) is gone 
 
 A business joins in the [Dan cloud](https://github.com/DanPartners/cloud), with no machine to set up. The dashboard talks to the cloud's one address for everything (`NEXT_PUBLIC_DAN_CLOUD_URL` at build time; `https://cloud.dan.partners` when unset; DAN-43): GraphQL at `/graphql`, live updates at `/graphql/ws`, item photos sent to `/photos/{id}` and shown from `/shops/<address name>/images/...` (DAN-45). A sign-in's token is for one shop, and the cloud sends every request carrying it to that shop's own API. The sign-in also gives the shop's main address (`shopAddress`: `https://order.dan.partners/<shop>`, `https://<shop>.dan.partners` or one of its own domains), for its table QR codes ([`src/lib/cloud.ts`](src/lib/cloud.ts)). **Settings, Domain** (owner, cloud only; [`src/lib/domain.ts`](src/lib/domain.ts)) shows the always-on path address, switches the free subdomain on or off, picks the main address, and lists the shop's own domains, which the owner adds there (see Your own domains below); saving, and opening the page, update the session's `shopAddress` to the cloud's `mainAddress`. The shop's own address (its subdomain and its own domains) is part of Dan Pro (RK, 3 Dec 2026, DAN-121): on Dan Basic the cloud says so (`unlocked: false`), and the page shows only the always-on address and a locked "Your own address" section with nothing to save; settings already stored are kept and come back on Pro. Demo shops keep their own address whatever their plan. Uber Direct is parked (DAN-89): the dashboard books no couriers and has no Uber settings.
 
-- **Waiting list.** The first page takes an email (`joinWaitlist`). The answer is the same whoever asks.
+- **Waiting list.** A shop asks for an invite on the website, at `https://www.dan.partners/join/`. The first page here links to it, and has no form of its own (DAN-198).
 - **Invite.** Dan picks people from the list and sends each a one-time link by hand (`dan-cloud waitlist invite <email>`): `/join#<token>`. The page takes the token out of the address bar, then asks for a name, a password (at least 10 characters), the shop's name, and its address name (checked as it is typed). The shop is made and the owner is signed in, on the guided setup. Every shop starts the same (DAN-93): no business type, the same words (Menu, Item, Items), and an empty menu.
 - **Sign in.** Email and password find the owner's shop (`signIn`). Only the owner signs in (RK, 1 Dec 2026, DAN-94): there are no staff accounts and no PINs. Dan support opens a shop as its owner (see [Support sessions](#support-sessions)). The form is in the page before the page's own code is (DAN-190), and until then the browser would send it by itself, with the password in the address. So the button waits for the code, what is typed meanwhile is kept, and every form with a password posts (`method="post"`), for a password manager that sends it past the page's code.
 - **Forgotten password.** Dan sends a one-time link (`dan-cloud shop reset-link <email>`, or the admin app's shop page): `/reset#<token>`. Choosing a new password ends the old sign-ins.

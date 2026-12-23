@@ -126,11 +126,6 @@ export async function demoSignIn(address: string, options?: Options): Promise<Cl
   return session(data.demoSignIn, options);
 }
 
-/** Leaves an email on the waiting list. The answer is the same whoever asks. */
-export async function joinWaitlist(email: string, options?: Options): Promise<void> {
-  await ask<{ joinWaitlist: boolean }>("mutation($email: String!) { joinWaitlist(email: $email) }", { email }, options);
-}
-
 /**
  * Whose invite this is, while it can still be used, and Dan's terms for them
  * to read and accept as they join (DAN-73): null while Dan has published none.

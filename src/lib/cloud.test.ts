@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressNameFrom, cloudLogin, demoLogoUrl, demoSignIn, joinWaitlist, linkToken, listDemos } from "./cloud";
+import { addressNameFrom, cloudLogin, demoLogoUrl, demoSignIn, linkToken, listDemos } from "./cloud";
 
 const base = "https://cloud.test";
 
@@ -41,14 +41,14 @@ describe("the Dan cloud's account calls, at its one address (DAN-43)", () => {
   it("turns the cloud's refusals into errors with their code", async () => {
     const refused = (code: string) => answering(200, { data: null, errors: [{ message: "No.", extensions: { code } }] });
     await expect(cloudLogin("mei@example.com", "wrong", { base, fetchImpl: refused("unauthorized") })).rejects.toMatchObject({ code: "unauthorized" });
-    await expect(joinWaitlist("x@example.com", { base, fetchImpl: refused("rate_limited") })).rejects.toMatchObject({ code: "rate_limited" });
+    await expect(demoSignIn("pearl-party", { base, fetchImpl: refused("rate_limited") })).rejects.toMatchObject({ code: "rate_limited" });
   });
 
   it("says so when the cloud cannot be reached, or answers with something else", async () => {
     const down = (async () => {
       throw new TypeError("fetch failed");
     }) as typeof fetch;
-    await expect(joinWaitlist("x@example.com", { base, fetchImpl: down })).rejects.toMatchObject({ code: "cloud_unreachable" });
+    await expect(demoSignIn("pearl-party", { base, fetchImpl: down })).rejects.toMatchObject({ code: "cloud_unreachable" });
     await expect(cloudLogin("x@example.com", "p", { base, fetchImpl: answering(200, { data: { signIn: { token: "t" } } }) })).rejects.toMatchObject({ code: "bad_response" });
     await expect(cloudLogin("x@example.com", "p", { base, fetchImpl: answering(200, undefined) })).rejects.toMatchObject({ code: "bad_response" });
   });
