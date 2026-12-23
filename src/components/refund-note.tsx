@@ -1,22 +1,24 @@
 "use client";
 
-import { formatPence, orderLabel } from "@/lib/format";
+import { formatPence, orderLabel, paidOnlineBy } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { refundState } from "@/lib/order-edit";
 import type { Order } from "@/lib/types";
 
 /**
- * For a cancelled order that was paid online: the card refunded, the refund
+ * For a cancelled order that was paid online: the payment refunded, the refund
  * on its way, held at Stripe (DAN-131: often a Stripe balance too low; Dan
  * follows it until Stripe makes it or it fails), the refund failed (the
  * owner does it in Stripe), or a bank transfer the owner sends back themselves.
- * An order paid on the shop's Square account says Square (DAN-243).
+ * An order paid on the shop's Square account says Square (DAN-243), and only
+ * one paid by card says the money goes to a card (DAN-244).
  */
 export function RefundNote({ order, className = "" }: { order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "refund" | "paidOnSquare">; className?: string }) {
   const { t } = useI18n();
   const refund = refundState(order);
   if (!refund) return null;
   const amount = formatPence(refund.pence);
+  const byCard = paidOnlineBy(order.payment) === "card";
   const urgent = refund.state === "failed" || refund.state === "bank";
   return (
     <p
@@ -27,11 +29,11 @@ export function RefundNote({ order, className = "" }: { order: Pick<Order, "stat
     >
       {refund.state === "refunded" ? (
         <>
-          <strong className="font-display">{amount}</strong> {t("refundDone")}
+          <strong className="font-display">{amount}</strong> {t(byCard ? "refundDone" : "refundDoneOnline")}
         </>
       ) : refund.state === "pending" || refund.state === "held" ? (
         <>
-          <strong className="font-display">{amount}</strong> {t(refund.state !== "held" ? "refundPending" : order.paidOnSquare ? "refundHeldSquare" : "refundHeld")}
+          <strong className="font-display">{amount}</strong> {t(refund.state !== "held" ? (byCard ? "refundPending" : "refundPendingOnline") : order.paidOnSquare ? "refundHeldSquare" : byCard ? "refundHeld" : "refundHeldOnline")}
         </>
       ) : (
         <>
@@ -42,7 +44,7 @@ export function RefundNote({ order, className = "" }: { order: Pick<Order, "stat
   );
 }
 
-/** Cancelled card orders whose refund Stripe or Square would not make: the owner refunds them there. */
+/** Cancelled orders paid online whose refund Stripe or Square would not make: the owner refunds them there. */
 export function RefundFailures({ orders }: { orders: Order[] }) {
   const { t } = useI18n();
   const failed = orders.filter((order) => order.status === "cancelled" && order.refund === "failed");

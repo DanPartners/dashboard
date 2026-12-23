@@ -80,6 +80,8 @@ describe("the Sales page's figures, live", () => {
 
   it("says how the takings were paid, and what is still to pay", () => {
     expect(paymentShareOf({ payment: pay("card", "paid") })).toBe("card");
+    // Every way of paying online is one figure (DAN-244).
+    expect(paymentShareOf({ payment: { ...pay("card", "paid"), onlineWay: "pay_by_bank" } })).toBe("card");
     expect(paymentShareOf({ payment: pay("bank_transfer", "paid") })).toBe("bank_transfer");
     expect(paymentShareOf({ payment: pay("at_shop", "paid") })).toBe("in_person");
     expect(paymentShareOf({ payment: pay("at_shop", "due") })).toBe("to_pay");

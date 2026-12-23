@@ -3,8 +3,8 @@ import { MockDanServer } from "./testing/mock-server";
 import { DEFAULT_ORDERING, type OrderingSettings } from "./ordering";
 import { choiceFilter } from "./history";
 import { isPaidInPerson, isToPay, mayPayLater, staffPayment, wayOf } from "./paying";
-import { paymentBadge, paymentLabel, paymentWords } from "./format";
-import { english } from "./i18n";
+import { paidOnlineBy, paymentBadge, paymentLabel, paymentWords } from "./format";
+import { copyFor, english, type CopyKey } from "./i18n";
 import { summarizeSales } from "./sales";
 import type { Order } from "./types";
 
@@ -57,6 +57,30 @@ describe("paying in person (DAN-75)", () => {
     expect(isPaidInPerson({ ...free, payment: { method: "at_shop", status: "paid" } })).toBe(true);
     expect(paymentLabel(free, english)).toEqual({ text: "Free order", paid: true });
     expect(paymentLabel({ ...free, payment: { method: "at_shop", status: "paid" } }, english)?.text).toBe("Paid");
+  });
+
+  it("says card only for an order paid by card: the bank app and any other way as they are (DAN-244)", () => {
+    const chinese = (key: CopyKey) => copyFor("zh-Hant", key);
+    for (const [onlineWay, by, en, zh] of [
+      // From before the way was kept: by card.
+      [undefined, "card", "Paid by card", "已用卡付款"],
+      [null, "card", "Paid by card", "已用卡付款"],
+      ["card", "card", "Paid by card", "已用卡付款"],
+      ["pay_by_bank", "bank_app", "Paid by bank app", "已用銀行應用程式付款"],
+      ["link", "online", "Paid online", "已網上付款"],
+      ["other", "online", "Paid online", "已網上付款"],
+      ["a_new_one", "online", "Paid online", "已網上付款"],
+    ] as const) {
+      const order = { payment: { method: "card", status: "paid", onlineWay }, fulfilment: "collection", totalPence: 2250 };
+      expect(paidOnlineBy(order.payment), String(onlineWay)).toBe(by);
+      expect(paymentWords(order, english), String(onlineWay)).toEqual({ text: en, paid: true });
+      expect(paymentLabel(order, chinese)?.text, String(onlineWay)).toBe(zh);
+      // The board's badge stays Paid, however it was paid (DAN-183).
+      expect(paymentBadge(order, english)).toEqual({ text: "Paid", paid: true });
+    }
+    expect(paidOnlineBy({ method: "bank_transfer" })).toBeNull();
+    expect(paidOnlineBy({ method: "at_shop", onlineWay: null })).toBeNull();
+    expect(paidOnlineBy(null)).toBeNull();
   });
 
   it("says how an order is paid without the amount for the list, whose total stands beside it (DAN-190)", () => {

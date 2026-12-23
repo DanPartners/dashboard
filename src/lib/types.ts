@@ -375,6 +375,12 @@ export type OrderPayment = {
   status: "due" | "paid";
   /** A free order (DAN-67): a promo code took the bill to £0, so nothing was paid. Shown as at the shop, paid. */
   free?: boolean;
+  /**
+   * Which way it was paid online (DAN-244), where the method is `card` for all of them: a card
+   * (Apple Pay and Google Pay too), the customer's bank app, Stripe's Link, or another. Missing
+   * or null for an order from before it was kept, which was by card.
+   */
+  onlineWay?: "card" | "pay_by_bank" | "link" | "other" | null;
 };
 
 export type CreateOrderLine = {

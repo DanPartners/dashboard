@@ -32,12 +32,25 @@ export function fulfilmentLabel(
   return t("fulfilCollection");
 }
 
-type PaymentKey = "paymentPaidCard" | "paymentPaidBank" | "paymentDueShop" | "paymentCashOnDelivery" | "paidShort" | "paymentFree";
+type PaymentKey = "paymentPaidCard" | "paymentPaidBankApp" | "paymentPaidOnline" | "paymentPaidBank" | "paymentDueShop" | "paymentCashOnDelivery" | "paidShort" | "paymentFree";
 
-type PaidOrder = { payment?: { method: string; status: string; paidWith?: string | null; free?: boolean } | null; fulfilment: string };
+type PaidOrder = { payment?: { method: string; status: string; paidWith?: string | null; free?: boolean; onlineWay?: string | null } | null; fulfilment: string };
 
 /**
- * How an order is paid, in words alone: paid by card or by bank transfer, or
+ * Which way an order was paid online (DAN-244): by card, in the customer's
+ * bank app, or another way, said only as online. An order from before the way
+ * was kept was by card. Null for one not paid online.
+ */
+export function paidOnlineBy(payment: { method: string; onlineWay?: string | null } | null | undefined): "card" | "bank_app" | "online" | null {
+  if (payment?.method !== "card") return null;
+  if (!payment.onlineWay || payment.onlineWay === "card") return "card";
+  return payment.onlineWay === "pay_by_bank" ? "bank_app" : "online";
+}
+
+const PAID_ONLINE_WORDS = { card: "paymentPaidCard", bank_app: "paymentPaidBankApp", online: "paymentPaidOnline" } as const;
+
+/**
+ * How an order is paid, in words alone: paid online, by which way, or by bank transfer, or
  * still to take at the shop or on delivery. For the order list, whose total
  * stands in the same row (DAN-190). A promo code that took the bill to £0
  * makes a free order (DAN-67).
@@ -47,7 +60,8 @@ export function paymentWords(order: PaidOrder, t: (key: PaymentKey) => string): 
   if (order.payment.free) return { text: t("paymentFree"), paid: true };
   if (order.payment.status === "paid") {
     // Paid in person is Paid, however it was paid; old orders marked cash or card machine too (DAN-91).
-    const key = order.payment.method === "bank_transfer" ? "paymentPaidBank" : order.payment.method === "card" ? "paymentPaidCard" : "paidShort";
+    const online = paidOnlineBy(order.payment);
+    const key = online ? PAID_ONLINE_WORDS[online] : order.payment.method === "bank_transfer" ? "paymentPaidBank" : "paidShort";
     return { text: t(key), paid: true };
   }
   return { text: order.fulfilment === "delivery" ? t("paymentCashOnDelivery") : t("paymentDueShop"), paid: false };

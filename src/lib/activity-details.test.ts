@@ -27,6 +27,11 @@ describe("detailWords", () => {
     expect(detailWords("order_moved", "elsewhere", en)).toBe("elsewhere");
   });
 
+  it("says how an online order was paid, in the page's language (DAN-244)", () => {
+    expect(["card", "bank app", "online", "bank transfer"].map((how) => detailWords("order_placed_online", how, en))).toEqual(["Paid by card", "Paid by bank app", "Paid online", "Paid by bank transfer"]);
+    expect(detailWords("order_placed_online", "bank app", zh)).toBe("已用銀行應用程式付款");
+  });
+
   it("keeps a detail it has no words for as the cloud wrote it", () => {
     expect(detailWords("table_calls", "water,teapot", en)).toBe("water,teapot");
     expect(detailWords("order_moved", "Ready", en)).toBe("Ready");

@@ -56,7 +56,7 @@ test("the owner cancels a card order: the cloud refunds the card through Stripe,
   await expect(note).toHaveAttribute("data-refund", "refunded", { timeout: 60_000 });
   await expect(note).toHaveText("£7.80 refunded to the card.");
   await open("record");
-  await expect(screen.getByTestId("order-record").getByTestId("record-entry").first()).toContainText("Card refund asked for: £7.80");
+  await expect(screen.getByTestId("order-record").getByTestId("record-entry").first()).toContainText("Refund asked for: £7.80");
   await toOrder();
   // Once, in full, on the shop's own Stripe account. Dan took no fee on it (the launch offer), so none is asked back:
   // Stripe would refuse the whole refund (DAN-207).
@@ -78,7 +78,45 @@ test("the owner cancels a card order: the cloud refunds the card through Stripe,
   await cancel.getByTestId("cancel-start").click();
   await cancel.getByTestId("cancel-confirm").click();
   await expect(note).toHaveAttribute("data-refund", "failed", { timeout: 60_000 });
-  await expect(note).toHaveText("The card refund failed. Refund this in Stripe: £7.80.");
+  await expect(note).toHaveText("The refund failed. Refund this in Stripe: £7.80.");
   await screen.getByRole("link", { name: "Back to orders" }).click();
   await expect(page.getByTestId("refund-failed").filter({ visible: true })).toContainText(number);
+});
+
+test("an order paid in the customer's bank app never says card: in the list, before and after its refund, and in the activity (DAN-244)", async ({ page, request }) => {
+  test.skip(!cloudShopOn, cloudShopSkip);
+  test.setTimeout(120_000);
+  const shop = await makeCloudShop(request, "bankapp");
+  await fetch(`${fakeStripe}/__way?account=${shop.account}&as=pay_by_bank`, { method: "POST" });
+  const name = `Bank app ${Date.now().toString(36)}`;
+  await paidCardOrder(request, shop, name);
+
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await signInOwner(page, shop);
+  const docket = page.locator("section[data-column] article").filter({ visible: true }).filter({ hasText: name });
+  await expect(docket).toBeVisible({ timeout: 20_000 });
+  await expect(docket.getByTestId("docket-payment")).toHaveText("Paid");
+  const number = (await docket.getByTestId("docket-number").textContent())!.trim();
+  await docket.getByTestId("docket-number").click();
+  const screen = page.getByTestId("order-screen").filter({ visible: true });
+  await screen.getByTestId("order-open-cancel").click();
+  const cancel = screen.getByTestId("order-cancel");
+  await expect(cancel.getByTestId("cancel-plan")).toContainText("£7.80 will be refunded to the customer, in full.");
+  await cancel.getByTestId("cancel-start").click();
+  await cancel.getByTestId("cancel-confirm").click();
+  const note = screen.getByTestId("refund-note");
+  await expect(note).toHaveAttribute("data-refund", "refunded", { timeout: 60_000 });
+  await expect(note).toHaveText("£7.80 refunded to the customer.");
+
+  await page.goto("/shop/orders");
+  await page.getByTestId("orders-layout-list").filter({ visible: true }).click();
+  const row = page.getByTestId("list-row").filter({ visible: true }).filter({ hasText: name });
+  await expect(row).toContainText("Paid by bank app");
+  await expect(row).not.toContainText(/card/i);
+
+  await page.goto("/shop/settings/activity");
+  const placed = page.locator('[data-testid="activity-entry"][data-action="order_placed_online"]').filter({ visible: true });
+  await expect(placed).toHaveCount(1);
+  await expect(placed).toContainText(number);
+  await expect(placed).toContainText("Paid by bank app");
 });
