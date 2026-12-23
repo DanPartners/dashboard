@@ -79,8 +79,8 @@ function KindOfShop() {
         {t("shopTypeTitle")}
       </h2>
       <p className="mt-1 mb-4 type-hint text-ink-soft">{t("shopTypeHint")}</p>
-      {/* As many side by side as the section has room for, whatever the window and the reading size (DAN-190). */}
-      <div role="radiogroup" aria-labelledby="ordering-type" className="grid gap-3 @min-[28rem]:grid-cols-2 @min-[42rem]:grid-cols-3">
+      {/* Two side by side where the section has room for them, whatever the window and the reading size (DAN-190), each with one line, as in the setup (DAN-221). */}
+      <div role="radiogroup" aria-labelledby="ordering-type" className="grid gap-3 @min-[28rem]:grid-cols-2">
         {TYPE_CARDS.map((option) => {
           const on = current === option.type;
           return (
@@ -93,7 +93,8 @@ function KindOfShop() {
                 <input type="radio" name="shop-type" value={option.type} checked={on} disabled={busy} onChange={() => pick(option.type)} className="size-5 shrink-0" />
                 {t(option.label)}
               </span>
-              <span className="mt-2 block type-hint text-ink-soft">{t(option.hint)}</span>
+              {/* Under the kind's name, past the radio. */}
+              <span className="mt-1 block pl-8 type-hint text-ink-soft">{t(option.hint)}</span>
             </label>
           );
         })}

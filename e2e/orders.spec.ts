@@ -155,7 +155,7 @@ test("orders as a list: searched, narrowed, opened and moved on; the choice is k
   await expect(page.locator("section[data-column='ready'] article", { hasText: preparing })).toBeVisible();
 });
 
-test("new order: picked from the menu, placed Paid or Not paid yet, and To pay finds what is still to pay", async ({ page }) => {
+test("new order: picked from the menu, paid now or later, and To pay finds what is still to pay", async ({ page }) => {
   await openShop(page, await makeCloudShop(page.request, "neworder"));
   // The Till is no longer in the menu: Create order is the last thing in the board's New column (DAN-172).
   await expect(page.getByRole("link", { name: /^Till/ })).toHaveCount(0);
@@ -205,9 +205,12 @@ test("new order: picked from the menu, placed Paid or Not paid yet, and To pay f
   await expect(slip.getByTestId("order-name")).toHaveCount(0);
   await slip.getByTestId("order-add-note").click();
   await slip.getByTestId("order-name").fill("Picker Test");
-  // There is no Send button: Paid or Not paid yet places the order, and nothing asks cash or card machine (DAN-91).
+  // There is no Send button: saying when it is paid places the order, and nothing asks cash or card machine (DAN-91).
+  // Each button says what its tap does, and Take payment now is first and the only filled one (DAN-221).
   await expect(order.getByRole("button", { name: /Send to kitchen|Place order|cash|card machine/i })).toHaveCount(0);
-  await expect(order.getByTestId("order-pay").getByRole("button")).toHaveText(["Not paid yet", "Paid"]);
+  await expect(order.getByTestId("order-pay").getByRole("button")).toHaveText(["Take payment now", "Pay later"]);
+  await expect(order.getByTestId("pay-paid")).toHaveClass(/(^| )bg-accent( |$)/);
+  await expect(order.getByTestId("pay-later")).not.toHaveClass(/(^| )bg-accent( |$)/);
   const total = (await order.getByTestId("slip-total").textContent())!.trim();
   await placeOrder(page, "paid");
   const sent = order.getByTestId("order-sent");
@@ -274,6 +277,7 @@ test("new order: picked from the menu, placed Paid or Not paid yet, and To pay f
   await page.getByTestId("step-next").click();
   await expect(page.getByTestId("order-slip").getByTestId("slip-line")).toHaveCount(1);
   await expect(page.getByTestId("pay-paid")).toBeInViewport();
+  await expect(page.getByTestId("order-pay").getByRole("button")).toHaveText(["Take payment now", "Pay later"]);
 });
 
 test("the owner changes an order: details and dishes, what was paid, the record, and a move back", async ({ page }) => {

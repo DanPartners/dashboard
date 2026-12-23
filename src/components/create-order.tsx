@@ -47,9 +47,9 @@ type Choosing = { item: MenuItem; editing: string | null; start?: DishChoice };
  * Items are picked from the menu (by category, or searched by name or
  * number). There is no number keypad (DAN-91).
  *
- * The order is placed Paid, or Not paid yet where the shop's rule for this
- * way of ordering allows paying in person (DAN-75, DAN-91). Nothing asks
- * cash or card machine.
+ * Take payment now places the order as Paid. Pay later places it to pay,
+ * where the shop's rule for this way of ordering allows paying in person
+ * (DAN-75, DAN-91). Nothing asks cash or card machine.
  *
  * On a tablet or desktop it is one till screen, the whole screen (RK,
  * 1 Dec 2026, DAN-82): the menu as a grid of tiles on the left, the order on
@@ -396,19 +396,9 @@ export function CreateOrder() {
       </Button>
     );
 
-  // Paid or Not paid yet places the order (DAN-75, DAN-91). The till screen
-  // puts Not paid yet first where it is offered: a table that pays at the end
-  // is its commonest order.
-  const notPaidButton = later ? (
-    <Button variant={wide ? "accent" : "neutral"} disabled={busy || lines.length === 0} onClick={() => void send("later")} data-testid="pay-later">
-      {t("newOrderNotPaid")}
-    </Button>
-  ) : null;
-  const paidButton = (
-    <Button variant={wide && later ? "neutral" : "accent"} disabled={busy || lines.length === 0} onClick={() => void send("paid")} data-testid="pay-paid">
-      {t("newOrderPaid")}
-    </Button>
-  );
+  // Saying when it is paid places the order (DAN-75, DAN-91). Each button is
+  // named after what its tap does, and Take payment now is first and the only
+  // filled one, on the till screen and on a phone alike (RK, 23 Dec 2026, DAN-221).
   const payBlock = (
     <section className={wide ? "" : "mt-6"} aria-labelledby="pay-how" data-testid="order-pay" data-pay-later={later}>
       <h2 id="pay-how" className={wide ? "sr-only" : "type-section"}>
@@ -416,9 +406,14 @@ export function CreateOrder() {
       </h2>
       <p className={`type-hint text-ink-soft ${wide ? "" : "mt-1"}`}>{t(later ? "newOrderPayLaterHint" : "newOrderPayFirst")}</p>
       <div className={`grid gap-2 ${wide ? "mt-2" : "mt-3 sm:grid-cols-2"}`}>
-        {wide ? notPaidButton : null}
-        {paidButton}
-        {wide ? null : notPaidButton}
+        <Button variant="accent" disabled={busy || lines.length === 0} onClick={() => void send("paid")} data-testid="pay-paid">
+          {t("newOrderTakeNow")}
+        </Button>
+        {later ? (
+          <Button variant="neutral" disabled={busy || lines.length === 0} onClick={() => void send("later")} data-testid="pay-later">
+            {t("newOrderLater")}
+          </Button>
+        ) : null}
       </div>
     </section>
   );

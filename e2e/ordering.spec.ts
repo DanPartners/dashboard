@@ -110,6 +110,37 @@ test("the owner switches methods on and off, with the cloud's rules, kept by the
   await expect(page.getByTestId("menu-picker")).toBeVisible();
 });
 
+test("a way of ordering that is paid first leaves New order one button, which says why (DAN-221)", async ({ page }) => {
+  await ownerShop(page, "payfirst");
+  await openSettings(page, "ordering");
+  await pay(page, "collection", "inPerson").uncheck();
+  await expect(await save(page)).toContainText("Saved.");
+
+  // Card only: there is no Pay later to choose, on the till screen or on a phone.
+  await page.goto("/shop/orders/new");
+  const dish = page.locator('[data-testid="menu-picker-dish"][data-number="81"]').filter({ visible: true });
+  const placing = page.getByTestId("order-pay").filter({ visible: true });
+  await dish.first().click();
+  await expect(placing.getByRole("button")).toHaveText(["Take payment now"]);
+  await expect(placing).toContainText("To offer Pay later, the owner switches on paying at the counter for it in Settings, Ordering.");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/shop/orders/new");
+  await dish.first().click();
+  await page.getByTestId("step-next").filter({ visible: true }).click();
+  await expect(placing.getByRole("button")).toHaveText(["Take payment now"]);
+  await expect(placing).toContainText("This kind of order is paid before it is placed.");
+
+  // Settings has the tick the words name; ticked, both buttons are there.
+  await page.goto("/shop/settings/ordering");
+  await expect(page.getByTestId("ordering-way-collection").filter({ visible: true })).toContainText("At the counter");
+  await pay(page, "collection", "inPerson").check();
+  await expect(await save(page)).toContainText("Saved.");
+  await page.goto("/shop/orders/new");
+  await dish.first().click();
+  await page.getByTestId("step-next").filter({ visible: true }).click();
+  await expect(placing.getByRole("button")).toHaveText(["Take payment now", "Pay later"]);
+});
+
 test("the kind of shop changes the dashboard: New order follows it, and Settings asks before a change", async ({ page }) => {
   test.setTimeout(120_000);
   await ownerShop(page, "kind");

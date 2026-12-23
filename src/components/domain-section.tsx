@@ -182,7 +182,8 @@ export function DomainSettings() {
             {t("proOwnAddress")}
             <span className="sr-only">{t("proLocked")}</span>
           </h2>
-          <p className="type-hint text-ink-soft">{t("proOwnAddressBody").replace("{address}", addresses.subdomainAddress)}</p>
+          {/* A shop's long address may break to stay inside the tile on a narrow phone. */}
+          <p className="type-hint break-words text-ink-soft">{t("proOwnAddressBody").replace("{address}", addresses.subdomainAddress)}</p>
           <p className="type-hint" data-testid="domain-pro-note">
             {t("domainProNote")}
           </p>

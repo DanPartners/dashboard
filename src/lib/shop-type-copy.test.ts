@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { TYPE_CARDS } from "./flows";
 import { copyFor, english } from "./i18n";
 
 describe("changing the kind of shop", () => {
@@ -30,5 +31,15 @@ describe("changing the kind of shop", () => {
     expect(copyFor("zh-Hant", "shopTypeHint")).toContain("只顯示適合");
     expect(english("typeRetail")).toBe("E-commerce");
     expect(copyFor("zh-Hant", "typeRetail")).toBe("網上商店");
+  });
+
+  it("says each kind in one short line, the same in the setup and in Settings (DAN-221)", () => {
+    for (const card of TYPE_CARDS) {
+      // One sentence, short enough to stay on one line of a card at the standard reading size.
+      expect(english(card.hint)).toMatch(/^[^.]+\.$/);
+      expect(english(card.hint).length).toBeLessThanOrEqual(38);
+      expect(copyFor("zh-Hant", card.hint)).toMatch(/^[^。]+。$/);
+      expect(copyFor("zh-Hant", card.hint).length).toBeLessThanOrEqual(16);
+    }
   });
 });

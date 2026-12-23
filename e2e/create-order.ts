@@ -17,8 +17,8 @@ export async function addDish(page: Page, number: number, times = 1, tap = false
 }
 
 /**
- * Places the order on the screen by saying whether it is paid (DAN-75,
- * DAN-91): Paid, or Not paid yet. On a tablet or desktop the buttons are in
+ * Places the order on the screen by saying when it is paid (DAN-75, DAN-91,
+ * DAN-221): Take payment now, or Pay later. On a tablet or desktop the buttons are in
  * the order's panel on the till screen (DAN-82); on a phone, on the bill's
  * page. Ends on the words that say it was placed.
  */
