@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_BOARD } from "./board";
+import { GraphQLDanClient } from "./graphql-client";
 import { MockDanServer } from "./testing/mock-server";
 import {
+  againstLastWeek,
+  busiestHour,
   coversRange,
   fetchRangeOrders,
   liveSales,
@@ -189,6 +192,42 @@ describe("the Sales page's figures, live", () => {
     expect(sales.bars.at(-1)).toMatchObject({ key: "14", pence: 450 });
   });
 
+  it("finds the busiest hour by its orders, not its takings, in London time (DAN-224)", () => {
+    const lunch = [
+      order({ createdAt: "2026-12-19T12:05:00Z", totalPence: 500 }),
+      order({ createdAt: "2026-12-19T12:40:00Z", totalPence: 250 }),
+      order({ createdAt: "2026-12-19T14:01:00Z", totalPence: 9000 }),
+      order({ createdAt: "2026-12-19T14:02:00Z", status: "cancelled" }),
+      order({ createdAt: "2026-12-19T14:03:00Z", status: "cancelled" }),
+    ];
+    expect(busiestHour(lunch)).toEqual({ day: "2026-12-19", hour: 12, orders: 2, pence: 750 });
+    // Two hours with as many orders: the one that took more, then the earlier.
+    const even = [order({ createdAt: "2026-12-19T11:00:00Z", totalPence: 400 }), order({ createdAt: "2026-12-19T13:00:00Z", totalPence: 900 })];
+    expect(busiestHour(even)).toMatchObject({ hour: 13 });
+    expect(busiestHour([order({ createdAt: "2026-12-19T13:00:00Z" }), order({ createdAt: "2026-12-19T11:00:00Z" })])).toMatchObject({ hour: 11 });
+    // Summer time: 17:30 UTC is 18:30 in London. The same hour of two days is two hours of the week.
+    const week = [order({ createdAt: "2026-07-14T17:30:00Z" }), order({ createdAt: "2026-07-14T17:50:00Z" }), order({ createdAt: "2026-07-15T17:30:00Z" })];
+    expect(busiestHour(week)).toMatchObject({ day: "2026-07-14", hour: 18, orders: 2 });
+    expect(busiestHour([])).toBeNull();
+    expect(busiestHour([order({ status: "cancelled" })])).toBeNull();
+  });
+
+  it("says how the takings stand against last week's by this time, and never as a rise from nothing (DAN-224)", () => {
+    const then = { orderCount: 4, totalPence: 5000 };
+    expect(againstLastWeek(6250, then)).toEqual({ kind: "up", byPence: 1250, thenPence: 5000 });
+    expect(againstLastWeek(4100, then)).toEqual({ kind: "down", byPence: 900, thenPence: 5000 });
+    expect(againstLastWeek(5000, then)).toEqual({ kind: "same", thenPence: 5000 });
+    // Last week had no order by this time, and the shop had none at all by then: two different answers.
+    expect(againstLastWeek(6250, { orderCount: 0, totalPence: 0 })).toEqual({ kind: "none_then" });
+    expect(againstLastWeek(6250, null)).toEqual({ kind: "first_week" });
+  });
+
+  it("knows the day of the week in London, for last week's same day (DAN-224)", () => {
+    expect(liveSales([], "today", NOW).weekday).toBe(6);
+    // 23:30 UTC on a summer Sunday is already Monday in London.
+    expect(liveSales([], "today", new Date("2026-07-12T23:30:00Z")).weekday).toBe(1);
+  });
+
   it("reads a busy range from the order list a day at a time, every page", async () => {
     const server = new MockDanServer();
     const all = (await server.getOrders()).orders;
@@ -201,5 +240,25 @@ describe("the Sales page's figures, live", () => {
     const wanted = (await Promise.all(days.map((day) => server.getOrderHistory({ day }, null, 500)))).flatMap((page) => page.orders);
     expect(found.map((entry) => entry.id).sort()).toEqual(wanted.map((entry) => entry.id).sort());
     expect(pages.length).toBeGreaterThan(days.length);
+  });
+});
+
+describe("last week's figures from the cloud (DAN-224)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("are asked for both ranges at once, so the switch has its answer ready", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        asked.push((JSON.parse(String(init.body)) as { query: string }).query);
+        return new Response(JSON.stringify({ data: { today: { lastWeek: { orderCount: 3, totalPence: 4410 } }, week: { lastWeek: null } } }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }),
+    );
+    const answer = await new GraphQLDanClient("http://shop.test", "token").getLastWeek();
+    expect(answer).toEqual({ today: { orderCount: 3, totalPence: 4410 }, week: null });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain("today: sales(range: today)");
+    expect(asked[0]).toContain("week: sales(range: week)");
   });
 });

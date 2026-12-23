@@ -40,7 +40,7 @@ async function signIn(page: Page, locale: "en" | "zh-Hant" = "en") {
   await expect(page.getByTestId("side-menu")).toBeVisible({ timeout: 30_000 });
 }
 
-const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("dan.v1") ?? "{}").menuCollapsed as boolean | undefined);
+const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("dan.v1") ?? "{}").menu as "open" | "folded" | null | undefined);
 
 test("collapses to a rail of icons, keeps it across a reload, and opens in full again", async ({ page }) => {
   test.setTimeout(120_000);
@@ -66,7 +66,7 @@ test("collapses to a rail of icons, keeps it across a reload, and opens in full 
   await expect.poll(async () => (await menu.boundingBox())!.width).toBeLessThan(80);
   await expect(toggle).toHaveAccessibleName("Expand the menu");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  expect(await saved(page)).toBe(true);
+  expect(await saved(page)).toBe("folded");
   // Still at the top, above the pages.
   expect((await toggle.boundingBox())!.y).toBeLessThan((await menu.getByTestId("rail-link").first().boundingBox())!.y);
   // The page takes the room the menu gave up.
@@ -92,9 +92,34 @@ test("collapses to a rail of icons, keeps it across a reload, and opens in full 
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("side-menu")).toHaveAttribute("data-collapsed", "false");
   await expect(page.getByTestId("side-menu").getByTestId("menu-toggle")).toBeFocused();
-  expect(await saved(page)).toBe(false);
+  expect(await saved(page)).toBe("open");
   await page.reload();
   await expect(page.getByTestId("side-menu")).toHaveAttribute("data-collapsed", "false", { timeout: 30_000 });
+});
+
+test("starts folded on a tablet until someone opens it, and open on a computer of the same width (DAN-225)", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const at = { viewport: { width: 1024, height: 768 } };
+  const tablet = await (await browser.newContext({ ...at, hasTouch: true })).newPage();
+  await signIn(tablet);
+  const menu = tablet.getByTestId("side-menu");
+  await expect(menu).toHaveAttribute("data-collapsed", "true");
+  await expect(menu.getByTestId("menu-toggle")).toHaveAccessibleName("Expand the menu");
+  // Nothing is chosen for the device until someone taps it. Then it stays, over a reload and the tablet turned upright.
+  expect(await saved(tablet)).toBeFalsy();
+  await menu.getByTestId("menu-toggle").tap();
+  await expect(menu).toHaveAttribute("data-collapsed", "false");
+  expect(await saved(tablet)).toBe("open");
+  await tablet.reload();
+  await expect(menu).toHaveAttribute("data-collapsed", "false", { timeout: 30_000 });
+  await tablet.setViewportSize({ width: 768, height: 1024 });
+  await expect(menu).toHaveAttribute("data-collapsed", "false");
+  await tablet.context().close();
+
+  const computer = await (await browser.newContext(at)).newPage();
+  await signIn(computer);
+  await expect(computer.getByTestId("side-menu")).toHaveAttribute("data-collapsed", "false");
+  await computer.context().close();
 });
 
 test("says it in written Chinese", async ({ page }) => {

@@ -701,6 +701,11 @@ export class MockDanServer implements DanClient {
     return Promise.resolve(summarizeSales(this.state.orders, range, this.now()));
   }
 
+  /** The mock shop is in its first week. */
+  getLastWeek() {
+    return Promise.resolve({ today: null, week: null });
+  }
+
   private findOrCreate(phone: string): Customer | null {
     const digits = phoneDigits(phone);
     if (digits.length < 7) return null;

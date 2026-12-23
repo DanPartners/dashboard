@@ -120,8 +120,11 @@ test("the day's sales count the orders taken", async ({ page, request }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInOwner(page, shop);
   await page.getByRole("link", { name: /^Sales/ }).click();
-  // The two orders above, one egg fried rice each.
-  await expect(page.locator("dt", { hasText: "Takings" }).locator("xpath=following-sibling::dd")).toHaveText("£7.80");
+  // The two orders above, one egg fried rice each. A shop in its first week has nothing to compare with, and says so (DAN-224).
+  const figures = page.getByTestId("sales-figures");
+  await expect(figures.getByTestId("sales-takings")).toHaveText("£7.80");
+  await expect(figures).toContainText("Your first week of orders: nothing to compare with yet.");
+  await expect(figures.getByTestId("sales-busiest")).toHaveText(/^Busiest hour\d{2}:00(1 order|2 orders) · £\d+\.\d{2}$/);
 
   // The chart reads out one hour's takings: this hour's, until another is picked with a pointer or the arrow keys (DAN-191).
   const hours = page.getByTestId("sales-chart-scrub");
@@ -150,8 +153,9 @@ test("the day's sales count the orders taken", async ({ page, request }) => {
   }
 
   // The page takes the whole of the content's width (RK, 20 Dec 2026, DAN-174: it stopped at 48rem before),
-  // as a main column and a rail (RK, 21 Dec 2026, DAN-185): the figures, the chart, the rings and the order
-  // split are the main column; the rail starts at Best sellers, with the two Dan Pro cards under it.
+  // as a main column and a rail (RK, 21 Dec 2026, DAN-185): the figures and then the detail down the main
+  // column, and Best sellers alone in the rail. What Dan has not built is not on the page (DAN-224).
+  await expect(page.getByTestId("pro-feature")).toHaveCount(0);
   type Box = { x: number; y: number; width: number; height: number };
   const box = async (testId: string, nth = 0): Promise<Box> => (await page.getByTestId(testId).filter({ visible: true }).nth(nth).boundingBox())!;
   const rightOf = (b: Box) => b.x + b.width;
@@ -159,53 +163,125 @@ test("the day's sales count the orders taken", async ({ page, request }) => {
   const content = (await page.getByRole("main").boundingBox())!;
   // The page's own edges: the frame pads the content by 2rem from a tablet up.
   const edge = content.x + content.width - 32;
+  const lead = await box("sales-lead");
   const main = await box("sales-main");
   const rail = await box("sales-rail");
-  expect(Math.abs(main.x - (content.x + 32))).toBeLessThanOrEqual(2);
+  expect(Math.abs(lead.x - (content.x + 32))).toBeLessThanOrEqual(2);
+  expect(Math.abs(main.x - lead.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(main.width - lead.width)).toBeLessThanOrEqual(1);
   expect(rail.x).toBeGreaterThanOrEqual(rightOf(main));
-  expect(Math.abs(rail.y - main.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(rail.y - lead.y)).toBeLessThanOrEqual(1);
   expect(edge - rightOf(rail)).toBeLessThanOrEqual(2);
   expect(main.width).toBeGreaterThan(rail.width);
+  // The detail comes straight after the figures, however tall the rail beside them is.
+  expect(Math.abs(main.y - bottomOf(lead) - 16)).toBeLessThanOrEqual(1);
   // The main column, top to bottom, each part as wide as the column.
-  const inMain = ["sales-figures", "sales-chart", "sales-status", "sales-payment", "sales-split"];
+  const inMain = ["sales-chart", "sales-payment", "sales-status", "sales-split"];
   for (const id of inMain) await expect(page.getByTestId("sales-main").getByTestId(id)).toBeVisible();
   for (const whole of ["sales-figures", "sales-chart", "sales-split"]) expect(rightOf(main) - rightOf(await box(whole))).toBeLessThanOrEqual(2);
   for (let at = 1; at < inMain.length; at += 1) expect((await box(inMain[at])).y).toBeGreaterThanOrEqual(bottomOf(await box(inMain[at - 1])));
-  // The rail: Best sellers at its top, then the two Dan Pro cards, one under the other.
-  const railOf = page.getByTestId("sales-rail");
-  await expect(railOf.getByTestId("sales-top")).toBeVisible();
-  await expect(railOf.getByTestId("pro-feature")).toHaveCount(2);
-  await expect(page.getByTestId("sales-main").getByTestId("sales-top")).toHaveCount(0);
+  // The takings go across the column, over the orders, the average bill and the busiest hour in a row.
+  const takings = (await figures.locator(":scope > div").first().boundingBox())!;
+  const busiest = await box("sales-busiest");
+  expect(rightOf(main) - rightOf(takings)).toBeLessThanOrEqual(2);
+  expect(busiest.y).toBeGreaterThanOrEqual(bottomOf(takings));
+  expect(rightOf(main) - rightOf(busiest)).toBeLessThanOrEqual(2);
+  // The rail is Best sellers.
+  await expect(page.getByTestId("sales-rail").getByTestId("sales-top")).toBeVisible();
   const best = await box("sales-top");
   expect(Math.abs(best.y - rail.y)).toBeLessThanOrEqual(1);
-  expect((await box("pro-feature", 0)).y).toBeGreaterThanOrEqual(bottomOf(best));
-  expect((await box("pro-feature", 1)).y).toBeGreaterThanOrEqual(bottomOf(await box("pro-feature", 0)));
-  for (const card of [best, await box("pro-feature", 0), await box("pro-feature", 1)]) {
-    expect(card.x).toBeGreaterThanOrEqual(rail.x - 1);
-    expect(rightOf(card)).toBeLessThanOrEqual(rightOf(rail) + 1);
-  }
+  expect(Math.abs(best.width - rail.width)).toBeLessThanOrEqual(1);
   // On a small laptop with a busy day's figures (a big order at the counter, counted live), the page has
-  // less than 56rem beside the side menu: the rail goes under the main column, and nothing runs off the
-  // right edge (a ring's key did before).
+  // less than 56rem beside the side menu: one column, with Best sellers between the figures and the detail
+  // (DAN-224), and nothing runs off the right edge (a ring's key did before).
   await counterOrder(request, shop, { lines: [{ number: 81, qty: 40 }] });
-  await expect(page.locator("dt", { hasText: "Takings" }).locator("xpath=following-sibling::dd")).toHaveText("£163.80");
+  await expect(figures.getByTestId("sales-takings")).toHaveText("£163.80");
   await page.setViewportSize({ width: 1024, height: 900 });
   await expect(page.getByTestId("side-menu")).toBeVisible();
-  await expect.poll(async () => (await box("sales-rail")).y).toBeGreaterThanOrEqual(bottomOf(await box("sales-main")));
+  await expect.poll(async () => (await box("sales-rail")).y).toBeGreaterThanOrEqual(bottomOf(await box("sales-lead")));
+  expect((await box("sales-main")).y).toBeGreaterThanOrEqual(bottomOf(await box("sales-rail")));
   expect(Math.abs((await box("sales-rail")).x - (await box("sales-main")).x)).toBeLessThanOrEqual(1);
-  expect((await box("sales-payment")).y).toBeGreaterThan((await box("sales-status")).y);
+  expect((await box("sales-status")).y).toBeGreaterThan((await box("sales-payment")).y);
   expect(rightOf(await box("sales-payment-legend"))).toBeLessThanOrEqual(1024 - 32);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1024);
   // On a phone, one column in the same order, and nothing wider than the screen.
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByTestId("phone-menu-button")).toBeVisible();
-  const down = ["sales-figures", "sales-chart", "sales-status", "sales-payment", "sales-split", "sales-top"];
+  const down = ["sales-figures", "sales-top", "sales-chart", "sales-payment", "sales-status", "sales-split"];
   for (let at = 1; at < down.length; at += 1) {
     const [first, second] = [await box(down[at - 1]), await box(down[at])];
     expect(second.y).toBeGreaterThanOrEqual(bottomOf(first));
     expect(Math.abs(second.x - first.x)).toBeLessThanOrEqual(1);
   }
-  expect((await box("pro-feature", 0)).y).toBeGreaterThanOrEqual(bottomOf(await box("sales-top")));
-  expect((await box("pro-feature", 1)).y).toBeGreaterThanOrEqual(bottomOf(await box("pro-feature", 0)));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("the first line says whether the takings are up or down on last week by this time (DAN-224)", async ({ page, request }) => {
+  // The shop above is new and has no last week, so what last week took is given here. The cloud's own tests check how it is worked out.
+  type Then = { orderCount: number; totalPence: number } | null;
+  let then: { today: Then; week: Then } | null = { today: { orderCount: 3, totalPence: 10_000 }, week: { orderCount: 30, totalPence: 100_000 } };
+  await page.route("**/graphql", async (route) => {
+    const query = (route.request().postDataJSON() as { query?: string } | null)?.query ?? "";
+    if (!query.startsWith("query LastWeek")) return route.fallback();
+    if (!then) return route.fulfill({ status: 503, json: {} });
+    await route.fulfill({ json: { data: { today: { lastWeek: then.today }, week: { lastWeek: then.week } } } });
+  });
+  const today = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "long" }).format(new Date());
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signInOwner(page, shop);
+  await page.goto("/shop/sales");
+  const figures = page.getByTestId("sales-figures");
+  // £163.80 so far today, from the test above.
+  await expect(figures).toContainText(`Up £63.80 on last ${today}`);
+  await expect(figures).toContainText(`£100.00 by this time last ${today}`);
+  // An order as the page is open moves the answer with the takings.
+  await counterOrder(request, shop, {});
+  await expect(figures.getByTestId("sales-takings")).toHaveText("£167.70");
+  await expect(figures).toContainText(`Up £67.70 on last ${today}`);
+  // This week has its own answer, ready at once.
+  await page.getByRole("button", { name: "This week" }).click();
+  await expect(figures).toContainText("Down £832.30 on last week");
+  await expect(figures).toContainText("£1,000.00 by this time last week");
+  await expect(figures.getByTestId("sales-busiest")).toContainText(/(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{2}:00/);
+  // Last week had no order by this time: said so, never as a rise from nothing.
+  then = { today: { orderCount: 0, totalPence: 0 }, week: null };
+  await page.reload();
+  await expect(figures).toContainText(`No orders by this time last ${today}.`);
+  await expect(figures).not.toContainText(/Up £|Down £/);
+  await page.getByRole("button", { name: "This week" }).click();
+  await expect(figures).toContainText("Your first week of orders: nothing to compare with yet.");
+  // Not known: the takings alone, with no words about last week.
+  then = null;
+  await page.reload();
+  await expect(figures.getByTestId("sales-takings")).toHaveText("£167.70");
+  await expect(figures).not.toContainText(/last (week|\w+day)|first week/);
+});
+
+test("before the day's first order, the page says so, and what last week had by now (DAN-224)", async ({ page, playwright }) => {
+  const own = await playwright.request.newContext();
+  const quiet = await makeCloudShop(own, "quiet");
+  await own.dispose();
+  let then: { orderCount: number; totalPence: number } | null = null;
+  await page.route("**/graphql", async (route) => {
+    const query = (route.request().postDataJSON() as { query?: string } | null)?.query ?? "";
+    if (!query.startsWith("query LastWeek")) return route.fallback();
+    await route.fulfill({ json: { data: { today: { lastWeek: then }, week: { lastWeek: then } } } });
+  });
+  const today = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "long" }).format(new Date());
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signInOwner(page, quiet);
+  await page.goto("/shop/sales");
+  const figures = page.getByTestId("sales-figures");
+  await expect(figures.getByTestId("sales-takings")).toHaveText("£0.00");
+  await expect(figures).toContainText("No orders yet today.");
+  await expect(figures).not.toContainText(/last|first week/);
+  // Nothing sold: no other figure, no chart and no empty rail.
+  for (const id of ["sales-busiest", "sales-rail", "sales-main"]) await expect(page.getByTestId(id)).toHaveCount(0);
+  then = { orderCount: 2, totalPence: 4410 };
+  await page.reload();
+  await expect(figures).toContainText(`£44.10 by this time last ${today}`);
+  await expect(figures).not.toContainText("Down");
+  await page.getByRole("button", { name: "This week" }).click();
+  await expect(figures).toContainText("No orders yet this week.");
+  await expect(figures).toContainText("£44.10 by this time last week");
 });

@@ -37,6 +37,8 @@ import type {
   OrderStatus,
   Session,
   ShopPatch,
+  SalesLastWeek,
+  SalesRange,
   ShopSnapshot,
 } from "./types";
 import type { ConstraintGroup, GroupDraft } from "./constraints";
@@ -131,6 +133,8 @@ type ShopContextValue = {
   markOrderUnpaid: (id: string) => Promise<Order>;
   /** The order list: a page of the shop's orders, newest first. */
   loadOrderHistory: (filter: OrderHistoryFilter, before?: string | null) => Promise<OrderPage>;
+  /** What last week had taken by this time, for the Sales page to compare with (DAN-224). */
+  loadLastWeek: () => Promise<Record<SalesRange, SalesLastWeek | null>>;
   setOrderStatus: (id: string, status: OrderStatus) => Promise<void>;
   /** Moves a ticket to the next column on the owner's board. */
   advanceOrder: (order: Order) => Promise<void>;
@@ -719,6 +723,11 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         if (!end) throw new Error("Sign in first.");
         // A shop server from before the list: made from the orders the board has.
         return new GraphQLDanClient(end.url, end.token).getOrderHistory(filter, before, undefined, snapshot?.orders ?? []);
+      },
+      async loadLastWeek() {
+        const end = endpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        return new GraphQLDanClient(end.url, end.token).getLastWeek();
       },
       async setOrderStatus(id, status) {
         const end = endpointFor(getSnapshot().session);

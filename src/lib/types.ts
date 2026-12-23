@@ -439,6 +439,9 @@ export type SalesSummary = {
   toPayPence?: number;
 };
 
+/** What the same stretch of last week took, up to this time of the day (DAN-224). Cancelled orders are not counted. */
+export type SalesLastWeek = { orderCount: number; totalPence: number };
+
 /**
  * What the shop answers, and what the dashboard calls. Each method is one
  * GraphQL operation; see graphql-client.ts.
@@ -500,6 +503,8 @@ export interface DanClient {
   addStamp(phone: string): Promise<Customer>;
   redeemReward(phone: string): Promise<Customer>;
   getSales(range: SalesRange): Promise<SalesSummary>;
+  /** Last week's side of the comparison, for each range (DAN-224). Null: the shop had taken no order by then. */
+  getLastWeek(): Promise<Record<SalesRange, SalesLastWeek | null>>;
 }
 
 /**

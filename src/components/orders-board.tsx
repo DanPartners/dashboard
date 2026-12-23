@@ -38,7 +38,7 @@ import { isSample } from "@/lib/samples";
 import { isVisitor } from "@/lib/visitor";
 import type { KitchenPart } from "@/lib/kitchen";
 import { useKitchen, useKitchenProgress } from "@/lib/use-kitchen";
-import { useWide } from "@/lib/use-wide";
+import { useTablet, useWide } from "@/lib/use-wide";
 import { useFirstDay } from "@/lib/use-first-day";
 import { ClosedShopOverlay } from "./closed-shop-overlay";
 import { FirstDayOnOrders } from "./first-day";
@@ -165,7 +165,8 @@ function OrdersBoard() {
   const shown = useBoardColour();
   // Putting the completed column away is for a tablet and up; a phone always has it, as a tab (RK, 21 Dec 2026, DAN-183).
   const wide = useWide();
-  const hideCompleted = wide && shop.persisted.hideCompleted;
+  const putAway = useCompleted().hidden;
+  const hideCompleted = wide && putAway;
   const columns = shownColumns(board, hideCompleted);
   // From a tablet up, a column that is not on show keeps a slim strip (DAN-175).
   const tracks = boardTracks(
@@ -432,13 +433,15 @@ const SHIFT_MS = 300;
 
 /**
  * The board's completed column on this device, shown or hidden, kept with the
- * device's other choices, and how many orders it holds.
+ * device's other choices, and how many orders it holds. Until someone
+ * chooses, a tablet has it put away and a computer shows it (DAN-225).
  */
 function useCompleted() {
   const shop = useShop();
-  const hidden = shop.persisted.hideCompleted;
+  const tablet = useTablet();
+  const hidden = shop.persisted.completed ? shop.persisted.completed === "hidden" : tablet;
   const board = shop.snapshot?.board ?? DEFAULT_BOARD;
-  return { hidden, count: completedCount(board, shop.snapshot?.orders ?? []), toggle: () => writePersisted({ hideCompleted: !hidden }) };
+  return { hidden, count: completedCount(board, shop.snapshot?.orders ?? []), toggle: () => writePersisted({ completed: hidden ? "shown" : "hidden" }) };
 }
 
 /**
