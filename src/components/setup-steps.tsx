@@ -1,20 +1,20 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { countDrafts, withCount } from "@/lib/drafts";
 import { kindOf } from "@/lib/flows";
 import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings } from "@/lib/ordering";
 import { shownOrderWays } from "@/lib/shop-capabilities";
+import { ADD_BY_HAND, ADD_BY_IMPORT } from "@/lib/menu-add";
 import { cardStepReady, SETUP_ROUTE } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
+import { MenuWays } from "./menu-ways";
 import { BankFields, DeliveryFields, ORDER_ROWS, type Flag } from "./ordering-view";
 import { DealSection, StripeConnect, usePaymentsStatus } from "./payments-view";
 import { ChoiceRow, StepFrame, type SetupFlow } from "./setup-frame";
 import { WayPaymentsFields } from "./way-payments";
-import { buttonClass } from "./ui";
+import { Button } from "./ui";
 
 /**
  * Step 3: how customers get their order (collection, table service and
@@ -144,8 +144,10 @@ export function PaymentsStep({ flow }: { flow: SetupFlow }) {
 
 /**
  * Step 5: what the shop sells. Every shop starts with no items (DAN-93), so
- * this step says so and points to the Menu screen, where items are added.
- * Items added there meanwhile are counted here.
+ * this step offers the three ways to add them (DAN-220). Importing a file and
+ * typing them in are done on the Menu screen: choosing one finishes the setup,
+ * whose last step this is, and opens it there. Items the shop already has are
+ * counted here.
  */
 export function ItemsStep({ flow }: { flow: SetupFlow }) {
   const { t } = useI18n();
@@ -156,9 +158,7 @@ export function ItemsStep({ flow }: { flow: SetupFlow }) {
   return (
     <StepFrame step="items" title={t("setupItemsTitle")} lede={t("setupItemsLede")} flow={flow} onContinue={() => void flow.run(() => flow.leave("continue"))}>
       {items.length === 0 ? (
-        <p className="card px-6 py-10 text-center text-ink-soft" data-testid="setup-items-empty">
-          {t("setupItemsEmpty")}
-        </p>
+        <MenuWays busy={flow.busy} onImport={() => void flow.finish(ADD_BY_IMPORT)} onType={() => void flow.finish(ADD_BY_HAND)} />
       ) : (
         <div className="card p-card">
           <p className="type-sub" role="status" data-testid="setup-items-count">
@@ -171,14 +171,11 @@ export function ItemsStep({ flow }: { flow: SetupFlow }) {
               {withCount(t(drafts === 1 ? "menuDraftsNoticeOne" : "menuDraftsNotice"), drafts)}
             </p>
           ) : null}
+          <Button type="button" variant="neutral" className="mt-4" disabled={flow.busy} onClick={() => void flow.finish("/shop/menu")} data-testid="setup-edit-menu">
+            {t("setupItemsEdit")}
+          </Button>
         </div>
       )}
-      <p>
-        <Link href="/shop/menu" className={buttonClass("neutral")} data-testid="setup-edit-menu">
-          {t("setupItemsEdit")}
-          <ChevronRight className="size-4 shrink-0" aria-hidden />
-        </Link>
-      </p>
     </StepFrame>
   );
 }

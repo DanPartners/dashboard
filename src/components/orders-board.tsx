@@ -39,7 +39,10 @@ import { isVisitor } from "@/lib/visitor";
 import type { KitchenPart } from "@/lib/kitchen";
 import { useKitchen, useKitchenProgress } from "@/lib/use-kitchen";
 import { useWide } from "@/lib/use-wide";
+import { useFirstDay } from "@/lib/use-first-day";
 import { ClosedShopOverlay } from "./closed-shop-overlay";
+import { FirstDayOnOrders } from "./first-day";
+import { useShopClosed } from "./open-switch";
 
 /**
  * The Orders page: every order, as the board or as a list (kept per device).
@@ -70,7 +73,9 @@ export function OrdersScreen() {
   const layout = locked ? "board" : shop.persisted.ordersLayout;
   // A demo's visitor works the board; taking an order at the till is the owner's (DAN-111).
   const visitor = isVisitor(shop.persisted.session);
-  const closed = shop.snapshot?.ordering.opening?.open === false;
+  const closed = useShopClosed();
+  // Until customers can order, the one filled button is on the list's next job, not on Create order (DAN-220).
+  const notYet = useFirstDay()?.canOrder === false;
   const sound = useNewOrderSound();
   // What this device does as orders come in: the new-order sound, and printing the orders it accepts (DAN-107).
   const deviceToggles = (
@@ -94,12 +99,14 @@ export function OrdersScreen() {
       <div inert={closed || undefined}>
       {/* (Lifted over the paper a phone's tabs hold behind the corner tools, DAN-183.) */}
       {locked ? null : <PageTitle className="relative z-[11] mb-4" title={t("ordersTitle")} gloss={locale === "zh-Hant" ? "Orders" : "訂單"} />}
+      {/* What is left before customers can order (DAN-220): the owner's, so not on a tablet locked to the board. */}
+      {locked ? null : <FirstDayOnOrders />}
       {locked ? null : (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3 md:mb-5">
           {/* Create order, at the left for the board and the list (RK, 20 Dec 2026, DAN-175: it was the last thing in New). A demo's visitor has none; a phone has it floating in the corner. */}
           {visitor ? null : (
             <div className="hidden md:block">
-              <Link href={CREATE_ORDER_ROUTE} className={buttonClass("accent")} data-testid="create-order">
+              <Link href={CREATE_ORDER_ROUTE} className={buttonClass(notYet ? "neutral" : "accent")} data-testid="create-order">
                 <Plus className="size-5 shrink-0" strokeWidth={2.25} aria-hidden />
                 {t("createOrder")}
               </Link>
@@ -139,7 +146,7 @@ export function OrdersScreen() {
           href={CREATE_ORDER_ROUTE}
           aria-label={t("createOrder")}
           title={t("createOrder")}
-          className="no-print fixed right-3 bottom-[var(--float-bottom)] z-20 grid size-14 place-items-center rounded-full bg-accent text-on-accent shadow-float transition-[background-color,transform] duration-150 hover:bg-accent-deep active:scale-[0.94] md:hidden"
+          className={`no-print fixed right-3 bottom-[var(--float-bottom)] z-20 grid size-14 place-items-center rounded-full shadow-float transition-[background-color,color,transform] duration-150 active:scale-[0.94] md:hidden ${notYet ? "bg-paper-raised text-ink hover:bg-paper-raised-tint" : "bg-accent text-on-accent hover:bg-accent-deep"}`}
           data-testid="create-order-fab"
         >
           <Plus className="size-6" strokeWidth={2.5} aria-hidden />

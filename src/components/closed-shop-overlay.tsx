@@ -5,6 +5,7 @@ import { isDanError } from "@/lib/errors";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { isVisitor } from "@/lib/visitor";
+import { useShopClosed } from "./open-switch";
 import { buttonClass } from "./ui";
 
 /**
@@ -17,7 +18,8 @@ export function ClosedShopOverlay() {
   const { t } = useI18n();
   const shop = useShop();
   const opening = shop.snapshot?.ordering.opening ?? null;
-  const closed = Boolean(opening && !opening.open);
+  // Not while the shop has never been ready to open: the list of what is left leads then (DAN-220).
+  const closed = useShopClosed();
   const canOpen = Boolean(opening) && !isVisitor(shop.persisted.session);
   const [held, setHeld] = useState(closed);
   const [shown, setShown] = useState(false);

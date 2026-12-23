@@ -558,9 +558,14 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       async saveOrdering(settings, bank) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const saved = await new GraphQLDanClient(end.url, end.token).updateOrderingSettings(settings, bank);
+        const client = new GraphQLDanClient(end.url, end.token);
+        const saved = await client.updateOrderingSettings(settings, bank);
+        // What is on, and how it is paid, decides whether customers can order (DAN-220). Saved all the same when it cannot be read now: then nothing is said until it is.
+        const waysReady = await client.getWaysReady().catch(() => undefined);
         // Saving the settings says nothing about open or closed, the wait or the kind of shop: keep what is known.
-        setRemote((current) => (current ? { ...current, ordering: { ...saved, opening: current.ordering.opening, showWait: current.ordering.showWait, shopType: current.ordering.shopType } } : current));
+        setRemote((current) =>
+          current ? { ...current, ordering: { ...saved, opening: current.ordering.opening, showWait: current.ordering.showWait, shopType: current.ordering.shopType, waysReady } } : current,
+        );
         return saved;
       },
       async setShopType(type) {

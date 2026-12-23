@@ -180,7 +180,18 @@ export async function makeCloudShop(request: APIRequestContext, label: string, {
     await owner("mutation($i: NewItem!) { createItem(input: $i) { id } }", { i: { ...rest, allergens: allergens ? rest.allergens : [], categoryId: categoryIds[category] } });
   }
 
-  // Stripe, connected through the stand-in; the next look at the payments finds the account ready.
+  const account = await connectCards(request, token, { ownerName: shop.ownerName, acceptDeal });
+  return { ...shop, token, account };
+}
+
+/**
+ * Card payments for a shop, as its owner sets them up: Stripe connected
+ * through the stand-in (the next look at the payments finds the account
+ * ready), then Dan's deal accepted. The shop's account in Stripe.
+ */
+export async function connectCards(request: APIRequestContext, token: string, { ownerName, acceptDeal = true }: { ownerName: string; acceptDeal?: boolean }): Promise<string> {
+  const termsVersion = ensureTerms();
+  const owner = <T>(query: string, variables: Record<string, unknown> = {}) => cloudGraphql<T>(request, query, variables, token);
   const link = await owner<{ connectStripe: string }>('mutation { connectStripe(returnTo: "http://localhost:3000/shop/settings/integrations") }');
   const account = new URL(link.connectStripe).searchParams.get("account") ?? "";
   expect(account, "the stand-in names the shop's account").toMatch(/^acct_e2e/);
@@ -191,11 +202,11 @@ export async function makeCloudShop(request: APIRequestContext, label: string, {
   if (acceptDeal) {
     const accepted = await owner<{ acceptTerms: { cardPayments: boolean } }>(
       "mutation($v: String!, $d: DealInput!, $n: String!) { acceptTerms(termsVersion: $v, deal: $d, name: $n) { cardPayments } }",
-      { v: termsVersion, d: status.payments.deal, n: shop.ownerName },
+      { v: termsVersion, d: status.payments.deal, n: ownerName },
     );
     expect(accepted.acceptTerms.cardPayments, "card payments are on").toBe(true);
   }
-  return { ...shop, token, account };
+  return account;
 }
 
 /** What the cloud answers a sign-in with, as the dashboard asks for it (src/lib/cloud.ts). */

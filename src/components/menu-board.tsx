@@ -1,13 +1,15 @@
 "use client";
 
 import { ArrowDown, ArrowUp, Clock, Image as ImageIcon } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { countDrafts, publishPatch, withCount } from "@/lib/drafts";
 import { isDanError } from "@/lib/errors";
 import { formatPence, parsePoundsToPence, primaryName, secondaryName } from "@/lib/format";
 import { carried, labels } from "@/lib/constraints";
 import { kindOf } from "@/lib/flows";
 import { messageForError, useI18n } from "@/lib/i18n";
+import { ADD_PARAM, menuAddAsked } from "@/lib/menu-add";
 import { showsTimedMenus, usesCatalogue } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
 import type { Category, DanClient, MenuItem } from "@/lib/types";
@@ -20,6 +22,7 @@ import { Button, buttonClass, Dialog, IconButton, PageTitle, Pill, Segment, Segm
 import { ImportedDraftReview } from "./imported-drafts";
 import { MenuImportDialog } from "./menu-import-dialog";
 import { MenuLanguagesDialog } from "./menu-languages-dialog";
+import { MenuWays } from "./menu-ways";
 import { getMenuLanguages, LANGUAGE_NAME, languagesMissing, newNames, type MenuLanguage, type NameFilter } from "@/lib/menu-languages";
 import { featureState } from "@/lib/plans";
 import { ALL_CATEGORIES, activeTab, menuSections } from "@/lib/menu-tabs";
@@ -62,9 +65,20 @@ export function MenuBoard() {
   // The tab that is open (RK, 21 Dec 2026, DAN-185): All to begin with, which lists the whole menu.
   const [chosen, setChosen] = useState(ALL_CATEGORIES);
   const [editing, setEditing] = useState<MenuItem | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [arranging, setArranging] = useState(false);
-  const [importing, setImporting] = useState(false);
+  // A demo's visitor looks at the menu: changing it is the owner's (DAN-111).
+  const visitor = useVisitor();
+  // The setup's items step opens the page with the way chosen there already up (DAN-220): typing starts with a category.
+  const asked = menuAddAsked(useSearchParams()?.get(ADD_PARAM));
+  const [opens] = useState(visitor ? null : asked);
+  const [adding, setAdding] = useState(opens === "type" && categories.length > 0);
+  const [arranging, setArranging] = useState(opens === "type" && categories.length === 0);
+  const [importing, setImporting] = useState(opens === "import");
+  // The word leaves the address once that is closed. Not sooner: the frame mounts a page behind its splash, and again when it shows it.
+  const up = adding || arranging || importing;
+  useEffect(() => {
+    // `null`, and not the state already there: then Next's router would not hear of it, and would put the word back.
+    if (asked && !up) window.history.replaceState(null, "", window.location.pathname);
+  }, [asked, up]);
   const [importNote, setImportNote] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // After a new or renamed item (DAN-137): the languages switched on still missing names, for the owner to type.
@@ -73,8 +87,6 @@ export function MenuBoard() {
     setNotice(message);
     setMissing(languagesToType);
   };
-  // A demo's visitor looks at the menu: changing it is the owner's (DAN-111).
-  const visitor = useVisitor();
   // How many are left (DAN-138): Dan Pro's. On Basic a count set earlier is not used, so not shown.
   const plan = usePlan();
   const counting = featureState(plan, "STOCK_COUNTS") === "open";
@@ -203,9 +215,17 @@ export function MenuBoard() {
         </p>
       ) : null}
       {categories.length === 0 ? (
-        <div className="card px-6 py-12 text-center" data-testid="menu-empty">
-          <p className="type-section">{t("menuEmptyTitle")}</p>
-          <p className="mt-2 text-ink-soft">{t("menuEmptyLede")}</p>
+        <div className="mt-6" data-testid="menu-empty">
+          <p className="mb-3 type-section">{t("menuEmptyTitle")}</p>
+          {visitor ? null : (
+            <MenuWays
+              onImport={() => {
+                setImportNote(null);
+                setImporting(true);
+              }}
+              onType={() => setArranging(true)}
+            />
+          )}
         </div>
       ) : (
         <>

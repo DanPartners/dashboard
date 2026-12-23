@@ -57,6 +57,7 @@ const ordering = {
   },
   opening: { open: true, reason: null, since: null },
   shopType: "takeaway",
+  waysReady: { table: false, collection: true, delivery: false, cards: false },
 };
 
 /** The GraphQL answer for one operation, or null when this stand-in does not know it. */

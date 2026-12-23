@@ -20,6 +20,11 @@ export type Persisted = {
   /** The board on this device leaves out its completed column (Completed). Shown until hidden. */
   hideCompleted: boolean;
   /**
+   * What is left to finish once customers can order, hidden on this device
+   * by its owner (DAN-220): the shop and the step, as `<shop id>:<step>`.
+   */
+  leftHidden: string | null;
+  /**
    * This device prints the orders accepted on it (DAN-107): Accept on the
    * board, a New order moved on from its own page, and a manual order placed
    * here. Off until switched on.
@@ -51,6 +56,7 @@ export const EMPTY_PERSISTED: Persisted = {
   soundMuted: false,
   ordersLayout: "board",
   hideCompleted: false,
+  leftHidden: null,
   printOnAccept: false,
   screenStations: [],
   menuCollapsed: false,
@@ -143,6 +149,7 @@ export function normalizePersisted(value: unknown): Persisted {
     soundMuted: record.soundMuted === true,
     ordersLayout: record.ordersLayout === "list" ? "list" : "board",
     hideCompleted: record.hideCompleted === true,
+    leftHidden: typeof record.leftHidden === "string" && record.leftHidden.length <= 200 ? record.leftHidden : null,
     printOnAccept: record.printOnAccept === true,
     screenStations: Array.isArray(record.screenStations) ? record.screenStations.filter((id): id is string => typeof id === "string" && id.length <= 64).slice(0, 8) : [],
     menuCollapsed: record.menuCollapsed === true,

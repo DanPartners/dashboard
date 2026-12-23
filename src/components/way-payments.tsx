@@ -3,7 +3,7 @@
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { byWay, PAY_KINDS, takesAny, usableNow, wayOn, WAYS, type OrderingSettings, type PayKind, type PaymentsByWay, type Way } from "@/lib/ordering";
 
-const WAY_LABEL: Record<Way, CopyKey> = { table: "wayTable", collection: "wayCollection", delivery: "wayDelivery" };
+export const WAY_LABEL: Record<Way, CopyKey> = { table: "wayTable", collection: "wayCollection", delivery: "wayDelivery" };
 /** In person is at the counter, paid first, for a table and for collection alike (DAN-118). */
 function kindLabel(kind: PayKind): CopyKey {
   return kind === "inPerson" ? "payKindCounter" : kind === "card" ? "payKindCard" : "payKindBank";

@@ -101,8 +101,10 @@ test("a visitor marks a sample Paid in their tab; the cloud refuses a visitor's 
 
 test("a visitor's menu and settings are to look at; the till, the open switch and the activity log are the owner's", async ({ page }) => {
   await openAsVisitor(page);
-  // No open switch: whether the demo is open is Dan's.
+  // No open switch: whether the demo is open is Dan's. Nor a list of what is left to set up (DAN-220).
   await expect(page.getByTestId("open-switch").filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByTestId("first-day")).toHaveCount(0);
+  await expect(page.getByTestId("first-day-left")).toHaveCount(0);
 
   // New order goes back to the board.
   await page.goto("/shop/orders/new");

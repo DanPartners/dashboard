@@ -75,6 +75,17 @@ export function isShopType(value: unknown): value is ShopType {
   return typeof value === "string" && (SHOP_TYPES as readonly string[]).includes(value);
 }
 
+/**
+ * The ways a customer can order by while the shop is open (DAN-220): switched
+ * on, and with a payment that works now. The cloud says it, by the rule the
+ * ordering site goes by, so the owner is never told that customers can order
+ * when they cannot.
+ */
+export type WaysReady = Record<Way, boolean> & {
+  /** Customers can pay by card. */
+  cards: boolean;
+};
+
 export type OrderingSetup = {
   settings: OrderingSettings;
   bank: BankDetails | null;
@@ -94,6 +105,8 @@ export type OrderingSetup = {
    * by what the shop offers.
    */
   shopType?: ShopType | null;
+  /** Undefined: a cloud from before it, so nothing is said about whether customers can order. */
+  waysReady?: WaysReady;
 };
 
 /** A new shop and the Golden Dragon demo: what v0.1 has always offered. */

@@ -1,68 +1,132 @@
 import type { CopyKey } from "./i18n";
-import { byWay, takesAny, usableNow, wayOn, WAYS, type OrderingSettings } from "./ordering";
+import { byWay, wayOn, WAYS, type OrderingSettings, type Way, type WaysReady } from "./ordering";
 import { settingsRoute } from "./settings";
 
 /**
- * What a new owner does next, once the setup is finished (RK, 30 Nov 2026,
- * DAN-68). Chosen from the shop as it stands, so the screen explains how
- * things work: what is still between the shop and its first order, the link
- * customers order from, and what the owner can do right now. Pure, so it can
- * be tested without a screen.
+ * What stands between a shop and its first order, and what its owner can do
+ * next (RK, 30 Nov 2026, DAN-68; one rule for the whole dashboard, DAN-220).
+ * The Open card, the list on Orders and the end of the setup all read it, so
+ * none of them says that customers can order when they cannot, or ticks
+ * something nobody has done. Pure, so it can be tested without a screen.
  */
-export type NextStepId = "publish" | "connect_card" | "bank" | "link" | "tables" | "till";
+export type NextStepId = "details" | "ordering" | "publish" | "connect_card" | "bank" | "ways" | "link" | "tables" | "till";
 
 export type NextStep = {
   id: NextStepId;
-  /** `todo`: it stands between the shop and its customers. `ready`: it works now. */
-  state: "todo" | "ready";
+  /** `done`: finished. `todo`: still to do. `ready`: a suggestion, for when the owner likes. */
+  state: "done" | "todo" | "ready";
+  /** Customers cannot order until it is done. */
+  blocks: boolean;
   title: CopyKey;
-  body: CopyKey;
+  body: CopyKey | null;
+  /** The words on its button. */
+  action: CopyKey | null;
   /** A page of the dashboard to go to; none for the ordering link, which opens the ordering site. */
   href: string | null;
+  /** The ways of ordering that are on, named after its title: what the shop offers, whoever chose it. */
+  ways?: Way[];
 };
 
 export type ShopNow = {
   settings: OrderingSettings;
-  /** Card payments are connected and ready. */
-  cardReady: boolean;
+  /** The ways customers can order by now, as the cloud says. */
+  ways: WaysReady;
   /** The shop's bank details are saved. */
   bankReady: boolean;
+  /** The shop's address is saved. */
+  details: boolean;
   /** Items customers can see, of all the items the shop has. */
   published: number;
   items: number;
   /** The shop's ordering address, or empty when it is not known. */
   address: string;
+  /** An e-commerce shop: it has a catalogue, not a menu (DAN-201). */
+  catalogue: boolean;
 };
 
-export function nextSteps(now: ShopNow): NextStep[] {
+export type FirstDay = {
+  /** Customers can order while the shop is open: something to buy, and a way to buy it. */
+  canOrder: boolean;
+  /** Everything, in the order to do it: what is done, what is left, then the suggestions. */
+  steps: NextStep[];
+  /** What customers wait for. Empty exactly when `canOrder`. */
+  missing: NextStep[];
+  /** What the owner chose and has not finished, though nobody waits for it. */
+  left: NextStep[];
+};
+
+const done = (id: NextStepId, title: CopyKey): NextStep => ({ id, state: "done", blocks: false, title, body: null, action: null, href: null });
+const suggestion = (id: NextStepId, title: CopyKey, body: CopyKey, action: CopyKey | null = null, href: string | null = null): NextStep => ({ id, state: "ready", blocks: false, title, body, action, href });
+
+export function firstDay(now: ShopNow): FirstDay {
   const payments = byWay(now.settings);
   const on = WAYS.filter((way) => wayOn(now.settings, way));
-  // A way customers can order by now: switched on, with a payment they can use.
-  const open = on.some((way) => takesAny(usableNow(payments[way], now.cardReady, now.bankReady)));
-  const wantsCard = on.some((way) => payments[way].card) && !now.cardReady;
-  const wantsBank = on.some((way) => payments[way].bankTransfer) && !now.bankReady;
+  const open = WAYS.some((way) => now.ways[way]);
+  const canOrder = open && now.published > 0;
+  const takesCard = on.some((way) => payments[way].card);
+  const takesBank = on.some((way) => payments[way].bankTransfer);
   const steps: NextStep[] = [];
 
-  // What stands between the shop and its first customer, in the order to do it.
-  if (now.published === 0) {
-    steps.push({ id: "publish", state: "todo", title: "nextPublishTitle", body: now.items > 0 ? "nextPublishBody" : "nextPublishNone", href: "/shop/menu" });
+  if (now.details) steps.push(done("details", "nextDetailsDone"));
+  if (on.length > 0) steps.push({ ...done("ordering", "nextOrderingDone"), ways: on });
+
+  if (now.published > 0) steps.push(done("publish", now.catalogue ? "nextCatalogueDone" : "nextMenuDone"));
+  else if (now.items > 0) steps.push({ id: "publish", state: "todo", blocks: true, title: "nextPublishTitle", body: "nextPublishBody", action: "nextPublishGo", href: "/shop/menu" });
+  else steps.push({ id: "publish", state: "todo", blocks: true, title: now.catalogue ? "nextCatalogueTitle" : "nextMenuTitle", body: "nextMenuBody", action: now.catalogue ? "nextCatalogueTitle" : "nextMenuTitle", href: "/shop/menu" });
+
+  if (takesCard) {
+    // No way works without it, one still waits for it, or it only adds a way to pay.
+    const waits = on.some((way) => !now.ways[way] && payments[way].card);
+    if (now.ways.cards) steps.push(done("connect_card", "nextCardDone"));
+    else
+      steps.push({
+        id: "connect_card",
+        state: "todo",
+        blocks: !open,
+        title: "nextCardTitle",
+        body: !open ? "nextCardBodyAll" : waits ? "nextCardBodySome" : "nextCardBodyExtra",
+        action: "nextCardGo",
+        href: `${settingsRoute("integrations")}/stripe`,
+      });
   }
-  if (wantsCard) {
-    steps.push({ id: "connect_card", state: "todo", title: "nextCardTitle", body: open ? "nextCardBodySome" : "nextCardBodyAll", href: `${settingsRoute("integrations")}/stripe` });
+  if (takesBank) {
+    if (now.bankReady) steps.push(done("bank", "nextBankDone"));
+    // Card payments alone would open the shop, so it waits for one of the two.
+    else steps.push({ id: "bank", state: "todo", blocks: !open && !(takesCard && !now.ways.cards), title: "nextBankTitle", body: "nextBankBody", action: "nextBankGo", href: settingsRoute("ordering") });
   }
-  if (wantsBank) {
-    steps.push({ id: "bank", state: "todo", title: "nextBankTitle", body: "nextBankBody", href: settingsRoute("ordering") });
+  // Nothing above would open a way: the owner is sent to look at the ways themselves.
+  if (!open && !steps.some((step) => step.blocks && step.id !== "publish")) {
+    steps.push({ id: "ways", state: "todo", blocks: true, title: "nextWaysTitle", body: "nextWaysBody", action: "nextWaysGo", href: settingsRoute("ordering") });
   }
-  // The link customers order from: ready to try, or what it waits for.
+
+  // The link customers order from: to try now, or what it waits for.
   if (on.length > 0 && now.address) {
-    const ready = open && now.published > 0;
-    steps.push({ id: "link", state: ready ? "ready" : "todo", title: ready ? "nextLinkTitle" : "nextLinkWaitTitle", body: ready ? "nextLinkBody" : "nextLinkWaitBody", href: null });
+    steps.push(suggestion("link", canOrder ? "nextLinkTitle" : "nextLinkWaitTitle", canOrder ? "nextLinkBody" : "nextLinkWaitBody"));
   }
-  // What works from today, whatever customers can do yet.
   // Its QR codes (DAN-89): table cards for table service, the "skip the queue" card for collection.
   if (now.settings.table || now.settings.collection) {
-    steps.push({ id: "tables", state: "ready", title: now.settings.table ? "nextTablesTitle" : "nextQrTitle", body: now.settings.table ? "nextTablesBody" : "nextQrBody", href: settingsRoute("tables") });
+    steps.push(suggestion("tables", now.settings.table ? "nextTablesTitle" : "nextQrTitle", now.settings.table ? "nextTablesBody" : "nextQrBody", "nextQrGo", settingsRoute("tables")));
   }
-  steps.push({ id: "till", state: "ready", title: "nextTillTitle", body: "nextTillBody", href: "/shop/till" });
-  return steps;
+  steps.push(suggestion("till", "nextTillTitle", "nextTillBody", "createOrder", "/shop/till"));
+
+  const todo = steps.filter((step) => step.state === "todo");
+  return { canOrder, steps, missing: todo.filter((step) => step.blocks), left: todo.filter((step) => !step.blocks) };
+}
+
+/** A step in a few words, as a verb and what to do: "Connect card payments". */
+export function stepWords(step: NextStep): CopyKey {
+  if (step.id === "publish") return step.title === "nextPublishTitle" ? "notYetPublish" : "notYetAdd";
+  if (step.id === "connect_card") return "notYetCard";
+  return step.id === "bank" ? "notYetBank" : "notYetWays";
+}
+
+/** The same words inside a sentence. (Chinese has no capitals to lower.) */
+export const inSentence = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
+
+/** What is missing, in one line: "Add an item and connect card payments first." Empty once customers can order. */
+export function notYetWords(day: Pick<FirstDay, "missing">, t: (key: CopyKey) => string): string {
+  const [first, second] = day.missing.map((step) => t(stepWords(step)));
+  if (!first) return "";
+  if (!second) return t("notYetOne").replace("{first}", first);
+  return t("notYetTwo").replace("{first}", first).replace("{second}", inSentence(second));
 }

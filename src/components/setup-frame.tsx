@@ -17,6 +17,12 @@ export type SetupFlow = {
   /** Saves the progress and moves on (or skips). `stripeOn`: card as just saved, when this step changed it. */
   leave: (how: "continue" | "skip", stripeOn?: boolean) => Promise<void>;
   back: () => Promise<void>;
+  /**
+   * Finishes the setup, then opens a page: `to`, or where Dan opens. Every
+   * link out of the setup goes through it: until the setup is finished, the
+   * dashboard sends any other page back to it.
+   */
+  finish: (to?: string) => Promise<void>;
   busy: boolean;
   first: boolean;
   setError: (message: string | null) => void;

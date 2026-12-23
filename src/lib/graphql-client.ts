@@ -27,7 +27,7 @@ import type {
   ShopPatch,
 } from "./types";
 import { DAN_PRODUCT } from "./types";
-import { DEFAULT_SETUP, isShopType, normalised, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup, type ShopType } from "./ordering";
+import { DEFAULT_SETUP, isShopType, normalised, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup, type ShopType, type WaysReady } from "./ordering";
 import { DEFAULT_BOARD, type Board } from "./board";
 import { HISTORY_PAGE, historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
 import { orderEditFields, type OrderEdit, type OrderEditInput } from "./order-edit";
@@ -111,6 +111,7 @@ const ORDERING = ORDERING_BEFORE.replace(
 /** What the server sent, with each way's payments always there. */
 const withWays = (setup: OrderingSetup): OrderingSetup => ({ ...setup, settings: normalised(setup.settings) });
 const OPENING = "open reason since";
+const WAYS_READY = "table collection delivery cards";
 /** The order fields a shop server from before delivery and bank transfer knows. */
 const ORDER_HEAD = "id number createdAt source fulfilment status customerName phone address notes table totalPence payment { method status }";
 const LINE_FIELDS = "itemId number nameEn nameZh qty unitPricePence kind components { number nameEn nameZh qty }";
@@ -491,7 +492,16 @@ export class GraphQLDanClient implements DanClient {
 
   /** How the shop takes orders and payment. A shop server from before them: v0.1's defaults. */
   async getOrderingSettings(): Promise<OrderingSetup> {
-    // With the kind of shop (DAN-143), whether customers see the estimated wait (DAN-58), and whether the shop is open (DAN-88).
+    // With the ways customers can order by now (DAN-220), the kind of shop (DAN-143), whether customers see the estimated wait (DAN-58), and whether the shop is open (DAN-88).
+    try {
+      const data = await this.run<{ orderingSettings: OrderingSetup; opening: Opening; shopType: string | null; waysReady: WaysReady }>(
+        `query Ordering { orderingSettings { ${ORDERING} showWait } opening { ${OPENING} } shopType waysReady { ${WAYS_READY} } }`,
+      );
+      return { ...withWays(data.orderingSettings), opening: data.opening, shopType: isShopType(data.shopType) ? data.shopType : null, waysReady: data.waysReady };
+    } catch (error) {
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+    }
+    // A cloud from before the ways customers can order by now: the dashboard does not say whether they can.
     try {
       const data = await this.run<{ orderingSettings: OrderingSetup; opening: Opening; shopType: string | null }>(`query Ordering { orderingSettings { ${ORDERING} showWait } opening { ${OPENING} } shopType }`);
       return { ...withWays(data.orderingSettings), opening: data.opening, shopType: isShopType(data.shopType) ? data.shopType : null };
@@ -526,6 +536,11 @@ export class GraphQLDanClient implements DanClient {
       if (error instanceof DanError && error.code === "bad_response") return DEFAULT_SETUP;
       throw error;
     }
+  }
+
+  /** The ways customers can order by now (DAN-220), asked again after the settings are saved. */
+  async getWaysReady(): Promise<WaysReady> {
+    return (await this.run<{ waysReady: WaysReady }>(`query WaysReady { waysReady { ${WAYS_READY} } }`)).waysReady;
   }
 
   /** Owner only. Whether customers see the estimated wait on their order's page (DAN-58). */

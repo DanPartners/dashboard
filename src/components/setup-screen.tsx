@@ -1,12 +1,10 @@
 "use client";
 
-import { Check, ChevronRight } from "lucide-react";
-import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { applyShopType, getShopType, homeRoute, kindOf, TYPE_CARDS, type ShopType } from "@/lib/flows";
-import { bankIsEmpty } from "@/lib/ordering";
-import { nextSteps } from "@/lib/setup-next";
+import type { NextStepId } from "@/lib/setup-next";
 import { shopAddressOf } from "@/lib/tables";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { settingsRoute } from "@/lib/settings";
@@ -24,8 +22,9 @@ import {
   type SetupView,
 } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
+import { useFirstDay } from "@/lib/use-first-day";
 import { markSetupFinished, useSetupAccess } from "@/lib/use-setup";
-import { usePaymentsStatus } from "./payments-view";
+import { forCount, StepButton, StepRow, StepsToOpen } from "./first-day";
 import { ItemsStep, OrderingStep, PaymentsStep } from "./setup-steps";
 import { StepFrame, type SetupFlow } from "./setup-frame";
 import { Button, buttonClass, Kicker, PageTitle, TextField } from "./ui";
@@ -161,16 +160,15 @@ export function SetupScreen() {
       const before = previousStep(view, card);
       if (before) await open(before, skipped);
     },
+    finish: (to) =>
+      run(async () => {
+        await saveSetup(access.cloudUrl, access.cloudToken, { done: true, step: "items", skipped });
+        markSetupFinished(access.cloudToken, shop.persisted.session?.token);
+        // Where Dan opens for the kind of shop picked (DAN-143).
+        const ordering = shop.snapshot?.ordering;
+        router.push(to ?? homeRoute(kindOf(ordering?.shopType, ordering?.settings ?? { table: false })));
+      }),
   };
-
-  const finish = () =>
-    run(async () => {
-      await saveSetup(access.cloudUrl, access.cloudToken, { done: true, step: "items", skipped });
-      markSetupFinished(access.cloudToken, shop.persisted.session?.token);
-      // Where Dan opens for the kind of shop picked (DAN-143).
-      const ordering = shop.snapshot?.ordering;
-      router.push(homeRoute(kindOf(ordering?.shopType, ordering?.settings ?? { table: false })));
-    });
 
   return (
     <div className="max-w-read" data-testid="setup" data-step={view}>
@@ -203,7 +201,7 @@ export function SetupScreen() {
         {view === "ordering" ? <OrderingStep flow={flow} /> : null}
         {view === "payments" ? <PaymentsStep flow={flow} /> : null}
         {view === "items" ? <ItemsStep flow={flow} /> : null}
-        {view === "done" ? <DoneStep flow={flow} skipped={skipped} onFinish={() => void finish()} /> : null}
+        {view === "done" ? <DoneStep flow={flow} skipped={skipped} /> : null}
       </div>
       {error ? (
         <p className="mt-4 notice-bad type-hint" role="alert" data-testid="setup-error">
@@ -329,33 +327,26 @@ function DetailsStep({ flow }: { flow: SetupFlow }) {
 }
 
 /**
- * Done: the shop is set up. A success moment, then what happens next, chosen
- * from the shop as it stands (DAN-68): what is still between it and its first
- * customer, the link customers order from, and what works from today. Each
- * arrives after the one before, so it reads as a short walk through how the
- * shop works. Steps skipped in the setup stay listed. Finishing closes the
- * setup for good and opens the orders screen.
+ * The end of the setup, chosen from the shop as it stands (DAN-68, DAN-220).
+ * While something is still between the shop and its first customer, it says
+ * how much is left and lists it, the next job's button filled; only a shop
+ * customers can order from is called ready. Under that, what the owner can do
+ * when they like: suggestions, never ticked. Steps skipped in the setup stay
+ * listed. Every way out finishes the setup for good first (`flow.finish`), or
+ * the dashboard would send the owner straight back here.
  */
-function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: SetupStep[]; onFinish: () => void }) {
+function DoneStep({ flow, skipped }: { flow: SetupFlow; skipped: SetupStep[] }) {
   const { t } = useI18n();
   const shop = useShop();
-  const cards = usePaymentsStatus();
+  const day = useFirstDay();
   const [copied, setCopied] = useState(false);
-  const snapshot = shop.snapshot;
   const address = shopAddressOf(shop.persisted.session);
-  const steps = snapshot
-    ? nextSteps({
-        settings: snapshot.ordering.settings,
-        cardReady: cards.status?.cardPayments ?? false,
-        bankReady: !bankIsEmpty(snapshot.ordering.bank),
-        published: snapshot.items.filter((item) => !item.draft).length,
-        items: snapshot.items.length,
-        address,
-      })
-    : [];
-  // A skipped step that "what happens next" already covers is not listed twice.
-  const covered = new Set<SetupStep>([...(steps.some((step) => step.id === "connect_card") ? (["payments"] as const) : []), ...(steps.some((step) => step.id === "publish") ? (["items"] as const) : [])]);
-  const later = skipped.filter((step) => !covered.has(step));
+  const count = day?.missing.length ?? 0;
+  const go = (href: string) => void flow.finish(href);
+  const suggestions = [...(day?.left ?? []), ...(day?.steps.filter((step) => step.state === "ready") ?? [])];
+  // A skipped step that is ticked or listed above is not listed twice.
+  const listed = (id: NextStepId) => day?.steps.some((step) => step.id === id);
+  const later = skipped.filter((step) => !((step === "details" && listed("details")) || (step === "payments" && listed("connect_card")) || (step === "items" && listed("publish"))));
   // After the heading has landed, one at a time.
   const delay = (index: number) => ({ animationDelay: `${380 + index * 90}ms` });
 
@@ -370,80 +361,71 @@ function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: Setup
   };
 
   return (
-    <div className="space-y-6" data-testid="setup-done">
-      <div className="flex items-center gap-4">
-        <span className="done-mark" aria-hidden>
-          <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
-            <path className="done-tick" d="M14 25l7 7 13-15" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" pathLength="1" />
-          </svg>
-        </span>
-        <div className="done-words">
-          <h2 className="type-section">{t("setupDoneNow")}</h2>
-          <p className="mt-1 max-w-form type-lede text-ink-soft">{t("setupDoneLede")}</p>
+    <div className="space-y-6" data-testid="setup-done" data-left={count}>
+      {count > 0 ? (
+        <div className="step-arrive">
+          <h2 className="type-section">{forCount(count, t("setupDoneLeftOne"), t("setupDoneLeftMany"))}</h2>
+          <p className="mt-1 max-w-form type-lede text-ink-soft">{t(count === 1 ? "setupDoneLeftLedeOne" : "setupDoneLeftLedeMany")}</p>
         </div>
-      </div>
+      ) : (
+        <div className="flex items-center gap-4">
+          <span className="done-mark" aria-hidden>
+            <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+              <path className="done-tick" d="M14 25l7 7 13-15" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" pathLength="1" />
+            </svg>
+          </span>
+          <div className="done-words">
+            <h2 className="type-section">{t(day ? "setupDoneNow" : "setupDoneSaved")}</h2>
+            <p className="mt-1 max-w-form type-lede text-ink-soft">{t(day ? "setupDoneLede" : "setupDoneSavedLede")}</p>
+          </div>
+        </div>
+      )}
 
-      {steps.length > 0 ? (
-        <section aria-labelledby="setup-next" data-testid="setup-next">
-          <h3 id="setup-next" className="step-arrive type-label text-ink-soft" style={delay(0)}>
+      {day && count > 0 ? (
+        <section className="step-arrive section-card" style={delay(0)} aria-label={t("setupProgress")} data-testid="setup-left">
+          <StepsToOpen day={day} onGo={go} busy={flow.busy} />
+        </section>
+      ) : null}
+
+      {suggestions.length > 0 ? (
+        <section className="step-arrive" style={delay(1)} aria-labelledby="setup-next" data-testid="setup-next">
+          <h3 id="setup-next" className="type-label text-ink-soft">
             {t("setupDoneNext")}
           </h3>
-          <ol className="mt-2 space-y-3">
-            {steps.map((step, index) => (
-              <li key={step.id} className="step-arrive card p-card" style={delay(index + 1)} data-testid={`next-${step.id}`} data-state={step.state}>
-                <div className="flex items-start gap-3">
-                  {/* A tick for what works now; a ring for what is still to do. */}
-                  <span
-                    className={`mt-1 grid size-6 shrink-0 place-items-center rounded-full text-xs ${step.state === "ready" ? "bg-ok text-on-status" : "border-2 border-accent text-accent"}`}
-                    aria-hidden
-                  >
-                    {step.state === "ready" ? <Check className="size-3.5" strokeWidth={3} /> : null}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="type-sub leading-tight">{t(step.title)}</p>
-                    <p className="mt-1 text-ink-soft">{t(step.body)}</p>
-                    {step.id === "link" ? (
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
-                        <span className="min-w-0 flex-1 basis-full rounded-field bg-tint-1 px-4 py-3 font-mono text-sm break-all select-all sm:basis-0" data-testid="next-link-address">
-                          {address.replace(/^https?:\/\//, "")}
-                        </span>
-                        <a
-                          href={address}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={buttonClass(step.state === "ready" ? "accent" : "neutral")}
-                          data-testid="next-link-open"
-                        >
-                          {t("nextOpen")}
-                        </a>
-                        <Button type="button" variant="neutral" onClick={copy} data-testid="next-link-copy">
-                          {t(copied ? "nextCopied" : "nextCopy")}
-                        </Button>
-                      </div>
-                    ) : step.href ? (
-                      <Link href={step.href} className={`${buttonClass("neutral")} mt-2`} data-testid={`next-${step.id}-go`}>
-                        {t(step.title)}
-                        <ChevronRight className="size-4 shrink-0" aria-hidden />
-                      </Link>
-                    ) : null}
+          <ol className="mt-2 list-card py-1">
+            {suggestions.map((step) => (
+              <StepRow key={step.id} step={step} mark={step.state === "todo" ? "later" : "suggestion"}>
+                {step.id === "link" ? (
+                  <div className="flex w-full flex-wrap items-center gap-2">
+                    <span className="min-w-0 flex-1 basis-full rounded-field bg-tint-1 px-4 py-3 font-mono text-sm break-all select-all sm:basis-0" data-testid="next-link-address">
+                      {address.replace(/^https?:\/\//, "")}
+                    </span>
+                    <a href={address} target="_blank" rel="noopener noreferrer" className={buttonClass("neutral")} data-testid="next-link-open">
+                      {t("nextOpen")}
+                    </a>
+                    <Button type="button" variant="neutral" onClick={copy} data-testid="next-link-copy">
+                      {t(copied ? "nextCopied" : "nextCopy")}
+                    </Button>
                   </div>
-                </div>
-              </li>
+                ) : (
+                  <StepButton step={step} filled={false} onGo={go} busy={flow.busy} />
+                )}
+              </StepRow>
             ))}
           </ol>
         </section>
       ) : null}
 
       {later.length > 0 ? (
-        <div className="step-arrive" style={delay(steps.length + 1)} data-testid="setup-later">
+        <div className="step-arrive" style={delay(2)} data-testid="setup-later">
           <p className="type-sub">{t("setupDoneLater")}</p>
           <ul className="mt-2 list-card">
             {later.map((step) => (
               <li key={step}>
-                <Link href={LATER[step].href} className="list-row flex min-h-control items-center justify-between gap-3 py-2.5">
+                <button type="button" className="list-row flex min-h-control cursor-pointer items-center justify-between gap-3 py-2.5 text-left" disabled={flow.busy} onClick={() => go(LATER[step].href)}>
                   <span>{t(LATER[step].label)}</span>
                   <ChevronRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
-                </Link>
+                </button>
               </li>
             ))}
           </ul>
@@ -453,7 +435,8 @@ function DoneStep({ flow, skipped, onFinish }: { flow: SetupFlow; skipped: Setup
         <Button type="button" variant="neutral" disabled={flow.busy} onClick={() => void flow.run(flow.back)} data-testid="setup-back">
           {t("setupBack")}
         </Button>
-        <Button type="button" variant="accent" className="sm:min-w-48" disabled={flow.busy} onClick={onFinish} data-testid="setup-finish">
+        {/* Filled only when nothing is left: the next job has the filled button until then. */}
+        <Button type="button" variant={count > 0 ? "neutral" : "accent"} className="sm:min-w-48" disabled={flow.busy} onClick={() => void flow.finish()} data-testid="setup-finish">
           {flow.busy ? t("setupFinishing") : t("setupDoneButton")}
         </Button>
       </div>

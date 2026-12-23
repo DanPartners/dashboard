@@ -1,11 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { formatClock } from "@/lib/format";
 import { messageForError, useI18n } from "@/lib/i18n";
+import { notYetWords } from "@/lib/setup-next";
 import { useShop } from "@/lib/shop-context";
+import { useFirstDay } from "@/lib/use-first-day";
 import { isVisitor } from "@/lib/visitor";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
 import { Button, CornerSpace, Switch } from "./ui";
@@ -15,6 +18,10 @@ import { Button, CornerSpace, Switch } from "./ui";
  * closed, they can read the menu but not order. The shop's own manual orders
  * work either way. The owner opens and closes it here; the cloud closes it by
  * itself when no dashboard has been open for five minutes.
+ *
+ * Until a customer could order at all (nothing on the menu, or no payment
+ * that works), open and closed mean nothing yet: the card says what is
+ * missing in the switch's place, and nothing says closed (DAN-220).
  */
 
 /** The shop's state, or null when the cloud does not know open and closed. */
@@ -29,28 +36,53 @@ export function useOpenSwitchShown(): boolean {
   return Boolean(useOpening()) && !isVisitor(shop.persisted.session);
 }
 
+/** Closed, for a shop customers could order from: a shop not ready yet is neither open nor closed. */
+export function useShopClosed(): boolean {
+  const opening = useOpening();
+  const day = useFirstDay();
+  return Boolean(opening && !opening.open) && day?.canOrder !== false;
+}
+
 /** Whether the closed band is over this page. Not on Orders, which has its own overlay and card: the band would repeat the same Open the shop. */
 export function useClosedBandShown(): boolean {
-  const opening = useOpening();
-  const pathname = usePathname();
-  return Boolean(opening && !opening.open) && pathname !== "/shop/orders";
+  const closed = useShopClosed();
+  return usePathname() !== "/shop/orders" && closed;
 }
 
 /**
  * The switch: at the foot of the side menu, over the ordering site's QR code
  * (RK, 20 Dec 2026, DAN-174; under the shop's name before), at the top of a
  * phone's menu (DAN-152), and in Settings, Ordering. In the menus it says
- * under Open or Closed what that means for a customer. Not for a demo shop's
- * visitor (DAN-111): opening and closing is the owner's.
+ * under Open or Closed what that means for a customer, when that is known.
+ * Not for a demo shop's visitor (DAN-111): opening and closing is the
+ * owner's. Not open yet, it says what is missing, with no switch (DAN-220).
  */
 export function OpenSwitch({ place }: { place: "menu" | "phone" | "settings" }) {
   const { t } = useI18n();
   const shop = useShop();
   const opening = useOpening();
   const shown = useOpenSwitchShown();
+  const day = useFirstDay();
+  const pathname = usePathname();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   if (!opening || !shown) return null;
+  if (day && !day.canOrder) {
+    return (
+      <div className={place === "phone" ? "mt-3" : ""} data-testid={`open-switch-${place}`} data-open="not_yet">
+        <span className="block type-sub leading-tight">{t("shopNotYet")}</span>
+        <span className="block type-hint text-balance text-ink-soft" data-testid="open-switch-says">
+          {notYetWords(day, t)}
+        </span>
+        {/* Orders has the list itself. */}
+        {pathname === "/shop/orders" ? null : (
+          <Link href="/shop/orders" className="inline-flex min-h-control items-center type-hint font-medium underline underline-offset-4" data-testid="open-switch-left">
+            {t("notYetSee")}
+          </Link>
+        )}
+      </div>
+    );
+  }
   const flip = () => {
     setBusy(true);
     setProblem(null);
@@ -67,8 +99,9 @@ export function OpenSwitch({ place }: { place: "menu" | "phone" | "settings" }) 
           {place === "settings" ? (
             <span className="block type-hint text-ink-soft">{t("shopOpenHint")}</span>
           ) : (
+            // Open, it says that customers can order only when the cloud says they can.
             <span className="block type-hint text-balance text-ink-soft" data-testid="open-switch-says">
-              {t(opening.open ? "shopOpenSays" : "shopClosedSays")}
+              {opening.open ? (day ? t("shopOpenSays") : null) : t("shopClosedSays")}
             </span>
           )}
         </span>
@@ -138,13 +171,15 @@ export function ClosedBand() {
  * While a real shop is open, the browser asks before the dashboard is left:
  * with no dashboard open, the cloud closes the shop after five minutes. The
  * browser words the question itself; a page cannot. Not for a demo shop's
- * visitor: a demo never closes by itself (DAN-105).
+ * visitor: a demo never closes by itself (DAN-105). Not before customers can
+ * order (DAN-220): there is nothing to close, and the owner leaves for Stripe.
  */
 export function useLeaveWarning() {
   const shop = useShop();
   const opening = useOpening();
+  const day = useFirstDay();
   const real = Boolean(shop.persisted.session) && !isVisitor(shop.persisted.session);
-  const open = opening?.open === true;
+  const open = opening?.open === true && day?.canOrder !== false;
   useEffect(() => {
     if (!real || !open) return;
     const ask = (event: BeforeUnloadEvent) => {

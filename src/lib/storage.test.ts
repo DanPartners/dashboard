@@ -120,6 +120,15 @@ describe("what a device saved before DAN-93", () => {
     expect(storage.normalizePersisted(JSON.parse(device.kept.get(storage.STORAGE_KEY)!)).hideCompleted).toBe(true);
   });
 
+  it("keeps what an owner hid of the first day on this device, and nothing that is not a name (DAN-220)", async () => {
+    const storage = await import("./storage");
+    expect(storage.getSnapshot().leftHidden).toBeNull();
+    storage.writePersisted({ leftHidden: "shop-1:connect_card" });
+    expect(storage.normalizePersisted(JSON.parse(device.kept.get(storage.STORAGE_KEY)!)).leftHidden).toBe("shop-1:connect_card");
+    expect(storage.normalizePersisted({}).leftHidden).toBeNull();
+    for (const wrong of [true, 3, {}, "x".repeat(201)]) expect(storage.normalizePersisted({ leftHidden: wrong }).leftHidden).toBeNull();
+  });
+
   it("prints on accept only once this device is switched to (DAN-107)", async () => {
     const storage = await import("./storage");
     expect(storage.getSnapshot().printOnAccept).toBe(false);

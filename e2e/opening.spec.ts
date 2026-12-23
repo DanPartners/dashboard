@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { cloudOn, cloudSkip, joinNewShop } from "./cloud-join";
 import { cloudShopOn, cloudShopSkip, ownerShop } from "./cloud-shop";
 import { unreadable } from "./words";
 
@@ -93,15 +92,11 @@ test("the owner closes the shop, every screen says so, and the overlay opens it 
   await expect(page.getByTestId("open-switch-menu")).toHaveAttribute("data-open", "true");
 });
 
-test("on a new shop in the cloud, closing stops customers' orders, and it is in the activity log", async ({ page }) => {
-  test.skip(!cloudOn, cloudSkip);
+test("on a shop in the cloud, closing stops customers' orders, and it is in the activity log", async ({ page }) => {
+  test.skip(!cloudShopOn, cloudShopSkip);
   test.setTimeout(120_000);
-  await joinNewShop(page, "takeaway", "opening");
-  const address = await page.evaluate(() => {
-    const saved = JSON.parse(localStorage.getItem("dan.v1") ?? "{}") as { session?: { addressName?: string } };
-    return saved.session?.addressName ?? "";
-  });
-  expect(address).not.toBe("");
+  // One customers can order from: a shop not ready yet has no switch (DAN-220, e2e/first-day.spec.ts).
+  const { address } = await ownerShop(page, "opening");
   // What the customer's side says, from the cloud's customer API for this shop.
   const customers = async () => {
     // As the shop's ordering site asks: the customer API answers only the shop's own sites.
@@ -111,7 +106,7 @@ test("on a new shop in the cloud, closing stops customers' orders, and it is in 
     });
     return ((await answer.json()) as { data: { shop: { ordering: { open: boolean; acceptingOrders: boolean } } } }).data.shop.ordering;
   };
-  expect((await customers()).open).toBe(true);
+  expect(await customers()).toEqual({ open: true, acceptingOrders: true });
 
   const side = page.getByTestId("open-switch-menu");
   await expect(side).toHaveAttribute("data-open", "true");
