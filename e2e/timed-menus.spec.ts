@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { checkoutTo, checkoutToPay, cloudCommand, cloudGraphql, cloudShopOn, cloudShopSkip, goldenDragonMenu, makeCloudShop, openAsOwner, orderingSite, signInOwner, tableService, type CloudShop } from "./cloud-shop";
 import { addDish } from "./create-order";
+import { changeShopType } from "./settings";
 import { unreadable } from "./words";
 
 /**
@@ -173,6 +174,33 @@ test("locked on Dan Basic; on Pro the owner makes Breakfast and Dinner, guests s
   await page.getByRole("link", { name: "Back to orders" }).click();
   await nav(page, /^Menu/);
   await expect(page.getByTestId("timed-nothing")).toHaveText(off.from === "18:00" ? "Nothing is being served right now. Next: Dinner at 18:00." : "Nothing is being served right now. Next: Dinner tomorrow at 00:00.");
+});
+
+test("a shop with menus by time of day that becomes an e-commerce shop keeps them on its Catalogue until the last one is removed (DAN-201)", async ({ page }) => {
+  test.setTimeout(240_000);
+  const shop = await makeCloudShop(page.request, "seasons");
+  await moveToPro(page, shop);
+  const categories = await categoriesOf(page, shop);
+  await saveMenu(page, shop, { nameEn: "Breakfast", nameZh: "早餐", hours: everyDay(away()), categories: [categories.Appetisers] });
+  await openAsOwner(page, shop);
+  await changeShopType(page, "retail");
+
+  // The hours go on holding items back, so the owner can still see and change them.
+  await nav(page, /^Catalogue/);
+  await expect(page.getByRole("heading", { name: "Catalogue", exact: true })).toBeVisible();
+  const tool = page.getByTestId("timed-menus-open").filter({ visible: true });
+  await expect(tool).toBeVisible();
+  await tool.click();
+  await page.locator('[data-testid="timed-menu"][data-menu="Breakfast"]').click();
+  await page.getByTestId("timed-menu-remove").click();
+  await page.getByTestId("timed-menu-remove-confirm").click();
+
+  // The last one gone: the dialog says so, and the tool goes once it is closed.
+  await expect(page.getByTestId("timed-menus-note")).toHaveText("Menu removed.");
+  await expect(page.getByTestId("timed-menus-none")).toBeVisible();
+  await page.getByTestId("timed-menus-done").click();
+  await expect(tool).toHaveCount(0);
+  await expect(page.getByTestId("menu-import-open")).toBeVisible();
 });
 
 test("on a phone with categories off now, the Menu page is as wide as the screen, and on Create order its items' names read beside what is said of them (DAN-190)", async ({ page }) => {

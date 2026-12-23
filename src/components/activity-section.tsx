@@ -5,7 +5,9 @@ import { useCallback, useEffect, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { detailWords } from "@/lib/activity-details";
 import { dayAndClock, orderLabel } from "@/lib/format";
+import { kindOf } from "@/lib/flows";
 import { type CopyKey, messageForError, useI18n } from "@/lib/i18n";
+import { usesCatalogue } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
 import type { ActivityEntry } from "@/lib/types";
 import { Button } from "./ui";
@@ -121,6 +123,9 @@ const ACTIONS: Record<string, CopyKey> = {
   timed_menu_removed: "actTimedMenuRemoved",
 };
 
+/** The same for an e-commerce shop, whose items are not on a menu (RK, 22 Dec 2026, DAN-201). */
+const CATALOGUE_ACTIONS: Record<string, CopyKey> = { ...ACTIONS, sold_out_off: "actAvailableAgain" };
+
 /**
  * Words for changes the page has no translated copy for, kept as the page has
  * always shown them. The item names are the API's since the rename; the
@@ -170,6 +175,8 @@ export function ActivityView() {
   const [note, setNote] = useState<Note>(null);
   const [busy, setBusy] = useState(false);
   const owner = shop.persisted.session?.staff.id ?? null;
+  const ordering = shop.snapshot?.ordering;
+  const actions = usesCatalogue(kindOf(ordering?.shopType, ordering?.settings ?? { table: false })) ? CATALOGUE_ACTIONS : ACTIONS;
 
   // Per sign-in: the context's helpers change with every update of the shop.
   const signedIn = shop.persisted.session?.token ?? "";
@@ -250,7 +257,7 @@ export function ActivityView() {
               </span>
               {/* What was done goes beneath when and who where little room is left beside them (DAN-190). */}
               <span className="min-w-0 grow basis-48" data-testid="activity-what">
-                {ACTIONS[entry.action] ? t(ACTIONS[entry.action]) : actionWords(entry.action)}
+                {actions[entry.action] ? t(actions[entry.action]) : actionWords(entry.action)}
                 {entry.orderNumber && entry.orderId ? (
                   <>
                     {" "}

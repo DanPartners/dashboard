@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { caller, cloud, cloudShopOn, cloudShopSkip, counterOrder, makeCloudShop, openAsOwner } from "./cloud-shop";
+import { caller, cloud, cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, makeCloudShop, openAsOwner } from "./cloud-shop";
+import { changeShopType, openSettings } from "./settings";
 import { orderLabel } from "../src/lib/format";
 
 /*
@@ -211,4 +212,42 @@ test("the owner adds a kitchen printer, which prints the orders the shop takes; 
   await expect(page.getByTestId("printers-none")).toBeVisible();
   const gone = await page.request.post(address, { data: { statusCode: "200%20OK" } });
   expect(gone.status()).toBe(404);
+});
+
+test("a shop with a printer that becomes an e-commerce shop keeps Printers in Settings until the last one is removed, and has it again once one is added (DAN-201)", async ({ page }) => {
+  test.setTimeout(120_000);
+  const shop = await makeCloudShop(page.request, "parcels");
+  const addPrinter = () =>
+    cloudGraphql(
+      page.request,
+      "mutation($p: PrinterInput!) { savePrinter(input: $p) { id } }",
+      { p: { name: "Packing table", paper: "mm80", categories: [], language: "both", copies: 1, drawer: false, enabled: true } },
+      shop.token,
+    );
+  const listed = (section: string) => page.locator(`[data-testid="settings-section"][data-section="${section}"]`).filter({ visible: true });
+  const toSettings = async () => {
+    await page.getByRole("link", { name: /^Settings/ }).first().click();
+    await expect(listed("shop")).toBeVisible();
+  };
+  await addPrinter();
+  await openAsOwner(page, shop);
+  await changeShopType(page, "retail");
+
+  // The printer goes on printing, so its page stays. No kitchen screen is set up: that one goes.
+  await toSettings();
+  await expect(listed("printers")).toBeVisible();
+  await expect(listed("kitchen")).toHaveCount(0);
+
+  // The last printer is removed there: nothing is left to look after.
+  await openSettings(page, "printers");
+  await page.getByTestId("printer-edit").click();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByTestId("printer-remove").click();
+  await expect(page.getByTestId("printers-none")).toBeVisible();
+  await toSettings();
+  await expect(listed("printers")).toHaveCount(0);
+
+  // One added on another device: Settings, still open here, lists Printers again.
+  await addPrinter();
+  await expect(listed("printers")).toBeVisible({ timeout: 15_000 });
 });

@@ -12,6 +12,7 @@ import {
   showsLoyalty,
   showsPrinters,
   showsTableService,
+  showsTimedMenus,
   usesCatalogue,
 } from "./shop-capabilities";
 
@@ -37,10 +38,11 @@ describe("what each kind of shop shows", () => {
   });
 
   it("gives an e-commerce shop collection, the catalogue and payments, and hides hospitality features", () => {
-    expect(capabilitiesOf("retail")).toMatchObject({ tableService: false, delivery: false, eatIn: false, kitchen: false, printers: false, catalogue: true });
+    expect(capabilitiesOf("retail")).toMatchObject({ tableService: false, delivery: false, eatIn: false, kitchen: false, printers: false, timedMenus: false, catalogue: true });
     expect(shownOrderWays("retail", off)).toEqual(["collection"]);
     expect(showsKitchen("retail")).toBe(false);
     expect(showsPrinters("retail")).toBe(false);
+    expect(showsTimedMenus("retail")).toBe(false);
     expect(usesCatalogue("retail")).toBe(true);
     expect(usesCatalogue("stall")).toBe(false);
   });
@@ -69,6 +71,11 @@ describe("what each kind of shop shows", () => {
     expect(shownOrderWays("cafe", { table: true, delivery: true, uberDirect: false })).toEqual(["collection", "table", "delivery"]);
     expect(showsKitchen("retail", true)).toBe(true);
     expect(showsPrinters("retail", true)).toBe(true);
+  });
+
+  it("offers menus by time of day to every kind that sells food, and to an e-commerce shop only while it has any (RK, 22 Dec 2026, DAN-201)", () => {
+    for (const type of SHOP_TYPES.filter((kind) => kind !== "retail")) expect(showsTimedMenus(type), type).toBe(true);
+    expect(showsTimedMenus("retail", true)).toBe(true);
   });
 
   it("knows when a change of kind brings allergens back on: from e-commerce, while they are off (RK, 22 Dec 2026, DAN-199)", () => {

@@ -7,7 +7,9 @@ import { SHOP_TYPES } from "./ordering";
  * chooses the focused interface: features that do not belong to it stay
  * hidden, rather than shown as off. A leftover switch already on in the
  * cloud still shows, so an older shop does not lose a live way of ordering
- * or its orders. Allergens stay available for every kind: whether customers
+ * or its orders. So do Printers and Menus by time of day while the shop has
+ * any (RK, 22 Dec 2026, DAN-201): the cloud goes on using them, so the owner
+ * needs the page to change or remove them. Allergens stay available for every kind: whether customers
  * are asked about them is the cloud's to say, until the owner switches them
  * (DAN-199).
  */
@@ -22,6 +24,8 @@ export type ShopCapabilities = {
   kitchen: boolean;
   /** Kitchen printers. */
   printers: boolean;
+  /** Menus by time of day, on the Menu page. */
+  timedMenus: boolean;
   /** Catalogue wording for an e-commerce shop, instead of Menu. */
   catalogue: boolean;
   /** The Loyalty link in the menus. Not for a stall (RK, 20 Dec 2026, DAN-174). */
@@ -29,11 +33,11 @@ export type ShopCapabilities = {
 };
 
 export const SHOP_CAPABILITIES: Record<ShopType, ShopCapabilities> = {
-  stall: { tableService: false, delivery: false, eatIn: false, kitchen: true, printers: true, catalogue: false, loyalty: false },
-  retail: { tableService: false, delivery: false, eatIn: false, kitchen: false, printers: false, catalogue: true, loyalty: true },
-  takeaway: { tableService: false, delivery: true, eatIn: false, kitchen: true, printers: true, catalogue: false, loyalty: true },
-  cafe: { tableService: false, delivery: false, eatIn: true, kitchen: true, printers: true, catalogue: false, loyalty: true },
-  restaurant: { tableService: true, delivery: true, eatIn: true, kitchen: true, printers: true, catalogue: false, loyalty: true },
+  stall: { tableService: false, delivery: false, eatIn: false, kitchen: true, printers: true, timedMenus: true, catalogue: false, loyalty: false },
+  retail: { tableService: false, delivery: false, eatIn: false, kitchen: false, printers: false, timedMenus: false, catalogue: true, loyalty: true },
+  takeaway: { tableService: false, delivery: true, eatIn: false, kitchen: true, printers: true, timedMenus: true, catalogue: false, loyalty: true },
+  cafe: { tableService: false, delivery: false, eatIn: true, kitchen: true, printers: true, timedMenus: true, catalogue: false, loyalty: true },
+  restaurant: { tableService: true, delivery: true, eatIn: true, kitchen: true, printers: true, timedMenus: true, catalogue: false, loyalty: true },
 };
 
 export function capabilitiesOf(type: ShopType): ShopCapabilities {
@@ -52,13 +56,19 @@ export function showsDelivery(type: ShopType, settings: Pick<OrderingSettings, "
   return capabilitiesOf(type).delivery || settings.delivery || settings.uberDirect;
 }
 
-/** Kitchen screens and printers: the kind offers them, or they are already in use. */
+/** Kitchen screens: the kind offers them, or they are already in use. */
 export function showsKitchen(type: ShopType, inUse = false): boolean {
   return capabilitiesOf(type).kitchen || inUse;
 }
 
-export function showsPrinters(type: ShopType, inUse = false): boolean {
-  return capabilitiesOf(type).printers || inUse;
+/** Printers: the kind offers them, or the shop has one. */
+export function showsPrinters(type: ShopType, hasAny = false): boolean {
+  return capabilitiesOf(type).printers || hasAny;
+}
+
+/** Menus by time of day: the kind offers them, or the shop has one. */
+export function showsTimedMenus(type: ShopType, hasAny = false): boolean {
+  return capabilitiesOf(type).timedMenus || hasAny;
 }
 
 export function usesCatalogue(type: ShopType): boolean {

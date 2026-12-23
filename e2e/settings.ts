@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-type Section = "shop" | "domain" | "ordering" | "flow" | "tables" | "bookings" | "activity" | "integrations" | "ai" | "account";
+type Section = "shop" | "domain" | "ordering" | "flow" | "tables" | "bookings" | "printers" | "activity" | "integrations" | "ai" | "account";
 
 /**
  * Opens one section of Settings the way the owner does: Settings in the menu,

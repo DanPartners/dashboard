@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { kindOf, tableFeatures } from "@/lib/flows";
 import { showsKitchen, showsPrinters } from "@/lib/shop-capabilities";
+import { useHasPrinter } from "@/lib/use-has-printer";
 import { useKitchen } from "@/lib/use-kitchen";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { SETTINGS_ROUTE, SETTINGS_SECTIONS, settingsRoute, shownSections, stripeState, type IntegrationState, type SettingsSection } from "@/lib/settings";
@@ -39,7 +40,9 @@ export function SettingsIndex() {
   const tables = tableFeatures(ordering?.settings ?? { table: false });
   const kind = kindOf(ordering?.shopType, ordering?.settings ?? { table: false });
   const kitchenOn = Boolean(useKitchen()?.on);
-  const available = shownSections({ ai: ai === "live" || ai === "mock", tables, kitchen: showsKitchen(kind, kitchenOn), printers: showsPrinters(kind, kitchenOn) });
+  // An e-commerce shop's printer goes on printing, so its page stays while the shop has one (DAN-201).
+  const hasPrinter = useHasPrinter(!showsPrinters(kind));
+  const available = shownSections({ ai: ai === "live" || ai === "mock", tables, kitchen: showsKitchen(kind, kitchenOn), printers: showsPrinters(kind, hasPrinter) });
   const sections = visitor ? available.filter((section) => VISITOR_SECTIONS.includes(section.id)) : available;
   return (
     <div className="max-w-list" data-testid="settings-index">

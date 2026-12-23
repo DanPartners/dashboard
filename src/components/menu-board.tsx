@@ -8,7 +8,7 @@ import { formatPence, parsePoundsToPence, primaryName, secondaryName } from "@/l
 import { carried, labels } from "@/lib/constraints";
 import { kindOf } from "@/lib/flows";
 import { messageForError, useI18n } from "@/lib/i18n";
-import { usesCatalogue } from "@/lib/shop-capabilities";
+import { showsTimedMenus, usesCatalogue } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
 import type { Category, DanClient, MenuItem } from "@/lib/types";
 import { categoryExtras, checkOptions } from "@/lib/addons";
@@ -92,7 +92,10 @@ export function MenuBoard() {
   // Menus by time of day (DAN-166): Dan Pro's. On Basic the tool opens locked; a cloud from before them has no tool.
   const timed = useTimedMenus(plan);
   const [timing, setTiming] = useState(false);
-  const timedOffered = timedMenusBuilt(plan) && !usesCatalogue(kindOf(shop.snapshot?.ordering.shopType, shop.snapshot?.ordering.settings ?? { table: false }));
+  const kind = kindOf(shop.snapshot?.ordering.shopType, shop.snapshot?.ordering.settings ?? { table: false });
+  const catalogue = usesCatalogue(kind);
+  // An e-commerce shop has the tool while it has any (DAN-201), and until the dialog where the last one went is closed.
+  const timedOffered = timedMenusBuilt(plan) && (showsTimedMenus(kind, (timed.menus?.menus.length ?? 0) > 0) || timing);
   // In use: what is not served now is marked, for the owner and a demo's visitor alike.
   const serving = timed.menus?.on ? timed.menus : null;
   // The chosen category's tab, or All once that category has gone.
@@ -109,7 +112,7 @@ export function MenuBoard() {
   // rail goes under the items. Measured on the page itself, so the side menu opening and closing counts.
   return (
     <div className="@container" data-testid="menu-page">
-      <PageTitle title={t(usesCatalogue(kindOf(shop.snapshot?.ordering.shopType, shop.snapshot?.ordering.settings ?? { table: false })) ? "catalogueTitle" : "menuTitle")} gloss={t(usesCatalogue(kindOf(shop.snapshot?.ordering.shopType, shop.snapshot?.ordering.settings ?? { table: false })) ? "navCatalogueZh" : "navMenuZh")} />
+      <PageTitle title={t(catalogue ? "catalogueTitle" : "menuTitle")} gloss={t(catalogue ? "navCatalogueZh" : "navMenuZh")} />
       <VisitorNote className="mb-4" />
       <div className="grid gap-section @4xl:grid-cols-[minmax(0,1fr)_22rem] @4xl:items-start @4xl:gap-x-8 @6xl:grid-cols-[minmax(0,1fr)_26rem]">
       <div className="min-w-0" data-testid="menu-main">
@@ -328,7 +331,7 @@ export function MenuBoard() {
                       });
                     }}
                   >
-                    {item.soldOut ? t("menuSoldOut") : t("menuOnMenu")}
+                    {item.soldOut ? t("menuSoldOut") : t(catalogue ? "menuAvailable" : "menuOnMenu")}
                   </button>
                   </div>
                 </div>
