@@ -6,7 +6,7 @@ import { chooseKindAndSkipSetup, finishJoining, joinToSetup, type ShopKind } fro
 import { allergensAsked } from "./cloud-shop";
 
 /**
- * Accounts in the Dan cloud, end to end: the waiting list, an invite link made
+ * Accounts in the Dan cloud, end to end: the way to sign up, an invite link made
  * by command, joining, building a menu, taking an order, signing in again
  * with the owner's email (the only way in: there are no staff PINs, DAN-94),
  * what was done in Settings, Activity, and a password-reset link.
@@ -67,21 +67,16 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   const password = "three small words";
   await page.setViewportSize({ width: 1280, height: 900 });
 
-  // Anyone can leave an email.
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await ready(page);
-  // The waiting list has a page of its own, one tap from the sign-in (DAN-77).
-  await page.getByTestId("open-waitlist").click();
-  const waitlist = page.getByTestId("waitlist");
-  await waitlist.getByLabel("Your email").fill("someone@nodot");
-  await waitlist.getByRole("button", { name: "Join the waiting list" }).click();
-  await expect(waitlist.getByRole("alert")).toContainText("does not look like an email");
-  await waitlist.getByLabel("Your email").fill(email);
-  await waitlist.getByRole("button", { name: "Join the waiting list" }).click();
-  await expect(page.getByTestId("waitlist-done")).toContainText("You are on the list");
-  await page.getByTestId("waitlist-back").click();
+  // Anyone can ask to join: the form is on the website, one tap from the sign-in (DAN-196). This is what it sends.
+  await expect(page.getByTestId("sign-up")).toHaveAttribute("href", "https://www.dan.partners/join/");
+  const asked = await request.post(`${cloud}/graphql`, {
+    data: { query: "mutation($email: String!) { joinWaitlist(email: $email) }", variables: { email } },
+  });
+  expect(await asked.json()).toEqual({ data: { joinWaitlist: true } });
 
   // Nobody can sign in with it yet.
   await page.getByLabel("Email", { exact: true }).fill(email);

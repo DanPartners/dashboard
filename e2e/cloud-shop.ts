@@ -507,6 +507,17 @@ type StripeState = {
 export const stripeAsked = async () => (await (await fetch(`${fakeStripe}/__state`)).json()) as StripeState;
 
 /**
+ * Stands in for Stripe.js on a customer's page, before it is opened: a shop
+ * that takes cards shows Stripe's own form on the ordering site's Pay page
+ * (DAN-242), and a test shop's made-up key would never load it.
+ */
+export const standInStripe = (customer: Page) =>
+  customer.route("https://js.stripe.com/**", (route) => route.fulfill({ contentType: "application/javascript", path: path.join(__dirname, "stand-ins", "stripe-js.js") }));
+
+/** Has the stand-in Stripe refuse the customer's payments with these words, or take them again (null). */
+export const stripeRefuses = (customer: Page, words: string | null) => customer.evaluate((words) => void ((window as unknown as { stripeRefuses: string | null }).stripeRefuses = words), words);
+
+/**
  * Tells the cloud a card payment succeeded, as Stripe does: its own notice,
  * signed with the webhook secret the test cloud was given.
  */
@@ -569,8 +580,9 @@ export async function paidCardOrder(
  * From the order to paying for it, the two pages of the ordering site's checkout (DAN-218): the allergens confirmed
  * where the order has them, the way to pay chosen where there is a choice (`payWith`), and the name and phone given
  * only where the order needs them (DAN-165), paid on collection or delivered. A table's order, or one paid as it is
- * placed, goes without them: the customer can add them on the order's page after. A way to pay the shop does not
- * offer yet fails within two seconds, for `toPass` to try again.
+ * placed, goes without them: the customer can add them on the order's page after. By card it is Stripe's own form
+ * (DAN-242), chosen from the start: the page needs `standInStripe`. A way to pay the shop does not offer yet fails
+ * within two seconds, for `toPass` to try again.
  */
 export async function checkoutToPay(customer: Page, name: string, payWith?: "card" | "at_shop" | "bank_transfer", phone = `07700 9${String(Date.now()).slice(-5)}`) {
   const shown = customer.getByTestId("checkout-step");
@@ -584,7 +596,8 @@ export async function checkoutToPay(customer: Page, name: string, payWith?: "car
     // Chosen from several, or the only one there is.
     const choice = customer.getByTestId(`pay-${payWith}`);
     if (await choice.count()) await choice.check();
-    await expect(customer.locator(`[data-testid="pay-${payWith}"]:checked, [data-testid="paying-by"][data-pay="${payWith}"]`)).toHaveCount(1, { timeout: 2000 });
+    const stripes = payWith === "card" ? ', [data-testid="stripe-methods"][data-chosen]' : "";
+    await expect(customer.locator(`[data-testid="pay-${payWith}"]:checked, [data-testid="paying-by"][data-pay="${payWith}"]${stripes}`)).toHaveCount(1, { timeout: 2000 });
   }
   if (await customer.getByTestId("checkout-details").count()) {
     await customer.getByLabel("Name").fill(name);

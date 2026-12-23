@@ -61,12 +61,12 @@ test("what is typed while the code is on its way is still there when it arrives,
   const asked = page.waitForRequest((request) => request.url().endsWith("/graphql") && (request.postData() ?? "").includes("signIn("));
   await form.getByRole("button", { name: "Sign in" }).click();
   expect((await asked).postDataJSON().variables).toMatchObject({ email: "nobody@e2e.example", password: "typed a little early" });
-  // Refused, both stay to be put right; and an email typed is there again after a look at the waiting list.
+  // Refused, both stay to be put right; and an email typed is there again after a look at the demos.
   await expect(form.getByTestId("sign-in-error")).toBeVisible();
   await expect(form.getByLabel("Password")).toHaveValue("typed a little early");
   await form.getByLabel("Email").fill("somebody@e2e.example");
-  await page.getByTestId("open-waitlist").click();
-  await page.getByTestId("waitlist-back").click();
+  await page.getByTestId("demo-button").click();
+  await page.getByTestId("demos-back").click();
   await expect(form.getByLabel("Email")).toHaveValue("somebody@e2e.example");
 });
 

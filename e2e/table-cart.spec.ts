@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { cardPaid, checkoutToPay, cloud, cloudGraphql, cloudShopOn, cloudShopSkip, makeCloudShop, openAsOwner, orderingSite, stripeAsked, tableService } from "./cloud-shop";
+import { cardPaid, checkoutToPay, cloud, cloudGraphql, cloudShopOn, cloudShopSkip, makeCloudShop, openAsOwner, orderingSite, standInStripe, stripeAsked, stripeRefuses, tableService } from "./cloud-shop";
 import { orderLabel } from "../src/lib/format";
 
 /*
@@ -189,9 +189,11 @@ test("a table's cart paid by card waits for the payment: the other phone sees wh
   await expect(tile(page, "6")).toHaveAttribute("data-card-payment", "false");
 
   const ana = await phone(browser);
+  await standInStripe(ana);
   await ana.goto(card);
   await expect(ana.getByTestId("ordering-for")).toHaveText(/Eat in · Table 6/);
   const ben = await phone(browser);
+  await standInStripe(ben);
   await ben.goto(card);
   await expect(ben.getByTestId("ordering-for")).toHaveText(/Eat in · Table 6/);
 
@@ -203,8 +205,11 @@ test("a table's cart paid by card waits for the payment: the other phone sees wh
   await expect(async () => {
     await checkoutToPay(ana, "Ana", "card");
   }).toPass({ timeout: 30_000 });
+  // Her card is refused, so the payment waits: the Pay page stays, says why, and has the way back (DAN-242).
+  await stripeRefuses(ana, "Your card was declined.");
   await ana.getByTestId("send-order").click();
-  await expect(ana.getByTestId("bill-paying")).toBeVisible({ timeout: 10_000 });
+  await expect(ana.getByTestId("pay-failed")).toHaveText("Your card was declined.", { timeout: 10_000 });
+  await expect(ana.getByTestId("checkout-step")).toHaveAttribute("data-step", "pay");
   await expect(ana.getByTestId("pay-back-to-bill")).toHaveText("Back to the bill");
   await expect.poll(async () => (await intents()).length, { timeout: 10_000 }).toBe(1);
   const [anas] = await intents();
@@ -262,7 +267,6 @@ test("a table's cart paid by card waits for the payment: the other phone sees wh
   await ben.getByTestId("basket-bar").click();
   await checkoutToPay(ben, "Ben", "card");
   await ben.getByTestId("send-order").click();
-  await expect(ben.getByTestId("bill-paying")).toBeVisible({ timeout: 10_000 });
   await expect(ana.getByTestId("cart-sending")).toHaveText("Ben is paying for the table's order.", { timeout: 10_000 });
   await expect.poll(async () => (await intents()).length, { timeout: 10_000 }).toBe(2);
   const bens = (await intents())[1];

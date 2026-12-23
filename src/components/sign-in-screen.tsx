@@ -3,7 +3,7 @@
 import { ArrowLeft, ArrowUpRight, ChevronRight } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { cloudLogin, demoLogoUrl, joinWaitlist, listDemos, type DemoShop } from "@/lib/cloud";
+import { cloudLogin, demoLogoUrl, listDemos, type DemoShop } from "@/lib/cloud";
 import { isDanError } from "@/lib/errors";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { afterSignInRoute } from "@/lib/setup";
@@ -15,11 +15,13 @@ import { Button, buttonClass, Kicker, Splash, TextField } from "./ui";
 /**
  * The first page: the owner signs in to their shop in the Dan cloud, with
  * their email, on any device. The owner is the only one who signs in (RK,
- * 1 Dec 2026, DAN-94). From here one can also join the waiting list or try
- * one of the demo shops in the Dan cloud, as its visitor (DAN-111).
+ * 1 Dec 2026, DAN-94). From here one can also ask to join on the website, or
+ * try one of the demo shops in the Dan cloud, as its visitor (DAN-111).
  */
-const SCREENS = ["signin", "waitlist", "demos"] as const;
+const SCREENS = ["signin", "demos"] as const;
 type Screen = (typeof SCREENS)[number];
+/** Where a shop asks for an invite: the form is on the website (RK, 23 Dec 2026, DAN-196). */
+const SIGN_UP_URL = "https://www.dan.partners/join/";
 /** One of the other ways in: a line to tap, with where it leads. */
 const WAY_ROW = "list-row flex min-h-control cursor-pointer items-center justify-between gap-4 py-3.5 text-left";
 
@@ -97,21 +99,6 @@ export function SignInScreen() {
     );
   }
 
-  // The waiting list has a page of its own (RK, 30 Nov 2026, DAN-77): signing in is the one job of this one.
-  if (screen === "waitlist") {
-    return (
-      <SignedOutPage>
-        <p className="mt-6">
-          <Button type="button" variant="neutral" onClick={() => show("signin")} data-testid="waitlist-back">
-            <ArrowLeft className="size-4 shrink-0" aria-hidden />
-            {t("backToSignIn")}
-          </Button>
-        </p>
-        <Waitlist />
-      </SignedOutPage>
-    );
-  }
-
   return (
     <SignedOutPage>
       <p className="mt-4 type-lede text-ink-soft">{t("signInLede")}</p>
@@ -165,13 +152,13 @@ export function SignInScreen() {
       <nav className="mt-4" aria-label={t("connectOr")} data-testid="other-ways">
         <ul className="list-card">
           <li>
-            <button type="button" className={WAY_ROW} onClick={() => show("waitlist")} data-testid="open-waitlist">
+            <a href={SIGN_UP_URL} className={WAY_ROW} data-testid="sign-up">
               <span>
-                <span className="block type-sub leading-tight">{t("waitlistTitle")}</span>
-                <span className="block type-hint text-ink-soft">{t("waitlistLede")}</span>
+                <span className="block type-sub leading-tight">{t("signUpTitle")}</span>
+                <span className="block type-hint text-ink-soft">{t("signUpLede")}</span>
               </span>
-              <ChevronRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
-            </button>
+              <ArrowUpRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
+            </a>
           </li>
           <li>
             <button type="button" data-testid="demo-button" className={WAY_ROW} onClick={() => show("demos")}>
@@ -312,55 +299,5 @@ function DemoPicker({ onOpen }: { onOpen: (address: string) => Promise<void> }) 
         </ul>
       )}
     </section>
-  );
-}
-
-/** Anyone can leave an email. Dan invites people from the list by hand. */
-function Waitlist() {
-  const { t } = useI18n();
-  const [email, setEmail] = useState("");
-  const [state, setState] = useState<{ busy: boolean; done: boolean; error: string | null }>({ busy: false, done: false, error: null });
-
-  async function join(event: React.FormEvent) {
-    event.preventDefault();
-    if (!email.includes("@")) return setState({ busy: false, done: false, error: t("errEmail") });
-    setState({ busy: true, done: false, error: null });
-    try {
-      await joinWaitlist(email.trim());
-      setState({ busy: false, done: true, error: null });
-    } catch (caught) {
-      const code = isDanError(caught) ? caught.code : undefined;
-      setState({ busy: false, done: false, error: messageForError(code, t, caught instanceof Error ? caught.message : undefined) });
-    }
-  }
-
-  return (
-    <form className="mt-4 card p-6" onSubmit={join} data-testid="waitlist">
-      <h1 className="type-page">{t("waitlistTitle")}</h1>
-      <p className="mt-3 type-lede text-ink-soft">{t("waitlistLede")}</p>
-      {state.done ? (
-        <p className="mt-4 notice-ok" role="status" data-testid="waitlist-done">
-          {t("waitlistDone")}
-        </p>
-      ) : (
-        <>
-          <div className="mt-4">
-            <TextField
-              label={t("waitlistEmail")}
-              name="waitlist-email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              error={state.error ?? undefined}
-              required
-            />
-          </div>
-          <Button type="submit" variant="neutral" className="mt-4 w-full" disabled={state.busy}>
-            {state.busy ? t("waitlistSubmitting") : t("waitlistSubmit")}
-          </Button>
-        </>
-      )}
-    </form>
   );
 }
