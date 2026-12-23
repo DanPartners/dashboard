@@ -30,6 +30,7 @@ import { WhereStrip } from "./where-strip";
 import { OrdersList } from "./orders-list";
 import { PaidDifference } from "./paid-difference";
 import { RefundFailures, RefundNote } from "./refund-note";
+import { SquareFirstNote } from "./square-first-note";
 import { canReject, cancelPlan, courierBooked } from "@/lib/order-edit";
 import { CREATE_ORDER_ROUTE } from "@/lib/focus";
 import { writePersisted } from "@/lib/storage";
@@ -712,6 +713,7 @@ function Slip({
           </ul>
         ) : null}
         <PaidDifference order={order} className="mt-2" />
+        <SquareFirstNote order={order} className="mt-2" />
         <RefundNote order={order} className="mt-2" />
         {rejecting && rejectable ? (
           <RejectConfirm

@@ -175,8 +175,10 @@ http
         for (const change of body.order.fulfillments ?? []) {
           const part = order.fulfillments.find((entry) => entry.uid === change.uid);
           if (!part || ["COMPLETED", "CANCELED"].includes(part.state)) return refuse(400, "INVALID_REQUEST_ERROR", "BAD_REQUEST");
-          part.state = change.state;
+          if (change.state) part.state = change.state;
+          if (change.pickup_details) part.pickup_details = { ...part.pickup_details, ...change.pickup_details };
         }
+        if (body.order.state) order.state = body.order.state;
         order.version += 1;
         return done({ order });
       }

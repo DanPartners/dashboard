@@ -131,16 +131,19 @@ const PROMO = "promo { codeId code kind value amountPence } payment { free }";
 const ON_SQUARE = "paidOnSquare";
 /** Which way an order was paid online (DAN-244). The same `payment` again. */
 const PAID_WAY = "payment { onlineWay }";
+/** Whether Square still shows the items as they were first paid for (DAN-253). */
+const SQUARE_FIRST = "squareShowsFirst";
 /**
- * What the server knows: 9 with which way an order was paid online (DAN-244), 8 with card payments on Square (DAN-243), 7 with promo codes (DAN-67), 6 with who took it (DAN-44), 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31),
+ * What the server knows: 10 with whether Square still shows the first items (DAN-253), 9 with which way an order was paid online (DAN-244), 8 with card payments on Square (DAN-243), 7 with promo codes (DAN-67), 6 with who took it (DAN-44), 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31),
  * 3 with board columns (DAN-25), 2 with couriers (DAN-23), 1 with delivery fees, 0 before them. How an order was paid in person
  * (`paidWith`, DAN-75) is no longer asked: an order is Paid or Not paid yet (DAN-91).
  */
-let orderLevel = 9;
+let orderLevel = 10;
 /** The order fields the dashboard uses, for queries and the live channel alike. */
 export function orderFields(): string {
   const taken = `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence takenBy { id name } ${REJECTED}`;
-  if (orderLevel >= 9) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY}`;
+  if (orderLevel >= 10) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY} ${SQUARE_FIRST}`;
+  if (orderLevel === 9) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY}`;
   if (orderLevel === 8) return `${taken} ${PROMO} ${ON_SQUARE}`;
   if (orderLevel === 7) return `${taken} ${PROMO}`;
   if (orderLevel === 6) return taken;
