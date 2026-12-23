@@ -19,7 +19,7 @@ import { isVisitor } from "@/lib/visitor";
 export const STRIPE_RETURN = `${settingsRoute("integrations")}/stripe`;
 
 /** How the owner came back from Square: connected, or why not. */
-export type SquareReturned = "connected" | "denied" | "expired" | "failed";
+export type SquareReturned = "connected" | "denied" | "expired" | "busy" | "failed";
 
 /**
  * Finishes a Square connection if the owner has just come back from Square
@@ -32,7 +32,8 @@ async function backFromSquare(back: SquareReturn, cloudUrl: string, cloudToken: 
   try {
     return { returned: "connected", status: await finishSquare(cloudUrl, cloudToken, back.key) };
   } catch (error) {
-    return { returned: isDanError(error) && error.code === "square_expired" ? "expired" : "failed" };
+    const code = isDanError(error) ? error.code : null;
+    return { returned: code === "square_expired" ? "expired" : code === "square_busy" ? "busy" : "failed" };
   }
 }
 

@@ -19,6 +19,7 @@ const SQUARE_CONSOLE = "https://developer.squareup.com/apps";
 const RETURNED: Record<Exclude<SquareReturned, "connected">, CopyKey> = {
   denied: "squareReturnedDenied",
   expired: "squareReturnedExpired",
+  busy: "errSquareBusy",
   failed: "squareReturnedFailed",
 };
 

@@ -1574,6 +1574,7 @@ const en = {
   squareMapGone: "No longer there",
   squareMapNone: "This Square account has no items yet.",
   errSquareUnavailable: "Square is not answering just now. Try again in a minute.",
+  errSquareBusy: "A card payment is still going through at Square, so nothing has changed. Try again in a few minutes.",
   errSquareLocation: "Orders cannot be taken at that Square location. Choose another one.",
   squareHow: "Square will ask you to allow Dan to take payments and write orders, then send you back here.",
   squareChecking: "Checking with Square…",
@@ -3558,6 +3559,7 @@ const zhHant: { [K in CopyKey]: string } = {
   squareMapGone: "已不存在",
   squareMapNone: "此 Square 帳戶尚未有項目。",
   errSquareUnavailable: "Square 暫時沒有回應。請一分鐘後再試。",
+  errSquareBusy: "Square 仍在處理一筆卡付款，因此一切維持不變。請幾分鐘後再試。",
   errSquareLocation: "該 Square 地點未能接收訂單。請選擇另一個地點。",
   squareHow: "Square 會請你允許 Dan 收款及寫入訂單，然後帶你回到這裡。",
   squareChecking: "正在向 Square 查詢…",
@@ -4093,6 +4095,7 @@ export function messageForError(code: string | undefined, t: (key: CopyKey) => s
     square_expired: "squareReturnedExpired",
     square_failed: "squareReturnedFailed",
     square_unavailable: "errSquareUnavailable",
+    square_busy: "errSquareBusy",
     square_unauthorised: "squareRevoked",
     bad_location: "errSquareLocation",
   };
