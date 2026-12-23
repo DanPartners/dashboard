@@ -19,7 +19,7 @@ export type PaymentsStatus = {
   payoutsEnabled?: boolean;
   /** Dan's deal with the shop now. */
   deal?: Deal;
-  /** Paid card orders so far. */
+  /** Orders paid online so far. */
   cardOrdersPaid?: number;
   terms?: { version: string; text: string } | null;
   agreement?: Agreement | null;
@@ -115,7 +115,8 @@ export function dealSentences(deal: Deal, copy: (key: DealCopy) => string, offer
   }
   const fee = parts.length === 0 ? "dealFee" : offer ? "dealFeeOtherwise" : "dealFeeAfter";
   parts.push(copy(fee).replace("{fee}", feeText(deal)).replace("{cap}", `£${(deal.capPence / 100).toFixed(2)}`));
-  return parts.join(" ");
+  // Written Chinese has no space between its sentences.
+  return parts.join(" ").replaceAll("。 ", "。");
 }
 
 export type DealCopy = "dealFirstFree" | "dealOfferUntil" | "dealOfferMonths" | "dealFee" | "dealFeeAfter" | "dealFeeOtherwise";
