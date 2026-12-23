@@ -1,4 +1,5 @@
 import type { CopyKey } from "./i18n";
+import { squareCardsOff, type PaymentsStatus } from "./payments";
 
 /**
  * Settings: every setting of the shop in one place, one page per section
@@ -78,13 +79,15 @@ export function squareState(
     squareReady?: boolean;
     squareRevoked?: boolean;
     squareProblem?: string | null;
+    squareLocationId?: string | null;
+    squareLocations?: PaymentsStatus["squareLocations"];
   } | null,
   cloud: boolean,
 ): IntegrationState {
   if (!cloud) return "needs_cloud";
   if (!status) return "checking";
   if (chosenPos(status) !== "square") return "disabled";
-  if (status.squareRevoked || status.squareProblem) return "attention";
+  if (status.squareRevoked || status.squareProblem || squareCardsOff(status)) return "attention";
   if (status.squareReady) return "connected";
   return "not_connected";
 }
