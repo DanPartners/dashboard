@@ -340,6 +340,8 @@ export type Order = {
   refund?: string | null;
   /** The card payment was taken on the shop's Square account, not Stripe (DAN-243). Missing from an older cloud. */
   paidOnSquare?: boolean | null;
+  /** The items changed after it was paid on Square, which still shows the first ones (DAN-253). Missing from an older cloud. */
+  squareShowsFirst?: boolean | null;
   /** Turned down while it was still new (DAN-131): the customer hears the shop could not take it. */
   rejected?: boolean | null;
   /** The board column it sits in. Empty: the first column for its status. */
