@@ -508,7 +508,7 @@ export const stripeAsked = async () => (await (await fetch(`${fakeStripe}/__stat
 
 /**
  * Stands in for Stripe.js on a customer's page, before it is opened: a shop
- * that takes cards shows Stripe's own form on the ordering site's Pay page
+ * that takes cards shows Stripe's own form on the ordering site's checkout
  * (DAN-242), and a test shop's made-up key would never load it.
  */
 export const standInStripe = (customer: Page) =>
@@ -577,28 +577,23 @@ export async function paidCardOrder(
 }
 
 /**
- * From the order to paying for it, the two pages of the ordering site's checkout (DAN-218): the allergens confirmed
- * where the order has them, the way to pay chosen where there is a choice (`payWith`), and the name and phone given
+ * From the order to paying for it, the three steps of the ordering site's checkout (DAN-218): the allergens confirmed
+ * where the order has them, the way to pay tapped (`payWith`, or the first there is), and the name and phone given
  * only where the order needs them (DAN-165), paid on collection or delivered. A table's order, or one paid as it is
  * placed, goes without them: the customer can add them on the order's page after. By card it is Stripe's own form
- * (DAN-242), chosen from the start: the page needs `standInStripe`. A way to pay the shop does not offer yet fails
- * within two seconds, for `toPass` to try again.
+ * (DAN-242), and the page needs `standInStripe`. A way to pay the shop does not offer yet fails within two seconds,
+ * for `toPass` to try again.
  */
 export async function checkoutToPay(customer: Page, name: string, payWith?: "card" | "at_shop" | "bank_transfer", phone = `07700 9${String(Date.now()).slice(-5)}`) {
   const shown = customer.getByTestId("checkout-step");
-  if ((await shown.getAttribute("data-step")) === "order") {
-    const tick = customer.getByTestId("allergen-confirm");
-    if (await tick.count()) await tick.check();
-    await customer.getByTestId("checkout-next").click();
-  }
+  if ((await shown.getAttribute("data-step")) === "order") await customer.getByTestId("checkout-next").click();
+  await expect(shown).toHaveAttribute("data-step", "check");
+  const tick = customer.getByTestId("allergen-confirm");
+  if (await tick.count()) await tick.check();
+  const ways = customer.getByTestId("checkout-method");
+  await (payWith ? ways.getByTestId(`pay-${payWith}`) : ways.getByRole("button").first()).click({ timeout: 2000 });
   await expect(shown).toHaveAttribute("data-step", "pay");
-  if (payWith) {
-    // Chosen from several, or the only one there is.
-    const choice = customer.getByTestId(`pay-${payWith}`);
-    if (await choice.count()) await choice.check();
-    const stripes = payWith === "card" ? ', [data-testid="stripe-methods"][data-chosen]' : "";
-    await expect(customer.locator(`[data-testid="pay-${payWith}"]:checked, [data-testid="paying-by"][data-pay="${payWith}"]${stripes}`)).toHaveCount(1, { timeout: 2000 });
-  }
+  if (payWith) await expect(shown).toHaveAttribute("data-pay", payWith);
   if (await customer.getByTestId("checkout-details").count()) {
     await customer.getByLabel("Name").fill(name);
     await customer.getByLabel("Phone").fill(phone);

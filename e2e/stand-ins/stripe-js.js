@@ -1,5 +1,5 @@
 /*
- * Stripe.js, stood in for on the ordering site's Pay page (DAN-245). The test
+ * Stripe.js, stood in for on the ordering site's checkout (DAN-245). The test
  * shops' Stripe key is made up, so Stripe's own form would never load. This one
  * says it is ready and has one tab, Card; folds and unfolds as Stripe's does;
  * and a payment succeeds, or is refused with the words in

@@ -89,7 +89,7 @@ test("phones at a table share one cart: both see each add and who made it, a sta
   await ben.getByTestId("table-guest-input").fill("Ben");
   await ben.getByTestId("table-guest-input").press("Enter");
   await expect(ben.getByTestId("table-guest-name")).toHaveText("Ben");
-  // Enter saved the name and sent nothing: still the bill's first page.
+  // Enter saved the name and sent nothing: still the bill's first step.
   await expect(ben.getByTestId("checkout-step")).toHaveAttribute("data-step", "order");
 
   // Anyone changes any line: Ben adds one more of Ana's rice. Then he adds boiled rice from the menu.
@@ -205,7 +205,7 @@ test("a table's cart paid by card waits for the payment: the other phone sees wh
   await expect(async () => {
     await checkoutToPay(ana, "Ana", "card");
   }).toPass({ timeout: 30_000 });
-  // Her card is refused, so the payment waits: the Pay page stays, says why, and has the way back (DAN-242).
+  // Her card is refused, so the payment waits: the checkout's last step stays, says why, and has the way back (DAN-242).
   await stripeRefuses(ana, "Your card was declined.");
   await ana.getByTestId("send-order").click();
   await expect(ana.getByTestId("pay-failed")).toHaveText("Your card was declined.", { timeout: 10_000 });

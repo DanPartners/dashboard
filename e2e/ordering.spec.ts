@@ -238,10 +238,12 @@ async function customersAsked(browser: Browser, shop: CloudShop) {
   await customer.goto(`${orderingSite(shop)}/checkout`);
   const shown = customer.getByTestId("checkout-step");
   await expect(shown).toHaveAttribute("data-step", "order");
-  const asked = (await customer.getByTestId("allergen-check").count()) > 0;
   await customer.getByTestId("checkout-next").click();
+  await expect(shown).toHaveAttribute("data-step", "check");
+  const asked = (await customer.getByTestId("allergen-check").count()) > 0;
+  await customer.getByTestId("checkout-method").getByRole("button").first().click();
   if (asked) await expect(customer.getByTestId("confirm-problem")).toBeVisible();
-  await expect(shown).toHaveAttribute("data-step", asked ? "order" : "pay");
+  await expect(shown).toHaveAttribute("data-step", asked ? "check" : "pay");
   await context.close();
   return asked;
 }
@@ -362,13 +364,12 @@ test("a customer's delivery paid by bank transfer waits until the owner marks it
   const addFromMenu = customer.getByRole("button", { name: "Add: 81 Egg fried rice", exact: true });
   await addFromMenu.click();
   await addFromMenu.click();
-  // How to get it is asked with the order, on the first of the checkout's two pages (DAN-218).
+  // How to get it is asked with the order, on the first of the checkout's three steps (DAN-218).
   await customer.goto(`${orderingSite(shop)}/checkout`);
   await customer.getByTestId("way-delivery").check();
   await expect(customer.getByTestId("way-delivery").locator("..")).toContainText("£2.50");
-  // Two egg fried rice (£7.80) is under the £10 minimum: paying waits, the allergens confirmed or not.
+  // Two egg fried rice (£7.80) is under the £10 minimum: the next step waits.
   await expect(customer.getByTestId("below-minimum")).toBeVisible();
-  await customer.getByTestId("allergen-confirm").check();
   await customer.getByTestId("checkout-next").click();
   await expect(customer.getByTestId("checkout-step")).toHaveAttribute("data-step", "order");
   // One more is added on the same page; delivery stays chosen.

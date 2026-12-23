@@ -271,8 +271,10 @@ test("an order sent after an item's hours ended loses the item and says which; t
   await guest.getByTestId("bill").getByTestId("taken-off-close").click();
   await expect(guest.getByTestId("taken-off")).toHaveCount(0);
 
-  // The rest is sent: what was ticked, chosen and typed still stands.
+  // The rest is sent: what was ticked and typed still stands.
   await guest.getByTestId("checkout-next").click();
+  await expect(guest.getByTestId("allergen-confirm")).toBeChecked();
+  await guest.getByTestId("pay-at_shop").click();
   await expect(guest.getByTestId("checkout-step")).toHaveAttribute("data-step", "pay");
   await guest.getByTestId("send-order").click();
   await expect(guest.getByTestId("order-status")).toBeVisible({ timeout: 20_000 });
