@@ -138,7 +138,7 @@ export function SquarePanel({ payments, returnTo }: { payments: ReturnType<typeo
 
 /**
  * Sends the owner to Square. While Dan is on Square's test system (Sandbox),
- * Square's page is blank unless a test account's dashboard is open in the
+ * Square's page refuses unless a test account's dashboard is open in the
  * same browser. So the steps come first, and Square opens in a tab of its own:
  * whatever it shows, this page and what to do are still there (DAN-243).
  */
@@ -196,7 +196,7 @@ function ConnectSquare({ payments, returnTo, again }: { payments: ReturnType<typ
             <li>{t("squareTestAccounts")}</li>
             <li>{t("squareTestThen")}</li>
           </ol>
-          <p>{t("squareTestBlank")}</p>
+          <p>{t("squareTestError")}</p>
         </div>
       ) : null}
       <Button variant="accent" disabled={busy} onClick={() => void connect()} data-testid="square-connect">

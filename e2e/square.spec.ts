@@ -68,7 +68,7 @@ test("the owner connects Square, picks a location, matches an item and disconnec
   await chooseSquare(page, shop);
 
   // The POS was chosen on Integrations: this page does not ask again. It says what Square's test system needs first,
-  // since Square's own page is blank without it.
+  // since Square's own page refuses without it.
   await expect(page.getByTestId("till-picker").filter({ visible: true })).toHaveCount(0);
   await expect(seen(page, "square-sandbox")).toContainText("Square Dashboard");
   await expect(seen(page, "square-sandbox").getByRole("link")).toHaveAttribute("href", "https://developer.squareup.com/apps");
