@@ -338,6 +338,8 @@ export type Order = {
    * refund (DAN-131), often for a Stripe balance too low; or "failed" (refund it in Stripe).
    */
   refund?: string | null;
+  /** The card payment was taken on the shop's Square account, not Stripe (DAN-243). Missing from an older cloud. */
+  paidOnSquare?: boolean | null;
   /** Turned down while it was still new (DAN-131): the customer hears the shop could not take it. */
   rejected?: boolean | null;
   /** The board column it sits in. Empty: the first column for its status. */

@@ -37,6 +37,9 @@ const cloudBin = process.env.DAN_E2E_CLOUD_BIN ?? "";
 export const customerSite = process.env.DAN_E2E_CUSTOMER_ORIGIN ?? "";
 export const fakeStripe = process.env.DAN_E2E_FAKE_STRIPE ?? "";
 export const webhookSecret = process.env.DAN_E2E_STRIPE_WEBHOOK_SECRET ?? "";
+/** The stand-in Square (e2e/stand-ins/fake-square.mjs), where the test cloud has one: only e2e/square.spec.ts needs it. */
+export const fakeSquare = process.env.DAN_E2E_FAKE_SQUARE ?? "";
+export const squareSkip = "Needs a local Dan cloud with the stand-in Square too: see the README, The e2e suites.";
 export const cloudShopOn = Boolean(process.env.DAN_E2E_ACCOUNTS && cloud && cloudBin && customerSite && fakeStripe && webhookSecret);
 export const cloudShopSkip = "Needs a local Dan cloud with the stand-in Stripe, and the ordering site: see e2e/cloud-shop.ts.";
 /**

@@ -127,16 +127,19 @@ const COURIER = "courier { deliveryId status trackingUrl feePence pickupEta drop
 const REJECTED = "rejected";
 /** The promo code typed at checkout, and whether a code made it free (DAN-67). The same `payment` again: GraphQL merges the two. */
 const PROMO = "promo { codeId code kind value amountPence } payment { free }";
+/** Whether the card payment was taken on Square (DAN-243). */
+const ON_SQUARE = "paidOnSquare";
 /**
- * What the server knows: 7 with promo codes (DAN-67), 6 with who took it (DAN-44), 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31),
+ * What the server knows: 8 with card payments on Square (DAN-243), 7 with promo codes (DAN-67), 6 with who took it (DAN-44), 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31),
  * 3 with board columns (DAN-25), 2 with couriers (DAN-23), 1 with delivery fees, 0 before them. How an order was paid in person
  * (`paidWith`, DAN-75) is no longer asked: an order is Paid or Not paid yet (DAN-91).
  */
-let orderLevel = 7;
+let orderLevel = 8;
 /** The order fields the dashboard uses, for queries and the live channel alike. */
 export function orderFields(): string {
   const taken = `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence takenBy { id name } ${REJECTED}`;
-  if (orderLevel >= 7) return `${taken} ${PROMO}`;
+  if (orderLevel >= 8) return `${taken} ${PROMO} ${ON_SQUARE}`;
+  if (orderLevel === 7) return `${taken} ${PROMO}`;
   if (orderLevel === 6) return taken;
   if (orderLevel === 5) return `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence`;
   if (orderLevel === 4) return `${ORDER_FIELDS_BASE} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence`;

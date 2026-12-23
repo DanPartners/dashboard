@@ -2,13 +2,14 @@
 
 import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { getDanTerms, type DanTerms } from "@/lib/dan-terms";
 import { isDanError } from "@/lib/errors";
-import { acceptTerms, connectPayments, connectSquare, dealSentences, disconnectSquare, getPayments, sameDeal, setSquareLocation, setTill, type Deal, type PaymentsStatus } from "@/lib/payments";
+import { acceptTerms, connectPayments, dealSentences, finishSquare, getPayments, sameDeal, setTill, squareReturn, withoutSquareReturn, type Deal, type PaymentsStatus, type SquareReturn } from "@/lib/payments";
 import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
+import { SquareLink } from "./square-integration";
 import { TermsBox } from "./terms-gate";
 import { Button, buttonClass } from "./ui";
 import { PlanSection } from "./pro-feature";
@@ -17,12 +18,56 @@ import { isVisitor } from "@/lib/visitor";
 /** Where Stripe sends the owner back after connecting. The cloud checks only its origin. */
 export const STRIPE_RETURN = `${settingsRoute("integrations")}/stripe`;
 
+/** How the owner came back from Square: connected, or why not. */
+export type SquareReturned = "connected" | "denied" | "expired" | "busy" | "failed";
+
+/**
+ * Finishes a Square connection if the owner has just come back from Square
+ * (DAN-243). The key leaves the address first, so a refresh or the browser's
+ * history never uses it again.
+ */
+async function backFromSquare(back: SquareReturn, cloudUrl: string, cloudToken: string): Promise<{ returned: SquareReturned; status?: PaymentsStatus }> {
+  window.history.replaceState(window.history.state, "", withoutSquareReturn(window.location.pathname, window.location.search));
+  if (back.how !== "finish") return { returned: back.how };
+  try {
+    return { returned: "connected", status: await finishSquare(cloudUrl, cloudToken, back.key) };
+  } catch (error) {
+    const code = isDanError(error) ? error.code : null;
+    return { returned: code === "square_expired" ? "expired" : code === "square_busy" ? "busy" : "failed" };
+  }
+}
+
+/**
+ * How the owner came back, kept outside the page: while the shop loads, the
+ * page is drawn, taken away and drawn again, and the first one has already
+ * taken Square's answer from the address. Forgotten once the owner leaves.
+ */
+let squareBack: ReturnType<typeof backFromSquare> | null = null;
+
+/**
+ * Busy from the tap until the next page. A browser may bring this page back
+ * as it was when the owner presses Back: the button works again then.
+ */
+export function useBusyUntilBack() {
+  const state = useState(false);
+  const setBusy = state[1];
+  useEffect(() => {
+    const back = (event: PageTransitionEvent) => {
+      if (event.persisted) setBusy(false);
+    };
+    window.addEventListener("pageshow", back);
+    return () => window.removeEventListener("pageshow", back);
+  }, [setBusy]);
+  return state;
+}
+
 /**
  * The shop's card payments as the Dan cloud sees them. `why` says why there
  * is no status: no sign-in to the cloud, or a demo shop's visitor's.
- * `error`: it could not be reached.
+ * `error`: it could not be reached. `fromSquare`: this page is where Square
+ * sends the owner back to, so it finishes the connection first.
  */
-export function usePaymentsStatus() {
+export function usePaymentsStatus(fromSquare = false) {
   const { t } = useI18n();
   const shop = useShop();
   const session = shop.persisted.session;
@@ -32,6 +77,7 @@ export function usePaymentsStatus() {
   const cloudToken = visitor ? null : (session?.cloudToken ?? null);
   const [status, setStatus] = useState<PaymentsStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [squareReturned, setSquareReturned] = useState<SquareReturned | null>(null);
   // `t` is a new function on every render: asking again each time it changed would never stop.
   const copy = useRef(t);
   useEffect(() => {
@@ -41,20 +87,32 @@ export function usePaymentsStatus() {
   useEffect(() => {
     if (!cloudUrl || !cloudToken) return;
     let cancelled = false;
-    getPayments(cloudUrl, cloudToken)
-      .then((next) => {
-        if (!cancelled) setStatus(next);
+    const page = window.location.pathname;
+    const back = fromSquare ? squareReturn(window.location.search) : null;
+    if (back) squareBack = backFromSquare(back, cloudUrl, cloudToken);
+    Promise.resolve(fromSquare ? squareBack : null)
+      .then(async (square) => {
+        const next = square?.status ?? (await getPayments(cloudUrl, cloudToken));
+        if (cancelled) return;
+        setStatus(next);
+        setSquareReturned(square?.returned ?? null);
       })
       .catch((error: unknown) => {
         if (!cancelled) setError(cloudMessage(error, copy.current));
       });
     return () => {
       cancelled = true;
+      if (window.location.pathname !== page) squareBack = null;
     };
+  }, [cloudUrl, cloudToken, fromSquare]);
+
+  /** Asks again, quietly: what is shown stays if the cloud cannot be reached. */
+  const reload = useCallback(() => {
+    if (cloudUrl && cloudToken) void getPayments(cloudUrl, cloudToken).then(setStatus, () => undefined);
   }, [cloudUrl, cloudToken]);
 
   const why: CopyKey | null = !cloudUrl || !cloudToken ? "paymentsNeedCloud" : null;
-  return { status, setStatus, error, setError, why, cloudUrl, cloudToken };
+  return { status, setStatus, error, setError, why, cloudUrl, cloudToken, squareReturned, reload };
 }
 
 /**
@@ -124,7 +182,7 @@ export function StripeConnect({
   onError: (message: string | null) => void;
 }) {
   const { t } = useI18n();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useBusyUntilBack();
 
   async function connect() {
     setBusy(true);
@@ -167,9 +225,12 @@ export function StripeIntegration() {
     body = error ? null : <p className="text-ink-soft">{t("paymentsChecking")}</p>;
   } else if (status.till === "square") {
     body = (
-      <p className="text-ink-soft" data-testid="stripe-disabled">
-        {t("stripeDisabledHint")}
-      </p>
+      <>
+        <p className="text-ink-soft" data-testid="stripe-disabled">
+          {t("stripeDisabledHint")}
+        </p>
+        <SquareLink>{t("stripeDisabledGo")}</SquareLink>
+      </>
     );
   } else if (!status.available) {
     body = <p className="text-ink-soft">{t("paymentsNotAvailable")}</p>;
@@ -315,118 +376,6 @@ export function TillPicker({
         </span>
       </label>
     </fieldset>
-  );
-}
-
-export const SQUARE_RETURN = `${settingsRoute("integrations")}/square`;
-
-/** Settings, Integrations, Square: connect, pick a location, map items, disconnect. */
-export function SquareIntegration() {
-  const { t } = useI18n();
-  const { status, setStatus, error, setError, why, cloudUrl, cloudToken } = usePaymentsStatus();
-  const [location, setLocation] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function connect() {
-    if (!cloudUrl || !cloudToken) return;
-    setBusy(true);
-    setError(null);
-    try {
-      window.location.assign(await connectSquare(cloudUrl, cloudToken, `${window.location.origin}${SQUARE_RETURN}`));
-    } catch (error) {
-      setError(cloudMessage(error, t));
-      setBusy(false);
-    }
-  }
-
-  let body: React.ReactNode;
-  if (why) body = <p className="text-ink-soft">{t(why)}</p>;
-  else if (!status) body = error ? null : <p className="text-ink-soft">{t("paymentsChecking")}</p>;
-  else if (!status.squareAvailable) body = <p className="text-ink-soft">{t("squareNotAvailable")}</p>;
-  else if (status.till !== "square") {
-    body = (
-      <p className="text-ink-soft" data-testid="square-choose-first">
-        {t("squareChooseFirst")}
-      </p>
-    );
-  } else {
-    body = (
-      <div className="space-y-stack">
-        {status.squareRevoked || status.squareProblem ? (
-          <p className="notice-bad" data-testid="square-problem">
-            {status.squareRevoked ? t("squareRevoked") : status.squareProblem}
-          </p>
-        ) : null}
-        {!status.squareConnected && cloudUrl && cloudToken ? (
-          <>
-            <p>{t("squareIntro")}</p>
-            <Button variant="accent" disabled={busy} onClick={() => void connect()} data-testid="square-connect">
-              {t("squareConnect")}
-            </Button>
-            <p className="type-hint text-ink-soft">{t("squareHow")}</p>
-          </>
-        ) : null}
-        {status.squareConnected && !status.squareLocationId ? (
-          <div className="space-y-2" data-testid="square-locations">
-            <p>{t("squarePickLocation")}</p>
-            <select className="min-h-control" value={location} onChange={(event) => setLocation(event.target.value)} aria-label={t("squareLocation")}>
-              <option value="">{t("squareLocation")}</option>
-              {(status.squareLocations ?? []).map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.name}
-                </option>
-              ))}
-            </select>
-            <Button
-              variant="accent"
-              disabled={!location || !cloudUrl || !cloudToken}
-              onClick={() => {
-                if (!cloudUrl || !cloudToken) return;
-                void setSquareLocation(cloudUrl, cloudToken, location).then(setStatus).catch((error: unknown) => setError(cloudMessage(error, t)));
-              }}
-            >
-              {t("squareSaveLocation")}
-            </Button>
-          </div>
-        ) : null}
-        {status.squareReady ? (
-          <p className="notice-ok" data-testid="square-on">
-            {t("squareOn")}
-          </p>
-        ) : null}
-        {status.squareReady && (status.squareCatalog?.length ?? 0) > 0 ? (
-          <section className="space-y-2" data-testid="square-map">
-            <h3 className="type-sub">{t("squareMapTitle")}</h3>
-            <p className="type-hint text-ink-soft">{t("squareMapLede")}</p>
-            {(status.squareCatalog ?? []).length ? (
-              <p className="type-hint text-ink-soft">{t("squareUnmapped")}</p>
-            ) : null}
-          </section>
-        ) : null}
-        {status.squareConnected && cloudUrl && cloudToken ? (
-          <Button
-            variant="neutral"
-            onClick={() => {
-              void disconnectSquare(cloudUrl, cloudToken).then(setStatus).catch((error: unknown) => setError(cloudMessage(error, t)));
-            }}
-            data-testid="square-disconnect"
-          >
-            {t("squareDisconnect")}
-          </Button>
-        ) : null}
-      </div>
-    );
-  }
-
-  return (
-    <div className="max-w-read space-y-stack" data-testid="square-integration">
-      {body}
-      {error ? (
-        <p className="notice-bad type-hint" role="alert">
-          {error}
-        </p>
-      ) : null}
-    </div>
   );
 }
 

@@ -10,7 +10,7 @@ import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normali
 import { allergensComeBackOn, shopTypeSwitchNeedsConfirm, shownOrderWays } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
 import Link from "next/link";
-import { settingsRoute } from "@/lib/settings";
+import { chosenPos, settingsRoute } from "@/lib/settings";
 import { Button, buttonClass, Dialog, Switch, TextField } from "./ui";
 import { OpenSwitch } from "./open-switch";
 import { usePaymentsStatus } from "./payments-view";
@@ -394,6 +394,7 @@ export function OrderingView() {
   // Card payments need Stripe connected (Integrations). Only the owner, signed in to the cloud, can ask.
   const payments = usePaymentsStatus();
   const stripeMissing = payments.status ? !payments.status.cardPayments : false;
+  const pos = chosenPos(payments.status);
 
   const rows = (list: typeof ORDER_ROWS) =>
     list.map((row) => {
@@ -461,10 +462,10 @@ export function OrderingView() {
           bankReady={!bankIsEmpty(bank)}
           onChange={(payments) => setSettings((current) => normalised({ ...current, payments }))}
         />
-        {/* Card is ticked somewhere but Stripe is not connected: the way to connect it. */}
+        {/* Card is ticked somewhere but Stripe, or the shop's Square, is not connected: the way to connect it. */}
         {stripeMissing && normalised(settings).stripe ? (
-          <Link href={`${settingsRoute("integrations")}/stripe`} className={`${buttonClass("neutral")} mt-2`} data-testid="connect-stripe">
-            {t("orderingConnectStripe")}
+          <Link href={`${settingsRoute("integrations")}/${pos}`} className={`${buttonClass("neutral")} mt-2`} data-testid="connect-stripe">
+            {t(pos === "square" ? "orderingConnectSquare" : "orderingConnectStripe")}
             <ChevronRight className="size-4 shrink-0" aria-hidden />
           </Link>
         ) : null}
