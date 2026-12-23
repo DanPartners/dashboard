@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { boardOrders, caller, cloud, cloudGraphql, cloudShopOn, cloudShopSkip, customerSite, fakeSquare, makeCloudShop, signInOwner, squareSkip, type CloudShop } from "./cloud-shop";
 import { openSettings } from "./settings";
 
@@ -181,6 +181,20 @@ test("a location that cannot take cards is shown but cannot be chosen, and the o
   await expect(tab.locator('[data-integration="square"]').filter({ visible: true })).toHaveAttribute("data-state", "attention", { timeout: 15_000 });
 });
 
+/** An order a customer paid by card on the shop's Square, as it is on the board. */
+async function paidOnSquare(request: APIRequestContext, shop: CloudShop) {
+  const customer = async <T>(query: string, variables: Record<string, unknown>): Promise<T> => {
+    const answer = await request.post(`${cloud}/graphql?shop=${shop.address}`, { headers: { origin: customerSite, "do-connecting-ip": caller() }, data: { query, variables } });
+    const body = (await answer.json()) as { data?: T; errors?: { message: string }[] };
+    expect(body.errors, JSON.stringify(body.errors)).toBeUndefined();
+    return body.data!;
+  };
+  const input = { customerName: "Alex", phone: "07700 900556", lines: [{ number: 80, qty: 1 }], payWith: "card", allergensConfirmed: true };
+  const { placeOrder } = await customer<{ placeOrder: { token: string } }>("mutation($i: PlaceOrderInput!) { placeOrder(input: $i) { token } }", { i: input });
+  const { paySquareOrder } = await customer<{ paySquareOrder: { number: number } }>("mutation($t: String!) { paySquareOrder(token: $t, sourceId: \"cnon:ok\") { number } }", { t: placeOrder.token });
+  return (await boardOrders(request, shop)).find((row) => row.number === paySquareOrder.number)!;
+}
+
 test("an order cancelled in Dan is cancelled on Square, and Activity says so when Square keeps it", async ({ page, request }) => {
   test.setTimeout(120_000);
   const shop = await makeCloudShop(request, "square-cancel");
@@ -191,18 +205,9 @@ test("an order cancelled in Dan is cancelled on Square, and Activity says so whe
   await seen(tab, "square-save-location").click();
   await expect(seen(tab, "square-on")).toBeVisible({ timeout: 15_000 });
 
-  const customer = async <T>(query: string, variables: Record<string, unknown>): Promise<T> => {
-    const answer = await request.post(`${cloud}/graphql?shop=${shop.address}`, { headers: { origin: customerSite, "do-connecting-ip": caller() }, data: { query, variables } });
-    const body = (await answer.json()) as { data?: T; errors?: { message: string }[] };
-    expect(body.errors, JSON.stringify(body.errors)).toBeUndefined();
-    return body.data!;
-  };
   /** Paid by a customer, then cancelled by the owner. */
   const paidAndCancelled = async () => {
-    const input = { customerName: "Alex", phone: "07700 900556", lines: [{ number: 80, qty: 1 }], payWith: "card", allergensConfirmed: true };
-    const { placeOrder } = await customer<{ placeOrder: { token: string } }>("mutation($i: PlaceOrderInput!) { placeOrder(input: $i) { token } }", { i: input });
-    const { paySquareOrder } = await customer<{ paySquareOrder: { number: number } }>("mutation($t: String!) { paySquareOrder(token: $t, sourceId: \"cnon:ok\") { number } }", { t: placeOrder.token });
-    const order = (await boardOrders(request, shop)).find((row) => row.number === paySquareOrder.number)!;
+    const order = await paidOnSquare(request, shop);
     await cloudGraphql(request, "mutation($id: ID!) { cancelOrder(id: $id) { status } }", { id: order.id }, shop.token);
   };
   const onSquare = async () => {
@@ -221,4 +226,55 @@ test("an order cancelled in Dan is cancelled on Square, and Activity says so whe
   const told = tab.locator('[data-testid="activity-entry"][data-action="square_cancel_failed"]').filter({ visible: true });
   await expect(told).toHaveCount(1);
   await expect(told.getByTestId("activity-what")).toContainText("cancel it there");
+});
+
+test("a paid order changed in Dan moves on and is noted on Square, and its page says Square shows the first items", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const shop = await makeCloudShop(request, "square-change");
+  const merchant = await asSeller(page);
+  await chooseSquare(page, shop);
+  const tab = await connected(page);
+  await seen(tab, "square-location").selectOption({ label: "High Street" });
+  await seen(tab, "square-save-location").click();
+  await expect(seen(tab, "square-on")).toBeVisible({ timeout: 15_000 });
+
+  type OnSquare = { state: string; line_items: { quantity: string }[]; fulfillments: { state: string; pickup_details: { note: string; recipient: { display_name: string } } }[] };
+  const onSquare = async () => {
+    const { orders } = (await (await request.get(`${fakeSquare}/__state?merchant=${merchant}`)).json()) as { orders: Record<string, OnSquare> };
+    return Object.values(orders).map(({ state, line_items, fulfillments: [part] }) => `${state} ${part.state} ${line_items[0].quantity} ${part.pickup_details.recipient.display_name}: ${part.pickup_details.note}`);
+  };
+  const owner = (query: string, variables: Record<string, unknown>) => cloudGraphql(request, query, variables, shop.token);
+  const edit = (id: string, input: Record<string, unknown>) => owner("mutation($id: ID!, $i: OrderEditInput!) { editOrder(id: $id, input: $i) { id } }", { id, i: input });
+  const move = (id: string, column: string) => owner("mutation($id: ID!, $c: ID!) { moveOrderTo(id: $id, column: $c) { id } }", { id, c: column });
+
+  // Who it is for, and a step on: nothing to tell the shop.
+  const order = await paidOnSquare(request, shop);
+  await edit(order.id, { customerName: "Sam", notes: "No nuts" });
+  await move(order.id, "preparing");
+  await expect.poll(onSquare, { timeout: 30_000 }).toEqual(["OPEN RESERVED 1 Sam: Collection. Note: No nuts"]);
+  await tab.goto(`/shop/orders/${order.id}`);
+  await expect(seen(tab, "paid-difference")).toHaveCount(0);
+  await expect(seen(tab, "square-first-note")).toHaveCount(0);
+
+  // The items: Square keeps the first ones. The order's page says so, and Square's note does.
+  await edit(order.id, { lines: [{ number: 80, qty: 2 }] });
+  await expect(seen(tab, "square-first-note")).toHaveText("The items changed after this was paid on Square. Square still shows the first version.", { timeout: 15_000 });
+  await expect(seen(tab, "paid-difference")).toBeVisible();
+  await expect.poll(onSquare, { timeout: 30_000 }).toEqual(["OPEN RESERVED 1 Sam: Items changed in Dan. Collection. Note: No nuts"]);
+
+  // Handed over: closed there too.
+  await move(order.id, "completed");
+  await expect.poll(onSquare, { timeout: 30_000 }).toEqual(["COMPLETED COMPLETED 1 Sam: Items changed in Dan. Collection. Note: No nuts"]);
+
+  // Square will not have the next one changed: Activity says what to do.
+  const other = await paidOnSquare(request, shop);
+  await request.post(`${fakeSquare}/__orders/keep?merchant=${merchant}`);
+  await move(other.id, "ready");
+  await tab.goto("/shop/settings/activity");
+  const told = tab.locator('[data-testid="activity-entry"][data-action="square_update_failed"]').filter({ visible: true });
+  await expect(async () => {
+    await tab.reload();
+    await expect(told).toHaveCount(1, { timeout: 3_000 });
+  }).toPass({ timeout: 40_000 });
+  await expect(told.getByTestId("activity-what")).toContainText("update the order there");
 });
