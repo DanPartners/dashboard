@@ -3,8 +3,9 @@
  * shop is on today, and Dan Pro, a subscription that unlocks every Pro
  * feature at once. The Dan cloud keeps a shop's plan; Dan sets it. Pro has
  * no price yet. A feature not built yet shows where it will live, locked on
- * Basic, and "Coming soon" either way. The first built is the shop's own
- * address (RK, 3 Dec 2026, DAN-121), locked on Basic in Settings, Domain.
+ * Basic, and "Coming soon" either way. Sales shows only what is built
+ * (DAN-224), so its two are not named there. The first built is the shop's
+ * own address (RK, 3 Dec 2026, DAN-121), locked on Basic in Settings, Domain.
  * Stock counts (DAN-138) are locked on Basic in the item editor; kitchen
  * screens (DAN-133) in Settings, Kitchen screens, with no Kitchen page;
  * menu languages (DAN-137) in Menu, Languages. The assistant (DAN-140,

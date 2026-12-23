@@ -94,12 +94,12 @@ let kept: { key: string; answer: LastWeekAnswer } | null = null;
  * What last week had taken by this time (DAN-224), from the cloud: those
  * orders are not among the board's. Asked for as the page opens, every five
  * minutes, on a new day, when the cloud is back, and when the tab is looked
- * at again. Undefined while it is not known; `asking` until the first answer,
- * or its failure. Null is the cloud's: the shop had taken no order by then.
+ * at again. Undefined while it is not known. Null is the cloud's: the shop had
+ * taken no order by then.
  * Never asked for a demo's visitor: a demo's orders go after two hours, so it
  * has no last week.
  */
-export function useLastWeek(range: SalesRange): { then: SalesLastWeek | null | undefined; asking: boolean } {
+export function useLastWeek(range: SalesRange): SalesLastWeek | null | undefined {
   const shop = useShop();
   const now = useNow();
   const session = shop.persisted.session;
@@ -139,6 +139,5 @@ export function useLastWeek(range: SalesRange): { then: SalesLastWeek | null | u
     };
   }, [key, down]);
 
-  const here = asked?.key === key ? asked : null;
-  return { then: here?.answer?.[range], asking: wanted && here === null };
+  return asked?.key === key ? asked.answer?.[range] : undefined;
 }
