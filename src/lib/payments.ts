@@ -33,7 +33,8 @@ export type PaymentsStatus = {
   squareConnected?: boolean;
   squareReady?: boolean;
   squareLocationId?: string | null;
-  squareLocations?: { id: string; name: string }[];
+  /** `takesCards` false: Square has not switched on card payments there, so it cannot be chosen (DAN-254). */
+  squareLocations?: { id: string; name: string; takesCards?: boolean }[];
   /** What the owner has to see to: `revoked` or `renewal_refused` (DAN-243). */
   squareProblem?: string | null;
   squareRevoked?: boolean;
@@ -41,6 +42,11 @@ export type PaymentsStatus = {
   /** `sandbox`, Square's test system, or `production` (DAN-243). */
   squareEnvironment?: string | null;
 };
+
+/** Square says the location in use cannot take cards: customers' cards are refused until the owner sees to it (DAN-254). */
+export function squareCardsOff(status: Pick<PaymentsStatus, "squareLocationId" | "squareLocations">): boolean {
+  return (status.squareLocations ?? []).some((row) => row.id === status.squareLocationId && row.takesCards === false);
+}
 
 /** An item on the shop's Square account, to match one of Dan's with. */
 export type SquareItem = { id: string; name: string };
@@ -122,7 +128,7 @@ export function dealSentences(deal: Deal, copy: (key: DealCopy) => string, offer
 export type DealCopy = "dealFirstFree" | "dealOfferUntil" | "dealOfferMonths" | "dealFee" | "dealFeeAfter" | "dealFeeOtherwise";
 
 const DEAL = "freeCardOrders percentBp fixedPence capPence offerOrdersPerMonth offerMonths";
-const PAYMENTS = `available connected cardPayments accountReady payoutsEnabled deal { ${DEAL} } cardOrdersPaid terms { version text } agreement { termsVersion deal { ${DEAL} } ownerName ownerEmail acceptedAt } needsAcceptance offer { ordersPerMonth endsAt monthUsed monthEndsAt } till squareAvailable squareConnected squareReady squareLocationId squareLocations { id name } squareProblem squareRevoked squareMappings { itemId squareId } squareEnvironment`;
+const PAYMENTS = `available connected cardPayments accountReady payoutsEnabled deal { ${DEAL} } cardOrdersPaid terms { version text } agreement { termsVersion deal { ${DEAL} } ownerName ownerEmail acceptedAt } needsAcceptance offer { ordersPerMonth endsAt monthUsed monthEndsAt } till squareAvailable squareConnected squareReady squareLocationId squareLocations { id name takesCards } squareProblem squareRevoked squareMappings { itemId squareId } squareEnvironment`;
 
 /** One owner call to the cloud's one address (DAN-43): GraphQL, signed in. */
 function ask<T>(cloudUrl: string, token: string, query: string, variables: Record<string, unknown> = {}): Promise<T> {
