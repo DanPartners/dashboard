@@ -4,10 +4,10 @@ type Section = "shop" | "domain" | "ordering" | "flow" | "tables" | "bookings" |
 
 /**
  * Opens one section of Settings the way the owner does: Settings in the menu,
- * then the section (and, under Integrations, Stripe). Pages visited before
+ * then the section (and, under Integrations, Stripe or Square). Pages visited before
  * stay in the page, hidden, so only what is visible counts.
  */
-export async function openSettings(page: Page, section: Section, integration?: "stripe") {
+export async function openSettings(page: Page, section: Section, integration?: "stripe" | "square") {
   await page.getByRole("link", { name: /^Settings/ }).first().click();
   await expect(page.getByTestId("settings-index").filter({ visible: true })).toBeVisible();
   await page.locator(`[data-testid="settings-section"][data-section="${section}"]`).filter({ visible: true }).click();

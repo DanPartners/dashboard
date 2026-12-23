@@ -11,8 +11,9 @@ import { cardStepReady, SETUP_ROUTE } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
 import { MenuWays } from "./menu-ways";
 import { BankFields, DeliveryFields, ORDER_ROWS, type Flag } from "./ordering-view";
-import { DealSection, SquareIntegration, StripeConnect, TillPicker, usePaymentsStatus } from "./payments-view";
+import { DealSection, StripeConnect, TillPicker, usePaymentsStatus } from "./payments-view";
 import { ChoiceRow, StepFrame, type SetupFlow } from "./setup-frame";
+import { SquarePanel } from "./square-integration";
 import { WayPaymentsFields } from "./way-payments";
 import { Button } from "./ui";
 
@@ -88,14 +89,16 @@ export function OrderingStep({ flow }: { flow: SetupFlow }) {
  */
 export function PaymentsStep({ flow }: { flow: SetupFlow }) {
   const { t } = useI18n();
-  const { status, setStatus, error, setError, why, cloudUrl, cloudToken } = usePaymentsStatus();
+  // Square sends the owner back here too (DAN-243).
+  const payments = usePaymentsStatus(true);
+  const { status, setStatus, error, setError, why, cloudUrl, cloudToken } = payments;
   const ready = status ? cardStepReady(status) : false;
 
   let body: React.ReactNode;
   if (why) {
     body = <p className="text-ink-soft">{t(why)}</p>;
   } else if (!status) {
-    body = error ? null : <p className="text-ink-soft">{t("paymentsChecking")}</p>;
+    body = error ? null : <p className="text-ink-soft">{t("integrationsChecking")}</p>;
   } else if (status.till === "square" ? !status.squareAvailable : !status.available) {
     body = <p className="text-ink-soft">{status.till === "square" ? t("squareNotAvailable") : t("paymentsNotAvailable")}</p>;
   } else if (!status.deal || !status.terms) {
@@ -122,7 +125,7 @@ export function PaymentsStep({ flow }: { flow: SetupFlow }) {
               {t("squareOn")}
             </p>
           ) : (
-            <SquareIntegration />
+            <SquarePanel payments={payments} returnTo={SETUP_ROUTE} />
           )
         ) : stripeReady ? (
           <p className="notice-ok" data-testid="setup-stripe-ready">

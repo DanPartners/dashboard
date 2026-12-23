@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { SquareIntegration } from "@/components/payments-view";
 import { SettingsFrame } from "@/components/settings-view";
+import { SquareIntegration } from "@/components/square-integration";
 
 export const metadata: Metadata = { title: "Square · Integrations" };
 

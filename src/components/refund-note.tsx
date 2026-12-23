@@ -10,8 +10,9 @@ import type { Order } from "@/lib/types";
  * on its way, held at Stripe (DAN-131: often a Stripe balance too low; Dan
  * follows it until Stripe makes it or it fails), the refund failed (the
  * owner does it in Stripe), or a bank transfer the owner sends back themselves.
+ * An order paid on the shop's Square account says Square (DAN-243).
  */
-export function RefundNote({ order, className = "" }: { order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "refund">; className?: string }) {
+export function RefundNote({ order, className = "" }: { order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "refund" | "paidOnSquare">; className?: string }) {
   const { t } = useI18n();
   const refund = refundState(order);
   if (!refund) return null;
@@ -30,25 +31,28 @@ export function RefundNote({ order, className = "" }: { order: Pick<Order, "stat
         </>
       ) : refund.state === "pending" || refund.state === "held" ? (
         <>
-          <strong className="font-display">{amount}</strong> {t(refund.state === "held" ? "refundHeld" : "refundPending")}
+          <strong className="font-display">{amount}</strong> {t(refund.state !== "held" ? "refundPending" : order.paidOnSquare ? "refundHeldSquare" : "refundHeld")}
         </>
       ) : (
         <>
-          {t(refund.state === "failed" ? "refundFailedOne" : "refundBank")} <strong className="font-display">{amount}</strong>.
+          {t(refund.state !== "failed" ? "refundBank" : order.paidOnSquare ? "refundFailedOneSquare" : "refundFailedOne")} <strong className="font-display">{amount}</strong>.
         </>
       )}
     </p>
   );
 }
 
-/** Cancelled card orders whose refund Stripe would not make: the owner refunds them in Stripe. */
+/** Cancelled card orders whose refund Stripe or Square would not make: the owner refunds them there. */
 export function RefundFailures({ orders }: { orders: Order[] }) {
   const { t } = useI18n();
   const failed = orders.filter((order) => order.status === "cancelled" && order.refund === "failed");
-  if (failed.length === 0) return null;
-  return (
-    <p className="mb-4 notice-bad text-sm" role="alert" data-testid="refund-failed">
-      {t("refundFailedFor")} {failed.map((order) => orderLabel(order.number, order.customerName)).join(", ")}
+  const groups = [
+    { say: "refundFailedFor" as const, orders: failed.filter((order) => !order.paidOnSquare) },
+    { say: "refundFailedForSquare" as const, orders: failed.filter((order) => order.paidOnSquare) },
+  ].filter((group) => group.orders.length > 0);
+  return groups.map((group) => (
+    <p key={group.say} className="mb-4 notice-bad text-sm" role="alert" data-testid="refund-failed">
+      {t(group.say)} {group.orders.map((order) => orderLabel(order.number, order.customerName)).join(", ")}
     </p>
-  );
+  ));
 }

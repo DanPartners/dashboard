@@ -84,7 +84,7 @@ test("the owner rejects a new card order from its ticket: refunded in full, logg
   const what = page.getByTestId("activity-what").filter({ visible: true });
   await expect(what.filter({ hasText: `Rejected order ${number}` })).toHaveCount(1);
   await expect(what.filter({ hasText: `Refunded to the card ${number} · £7.80` })).toHaveCount(1);
-  await expect(what.filter({ hasText: `Refund waiting at Stripe ${heldNumber} · £7.80` })).toHaveCount(1);
+  await expect(what.filter({ hasText: `Card refund waiting ${heldNumber} · £7.80` })).toHaveCount(1);
   await expect(what.filter({ hasText: `Refunded to the card ${heldNumber} · £7.80` })).toHaveCount(1);
   await expect(page.locator('[data-testid="activity-entry"][data-action="card_refunded"]').filter({ visible: true }).first().getByTestId("activity-who")).toHaveText("Dan");
 });

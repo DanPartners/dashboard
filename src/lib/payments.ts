@@ -34,11 +34,16 @@ export type PaymentsStatus = {
   squareReady?: boolean;
   squareLocationId?: string | null;
   squareLocations?: { id: string; name: string }[];
+  /** What the owner has to see to: `revoked` or `renewal_refused` (DAN-243). */
   squareProblem?: string | null;
   squareRevoked?: boolean;
-  squareCatalog?: { id: string; name: string }[];
   squareMappings?: { itemId: string; squareId: string | null }[];
+  /** `sandbox`, Square's test system, or `production` (DAN-243). */
+  squareEnvironment?: string | null;
 };
+
+/** An item on the shop's Square account, to match one of Dan's with. */
+export type SquareItem = { id: string; name: string };
 
 export type Offer = {
   ordersPerMonth: number;
@@ -116,7 +121,7 @@ export function dealSentences(deal: Deal, copy: (key: DealCopy) => string, offer
 export type DealCopy = "dealFirstFree" | "dealOfferUntil" | "dealOfferMonths" | "dealFee" | "dealFeeAfter" | "dealFeeOtherwise";
 
 const DEAL = "freeCardOrders percentBp fixedPence capPence offerOrdersPerMonth offerMonths";
-const PAYMENTS = `available connected cardPayments accountReady payoutsEnabled deal { ${DEAL} } cardOrdersPaid terms { version text } agreement { termsVersion deal { ${DEAL} } ownerName ownerEmail acceptedAt } needsAcceptance offer { ordersPerMonth endsAt monthUsed monthEndsAt } till squareAvailable squareConnected squareReady squareLocationId squareLocations { id name } squareProblem squareRevoked squareCatalog { id name } squareMappings { itemId squareId }`;
+const PAYMENTS = `available connected cardPayments accountReady payoutsEnabled deal { ${DEAL} } cardOrdersPaid terms { version text } agreement { termsVersion deal { ${DEAL} } ownerName ownerEmail acceptedAt } needsAcceptance offer { ordersPerMonth endsAt monthUsed monthEndsAt } till squareAvailable squareConnected squareReady squareLocationId squareLocations { id name } squareProblem squareRevoked squareMappings { itemId squareId } squareEnvironment`;
 
 /** One owner call to the cloud's one address (DAN-43): GraphQL, signed in. */
 function ask<T>(cloudUrl: string, token: string, query: string, variables: Record<string, unknown> = {}): Promise<T> {
@@ -167,6 +172,40 @@ export async function connectSquare(cloudUrl: string, token: string, returnTo: s
   const data = await ask<{ connectSquare: string }>(cloudUrl, token, "mutation($returnTo: String!) { connectSquare(returnTo: $returnTo) }", { returnTo });
   if (!data.connectSquare || !/^https:\/\//.test(data.connectSquare)) throw new DanError("bad_square_link", "Square's link was not as expected. Try again.");
   return data.connectSquare;
+}
+
+/**
+ * How the owner came back from Square (DAN-243), from the page's address: with
+ * a key that finishes the connection, or why there is none.
+ */
+export type SquareReturn = { how: "finish"; key: string } | { how: "denied" | "expired" | "failed" };
+
+export function squareReturn(search: string): SquareReturn | null {
+  const params = new URLSearchParams(search);
+  const how = params.get("square");
+  if (how === "denied" || how === "expired" || how === "failed") return { how };
+  const key = params.get("squareKey");
+  return how === "finish" ? (key ? { how, key } : { how: "failed" }) : null;
+}
+
+/** The page's address without what Square's return added: the key works once and is not kept in the browser's history. */
+export function withoutSquareReturn(path: string, search: string): string {
+  const params = new URLSearchParams(search);
+  params.delete("square");
+  params.delete("squareKey");
+  const rest = params.toString();
+  return rest ? `${path}?${rest}` : path;
+}
+
+/** The signed-in owner finishes connecting the Square account they said yes for. */
+export async function finishSquare(cloudUrl: string, token: string, key: string): Promise<PaymentsStatus> {
+  const data = await ask<{ finishSquare: PaymentsStatus }>(cloudUrl, token, `mutation($key: String!) { finishSquare(key: $key) { ${PAYMENTS} } }`, { key });
+  return data.finishSquare;
+}
+
+/** The items on the shop's Square account. Asked for only to match the menu with them. */
+export async function getSquareItems(cloudUrl: string, token: string): Promise<SquareItem[]> {
+  return (await ask<{ squareItems: SquareItem[] }>(cloudUrl, token, "query { squareItems { id name } }")).squareItems;
 }
 
 export async function setSquareLocation(cloudUrl: string, token: string, locationId: string): Promise<PaymentsStatus> {

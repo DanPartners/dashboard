@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dealSentences, feeText, percentText, sameDeal, type DealCopy } from "./payments";
+import { dealSentences, feeText, percentText, sameDeal, squareReturn, withoutSquareReturn, type DealCopy } from "./payments";
 import { english } from "./i18n";
 
 describe("Dan's deal on the Payments page", () => {
@@ -41,5 +41,23 @@ describe("Dan's deal in words (DAN-41)", () => {
     expect(sameDeal(old, { ...old, fixedPence: 0, offerOrdersPerMonth: 0, offerMonths: 0 })).toBe(true);
     expect(sameDeal(fromStripe, { ...fromStripe, fixedPence: 20 })).toBe(false);
     expect(sameDeal(fromStripe, { ...fromStripe, offerMonths: 3 })).toBe(false);
+  });
+});
+
+describe("coming back from Square (DAN-243)", () => {
+  it("reads how it went from the address", () => {
+    expect(squareReturn("?square=finish&squareKey=abc")).toEqual({ how: "finish", key: "abc" });
+    expect(squareReturn("?square=denied")).toEqual({ how: "denied" });
+    expect(squareReturn("?square=expired")).toEqual({ how: "expired" });
+    expect(squareReturn("?square=failed")).toEqual({ how: "failed" });
+    // A finish with nothing to finish it with.
+    expect(squareReturn("?square=finish")).toEqual({ how: "failed" });
+    expect(squareReturn("")).toBeNull();
+    expect(squareReturn("?square=something")).toBeNull();
+  });
+
+  it("leaves no key in the address, and keeps the rest of it", () => {
+    expect(withoutSquareReturn("/shop/setup", "?square=finish&squareKey=abc")).toBe("/shop/setup");
+    expect(withoutSquareReturn("/shop/setup", "?from=menu&square=denied")).toBe("/shop/setup?from=menu");
   });
 });

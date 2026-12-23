@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cloudShopOn, cloudShopSkip, counterOrder, customerSite, fakeStripe, makeCloudShop, openAsOwner, signInOwner } from "./cloud-shop";
+import { cloudShopOn, cloudShopSkip, counterOrder, customerSite, fakeSquare, fakeStripe, makeCloudShop, openAsOwner, signInOwner } from "./cloud-shop";
 import { openSettings } from "./settings";
 
 /**
@@ -129,8 +129,8 @@ test("the owner finds every setting under Settings, a page per section", async (
   // Integrations: Stripe, connected through the stand-in (e2e/cloud-shop.ts).
   await openSettings(page, "integrations");
   const rows = page.getByTestId("integration").filter({ visible: true });
-  // Stripe only: Uber Direct is parked (DAN-89).
-  await expect(rows).toHaveCount(1);
+  // Stripe, and Square on a cloud that has it (DAN-98). Uber Direct is parked (DAN-89).
+  await expect(rows).toHaveCount(fakeSquare ? 2 : 1);
   await expect(rows.nth(0)).toHaveAttribute("data-integration", "stripe");
   await expect(rows.nth(0)).toHaveAttribute("data-state", "connected", { timeout: 15_000 });
 
