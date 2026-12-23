@@ -292,7 +292,7 @@ export function TillPicker({
   }
   return (
     <fieldset className="space-y-2" data-testid="till-picker">
-      <legend className="type-sub">{t("tillTitle")}</legend>
+      <legend className="type-sub">{t("paymentsTillTitle")}</legend>
       <p className="type-hint text-ink-soft">{t("tillLede")}</p>
       <label className="flex min-h-control items-start gap-3">
         <input type="radio" name="till" checked={till === "none"} onChange={() => void pick("none")} />
