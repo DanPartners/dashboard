@@ -56,7 +56,7 @@ test("the owner rejects a new card order from its ticket: refunded in full, logg
   const entry = screen.getByTestId("order-record").getByTestId("record-entry").first();
   await expect(entry).toHaveAttribute("data-kind", "reject");
   await expect(entry).toContainText("Rejected (it was in New)");
-  await expect(entry).toContainText("Card refund asked for: £7.80");
+  await expect(entry).toContainText("Refund asked for: £7.80");
   const refunds = (await stripeAsked()).refunds.filter((refund) => refund.paymentIntent === paid.intent);
   expect(refunds).toHaveLength(1);
   // Dan took no fee on it (the launch offer), so none is asked back: Stripe would refuse the whole refund (DAN-207).
@@ -83,9 +83,9 @@ test("the owner rejects a new card order from its ticket: refunded in full, logg
   await page.goto("/shop/settings/activity");
   const what = page.getByTestId("activity-what").filter({ visible: true });
   await expect(what.filter({ hasText: `Rejected order ${number}` })).toHaveCount(1);
-  await expect(what.filter({ hasText: `Refunded to the card ${number} · £7.80` })).toHaveCount(1);
-  await expect(what.filter({ hasText: `Card refund waiting ${heldNumber} · £7.80` })).toHaveCount(1);
-  await expect(what.filter({ hasText: `Refunded to the card ${heldNumber} · £7.80` })).toHaveCount(1);
+  await expect(what.filter({ hasText: `Refunded ${number} · £7.80` })).toHaveCount(1);
+  await expect(what.filter({ hasText: `Refund waiting ${heldNumber} · £7.80` })).toHaveCount(1);
+  await expect(what.filter({ hasText: `Refunded ${heldNumber} · £7.80` })).toHaveCount(1);
   await expect(page.locator('[data-testid="activity-entry"][data-action="card_refunded"]').filter({ visible: true }).first().getByTestId("activity-who")).toHaveText("Dan");
 });
 

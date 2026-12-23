@@ -9,7 +9,7 @@ import { amountLabel, isOn, signedPence } from "@/lib/addons";
 import { dishesFor, draftKey } from "@/lib/create-order";
 import { sellable } from "@/lib/drafts";
 import { isDanError } from "@/lib/errors";
-import { formatPence, orderLabel, primaryName, secondaryName } from "@/lib/format";
+import { formatPence, orderLabel, paidOnlineBy, primaryName, secondaryName } from "@/lib/format";
 import { listTime } from "@/lib/history";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { applyEdit, cancelPlan, courierBooked, editedBy, newLines, paidDifference, type OrderEdit, type OrderEditInput } from "@/lib/order-edit";
@@ -769,7 +769,7 @@ function CancelOrder({ order, onCancelled }: { order: Order; onCancelled: (order
         <li>
           {plan.kind === "card" ? (
             <>
-              <strong className="font-display">{formatPence(plan.pence)}</strong> {t("cancelCard")}
+              <strong className="font-display">{formatPence(plan.pence)}</strong> {t(paidOnlineBy(order.payment) === "card" ? "cancelCard" : "cancelOnline")}
             </>
           ) : plan.kind === "bank" ? (
             <>

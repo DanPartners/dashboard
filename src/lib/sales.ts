@@ -146,7 +146,7 @@ export function statusCounts(orders: Order[], board: Board = DEFAULT_BOARD): Rec
 }
 
 /**
- * How the takings were paid: by card online, by bank transfer, in person
+ * How the takings were paid: online (by card or any other way, DAN-244), by bank transfer, in person
  * (cash or the shop's own card machine, DAN-91), still to pay in person, or
  * with no payment recorded (a counter order from before DAN-75).
  */

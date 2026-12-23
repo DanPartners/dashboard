@@ -510,7 +510,7 @@ test("the owner cancels any order from its page: the refund is said first, a car
   await expect(record).toHaveCount(2);
   await expect(record.first()).toHaveAttribute("data-kind", "reject");
   await expect(record.first()).toContainText("Rejected (it was in New)");
-  await expect(record.first()).toContainText(`Card refund asked for: ${taken}`);
+  await expect(record.first()).toContainText(`Refund asked for: ${taken}`);
   await toOrder();
 
   // It has left the board. In the list it is there, struck through, with the refund.

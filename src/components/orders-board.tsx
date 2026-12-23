@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, ViewTransition } from "react";
 import { isDanError } from "@/lib/errors";
 import { isToPay } from "@/lib/paying";
 import { FEATURES } from "@/lib/features";
-import { ago, formatPence, fulfilmentLabel, paymentBadge, orderLabel, phoneDigits, placedAt, primaryName, secondaryName } from "@/lib/format";
+import { ago, formatPence, fulfilmentLabel, paymentBadge, orderLabel, paidOnlineBy, phoneDigits, placedAt, primaryName, secondaryName } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { useTapGuard, type TapGuard } from "@/lib/tap-guard";
@@ -872,7 +872,7 @@ function RejectConfirm({ order, busy, onReject, onKeep }: { order: Order; busy: 
       <p>
         {plan.kind === "card" ? (
           <>
-            <strong className="font-display">{formatPence(plan.pence)}</strong> {t("cancelCard")}
+            <strong className="font-display">{formatPence(plan.pence)}</strong> {t(paidOnlineBy(order.payment) === "card" ? "cancelCard" : "cancelOnline")}
           </>
         ) : plan.kind === "bank" ? (
           <>
