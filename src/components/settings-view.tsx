@@ -2,12 +2,14 @@
 
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { kindOf, tableFeatures } from "@/lib/flows";
 import { showsKitchen, showsPrinters } from "@/lib/shop-capabilities";
 import { useHasPrinter } from "@/lib/use-has-printer";
 import { useKitchen } from "@/lib/use-kitchen";
-import { useI18n, type CopyKey } from "@/lib/i18n";
-import { SETTINGS_ROUTE, SETTINGS_SECTIONS, settingsRoute, shownSections, stripeState, type IntegrationState, type SettingsSection } from "@/lib/settings";
+import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
+import { setTill } from "@/lib/payments";
+import { SETTINGS_ROUTE, SETTINGS_SECTIONS, settingsRoute, shownSections, showsSquarePos, squareState, stripePosState, type IntegrationState, type PosChoice, type SettingsSection } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
 import { useSetupPending } from "@/lib/use-setup";
@@ -18,7 +20,7 @@ import { BrandSection } from "./brand-section";
 import { LanguageToggle } from "./language-toggle";
 import { ShopDetailsSection } from "./shop-settings-section";
 import { ConstraintsSection } from "./constraints-section";
-import { buttonClass, OtherName, PageTitle, Pill } from "./ui";
+import { Button, Dialog, buttonClass, OtherName, PageTitle, Pill } from "./ui";
 import { VISITOR_SECTIONS } from "@/lib/visitor";
 import { ReadOnly, useVisitor, VisitorNote } from "./visitor-view";
 
@@ -178,59 +180,121 @@ const STATE_COPY: Record<IntegrationState, CopyKey> = {
   not_connected: "integrationsNotConnected",
   needs_cloud: "integrationsNeedCloud",
   checking: "integrationsChecking",
+  disabled: "integrationsDisabled",
 };
 
-/** Settings, Integrations: Stripe, with how it stands, on its own page. Uber Direct is parked (DAN-89). */
+/** Settings, Integrations: Stripe or Square as the shop's one POS. Uber Direct is parked (DAN-89). */
 export function IntegrationsList() {
   const { t } = useI18n();
   const shop = useShop();
   const session = shop.persisted.session;
   const cloud = Boolean(session?.cloudUrl);
   const payments = usePaymentsStatus();
-  const stripe: IntegrationState = payments.error ? "attention" : stripeState(payments.status, cloud && Boolean(session?.cloudToken));
-  const square: IntegrationState = payments.error
-    ? "attention"
-    : !cloud || !session?.cloudToken
-      ? "needs_cloud"
-      : !payments.status
-        ? "checking"
-        : payments.status.squareRevoked || payments.status.squareProblem
-          ? "attention"
-          : payments.status.squareReady
-            ? "connected"
-            : "not_connected";
-  const rows: { id: "stripe" | "square"; name: CopyKey; what: CopyKey; state: IntegrationState }[] = [
+  const signedIn = cloud && Boolean(session?.cloudToken);
+  const stripe: IntegrationState = payments.error ? "attention" : stripePosState(payments.status, signedIn);
+  const square: IntegrationState = payments.error ? "attention" : squareState(payments.status, signedIn);
+  const rows: { id: PosChoice; name: CopyKey; what: CopyKey; state: IntegrationState }[] = [
     { id: "stripe", name: "stripeName", what: "stripeWhat", state: stripe },
-    ...(payments.status?.squareAvailable || payments.status?.till === "square" ? [{ id: "square" as const, name: "squareName" as CopyKey, what: "squareWhat" as CopyKey, state: square }] : []),
+    ...(showsSquarePos(payments.status) ? [{ id: "square" as const, name: "squareName" as CopyKey, what: "squareWhat" as CopyKey, state: square }] : []),
   ];
+  const [pending, setPending] = useState<PosChoice | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [switchError, setSwitchError] = useState<string | null>(null);
+
+  const rowBody = (row: (typeof rows)[number]) => (
+    <>
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+        <span className="min-w-0 grow basis-40">
+          <span className="block type-sub leading-tight">{t(row.name)}</span>
+          <span className="block type-hint text-ink-soft">{t(row.what)}</span>
+        </span>
+        {/* The state as a tag in its tone: green once connected, red when it needs the owner (DAN-113, DAN-191). */}
+        <Pill tone={row.state === "attention" ? "accent" : row.state === "connected" ? "ok" : "quiet"} className="shrink-0" data-testid="integration-state" data-state={row.state}>
+          {t(STATE_COPY[row.state])}
+        </Pill>
+      </span>
+      <ChevronRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
+    </>
+  );
+
+  async function confirmSwitch() {
+    if (!pending || !payments.cloudUrl || !payments.cloudToken) return;
+    setBusy(true);
+    setSwitchError(null);
+    try {
+      payments.setStatus(await setTill(payments.cloudUrl, payments.cloudToken, pending === "square" ? "square" : "none"));
+      setPending(null);
+    } catch (error) {
+      setSwitchError(cloudMessage(error, t));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="max-w-list">
       <p className="mb-6 max-w-form text-ink-soft">{t("integrationsLede")}</p>
+      {/* Same bilingual heading as the page title: the current language first, then the other. */}
+      <h2 className="mb-4 type-section" data-testid="integrations-pos">
+        {t("integrationsPos")}
+        <OtherName>{t("integrationsPosZh")}</OtherName>
+      </h2>
       <ul className="list-card">
         {rows.map((row) => (
           <li key={row.id}>
-            <Link
-              href={`${settingsRoute("integrations")}/${row.id}`}
-              className="list-row flex min-h-control items-center gap-4 py-3"
-              data-testid="integration"
-              data-integration={row.id}
-              data-state={row.state}
-            >
-              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
-                <span className="min-w-0 grow basis-40">
-                  <span className="block type-sub leading-tight">{t(row.name)}</span>
-                  <span className="block type-hint text-ink-soft">{t(row.what)}</span>
-                </span>
-                {/* The state as a tag in its tone: green once connected, red when it needs the owner (DAN-113, DAN-191). */}
-                <Pill tone={row.state === "attention" ? "accent" : row.state === "connected" ? "ok" : "quiet"} className="shrink-0" data-testid="integration-state" data-state={row.state}>
-                  {t(STATE_COPY[row.state])}
-                </Pill>
-              </span>
-              <ChevronRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
-            </Link>
+            {row.state === "disabled" ? (
+              <button
+                type="button"
+                className="list-row flex min-h-control w-full items-center gap-4 py-3 text-left opacity-60"
+                data-testid="integration"
+                data-integration={row.id}
+                data-state={row.state}
+                onClick={() => {
+                  setSwitchError(null);
+                  setPending(row.id);
+                }}
+              >
+                {rowBody(row)}
+              </button>
+            ) : (
+              <Link
+                href={`${settingsRoute("integrations")}/${row.id}`}
+                className="list-row flex min-h-control items-center gap-4 py-3"
+                data-testid="integration"
+                data-integration={row.id}
+                data-state={row.state}
+              >
+                {rowBody(row)}
+              </Link>
+            )}
           </li>
         ))}
       </ul>
+      <Dialog
+        open={pending !== null}
+        title={t("integrationsSwitchTitle")}
+        onClose={() => {
+          if (!busy) setPending(null);
+        }}
+        data-testid="pos-switch-dialog"
+      >
+        <p className="text-ink-soft" data-testid="pos-switch-body">
+          {t("integrationsSwitchBody")}
+        </p>
+        {switchError ? (
+          <p className="notice-bad type-hint mt-3" role="alert">
+            {switchError}
+          </p>
+        ) : null}
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button variant="accent" disabled={busy} onClick={() => void confirmSwitch()} data-testid="pos-switch-confirm">
+            {t("integrationsSwitchConfirm")}
+          </Button>
+          <Button variant="neutral" disabled={busy} onClick={() => setPending(null)} data-testid="pos-switch-cancel">
+            {t("cancel")}
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }

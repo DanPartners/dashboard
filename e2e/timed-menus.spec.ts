@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { checkoutTo, checkoutToPay, cloudCommand, cloudGraphql, cloudShopOn, cloudShopSkip, goldenDragonMenu, makeCloudShop, openAsOwner, orderingSite, signInOwner, tableService, type CloudShop } from "./cloud-shop";
+import { checkoutToPay, cloudCommand, cloudGraphql, cloudShopOn, cloudShopSkip, goldenDragonMenu, makeCloudShop, openAsOwner, orderingSite, signInOwner, tableService, type CloudShop } from "./cloud-shop";
 import { addDish } from "./create-order";
 import { changeShopType } from "./settings";
 import { unreadable } from "./words";
@@ -248,7 +248,7 @@ test("an order sent after an item's hours ended loses the item and says which; t
   // Lunch is on all day, and serves Beef.
   const lunch = await saveMenu(page, shop, { nameEn: "Lunch", nameZh: "午餐", hours: everyDay(ALL_DAY), categories: [ids.Beef] });
 
-  // A guest has crispy chilli beef and egg fried rice in their order, at the last step.
+  // A guest has crispy chilli beef and egg fried rice in their order, and is about to send it.
   const guest = await phone(browser);
   await guest.goto(site);
   await guest.getByRole("button", { name: "Add: 42 Crispy chilli beef", exact: true }).click();
@@ -259,7 +259,7 @@ test("an order sent after an item's hours ended loses the item and says which; t
   // Lunch's hours end (the owner moves them, which is the same to the cloud as the clock passing them).
   await saveMenu(page, shop, { id: lunch, nameEn: "Lunch", nameZh: "午餐", hours: everyDay(away()), categories: [ids.Beef] });
 
-  // Sent: refused. The beef comes off the order, the guest is told which and why, back on the order's own step.
+  // Sent: refused. The beef comes off the order, the guest is told which and why, back on the order's own page.
   await guest.getByTestId("send-order").click();
   const note = guest.getByTestId("bill").getByTestId("taken-off");
   await expect(note).toHaveText("No longer served at this time, so taken off your order: 42 Crispy chilli beef.", { timeout: 15_000 });
@@ -271,8 +271,9 @@ test("an order sent after an item's hours ended loses the item and says which; t
   await guest.getByTestId("bill").getByTestId("taken-off-close").click();
   await expect(guest.getByTestId("taken-off")).toHaveCount(0);
 
-  // The rest is sent.
-  await checkoutTo(guest, "pay");
+  // The rest is sent: what was ticked, chosen and typed still stands.
+  await guest.getByTestId("checkout-next").click();
+  await expect(guest.getByTestId("checkout-step")).toHaveAttribute("data-step", "pay");
   await guest.getByTestId("send-order").click();
   await expect(guest.getByTestId("order-status")).toBeVisible({ timeout: 20_000 });
   const orders = await cloudGraphql<{ orders: { lines: { number: number }[] }[] }>(page.request, "{ orders { lines { number } } }", {}, shop.token);

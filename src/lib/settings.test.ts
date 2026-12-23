@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MOVED_PAGES } from "./old-addresses";
-import { SETTINGS_SECTIONS, settingsRoute, shownSections, stripeState } from "./settings";
+import { SETTINGS_SECTIONS, chosenPos, settingsRoute, shownSections, showsSquarePos, squareState, stripePosState, stripeState } from "./settings";
 
 describe("Settings", () => {
   it("lists the sections, in the owner's order of need", () => {
@@ -57,5 +57,21 @@ describe("Settings", () => {
     expect(stripeState(status({}), true)).toBe("connected");
     // An older cloud does not say whether Stripe pays out: that is not a hold.
     expect(stripeState(status({ payoutsEnabled: undefined }), true)).toBe("connected");
+  });
+
+  it("treats Stripe and Square as one POS choice, and disables the other", () => {
+    const stripeOn = { available: true, connected: true, accountReady: true, payoutsEnabled: true, till: "none", squareAvailable: true, squareReady: false };
+    const squareOn = { ...stripeOn, till: "square", connected: false, squareReady: true };
+    expect(chosenPos(stripeOn)).toBe("stripe");
+    expect(chosenPos(squareOn)).toBe("square");
+    expect(chosenPos(null)).toBe("stripe");
+    expect(showsSquarePos(stripeOn)).toBe(true);
+    expect(showsSquarePos({ till: "none" })).toBe(false);
+    expect(stripePosState(stripeOn, true)).toBe("connected");
+    expect(squareState(stripeOn, true)).toBe("disabled");
+    expect(stripePosState(squareOn, true)).toBe("disabled");
+    expect(squareState(squareOn, true)).toBe("connected");
+    expect(squareState({ till: "square", squareReady: false }, true)).toBe("not_connected");
+    expect(squareState({ till: "square", squareRevoked: true }, true)).toBe("attention");
   });
 });

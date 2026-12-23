@@ -89,7 +89,7 @@ test("phones at a table share one cart: both see each add and who made it, a sta
   await ben.getByTestId("table-guest-input").fill("Ben");
   await ben.getByTestId("table-guest-input").press("Enter");
   await expect(ben.getByTestId("table-guest-name")).toHaveText("Ben");
-  // Enter saved the name and sent nothing: still the bill's first step.
+  // Enter saved the name and sent nothing: still the bill's first page.
   await expect(ben.getByTestId("checkout-step")).toHaveAttribute("data-step", "order");
 
   // Anyone changes any line: Ben adds one more of Ana's rice. Then he adds boiled rice from the menu.
@@ -114,7 +114,7 @@ test("phones at a table share one cart: both see each add and who made it, a sta
   expect(stale.errors?.[0]?.extensions?.code).toBe("cart_changed");
   await expect(line(ana, /Boiled rice/)).toHaveCount(1);
 
-  // Both phones go to the last step and press Send together: one order.
+  // Both phones go to pay and press Send together: one order.
   await checkoutToPay(ana, "Ana", "at_shop");
   await ben.getByTestId("basket-bar").click();
   await checkoutToPay(ben, "Ben", "at_shop");
