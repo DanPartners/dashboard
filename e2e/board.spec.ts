@@ -70,7 +70,7 @@ test("on a phone the four columns are tabs fixed at the top, Completed always am
   // Completed was put away on this device at a wider width: a phone shows it all the same.
   await page.addInitScript(() => {
     const saved = JSON.parse(localStorage.getItem("dan.v1") ?? "{}");
-    localStorage.setItem("dan.v1", JSON.stringify({ ...saved, hideCompleted: true }));
+    localStorage.setItem("dan.v1", JSON.stringify({ ...saved, completed: "hidden" }));
   });
   await openAsOwner(page, shop);
 
@@ -172,6 +172,32 @@ test("New is one column wide at every width, to pay and paid together, the order
     expect(await scrollsSideways()).toBe(false);
     await page.screenshot({ path: test.info().outputPath(`board-${width}.png`) });
   }
+});
+
+test("a tablet starts with Completed as its strip and the side menu folded, so a ticket has room (DAN-225)", async ({ browser }) => {
+  const page = await (await browser.newContext({ viewport: { width: 1024, height: 768 }, hasTouch: true })).newPage();
+  const shop = await makeCloudShop(page.request, "board-tablet");
+  const done = await counterOrder(page.request, shop);
+  await moveTo(page.request, shop, done.id, "completed");
+  const taken = await counterOrder(page.request, shop);
+  await openAsOwner(page, shop);
+  const strip = page.getByTestId("completed-strip");
+  const ticket = page.locator("section[data-column='preparing'] article", { hasText: orderLabel(taken.number) });
+  await expect(ticket).toBeVisible();
+  await expect(strip.getByTestId("completed-count")).toHaveText("1");
+  await expect(page.getByTestId("side-menu")).toHaveAttribute("data-collapsed", "true");
+  expect((await ticket.boundingBox())!.width).toBeGreaterThanOrEqual(220);
+  const columns = page.getByTestId("board-columns");
+  expect(await columns.evaluate((element) => element.scrollWidth > element.clientWidth + 1)).toBe(false);
+  await page.screenshot({ path: test.info().outputPath("board-tablet.png") });
+  // Brought back by a tap, Completed stays for this device, and the menu is as it was.
+  await strip.tap();
+  await expect(page.locator("section[data-column='completed'] article", { hasText: orderLabel(done.number) })).toBeVisible();
+  await page.reload();
+  await expect(page.locator("section[data-column='completed'] article", { hasText: orderLabel(done.number) })).toBeVisible();
+  await expect(strip).toBeHidden();
+  await expect(page.getByTestId("side-menu")).toHaveAttribute("data-collapsed", "true");
+  await page.context().close();
 });
 
 test("the eye in Completed's title hides Completed on this device: it becomes a slim strip with its count, and the others widen (RK, 20 Dec 2026, DAN-175; a narrow ghost icon, 21 Dec 2026, DAN-183)", async ({ page }) => {
