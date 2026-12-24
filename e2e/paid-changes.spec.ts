@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cloudGraphql, cloudShopOn, cloudShopSkip, customerOrder, customerTransfer, fakeStripe, makeCloudShop, openAsOwner, paidCardOrder, takesTransfers, type CloudShop } from "./cloud-shop";
+import { changeAnswers, cloudGraphql, cloudShopOn, cloudShopSkip, customerOrder, customerTransfer, fakeStripe, makeCloudShop, openAsOwner, paidCardOrder, takesTransfers, type CloudShop } from "./cloud-shop";
 
 /**
  * The money of a paid order that is changed or called off (DAN-273), on shops
@@ -155,10 +155,7 @@ test("an order paid at the counter: the owner is told to give the money back, be
   await expect(note).toHaveText("已在櫃檯付款：£7.80。請自行退還給顧客。", { timeout: 20_000 });
 
   // One from before Dan kept what was given back reads as it always did: the money went back at the time.
-  await page.route("**/graphql", async (route) => {
-    const answer = await route.fetch();
-    await route.fulfill({ response: answer, body: (await answer.text()).replace(/"createdAt":"2026-[^"]*"/g, '"createdAt":"2026-12-01T18:00:00.000Z"') });
-  });
+  await changeAnswers(page, (text) => text.replace(/"createdAt":"[^"]*"/g, '"createdAt":"2026-12-01T18:00:00.000Z"'));
   await page.reload();
   await expect(screen(page).getByTestId("order-cancelled-note")).toBeVisible({ timeout: 20_000 });
   await expect(note).toHaveCount(0);

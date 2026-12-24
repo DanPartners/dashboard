@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { joinToSetup, type ShopKind } from "./cloud-join";
-import { cloudGraphql, cloudShopOn, cloudShopSkip, connectCards, ownerShop } from "./cloud-shop";
+import { changeAnswers, cloudGraphql, cloudShopOn, cloudShopSkip, connectCards, ownerShop } from "./cloud-shop";
 import { unreadable } from "./words";
 
 /**
@@ -283,10 +283,7 @@ test("an open shop that loses its number stays open and is asked for it on Order
   await expect(left.getByTestId("first-day-left-hide")).toHaveCount(0);
 
   // A page that does not know yet that the number went: the band's button says why the shop did not open.
-  await page.route("**/graphql", async (route) => {
-    const answer = await route.fetch();
-    await route.fulfill({ response: answer, body: (await answer.text()).replace('"phoneNeeded":true', '"phoneNeeded":false') });
-  });
+  await changeAnswers(page, (text) => text.replace('"phoneNeeded":true', '"phoneNeeded":false'));
   await ask("mutation { setOpen(open: false) { open } }");
   await page.goto("/shop/menu");
   await page.getByTestId("closed-band-open").click();

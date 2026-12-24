@@ -727,14 +727,14 @@ test("the owner cancels any order from its page: the refund is said first, a car
   await page.getByTestId("list-search").fill("");
   await page.getByTestId("orders-layout-board").click();
 
-  // A collected order can be cancelled too. Nothing was paid online, so nothing is refunded.
+  // A collected order can be cancelled too. It was paid at the counter: Dan refunds nothing, and says to give the money back (DAN-273).
   const served = board("completed").first();
   const doneNumber = (await served.getByTestId("docket-number").textContent())!.trim();
   await served.getByTestId("docket-number").click();
   await expect(screen.getByRole("heading", { name: `Order ${doneNumber}` })).toBeVisible();
   await open("cancel");
   await expect(cancel.getByTestId("cancel-plan")).toHaveAttribute("data-refund", "none");
-  await expect(cancel.getByTestId("cancel-plan")).toContainText("Nothing was paid online, so there is nothing to refund.");
+  await expect(cancel.getByTestId("cancel-plan")).toHaveText(/^Paid at the counter: £\d+\.\d\d\. Give this back to the customer yourself\.$/);
   await expect(cancel.getByTestId("cancel-plan")).not.toContainText("CANCELLED");
   await expect(cancel.getByTestId("cancel-rejects")).toHaveCount(0);
   await cancel.getByTestId("cancel-start").click();
@@ -742,6 +742,7 @@ test("the owner cancels any order from its page: the refund is said first, a car
   await cancel.getByTestId("cancel-confirm").click();
   await expect(screen.getByTestId("order-cancelled-note")).toHaveText("A cancelled order cannot be changed.");
   await expect(screen.getByTestId("refund-note")).toHaveCount(0);
+  await expect(screen.getByTestId("counter-note")).toBeVisible();
   await open("record");
   await expect(record.first()).toContainText("Cancelled (it was in Completed)");
 });

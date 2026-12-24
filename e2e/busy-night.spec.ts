@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, customerOrder, customerTransfer, makeCloudShop, moveTo, openAsOwner, takesTransfers } from "./cloud-shop";
+import { changeAnswers, cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, customerOrder, customerTransfer, makeCloudShop, moveTo, openAsOwner, takesTransfers } from "./cloud-shop";
 import { unreadable } from "./words";
 
 /**
@@ -85,13 +85,15 @@ test("on a phone, transfers that wait are one line that opens at a tap, late one
   const references = [];
   for (const [name, qty] of [["Mr Chan", 1], ["Carol", 2], ["Dev", 3]] as const) references.push(await customerTransfer(page.request, shop, { name, lines: [{ number: 81, qty }] }));
   // Dev's time has run out: a real one takes half an hour.
-  await page.route("**/graphql", async (route) => {
-    if (!(route.request().postDataJSON() as { query?: string } | null)?.query?.includes("awaitingPayments")) return route.fallback();
-    const answer = await route.fetch();
-    const body = (await answer.json()) as { data: { awaitingPayments: { state: string; customerName: string }[] } };
-    for (const entry of body.data.awaitingPayments) if (entry.customerName === "Dev") entry.state = "expired";
-    await route.fulfill({ response: answer, json: body });
-  });
+  await changeAnswers(
+    page,
+    (text) => {
+      const body = JSON.parse(text) as { data: { awaitingPayments: { state: string; customerName: string }[] } };
+      for (const entry of body.data.awaitingPayments) if (entry.customerName === "Dev") entry.state = "expired";
+      return JSON.stringify(body);
+    },
+    "awaitingPayments",
+  );
   const rows = page.getByTestId("awaiting-transfer");
   const fold = page.getByTestId("awaiting-fold");
   const lateFold = page.getByTestId("late-fold");

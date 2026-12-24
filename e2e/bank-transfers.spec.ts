@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cloudGraphql, cloudShopOn, cloudShopSkip, customerOrder, customerTransfer, makeCloudShop, openAsOwner, takesTransfers, type CloudShop } from "./cloud-shop";
+import { changeAnswers, cloudGraphql, cloudShopOn, cloudShopSkip, customerOrder, customerTransfer, makeCloudShop, openAsOwner, takesTransfers, type CloudShop } from "./cloud-shop";
 
 /**
  * Bank transfers that wait for the money, and the late ones (DAN-272), on a
@@ -24,18 +24,19 @@ async function transferShop(page: Page, label: string): Promise<CloudShop> {
 }
 
 /** From now on the page is told that the time of every transfer that waits has run out. `sentAt`: when they were sent. */
-async function timeRanOut(page: Page, sentAt?: string) {
-  await page.route("**/graphql", async (route) => {
-    if (!(route.request().postDataJSON() as { query?: string } | null)?.query?.includes("awaitingPayments")) return route.fallback();
-    const answer = await route.fetch();
-    const body = (await answer.json()) as { data: { awaitingPayments: { state: string; createdAt: string; endedAt: string | null }[] } };
-    for (const entry of body.data.awaitingPayments) {
-      if (entry.state === "awaiting") entry.state = "expired";
-      if (sentAt) entry.createdAt = sentAt;
-    }
-    await route.fulfill({ response: answer, json: body });
-  });
-}
+const timeRanOut = (page: Page, sentAt?: string) =>
+  changeAnswers(
+    page,
+    (text) => {
+      const body = JSON.parse(text) as { data: { awaitingPayments: { state: string; createdAt: string }[] } };
+      for (const entry of body.data.awaitingPayments) {
+        if (entry.state === "awaiting") entry.state = "expired";
+        if (sentAt) entry.createdAt = sentAt;
+      }
+      return JSON.stringify(body);
+    },
+    "awaitingPayments",
+  );
 
 test("one that starts to wait is told on any page: the banner, the number beside Orders, and one sound", async ({ page }) => {
   test.setTimeout(120_000);

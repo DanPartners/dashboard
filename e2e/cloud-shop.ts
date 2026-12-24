@@ -266,6 +266,23 @@ export async function openAsOwner(page: Page, shop: CloudShop) {
   await openSignedIn(page, answer.signIn);
 }
 
+/**
+ * From now on the page is given the cloud's answers with `change` made to
+ * their text: for what a test cannot wait for, as a transfer that runs out.
+ * Only the calls that hold `only`, when it is given. An answer on its way as
+ * the page is left or opened again has nobody to go to, and is no fault.
+ */
+export const changeAnswers = (page: Page, change: (text: string) => string, only = "") =>
+  page.route("**/graphql", async (route) => {
+    if (!(route.request().postData() ?? "").includes(only)) return route.fallback();
+    try {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: change(await response.text()) });
+    } catch {
+      await route.abort().catch(() => undefined);
+    }
+  });
+
 /** How much of an element's own strength is drawn, what it stands in counted: 1 is not faded. */
 export const strength = (target: Locator) =>
   target.evaluate((element) => {
