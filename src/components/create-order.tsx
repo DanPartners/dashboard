@@ -13,7 +13,7 @@ import { DEFAULT_ORDERING } from "@/lib/ordering";
 import { mayPayLater, type StaffPay } from "@/lib/paying";
 import { lineTotal, offered } from "@/lib/pricing";
 import { sendKeyFor, type SentKeys } from "@/lib/send-key";
-import { refusalWords, soldOutWord } from "@/lib/short";
+import { offSale, refusalWords } from "@/lib/short";
 import { useShop } from "@/lib/shop-context";
 import { stepAfter, stepBefore, stepPlace, useSteps } from "@/lib/steps";
 import { useDock } from "@/lib/use-dock";
@@ -708,7 +708,7 @@ function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { 
         <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3" data-testid="menu-picker-tiles">
           {shown.map((item) => (
             <li key={item.id} className="flex">
-              <DishTile item={item} inSlip={lines.filter((line) => line.number === item.number).reduce((sum, line) => sum + line.qty, 0)} onPick={onPick} left={leftOf(item, counting)} notNow={notNow(item)} soldOut={soldOutWord(item, shop.snapshot?.shortSets)} />
+              <DishTile item={item} inSlip={lines.filter((line) => line.number === item.number).reduce((sum, line) => sum + line.qty, 0)} onPick={onPick} left={leftOf(item, counting)} notNow={notNow(item)} soldOut={offSale(item, shop.snapshot?.shortSets)} />
             </li>
           ))}
         </ul>
@@ -717,12 +717,12 @@ function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { 
       <ul className="@container mt-3 list-card empty:hidden">
         {shown.map((item) => {
           const inSlip = lines.filter((line) => line.number === item.number).reduce((sum, line) => sum + line.qty, 0);
-          const soldOut = soldOutWord(item, shop.snapshot?.shortSets);
+          const soldOut = offSale(item, shop.snapshot?.shortSets);
           return (
             <li key={item.id}>
               <button
                 type="button"
-                disabled={soldOut !== null}
+                disabled={soldOut}
                 onClick={() => onPick(item)}
                 className="list-row flex min-h-control cursor-pointer items-center gap-2 py-2 text-left disabled:hover:bg-transparent disabled:cursor-not-allowed disabled:opacity-50 @min-[18rem]:gap-3"
                 data-testid="menu-picker-dish"
@@ -750,7 +750,7 @@ function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { 
                       ×{inSlip}
                     </span>
                   ) : null}
-                  <span className="text-right font-display @min-[18rem]:w-16">{soldOut ? t(soldOut) : formatPence(item.pricePence)}</span>
+                  <span className="text-right font-display @min-[18rem]:w-16">{soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
                 </span>
               </button>
             </li>
@@ -767,12 +767,12 @@ function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { 
  * languages, its price, its photo when it has one, and how many are on the
  * order. A tap adds one.
  */
-function DishTile({ item, inSlip, onPick, left, notNow = false, soldOut }: { item: MenuItem; inSlip: number; onPick: (item: MenuItem) => void; left: number | null; notNow?: boolean; soldOut: CopyKey | null }) {
+function DishTile({ item, inSlip, onPick, left, notNow = false, soldOut }: { item: MenuItem; inSlip: number; onPick: (item: MenuItem) => void; left: number | null; notNow?: boolean; soldOut: boolean }) {
   const { t, locale } = useI18n();
   return (
     <button
       type="button"
-      disabled={soldOut !== null}
+      disabled={soldOut}
       onClick={() => onPick(item)}
       className={`flex min-h-28 w-full cursor-pointer flex-col gap-1 rounded-tile bg-paper-raised p-3.5 text-left transition-[transform,background-color,box-shadow] duration-150 hover:bg-paper-raised-tint active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${inSlip > 0 ? "ring-2 ring-ink" : "shadow-card"}`}
       data-testid="menu-picker-dish"
@@ -795,7 +795,7 @@ function DishTile({ item, inSlip, onPick, left, notNow = false, soldOut }: { ite
         </span>
       ) : null}
       <span className="mt-auto flex items-baseline justify-between gap-2 pt-1">
-        <span className="font-display">{soldOut ? t(soldOut) : formatPence(item.pricePence)}</span>
+        <span className="font-display">{soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
         {!soldOut && left !== null ? (
           <span className="type-hint text-ink-soft" data-testid="tile-left">
             {t("menuLeft").replace("{count}", String(left))}

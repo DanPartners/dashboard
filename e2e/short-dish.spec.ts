@@ -53,7 +53,7 @@ test("Create order says which dish is short and how many are left, in the owner'
       set: "100 Set meal for one cannot be made now: 42 Crispy chilli beef is sold out. Take it off to go on.",
       off: "100 Set meal for one cannot be made now. Take it off to go on.",
     },
-    { few: "81 蛋炒飯只剩 2 份，請減少數量再試。", set: "100 一人套餐暫時未能供應：42 乾炒脆牛已沽清。請移除後再試。", off: "100 一人套餐暫時未能供應，請移除後再試。" },
+    { few: "81 蛋炒飯只剩 2 份，請減少數量再試。", set: "100 一人套餐暫時未能供應：42 乾炒脆牛已售罄。請移除後再試。", off: "100 一人套餐暫時未能供應，請移除後再試。" },
   ]) {
     // Three on the slip, then two are left.
     await setLeft(request, shop, 81, null);
@@ -123,7 +123,7 @@ test("a set that cannot be made is sold out in Create order and on an order's pa
   await changeItem(request, shop, 42, { soldOut: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await inChinese(page);
-  await expect(tile(page, 100)).toContainText("沽清", { timeout: 20_000 });
+  await expect(tile(page, 100)).toContainText("售罄", { timeout: 20_000 });
   await expect(tile(page, 100)).toBeDisabled();
 
   // Adding to an order that is there already.
@@ -131,7 +131,7 @@ test("a set that cannot be made is sold out in Create order and on an order's pa
   await page.getByTestId("order-open-items").filter({ visible: true }).click();
   await page.getByTestId("edit-add-search").filter({ visible: true }).fill("100");
   const add = page.locator('[data-testid="edit-add-dish"][data-number="100"]').filter({ visible: true });
-  await expect(add).toContainText("沽清");
+  await expect(add).toContainText("售罄");
   await expect(add).toBeDisabled();
 });
 

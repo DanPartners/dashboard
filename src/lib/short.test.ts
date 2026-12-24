@@ -55,7 +55,7 @@ describe("why the cloud refused an order, in the owner's language (DAN-261)", ()
   it("names the set that cannot be made, and the dish that is sold out", async () => {
     expect(both(await refused({ code: "sold_out", item: 100, short: 25, left: 0 }))).toEqual([
       "100 Set meal for one cannot be made now: 25 Sweet & sour pork is sold out. Take it off to go on.",
-      "100 一人套餐暫時未能供應：25 咕嚕肉已沽清。請移除後再試。",
+      "100 一人套餐暫時未能供應：25 咕嚕肉已售罄。請移除後再試。",
     ]);
   });
 

@@ -16,12 +16,6 @@ export function offSale(item: Pick<MenuItem, "number" | "soldOut">, shortSets: S
   return item.soldOut || (shortSets ?? []).some((set) => set.number === item.number);
 }
 
-/** What an item says in place of its price while it is off sale, where the shop makes an order; null while it can be ordered. */
-export function soldOutWord(item: Pick<MenuItem, "number" | "soldOut">, shortSets: ShortSet[] | undefined): CopyKey | null {
-  if (item.soldOut) return "menuSoldOut";
-  return offSale(item, shortSets) ? "tillSetSoldOut" : null;
-}
-
 /** The sets on the menu that a dish is part of: none of them can be ordered while it is off the menu. */
 export function setsWith(item: Pick<MenuItem, "number">, items: MenuItem[]): MenuItem[] {
   return items.filter((set) => set.kind === "set" && !set.draft && set.includes.some((part) => part.number === item.number));

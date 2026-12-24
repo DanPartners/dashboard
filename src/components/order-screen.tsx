@@ -17,7 +17,7 @@ import { isPaidInPerson, isToPay } from "@/lib/paying";
 import { chosen, lineSignature, lineTotal, optionsFor } from "@/lib/pricing";
 import { isAccepting } from "@/lib/printing";
 import { lineDetails } from "@/lib/ticket";
-import { refusalWords, soldOutWord } from "@/lib/short";
+import { offSale, refusalWords } from "@/lib/short";
 import { useShop } from "@/lib/shop-context";
 import { useSteps } from "@/lib/steps";
 import { useTapGuard } from "@/lib/tap-guard";
@@ -566,12 +566,12 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
       {matches.length > 0 ? (
         <ul className="mt-2 list-card" data-testid="edit-add-list">
           {matches.map((item) => {
-            const soldOut = soldOutWord(item, shop.snapshot?.shortSets);
+            const soldOut = offSale(item, shop.snapshot?.shortSets);
             return (
             <li key={item.id}>
               <button
                 type="button"
-                disabled={soldOut !== null && !order.lines.some((line) => line.number === item.number)}
+                disabled={soldOut && !order.lines.some((line) => line.number === item.number)}
                 onClick={() => addDish(item)}
                 className="list-row flex min-h-control cursor-pointer items-center gap-3 py-1 text-left disabled:hover:bg-transparent disabled:cursor-not-allowed disabled:opacity-50"
                 data-testid="edit-add-dish"
@@ -582,7 +582,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
                   {primaryName(item.nameEn, item.nameZh, locale)}
                   <OtherName>{secondaryName(item.nameEn, item.nameZh, locale)}</OtherName>
                 </span>
-                <span className="shrink-0 font-display">{soldOut ? t(soldOut) : formatPence(item.pricePence)}</span>
+                <span className="shrink-0 font-display">{soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
               </button>
             </li>
             );
