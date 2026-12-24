@@ -75,7 +75,7 @@ const transfer = {
   lines: [{ number: 23, nameEn: "Salt and pepper chicken wings", nameZh: "椒鹽雞翼", qty: 1, unitPricePence: 780 }],
 };
 
-type Shop = { orders?: ReturnType<typeof order>[]; transfers?: (typeof transfer)[]; reason?: "owner" | "no_dashboard"; role?: "owner" | "demo"; /** How often the page has asked which transfers wait. */ asked?: number; /** Before the cloud says which transfers wait: what is waited for, or a refusal. */ before?: () => Promise<"answer" | "refuse"> };
+type Shop = { orders?: ReturnType<typeof order>[]; transfers?: (typeof transfer)[]; reason?: "owner" | "no_dashboard"; role?: "owner" | "demo"; /** How often the page has asked which transfers wait. */ asked?: number; /** Before the cloud says which transfers wait: what is waited for, or a refusal. */ before?: () => Promise<"answer" | "refuse">; /** What the cloud says when a transfer is marked Paid and it will not. */ refusesPaid?: string };
 
 async function standIn(page: Page, locale: "en" | "zh-Hant" = "en", shop: Shop = {}) {
   open = false;
@@ -90,14 +90,20 @@ async function standIn(page: Page, locale: "en" | "zh-Hant" = "en", shop: Shop =
     }
     if (query.includes("awaitingPayments")) {
       shop.asked = (shop.asked ?? 0) + 1;
+      // As they were when it was asked, however late the answer.
+      const transfers = shop.transfers ?? [];
       if ((await shop.before?.()) === "refuse") {
         await route.fulfill({ json: { errors: [{ message: "The Dan cloud could not do that. Try again later.", extensions: { code: "internal" } }] } });
         return;
       }
-      await route.fulfill({ json: { data: { awaitingPayments: shop.transfers ?? [] } } });
+      await route.fulfill({ json: { data: { awaitingPayments: transfers } } });
       return;
     }
     if (query.includes("markBankTransferPaid")) {
+      if (shop.refusesPaid) {
+        await route.fulfill({ json: { errors: [{ message: shop.refusesPaid, extensions: { code: "conflict" } }] } });
+        return;
+      }
       shop.transfers = [];
       await route.fulfill({ json: { data: { markBankTransferPaid: { id: transfer.id } } } });
       return;
@@ -300,17 +306,57 @@ test("the cloud is asked which transfers wait once, then every 10 seconds, and a
   await page.setViewportSize({ width: 1180, height: 820 });
   await page.goto("/shop/orders");
   await expect(page.getByTestId("awaiting-transfer")).toBeVisible({ timeout: 45_000 });
+  // Counted from the first look seen: a development server starts it twice at mount.
+  const first = shop.asked!;
   await page.waitForTimeout(5_000);
-  const early = shop.asked;
-  console.log(`awaitingPayments asked in the first 5 seconds: ${early}`);
-  expect(early).toBe(1);
-  await expect.poll(() => shop.asked, { timeout: 8_000 }).toBe(2);
+  expect(shop.asked).toBe(first);
+  await expect.poll(() => shop.asked, { timeout: 8_000 }).toBe(first + 1);
   // Answered: asked again at once, not at the next look.
   await page.getByTestId("awaiting-transfer").getByRole("button", { name: "Paid", exact: true }).click();
   await expect(page.getByTestId("awaiting-transfers")).toHaveCount(0);
-  await expect.poll(() => shop.asked, { timeout: 3_000 }).toBe(3);
+  await expect.poll(() => shop.asked, { timeout: 3_000 }).toBe(first + 2);
   await page.waitForTimeout(3_000);
-  expect(shop.asked).toBe(3);
+  expect(shop.asked).toBe(first + 2);
+});
+
+/** The list is on the page, and its next look is on its way with the answer held back. */
+async function heldLook(page: Page, shop: Shop) {
+  await standIn(page, "en", shop);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.goto("/shop/orders");
+  await expect(page.getByTestId("awaiting-transfer")).toBeVisible({ timeout: 45_000 });
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  const seen = shop.asked!;
+  shop.before = () => held.then(() => "answer" as const);
+  await expect.poll(() => shop.asked, { timeout: 15_000 }).toBe(seen + 1);
+  // Only that look is slow.
+  shop.before = undefined;
+  return answer;
+}
+
+test("a look asked before a transfer was marked Paid does not put it back when its answer comes late (DAN-211)", async ({ page }) => {
+  test.setTimeout(90_000);
+  const late = await heldLook(page, { orders: [order(1, "new")], transfers: [transfer] });
+  await page.getByTestId("awaiting-transfer").getByRole("button", { name: "Paid", exact: true }).click();
+  await expect(page.getByTestId("closed-line-says")).toHaveText("Closed to new orders. 1 order still to finish.");
+  await expect(page.getByTestId("awaiting-transfers")).toHaveCount(0);
+  late();
+  await page.waitForTimeout(1_500);
+  await expect(page.getByTestId("awaiting-transfers")).toHaveCount(0);
+  await expect(page.getByTestId("closed-line-says")).toHaveText("Closed to new orders. 1 order still to finish.");
+});
+
+test("nor does it wipe why Paid was refused (DAN-211)", async ({ page }) => {
+  test.setTimeout(90_000);
+  const why = "That transfer is being answered on another device.";
+  const late = await heldLook(page, { transfers: [transfer], refusesPaid: why });
+  await page.getByTestId("awaiting-transfer").getByRole("button", { name: "Paid", exact: true }).click();
+  const said = page.getByTestId("awaiting-transfers").getByRole("alert");
+  await expect(said).toHaveText(why);
+  late();
+  await page.waitForTimeout(1_500);
+  await expect(said).toHaveText(why);
 });
 
 test("Dan closed the shop: the line says when and why, and so does the cover", async ({ page }) => {
@@ -367,6 +413,8 @@ test("transfers the cloud could not tell about are not none: the line, not the c
   await expect(page.getByTestId("closed-line-says")).toHaveText("Closed to new orders.", { timeout: 45_000 });
   await expect(page.getByTestId("closed-line-open")).toBeEnabled();
   await expect(page.getByTestId("awaiting-transfers").getByRole("alert")).toBeVisible();
+  // Nor does the card say that 0 wait.
+  await expect(page.getByTestId("awaiting-transfers").getByRole("heading")).toHaveText("Awaiting bank transfer");
   await page.waitForTimeout(1_500);
   expect(await seen(page)).toEqual(["neither", "closed-line"]);
   // At its next look the cloud answers, and nothing waits.
@@ -384,7 +432,7 @@ test("a slow answer about transfers leaves the line with its button, not nothing
   await watch(page);
   await page.setViewportSize({ width: 1180, height: 820 });
   await page.goto("/shop/orders");
-  await expect(page.getByTestId("board-columns")).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByTestId("board-columns").filter({ visible: true })).toBeVisible({ timeout: 45_000 });
   await expect(page.getByTestId("closed-line-says")).toHaveText("Closed to new orders.", { timeout: 2_500 });
   await expect(page.getByTestId("closed-line-open")).toBeEnabled();
   await expect(page.getByTestId("closed-shop-overlay")).toHaveCount(0);

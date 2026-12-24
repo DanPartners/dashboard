@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { formatClock, formatPence, fulfilmentLabel } from "@/lib/format";
 import { GraphQLDanClient } from "@/lib/graphql-client";
 import { useI18n } from "@/lib/i18n";
@@ -45,15 +45,20 @@ export function AwaitingTransfers({ onWaiting }: { onWaiting: (waiting: WaitingT
   // Being answered, until the board is read again: still counted, or a closed shop's cover would come and go before the paid order is there.
   const [settling, setSettling] = useState<string[]>([]);
 
+  // Two looks can be on their way at once, the regular one and the one after an action: only the last one asked counts (DAN-211).
+  const asked = useRef(0);
   // Nothing here may change at a render, as `t` does: the look below starts again with it, and asks the cloud at once (DAN-211).
   const load = useCallback(async () => {
     if (!cloudUrl || !cloudToken) return;
+    const ask = ++asked.current;
     try {
-      setList(await new GraphQLDanClient(cloudUrl, cloudToken).getAwaitingPayments());
+      const next = await new GraphQLDanClient(cloudUrl, cloudToken).getAwaitingPayments();
+      if (ask !== asked.current) return;
+      setList(next);
       setError(null);
       setAnswered(true);
     } catch (caught) {
-      setError(wentWrong(caught));
+      if (ask === asked.current) setError(wentWrong(caught));
     }
   }, [cloudUrl, cloudToken]);
 
@@ -105,8 +110,8 @@ export function AwaitingTransfers({ onWaiting }: { onWaiting: (waiting: WaitingT
     <section className="mb-6 card p-card" aria-labelledby="awaiting-title" data-testid="awaiting-transfers">
       <h2 id="awaiting-title" className="flex flex-wrap items-center gap-2.5 type-section">
         {t("awaitingTitle")}
-        {/* Amber, as everything still to pay (DAN-191). */}
-        <Pill tone="warn">{list.length}</Pill>
+        {/* Amber, as everything still to pay (DAN-191). No number until the cloud has answered: none known is not none (DAN-211). */}
+        {answered ? <Pill tone="warn">{list.length}</Pill> : null}
       </h2>
       <p className="mt-1 type-hint text-ink-soft">{t("awaitingHint")}</p>
       {error ? (
