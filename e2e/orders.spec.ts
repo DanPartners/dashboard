@@ -458,6 +458,24 @@ for (const height of [844, 568]) {
   });
 }
 
+test("on a phone, too, the next order from a table is that table's again (DAN-211, text 59)", async ({ page }) => {
+  const shop = await makeCloudShop(page.request, "phonenext");
+  await tableService(page.request, shop);
+  await openShop(page, shop);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/shop/orders/new?table=5");
+  for (const more of [true, false]) {
+    await page.locator("[data-testid='menu-picker-dish'][data-number='81']").filter({ visible: true }).click();
+    await page.getByTestId("step-next").filter({ visible: true }).click();
+    await expect(page.getByTestId("order-goes").filter({ visible: true })).toHaveText("Eat in · Table 5");
+    await page.getByTestId("pay-later").filter({ visible: true }).click();
+    await expect(page.getByTestId("order-sent")).toBeVisible();
+    if (more) await page.getByTestId("create-another").click();
+  }
+  const { orders } = await cloudGraphql<{ orders: { fulfilment: string; table: string | null }[] }>(page.request, "{ orders { fulfilment table } }", {}, shop.token);
+  expect(orders.map((order) => `${order.fulfilment} ${order.table}`)).toEqual(["eat_in 5", "eat_in 5"]);
+});
+
 test("the owner changes an order: details and dishes, what was paid, the record, and a move back", async ({ page }) => {
   const shop = await makeCloudShop(page.request, "change");
   // An order being prepared, to cancel at the end.

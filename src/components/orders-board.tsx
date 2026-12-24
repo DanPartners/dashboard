@@ -23,7 +23,7 @@ import { billLines, lineDetails, PROMO_LINE } from "@/lib/ticket";
 import { lineSignature } from "@/lib/pricing";
 import { LineDetails, SetParts } from "./line-details";
 import { Button, buttonClass, Dialog, OtherName, PageTitle, Pill, Segment, Segmented } from "./ui";
-import { AwaitingTransfers } from "./awaiting-transfers";
+import { AwaitingTransfers, type WaitingTransfers } from "./awaiting-transfers";
 import { NewOrderSoundNotice, NewOrderSoundToggle, useNewOrderSound } from "./new-order-sound";
 import { PrintOnAcceptToggle, printOrder } from "./print-ticket";
 import { WhereStrip } from "./where-strip";
@@ -81,13 +81,13 @@ export function OrdersScreen() {
   // A demo's visitor works the board; taking an order at the till is the owner's (DAN-111).
   const visitor = isVisitor(shop.persisted.session);
   const closed = useShopClosed();
-  // What is left to finish. Bank transfers are not on the board: their own list says how many, null until it knows.
+  // What is left to finish. Bank transfers are not on the board: their own list says how many, once it knows.
   const toFinish = ordersToFinish(shop.snapshot?.board ?? DEFAULT_BOARD, shop.snapshot?.orders ?? []);
-  const [transfers, setTransfers] = useState<number | null>(null);
+  const [transfers, setTransfers] = useState<WaitingTransfers>("asking");
   const nothingOnBoard = layout === "board" && toFinish === 0;
   const covered = closed && nothingOnBoard && transfers === 0;
-  // Not in the moment before the transfers are known either: a line that comes only to go again.
-  const lined = closed && !(nothingOnBoard && !transfers);
+  // Not in the moment before the transfers are known either: a line that comes only to go again. Slow or failed, the line it is (DAN-211).
+  const lined = closed && !(nothingOnBoard && (transfers === 0 || transfers === "asking"));
   // Until customers can order, the one filled button is on the list's next job, not on Create order (DAN-220).
   const notYet = useFirstDay()?.canOrder === false;
   const sound = useNewOrderSound();
@@ -146,7 +146,7 @@ export function OrdersScreen() {
         </p>
       ) : null}
       <NewOrderSoundNotice sound={sound} />
-      <ClosedShopLine open={lined} orders={toFinish} transfers={transfers ?? 0} />
+      <ClosedShopLine open={lined} orders={toFinish} transfers={typeof transfers === "number" ? transfers : 0} />
       <AwaitingTransfers onWaiting={setTransfers} />
       {/* Every order, cancelled ones included: that is where a refund fails. */}
       <RefundFailures orders={shop.snapshot?.orders ?? []} />

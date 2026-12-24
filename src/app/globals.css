@@ -1267,6 +1267,11 @@ dialog.sheet:not([open])::backdrop {
     transform 0.26s var(--ease-arrive);
 }
 
+/* It has the focus only to be read out (DAN-211): nothing to press, and a red ring round it reads as an error. */
+.closed-shop-card:focus-visible {
+  outline: none;
+}
+
 .closed-shop-overlay[data-shown="true"] .closed-shop-card {
   opacity: 1;
   transform: scale(1);

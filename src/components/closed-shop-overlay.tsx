@@ -85,7 +85,7 @@ export function ClosedShopOverlay({ covered }: { covered: boolean }) {
   const [shown, setShown] = useState(false);
   // The cover comes under the finger that finished the last order: the second tap of a double tap must not open the shop.
   const [settled, setSettled] = useState(false);
-  const openRef = useRef<HTMLButtonElement>(null);
+  const card = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const bodyId = useId();
   const whyId = useId();
@@ -115,24 +115,25 @@ export function ClosedShopOverlay({ covered }: { covered: boolean }) {
     };
   }, [shown]);
 
+  // On the card, so a screen reader reads it, and not on the button: Enter pressed once more after the last order must not open the shop (DAN-211).
   useEffect(() => {
-    if (settled && canOpen) openRef.current?.focus();
-  }, [settled, canOpen]);
+    if (shown && canOpen) card.current?.focus();
+  }, [shown, canOpen]);
 
   if (!held) return null;
 
   return (
-    <div
-      className="closed-shop-overlay no-print"
-      data-shown={shown ? "true" : "false"}
-      data-testid="closed-shop-overlay"
-      role="alertdialog"
-      aria-modal="false"
-      aria-labelledby={titleId}
-      aria-describedby={why ? `${bodyId} ${whyId}` : bodyId}
-    >
+    <div className="closed-shop-overlay no-print" data-shown={shown ? "true" : "false"} data-testid="closed-shop-overlay">
       <div className="closed-shop-overlay-stage">
-        <div className="closed-shop-card">
+        <div
+          ref={card}
+          tabIndex={-1}
+          className="closed-shop-card"
+          role="alertdialog"
+          aria-modal="false"
+          aria-labelledby={titleId}
+          aria-describedby={why ? `${bodyId} ${whyId}` : bodyId}
+        >
           <h2 id={titleId} className="type-section">
             {t("closedOverlayTitle")}
           </h2>
@@ -145,7 +146,7 @@ export function ClosedShopOverlay({ covered }: { covered: boolean }) {
             </p>
           ) : null}
           {canOpen ? (
-            <button ref={openRef} type="button" className={`${buttonClass("accent")} mt-5`} disabled={busy || !settled} data-testid="closed-shop-open" onClick={openShop}>
+            <button type="button" className={`${buttonClass("accent")} mt-5`} disabled={busy || !settled} data-testid="closed-shop-open" onClick={openShop}>
               {t("openShop")}
             </button>
           ) : null}

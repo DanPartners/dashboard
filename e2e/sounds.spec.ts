@@ -155,7 +155,18 @@ async function realPage(browser: Browser, shop: CloudShop, path: string) {
   await cdp.send("Page.enable");
   // The page's own sound, so a test can have the browser take it away.
   await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
-    source: "const A = window.AudioContext; window.AudioContext = class extends A { constructor(...a) { super(...a); window.__ctx = this; } };",
+    // `__resume`, a list a test fills: what the browser does each time it is asked for sound, before it does as it always does.
+    source: `const A = window.AudioContext; window.__resume = []; window.__asked = 0;
+      window.AudioContext = class extends A {
+        constructor(...a) { super(...a); window.__ctx = this; }
+        resume() {
+          window.__asked++;
+          const now = window.__resume.shift();
+          if (now === "nothing") return new Promise(() => {});
+          if (now === "refuse") return Promise.reject(new DOMException("not allowed", "NotAllowedError"));
+          return super.resume();
+        }
+      };`,
   });
   const look = async <T>(expression: string) => (await cdp.send("Runtime.evaluate", { expression, userGesture: false, awaitPromise: true, returnByValue: true })).result.value as T;
   const shown = (testId: string) => look<boolean>(`Boolean(document.querySelector('[data-testid="${testId}"]')?.getClientRects().length)`);
@@ -169,11 +180,15 @@ async function realPage(browser: Browser, shop: CloudShop, path: string) {
   const mouse = async (type: "mousePressed" | "mouseReleased", at: { x: number; y: number }) => {
     await cdp.send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
   };
+  const key = async (one: string) => {
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: one, code: `Key${one.toUpperCase()}`, text: one });
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: one, code: `Key${one.toUpperCase()}` });
+  };
   const open = async () => {
     await cdp.send("Page.navigate", { url: `http://localhost:3000${path}` });
   };
   await open();
-  return { look, shown, point, finger, mouse, open, close: () => context.close() };
+  return { look, shown, point, finger, mouse, key, open, close: () => context.close() };
 }
 const spot = { x: 700, y: 760 };
 
@@ -239,5 +254,40 @@ test("on the floor plan the line goes only after the press: the first click open
   await page.finger(await page.point(table));
   await expect.poll(menuOpen, { timeout: 5_000 }).toBe(true);
   await expect.poll(() => page.shown("floor-calls-sound"), { timeout: 5_000 }).toBe(false);
+  await page.close();
+});
+
+test("the page asks for the sound at every tap until it is on, also after the browser has refused; one key does it too", async ({ browser, request }) => {
+  test.setTimeout(150_000);
+  const shop = await makeCloudShop(request, "asksagain");
+  const page = await realPage(browser, shop, "/shop/orders");
+  const blocked = () => page.shown("sounds-blocked");
+  /** Longer than the page takes to look again (a second). */
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 1500));
+
+  // The browser never answers the first tap, as it never answers a finger that only touches, and refuses the second.
+  await expect.poll(blocked, { timeout: 30_000 }).toBe(true);
+  await page.look(`window.__resume.push("nothing", "refuse")`);
+  for (const taps of [1, 2]) {
+    await page.finger(spot);
+    await wait();
+    expect(await page.look("window.__asked"), `asked after tap ${taps}`).toBe(taps);
+    expect(await blocked()).toBe(true);
+    expect(await page.shown("sounds-unmute")).toBe(true);
+  }
+  await page.finger(spot);
+  await expect.poll(blocked, { timeout: 5_000 }).toBe(false);
+  expect(await page.shown("sounds-mute")).toBe(true);
+  // On: a tap asks no more.
+  await page.finger(spot);
+  await wait();
+  expect(await page.look("window.__asked")).toBe(3);
+
+  // A page opened again, and one key.
+  await page.open();
+  await expect.poll(blocked, { timeout: 30_000 }).toBe(true);
+  await page.key("a");
+  await expect.poll(blocked, { timeout: 5_000 }).toBe(false);
+  expect(await page.look("window.__ctx.state")).toBe("running");
   await page.close();
 });

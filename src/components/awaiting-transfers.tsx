@@ -10,6 +10,15 @@ import type { AwaitingPayment } from "@/lib/types";
 import { Button, Pill } from "./ui";
 
 const CHECK_EVERY_MS = 10_000;
+/** How long the first answer may take before the page says that it does not know. The usual one is well inside it. */
+const SLOW_MS = 1_000;
+
+/**
+ * How many transfers wait. Until the cloud has first answered: "asking", the
+ * moment of the usual quick answer, then "unknown", when it is slow or has
+ * failed. Neither is none.
+ */
+export type WaitingTransfers = number | "asking" | "unknown";
 
 const wentWrong = (caught: unknown) => ({ message: caught instanceof Error ? caught.message : null });
 
@@ -17,10 +26,10 @@ const wentWrong = (caught: unknown) => ({ message: caught instanceof Error ? cau
  * Bank transfers waiting for the shop to see the money arrive. They are held in
  * the Dan cloud, where customers' orders are taken, so the list comes from
  * there. Paid sends the order to the board; Not received tells the customer.
- * `onWaiting` hears how many wait, null until the cloud has first been asked:
- * a closed shop's board is not covered while one does (DAN-264).
+ * `onWaiting` hears how many wait: a closed shop's board is not covered while
+ * one does (DAN-264).
  */
-export function AwaitingTransfers({ onWaiting }: { onWaiting: (count: number | null) => void }) {
+export function AwaitingTransfers({ onWaiting }: { onWaiting: (waiting: WaitingTransfers) => void }) {
   const { t } = useI18n();
   const shop = useShop();
   const guard = useTapGuard();
@@ -31,7 +40,8 @@ export function AwaitingTransfers({ onWaiting }: { onWaiting: (count: number | n
   const [list, setList] = useState<AwaitingPayment[]>([]);
   // What went wrong, in the cloud's words; null in it where there are none.
   const [error, setError] = useState<{ message: string | null } | null>(null);
-  const [asked, setAsked] = useState(false);
+  const [answered, setAnswered] = useState(false);
+  const [overdue, setOverdue] = useState(false);
   // Being answered, until the board is read again: still counted, or a closed shop's cover would come and go before the paid order is there.
   const [settling, setSettling] = useState<string[]>([]);
 
@@ -41,10 +51,10 @@ export function AwaitingTransfers({ onWaiting }: { onWaiting: (count: number | n
     try {
       setList(await new GraphQLDanClient(cloudUrl, cloudToken).getAwaitingPayments());
       setError(null);
+      setAnswered(true);
     } catch (caught) {
       setError(wentWrong(caught));
     }
-    setAsked(true);
   }, [cloudUrl, cloudToken]);
 
   useEffect(() => {
@@ -62,7 +72,12 @@ export function AwaitingTransfers({ onWaiting }: { onWaiting: (count: number | n
   }, [on, cloudUrl, cloudToken, load]);
 
   const asks = Boolean(on && cloudUrl && cloudToken);
-  const waiting = !asks ? 0 : asked ? list.length + settling.filter((id) => !list.some((entry) => entry.id === id)).length : null;
+  useEffect(() => {
+    if (!asks || answered) return;
+    const timer = window.setTimeout(() => setOverdue(true), SLOW_MS);
+    return () => window.clearTimeout(timer);
+  }, [asks, answered]);
+  const waiting: WaitingTransfers = !asks ? 0 : answered ? list.length + settling.filter((id) => !list.some((entry) => entry.id === id)).length : overdue || error ? "unknown" : "asking";
   useEffect(() => onWaiting(waiting), [onWaiting, waiting]);
 
   // The demo has no bank transfers waiting: they are the Dan cloud's.

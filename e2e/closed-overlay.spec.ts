@@ -75,7 +75,7 @@ const transfer = {
   lines: [{ number: 23, nameEn: "Salt and pepper chicken wings", nameZh: "椒鹽雞翼", qty: 1, unitPricePence: 780 }],
 };
 
-type Shop = { orders?: ReturnType<typeof order>[]; transfers?: (typeof transfer)[]; reason?: "owner" | "no_dashboard"; role?: "owner" | "demo"; /** How often the page has asked which transfers wait. */ asked?: number };
+type Shop = { orders?: ReturnType<typeof order>[]; transfers?: (typeof transfer)[]; reason?: "owner" | "no_dashboard"; role?: "owner" | "demo"; /** How often the page has asked which transfers wait. */ asked?: number; /** Before the cloud says which transfers wait: what is waited for, or a refusal. */ before?: () => Promise<"answer" | "refuse"> };
 
 async function standIn(page: Page, locale: "en" | "zh-Hant" = "en", shop: Shop = {}) {
   open = false;
@@ -90,6 +90,10 @@ async function standIn(page: Page, locale: "en" | "zh-Hant" = "en", shop: Shop =
     }
     if (query.includes("awaitingPayments")) {
       shop.asked = (shop.asked ?? 0) + 1;
+      if ((await shop.before?.()) === "refuse") {
+        await route.fulfill({ json: { errors: [{ message: "The Dan cloud could not do that. Try again later.", extensions: { code: "internal" } }] } });
+        return;
+      }
       await route.fulfill({ json: { data: { awaitingPayments: shop.transfers ?? [] } } });
       return;
     }
@@ -337,4 +341,86 @@ test("a demo's visitor reads the line, without the button", async ({ page }) => 
   await expect(page.getByTestId("closed-line-says")).toHaveText(/^Closed to new orders\. \d+ orders? still to finish\.$/, { timeout: 45_000 });
   await expect(page.getByTestId("closed-line-open")).toHaveCount(0);
   await expect(page.getByTestId("closed-shop-overlay")).toHaveCount(0);
+});
+
+/** Every state of the line and the cover the page has drawn, from its first frame on. */
+const watch = (page: Page) =>
+  page.addInitScript(() => {
+    const seen: string[] = [];
+    Object.defineProperty(window, "__seen", { value: seen });
+    const look = () => {
+      const now = ["closed-line", "closed-shop-overlay"].filter((id) => document.querySelector(`[data-testid="${id}"]`)).join("+") || "neither";
+      if (seen.at(-1) !== now) seen.push(now);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+const seen = (page: Page) => page.evaluate(() => (window as unknown as { __seen: string[] }).__seen);
+
+test("transfers the cloud could not tell about are not none: the line, not the cover, until it answers (DAN-211)", async ({ page }) => {
+  test.setTimeout(90_000);
+  let refuse = true;
+  await standIn(page, "en", { transfers: [], before: async () => (refuse ? "refuse" : "answer") });
+  await watch(page);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.goto("/shop/orders");
+  await expect(page.getByTestId("closed-line-says")).toHaveText("Closed to new orders.", { timeout: 45_000 });
+  await expect(page.getByTestId("closed-line-open")).toBeEnabled();
+  await expect(page.getByTestId("awaiting-transfers").getByRole("alert")).toBeVisible();
+  await page.waitForTimeout(1_500);
+  expect(await seen(page)).toEqual(["neither", "closed-line"]);
+  // At its next look the cloud answers, and nothing waits.
+  refuse = false;
+  await expect(page.getByTestId("closed-shop-overlay")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("closed-line")).toHaveCount(0);
+});
+
+test("a slow answer about transfers leaves the line with its button, not nothing; the usual quick one shows no line before the cover (DAN-211)", async ({ page }) => {
+  test.setTimeout(90_000);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  const shop: Shop = { transfers: [], before: () => held.then(() => "answer" as const) };
+  await standIn(page, "en", shop);
+  await watch(page);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.goto("/shop/orders");
+  await expect(page.getByTestId("board-columns")).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByTestId("closed-line-says")).toHaveText("Closed to new orders.", { timeout: 2_500 });
+  await expect(page.getByTestId("closed-line-open")).toBeEnabled();
+  await expect(page.getByTestId("closed-shop-overlay")).toHaveCount(0);
+  answer();
+  await expect(page.getByTestId("closed-shop-overlay")).toBeVisible();
+  await expect(page.getByTestId("closed-line")).toHaveCount(0);
+
+  shop.before = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return "answer";
+  };
+  await page.reload();
+  await expect(page.getByTestId("closed-shop-overlay")).toBeVisible();
+  expect(await seen(page)).toEqual(["neither", "closed-shop-overlay"]);
+});
+
+test("the cover that comes in the middle of work takes the focus on its card: Enter pressed again does not open the shop (DAN-211)", async ({ page }) => {
+  test.setTimeout(90_000);
+  await standIn(page, "en", { transfers: [transfer] });
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.goto("/shop/orders");
+  await page.getByTestId("awaiting-transfer").getByRole("button", { name: "Paid", exact: true }).focus({ timeout: 45_000 });
+  await page.keyboard.press("Enter");
+  const cover = page.getByTestId("closed-shop-overlay");
+  // A screen reader reads the card, named by its title, as the focus comes to it.
+  await expect(cover.getByRole("alertdialog", { name: "Shop is closed" })).toBeFocused();
+  await expect(page.getByTestId("closed-shop-open")).toBeEnabled();
+  await page.waitForTimeout(500);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(500);
+  await expect(cover).toBeVisible();
+  expect(open).toBe(false);
+  // On purpose, it is one Tab away.
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("closed-shop-open")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(cover).toHaveCount(0);
+  expect(open).toBe(true);
 });

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { boardOrders, cardPaid, cloudShopOn, cloudShopSkip, counterOrder, heldCardOrder, ownerShop } from "./cloud-shop";
+import { boardOrders, cardPaid, cloudShopOn, cloudShopSkip, counterOrder, heldCardOrder, openAsOwner, ownerShop } from "./cloud-shop";
 import { ours, ticket } from "./new-order-sound";
 import { unreadable } from "./words";
 
@@ -180,4 +180,20 @@ test("closing leaves the orders that are still being cooked; the cover comes whe
   await expect(page.locator(`section[data-column='preparing'] article[data-order-id="${late}"]`)).toBeVisible();
   // Still closed to customers.
   await expect(page.getByTestId("open-switch-menu")).toHaveAttribute("data-open", "false");
+});
+
+test("a second device that has Orders open sees the shop closed and opened elsewhere, with no reload (DAN-264)", async ({ page, browser }) => {
+  test.skip(!cloudShopOn, cloudShopSkip);
+  test.setTimeout(120_000);
+  const shop = await ownerShop(page, "twodevices");
+  const elsewhere = await browser.newContext({ viewport: { width: 1180, height: 820 } });
+  const second = await elsewhere.newPage();
+  await openAsOwner(second, shop);
+  const cover = second.getByTestId("closed-shop-overlay");
+  await expect(cover).toHaveCount(0);
+  await page.getByTestId("open-switch-menu").getByTestId("open-switch").click();
+  await expect(cover).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId("closed-shop-open").click();
+  await expect(cover).toHaveCount(0, { timeout: 10_000 });
+  await elsewhere.close();
 });
