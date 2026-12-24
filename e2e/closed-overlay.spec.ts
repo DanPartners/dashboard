@@ -441,15 +441,38 @@ test("transfers the cloud could not tell about are not none: the line, not the c
   await page.goto("/shop/orders");
   await expect(page.getByTestId("closed-line-says")).toHaveText("Closed to new orders.", { timeout: 45_000 });
   await expect(page.getByTestId("closed-line-open")).toBeEnabled();
-  await expect(page.getByTestId("awaiting-transfers").getByRole("alert")).toBeVisible();
-  // Nor does the card say that 0 wait.
-  await expect(page.getByTestId("awaiting-transfers").getByRole("heading")).toHaveText("Awaiting bank transfer");
+  // Nor does the card say that 0 wait: one line, without a number (text 65).
+  await expect(page.getByTestId("awaiting-transfers")).toHaveText("Dan cannot check for bank transfers right now. It tries again every 10 seconds.");
   await page.waitForTimeout(1_500);
   expect(await seen(page)).toEqual(["neither", "closed-line"]);
   // At its next look the cloud answers, and nothing waits.
   refuse = false;
   await expect(page.getByTestId("closed-shop-overlay")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId("closed-line")).toHaveCount(0);
+});
+
+test("a check that fails shows no card when the last one found no transfer, and leaves one that waits where it is (DAN-211, text 65)", async ({ page }) => {
+  test.setTimeout(120_000);
+  let refuse = false;
+  const shop: Shop = { orders: [order(1, "new")], transfers: [], before: async () => (refuse ? "refuse" : "answer") };
+  await standIn(page, "zh-Hant", shop);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.goto("/shop/orders");
+  await expect.poll(() => shop.asked ?? 0, { timeout: 45_000 }).toBeGreaterThanOrEqual(1);
+  await expect(page.locator("article").filter({ visible: true }).first()).toBeVisible();
+  refuse = true;
+  const before = shop.asked!;
+  await expect.poll(() => shop.asked, { timeout: 30_000 }).toBeGreaterThanOrEqual(before + 2);
+  await page.waitForTimeout(1_000);
+  await expect(page.getByTestId("awaiting-transfers")).toHaveCount(0);
+
+  // One waits, and then the check fails: it stays, with what was last known.
+  refuse = false;
+  shop.transfers = [transfer];
+  await expect(page.getByTestId("awaiting-transfer")).toBeVisible({ timeout: 15_000 });
+  refuse = true;
+  await expect(page.getByTestId("awaiting-transfers").getByRole("alert")).toHaveText("Dan 暫時未能查看銀行轉賬，每 10 秒會再試一次。", { timeout: 15_000 });
+  await expect(page.getByTestId("awaiting-transfer")).toBeVisible();
 });
 
 test("a slow answer about transfers leaves the line with its button, not nothing; the usual quick one shows no line before the cover (DAN-211)", async ({ page }) => {

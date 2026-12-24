@@ -29,8 +29,10 @@ export type Transfers = {
   waiting: WaitingTransfers;
   /** The cloud has answered at least once. */
   answered: boolean;
-  /** What went wrong, in the cloud's words; null in it where there are none. Null when there is nothing to say. */
+  /** Why a press on Paid or Not received was not taken, in the cloud's words; null in it where there are none. Null when there is nothing to say. */
   error: { message: string | null } | null;
+  /** The last look at the list failed: what is shown is what was last known, or, before the first answer, nothing is known (DAN-211, text 65). */
+  cannotCheck: boolean;
   /** The money has arrived: the order goes to the board, late or not. */
   paid: (entry: AwaitingPayment) => Promise<void>;
   /** It has not: the customer is told. */
@@ -38,7 +40,7 @@ export type Transfers = {
 };
 
 const nobody = async () => {};
-const NONE: Transfers = { waits: [], late: [], waiting: 0, answered: false, error: null, paid: nobody, notReceived: nobody };
+const NONE: Transfers = { waits: [], late: [], waiting: 0, answered: false, error: null, cannotCheck: false, paid: nobody, notReceived: nobody };
 const TransfersContext = createContext<Transfers>(NONE);
 
 /** The shop's bank transfers, on any page of the dashboard. */
@@ -51,12 +53,13 @@ type State = {
   key: string;
   list: AwaitingPayment[];
   error: { message: string | null } | null;
+  cannotCheck: boolean;
   answered: boolean;
   overdue: boolean;
   /** Waiting ones being answered, until the board is read again: still counted, or a closed shop's cover would come and go before the paid order is there. */
   settling: string[];
 };
-const fresh = (key: string): State => ({ key, list: [], error: null, answered: false, overdue: false, settling: [] });
+const fresh = (key: string): State => ({ key, list: [], error: null, cannotCheck: false, answered: false, overdue: false, settling: [] });
 
 /**
  * Asks the Dan cloud which bank transfers wait, on every page of the
@@ -80,7 +83,7 @@ export function TransfersProvider({ children }: { children: React.ReactNode }) {
 
   const [state, setState] = useState<State>(() => fresh(key));
   if (state.key !== key) setState(fresh(key));
-  const { list, error, answered, overdue, settling } = state;
+  const { list, error, cannotCheck, answered, overdue, settling } = state;
   /** Changes what is known of this sign-in's transfers; an answer about an earlier one changes nothing. */
   const change = useCallback((to: (current: State) => Partial<State>) => setState((current) => (current.key === key ? { ...current, ...to(current) } : current)), [key]);
 
@@ -107,9 +110,9 @@ export function TransfersProvider({ children }: { children: React.ReactNode }) {
         if (!quietNow.current) queueSound(`transfer|${entry.id}`);
       }
       known.current = { key, ids: new Set([...(before ?? []), ...next.map((entry) => entry.id)]) };
-      change(() => ({ list: next, error: null, answered: true }));
-    } catch (caught) {
-      if (!looks.order.isOld(look)) change(() => ({ error: wentWrong(caught) }));
+      change(() => ({ list: next, error: null, cannotCheck: false, answered: true }));
+    } catch {
+      if (!looks.order.isOld(look)) change(() => ({ cannotCheck: true }));
     }
   }, [cloudUrl, cloudToken, key, looks, change, tellNotice]);
 
@@ -185,14 +188,15 @@ export function TransfersProvider({ children }: { children: React.ReactNode }) {
     return {
       waits,
       late: list.filter(isLate),
-      waiting: answered ? count : !overdue && !error ? "asking" : off ? 0 : "unknown",
+      waiting: answered ? count : !overdue && !cannotCheck ? "asking" : off ? 0 : "unknown",
       answered,
+      error,
       // In a shop whose switch is off, with none on the list: nothing to say.
-      error: off && list.length === 0 ? null : error,
+      cannotCheck: cannotCheck && !(off && list.length === 0),
       paid,
       notReceived,
     };
-  }, [asks, list, settling, answered, overdue, error, off, paid, notReceived]);
+  }, [asks, list, settling, answered, overdue, error, cannotCheck, off, paid, notReceived]);
 
   return <TransfersContext value={value}>{children}</TransfersContext>;
 }

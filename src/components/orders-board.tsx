@@ -17,7 +17,7 @@ import { dropPlan } from "@/lib/board-drag";
 import { useTicketDrag } from "@/lib/use-ticket-drag";
 import { isAccepting } from "@/lib/printing";
 import { Roll } from "@/stageshow/kit/motion/Roll";
-import { backStep, boardTracks, columnGloss, columnName, columnOf, completedCount, DEFAULT_BOARD, nextStep, shownColumns, waitsToPay, type Board, type BoardColumn, type NextStep } from "@/lib/board";
+import { backStep, boardTracks, columnGloss, columnName, columnOf, completedCount, DEFAULT_BOARD, inWaitingOrder, nextStep, shownColumns, waitsToPay, type Board, type BoardColumn, type NextStep } from "@/lib/board";
 import type { Order } from "@/lib/types";
 import { billLines, lineDetails, PROMO_LINE } from "@/lib/ticket";
 import { lineSignature } from "@/lib/pricing";
@@ -336,7 +336,7 @@ function OrdersBoard() {
         data-drag={wide ? "on" : "off"}
       >
         {board.columns.map((column) => {
-          const list = inColumn(column.id).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+          const list = inWaitingOrder(column.role, inColumn(column.id));
           const docket = (order: Order) => (
             <Docket
               key={order.id}
@@ -401,7 +401,7 @@ function OrdersBoard() {
                   </span>
                 </div>
                 {/* An empty column just stays empty (RK, 20 Dec 2026, DAN-175). */}
-                {/* To pay and paid together, newest first; a ticket still to pay is drawn muted (RK, 21 Dec 2026, DAN-183). */}
+                {/* To pay and paid together; a ticket still to pay is drawn muted (RK, 21 Dec 2026, DAN-183). */}
                 <div className="space-y-4">{list.map(docket)}</div>
               </div>
             </section>
@@ -717,7 +717,13 @@ function Slip({
           </p>
         ) : null}
         {order.address ? <p className="type-hint text-ink-soft">{order.address}</p> : null}
-        {order.notes ? <p className="mt-1 type-hint italic text-ink-soft">{order.notes}</p> : null}
+        {/* As on paper, also while the ticket is drawn muted: an allergy may stand here (DAN-211, text 65). */}
+        {order.notes ? (
+          <p className="mt-1.5 text-[0.9375rem] leading-snug font-semibold wrap-anywhere text-ink" data-testid="docket-note">
+            {t("docketNote")}
+            {order.notes}
+          </p>
+        ) : null}
         {/* The bill's charges and discounts, then the promo code (DAN-67), each with what it came to, above the total. */}
         {bill && (order.addons?.length || order.promo) ? (
           <ul className="mt-3 space-y-0.5 text-sm" data-testid="docket-bill">

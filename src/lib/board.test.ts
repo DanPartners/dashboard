@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backStep, boardTracks, columnName, columnOf, completedCount, DEFAULT_BOARD, newOrders, nextStep, shownColour, shownColumns, startFor, waitsToPay, type Board } from "./board";
+import { backStep, boardTracks, columnName, columnOf, completedCount, DEFAULT_BOARD, inWaitingOrder, newOrders, nextStep, shownColour, shownColumns, startFor, waitsToPay, type Board } from "./board";
 import type { Order } from "./types";
 
 const packing: Board = {
@@ -87,6 +87,27 @@ describe("the orders board", () => {
     const pale = shownColour("#fdf6e3", "#f4ecdc");
     expect(pale.strengthened).toBe(true);
     expect(pale.colour).not.toBe("#fdf6e3");
+  });
+});
+
+describe("the order of the tickets in a column (text 65)", () => {
+  const placed = (number: number, time: string) => ({ number, createdAt: `2026-12-24T${time}.000Z` }) as Order;
+  const all = [placed(3, "18:05:10"), placed(1, "18:01:00"), placed(4, "18:05:02"), placed(2, "18:03:59")];
+  const numbers = (role: "incoming" | "in_progress" | "ready" | "completed") => inWaitingOrder(role, all).map((order) => order.number);
+
+  it("has who has waited longest on top while it is made and while it waits to be handed over; in the same minute, by number", () => {
+    expect(numbers("in_progress")).toEqual([1, 2, 3, 4]);
+    expect(numbers("ready")).toEqual([1, 2, 3, 4]);
+  });
+
+  it("keeps the newest on top in New and Completed", () => {
+    expect(numbers("incoming")).toEqual([3, 4, 2, 1]);
+    expect(numbers("completed")).toEqual([3, 4, 2, 1]);
+  });
+
+  it("leaves the list it was given as it was", () => {
+    inWaitingOrder("in_progress", all);
+    expect(all.map((order) => order.number)).toEqual([3, 1, 4, 2]);
   });
 });
 

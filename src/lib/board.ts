@@ -144,6 +144,18 @@ export function waitsToPay(board: Board, order: Pick<Order, "status" | "column" 
   return isToPay(order) && columnOf(board, order)?.role === "incoming";
 }
 
+/**
+ * A column's tickets from the top (DAN-211, text 65). Being made or waiting
+ * to be handed over: who has waited longest first, so the top ticket is the
+ * one to finish next, and in the same minute by number. New and Completed
+ * keep the newest on top.
+ */
+export function inWaitingOrder(role: ColumnRole, orders: Order[]): Order[] {
+  if (role === "incoming" || role === "completed") return [...orders].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  const minute = (order: Order) => Math.floor(Date.parse(order.createdAt) / 60_000);
+  return [...orders].sort((a, b) => minute(a) - minute(b) || a.number - b.number);
+}
+
 /** The columns a board on this device shows: every one, or all but the completed one when this device hides it. */
 export function shownColumns(board: Board, hideCompleted: boolean): BoardColumn[] {
   if (!hideCompleted) return board.columns;

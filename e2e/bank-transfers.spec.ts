@@ -151,6 +151,8 @@ test("one whose time ran out can still be marked Paid, whatever the switch says;
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
     await page.reload();
+    // On a phone a late one is a line that opens (text 65).
+    await page.getByTestId("late-fold").click({ timeout: 20_000 });
     await expect(page.getByTestId("late-transfers").getByRole("heading")).toHaveText("已過時限。款項是否遲了到賬？", { timeout: 20_000 });
     await expect(lapsed.getByTestId("late-when")).toHaveText("堂食 · 枱號 2 · 12月1日 19:25 落單");
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
