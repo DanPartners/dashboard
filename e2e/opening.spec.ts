@@ -1,13 +1,14 @@
 import { expect, test } from "@playwright/test";
-import { cloudShopOn, cloudShopSkip, ownerShop } from "./cloud-shop";
+import { boardOrders, cardPaid, cloudShopOn, cloudShopSkip, counterOrder, heldCardOrder, ownerShop } from "./cloud-shop";
+import { ours, ticket } from "./new-order-sound";
 import { unreadable } from "./words";
 
 /**
  * Open and closed (DAN-88). The owner closes the shop at the foot of the
  * side menu, over the ordering site's QR code (RK, 20 Dec 2026, DAN-174), or
  * at the top of the menu on a phone, or in Settings, Ordering; every
- * screen then says so, the Orders board is covered, and Open the shop on the
- * card opens it again. On shops of their own in a local Dan cloud, where the
+ * screen then says so, the Orders board is covered once no order is left
+ * (DAN-264), and Open the shop on the card opens it again. On shops of their own in a local Dan cloud, where the
  * customer's side is closed too. A demo shop's visitor has no switch
  * (e2e/visitor.spec.ts).
  */
@@ -130,4 +131,53 @@ test("on a shop in the cloud, closing stops customers' orders, and it is in the 
   const what = page.getByTestId("activity-what");
   await expect(what.filter({ hasText: "Closed the shop" })).toHaveCount(1);
   await expect(what.filter({ hasText: "Opened the shop" })).toHaveCount(1);
+});
+
+test("closing leaves the orders that are still being cooked; the cover comes when the last is done, and goes for a payment that finishes late", async ({ page }) => {
+  test.skip(!cloudShopOn, cloudShopSkip);
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  const shop = await ownerShop(page, "evening");
+  // The page may play sound from here on.
+  await page.getByRole("heading", { name: "Orders" }).click();
+  await expect(page.getByTestId("sounds-mute").filter({ visible: true })).toHaveAttribute("data-unlocked", "true");
+  const first = await counterOrder(page.request, shop);
+  const second = await counterOrder(page.request, shop);
+  await expect(ticket(page, second.id)).toBeVisible();
+  // A customer's bank is still checking their card as the shop closes.
+  const held = await heldCardOrder(page.request, shop, "Ben");
+
+  const menu = page.getByTestId("side-menu");
+  if ((await menu.getAttribute("data-collapsed")) === "true") await page.getByTestId("menu-toggle").click();
+  await page.getByTestId("open-switch-menu").getByTestId("open-switch").click();
+  const says = page.getByTestId("closed-line-says");
+  await expect(says).toHaveText("Closed to new orders. 2 orders still to finish.");
+  const overlay = page.getByTestId("closed-shop-overlay");
+  await expect(overlay).toHaveCount(0);
+
+  // Tickets move as usual, and the line counts down.
+  for (const id of [first.id, second.id]) {
+    // The board ignores a second tap within a moment of the last (src/lib/tap-guard.ts).
+    await page.waitForTimeout(800);
+    await ticket(page, id).getByRole("button", { name: "Ready", exact: true }).click();
+    await expect(page.locator(`section[data-column='ready'] article[data-order-id="${id}"]`)).toBeVisible();
+  }
+  await page.waitForTimeout(800);
+  await ticket(page, first.id).getByRole("button", { name: "Collected", exact: true }).click();
+  await expect(says).toHaveText("Closed to new orders. 1 order still to finish.");
+  await page.waitForTimeout(800);
+  await ticket(page, second.id).getByRole("button", { name: "Collected", exact: true }).click();
+  await expect(overlay).toBeVisible();
+  await expect(page.getByTestId("closed-line")).toHaveCount(0);
+
+  // Ben's payment finishes: the cover goes, and the order sounds as a new one.
+  await cardPaid(page.request, held.intent, held.totalPence);
+  await expect(says).toHaveText("Closed to new orders. 1 order still to finish.");
+  await expect(overlay).toHaveCount(0);
+  const late = (await boardOrders(page.request, shop)).find((order) => order.customerName === "Ben")!.id;
+  await expect(async () => expect(await ours(page)).toEqual([late])).toPass({ timeout: 10_000 });
+  await ticket(page, late).getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(page.locator(`section[data-column='preparing'] article[data-order-id="${late}"]`)).toBeVisible();
+  // Still closed to customers.
+  await expect(page.getByTestId("open-switch-menu")).toHaveAttribute("data-open", "false");
 });

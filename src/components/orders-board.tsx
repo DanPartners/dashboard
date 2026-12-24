@@ -32,6 +32,7 @@ import { PaidDifference } from "./paid-difference";
 import { RefundFailures, RefundNote } from "./refund-note";
 import { SquareFirstNote } from "./square-first-note";
 import { canReject, cancelPlan, courierBooked } from "@/lib/order-edit";
+import { ordersToFinish } from "@/lib/closed-shop";
 import { CREATE_ORDER_ROUTE } from "@/lib/focus";
 import { writePersisted } from "@/lib/storage";
 import { crossfade } from "@/lib/crossfade";
@@ -41,7 +42,7 @@ import type { KitchenPart } from "@/lib/kitchen";
 import { useKitchen, useKitchenProgress } from "@/lib/use-kitchen";
 import { useTablet, useWide } from "@/lib/use-wide";
 import { useFirstDay } from "@/lib/use-first-day";
-import { ClosedShopOverlay } from "./closed-shop-overlay";
+import { ClosedShopLine, ClosedShopOverlay } from "./closed-shop-overlay";
 import { FirstDayOnOrders } from "./first-day";
 import { useShopClosed } from "./open-switch";
 
@@ -66,6 +67,11 @@ import { useShopClosed } from "./open-switch";
  * strip at the board's right edge that still says how many orders it holds,
  * and a tap on the strip brings it back (DAN-175). A phone always has it,
  * as one of the tabs.
+ *
+ * Closed, the shop still finishes what it has (DAN-264): while an order is
+ * in New, Preparing or Ready, or a bank transfer waits, one line above the
+ * board says so and everything can be pressed. With nothing left the board
+ * is covered; the top row and the list never are.
  */
 export function OrdersScreen() {
   const { t, locale } = useI18n();
@@ -75,6 +81,13 @@ export function OrdersScreen() {
   // A demo's visitor works the board; taking an order at the till is the owner's (DAN-111).
   const visitor = isVisitor(shop.persisted.session);
   const closed = useShopClosed();
+  // What is left to finish. Bank transfers are not on the board: their own list says how many, null until it knows.
+  const toFinish = ordersToFinish(shop.snapshot?.board ?? DEFAULT_BOARD, shop.snapshot?.orders ?? []);
+  const [transfers, setTransfers] = useState<number | null>(null);
+  const nothingOnBoard = layout === "board" && toFinish === 0;
+  const covered = closed && nothingOnBoard && transfers === 0;
+  // Not in the moment before the transfers are known either: a line that comes only to go again.
+  const lined = closed && !(nothingOnBoard && !transfers);
   // Until customers can order, the one filled button is on the list's next job, not on Create order (DAN-220).
   const notYet = useFirstDay()?.canOrder === false;
   const sound = useNewOrderSound();
@@ -96,8 +109,7 @@ export function OrdersScreen() {
 
   return (
     // Room under the last ticket on a phone, so the floating button does not sit on its buttons.
-    <div className={`relative isolate pb-14 md:pb-0 ${closed ? "min-h-[calc(100dvh-8rem)]" : ""}`} data-orders-layout={layout} data-shop-closed={closed ? "true" : "false"}>
-      <div inert={closed || undefined}>
+    <div className={`relative isolate pb-14 md:pb-0 ${covered ? "flex min-h-[calc(100dvh-8rem)] flex-col" : ""}`} data-orders-layout={layout} data-shop-closed={closed ? "true" : "false"}>
       {/* (Lifted over the paper a phone's tabs hold behind the corner tools, DAN-183.) */}
       {locked ? null : <PageTitle className="relative z-[11] mb-4" title={t("ordersTitle")} gloss={locale === "zh-Hant" ? "Orders" : "訂單"} />}
       {/* What is left before customers can order (DAN-220): the owner's, so not on a tablet locked to the board. */}
@@ -134,15 +146,19 @@ export function OrdersScreen() {
         </p>
       ) : null}
       <NewOrderSoundNotice sound={sound} />
-      <AwaitingTransfers />
+      <ClosedShopLine open={lined} orders={toFinish} transfers={transfers ?? 0} />
+      <AwaitingTransfers onWaiting={setTransfers} />
       {/* Every order, cancelled ones included: that is where a refund fails. */}
       <RefundFailures orders={shop.snapshot?.orders ?? []} />
       {/* What crosses over when Board or List is chosen (DAN-113): the top row stays as it is. */}
-      <div ref={view}>
-        {layout === "list" ? <OrdersList /> : <OrdersBoard />}
+      <div className={`relative ${covered ? "min-h-80 flex-1" : ""}`}>
+        <div ref={view} inert={covered || undefined}>
+          {layout === "list" ? <OrdersList /> : <OrdersBoard />}
+        </div>
+        <ClosedShopOverlay covered={covered} />
       </div>
       {/* On a phone, Create order floats in the thumb's corner, level with the menu button (DAN-152). */}
-      {!locked && !visitor && !closed ? (
+      {!locked && !visitor ? (
         <Link
           href={CREATE_ORDER_ROUTE}
           aria-label={t("createOrder")}
@@ -153,8 +169,6 @@ export function OrdersScreen() {
           <Plus className="size-6" strokeWidth={2.5} aria-hidden />
         </Link>
       ) : null}
-      </div>
-      <ClosedShopOverlay />
     </div>
   );
 }

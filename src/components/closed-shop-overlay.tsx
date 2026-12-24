@@ -1,38 +1,99 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { closedWords } from "@/lib/closed-shop";
 import { isDanError } from "@/lib/errors";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
-import { isVisitor } from "@/lib/visitor";
-import { useShopClosed } from "./open-switch";
-import { buttonClass } from "./ui";
+import { TAP_GUARD_MS } from "@/lib/tap-guard";
+import { Collapse } from "@/stageshow/kit/motion/Collapse";
+import { useClosedByDan, useOpenSwitchShown } from "./open-switch";
+import { Button, buttonClass } from "./ui";
 
-/**
- * While the shop is closed, the Orders board is covered: a frosted layer
- * stops taps on the columns and tickets, and a card says the shop is not
- * operating. The owner opens it from the card in one press. The side menu,
- * the closed band and the rest of the dashboard stay reachable.
- */
-export function ClosedShopOverlay() {
+/** Open the shop, in one press: who may, whether it is on its way, and what went wrong. */
+function useOpenShop() {
   const { t } = useI18n();
   const shop = useShop();
-  const opening = shop.snapshot?.ordering.opening ?? null;
-  // Not while the shop has never been ready to open: the list of what is left leads then (DAN-220).
-  const closed = useShopClosed();
-  const canOpen = Boolean(opening) && !isVisitor(shop.persisted.session);
-  const [held, setHeld] = useState(closed);
-  const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const openShop = () => {
+    setBusy(true);
+    setProblem(null);
+    void shop
+      .setOpen(true)
+      .catch((error: unknown) => setProblem(messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined)))
+      .finally(() => setBusy(false));
+  };
+  return { canOpen: useOpenSwitchShown(), busy, problem, openShop };
+}
+
+/**
+ * The shop is closed and the board is not covered (DAN-264): one line above
+ * it says what is still to finish, and when Dan closed the shop by itself,
+ * when and why. The owner opens the shop beside it; a demo's visitor only
+ * reads it.
+ */
+export function ClosedShopLine({ open, orders, transfers }: { open: boolean; orders: number; transfers: number }) {
+  const { t, locale } = useI18n();
+  const { canOpen, busy, problem, openShop } = useOpenShop();
+  const why = useClosedByDan();
+  return (
+    <Collapse open={open} className="no-print">
+      {open ? (
+        <div className="pb-3 md:pb-5" data-testid="closed-line">
+          <div className="flex flex-wrap items-center justify-between gap-3 notice">
+            <div className="min-w-0 flex-[1_1_14rem]" role="status">
+              <p className="font-medium" data-testid="closed-line-says">
+                {closedWords(t, locale, orders, transfers)}
+              </p>
+              {why ? (
+                <p className="type-hint text-ink-soft" data-testid="closed-why">
+                  {why}
+                </p>
+              ) : null}
+            </div>
+            {canOpen ? (
+              <Button variant="neutral" disabled={busy} data-testid="closed-line-open" onClick={openShop}>
+                {t("openShop")}
+              </Button>
+            ) : null}
+            {problem ? (
+              <p role="alert" className="basis-full type-hint text-accent-ink">
+                {problem}
+              </p>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+    </Collapse>
+  );
+}
+
+/**
+ * While the shop is closed and nothing is left to finish (DAN-264), the
+ * Orders board is covered: a frosted layer stops taps on the columns, and a
+ * card says the shop is not operating, and when and why when Dan closed it
+ * by itself. The owner opens it from the card in one press. The page's top
+ * row, with Create order and the List, the side menu and the rest of the
+ * dashboard stay reachable.
+ */
+export function ClosedShopOverlay({ covered }: { covered: boolean }) {
+  const { t } = useI18n();
+  const { canOpen, busy, problem, openShop } = useOpenShop();
+  const why = useClosedByDan();
+  const [held, setHeld] = useState(covered);
+  const [shown, setShown] = useState(false);
+  // The cover comes under the finger that finished the last order: the second tap of a double tap must not open the shop.
+  const [settled, setSettled] = useState(false);
   const openRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const bodyId = useId();
+  const whyId = useId();
 
-  if (closed && !held) setHeld(true);
+  if (covered && !held) setHeld(true);
 
   useEffect(() => {
-    if (closed) {
+    if (covered) {
       const frame = window.requestAnimationFrame(() => setShown(true));
       return () => window.cancelAnimationFrame(frame);
     }
@@ -43,22 +104,22 @@ export function ClosedShopOverlay() {
       window.cancelAnimationFrame(fade);
       window.clearTimeout(timer);
     };
-  }, [closed]);
+  }, [covered]);
 
   useEffect(() => {
-    if (shown && canOpen) openRef.current?.focus();
-  }, [shown, canOpen]);
+    if (!shown) return;
+    const timer = window.setTimeout(() => setSettled(true), TAP_GUARD_MS);
+    return () => {
+      window.clearTimeout(timer);
+      setSettled(false);
+    };
+  }, [shown]);
+
+  useEffect(() => {
+    if (settled && canOpen) openRef.current?.focus();
+  }, [settled, canOpen]);
 
   if (!held) return null;
-
-  const openShop = () => {
-    setBusy(true);
-    setProblem(null);
-    void shop
-      .setOpen(true)
-      .catch((error: unknown) => setProblem(messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined)))
-      .finally(() => setBusy(false));
-  };
 
   return (
     <div
@@ -68,7 +129,7 @@ export function ClosedShopOverlay() {
       role="alertdialog"
       aria-modal="false"
       aria-labelledby={titleId}
-      aria-describedby={bodyId}
+      aria-describedby={why ? `${bodyId} ${whyId}` : bodyId}
     >
       <div className="closed-shop-overlay-stage">
         <div className="closed-shop-card">
@@ -78,8 +139,13 @@ export function ClosedShopOverlay() {
           <p id={bodyId} className="mt-2 max-w-form text-ink-soft">
             {t(canOpen ? "closedOverlayBody" : "closedOverlayBodyLook")}
           </p>
+          {why ? (
+            <p id={whyId} className="mt-2 max-w-form type-hint text-ink-soft" data-testid="closed-why">
+              {why}
+            </p>
+          ) : null}
           {canOpen ? (
-            <button ref={openRef} type="button" className={`${buttonClass("accent")} mt-5`} disabled={busy} data-testid="closed-shop-open" onClick={openShop}>
+            <button ref={openRef} type="button" className={`${buttonClass("accent")} mt-5`} disabled={busy || !settled} data-testid="closed-shop-open" onClick={openShop}>
               {t("openShop")}
             </button>
           ) : null}

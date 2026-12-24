@@ -15,8 +15,10 @@ const CHECK_EVERY_MS = 10_000;
  * Bank transfers waiting for the shop to see the money arrive. They are held in
  * the Dan cloud, where customers' orders are taken, so the list comes from
  * there. Paid sends the order to the board; Not received tells the customer.
+ * `onWaiting` hears how many wait, null until the cloud has first been asked:
+ * a closed shop's board is not covered while one does (DAN-264).
  */
-export function AwaitingTransfers() {
+export function AwaitingTransfers({ onWaiting }: { onWaiting: (count: number | null) => void }) {
   const { t } = useI18n();
   const shop = useShop();
   const guard = useTapGuard();
@@ -26,6 +28,9 @@ export function AwaitingTransfers() {
   const cloudToken = session?.mode === "remote" ? session.cloudToken : null;
   const [list, setList] = useState<AwaitingPayment[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [asked, setAsked] = useState(false);
+  // Being answered, until the board is read again: still counted, or a closed shop's cover would come and go before the paid order is there.
+  const [settling, setSettling] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     if (!cloudUrl || !cloudToken) return;
@@ -35,6 +40,7 @@ export function AwaitingTransfers() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t("errGeneric"));
     }
+    setAsked(true);
   }, [cloudUrl, cloudToken, t]);
 
   useEffect(() => {
@@ -51,6 +57,10 @@ export function AwaitingTransfers() {
     };
   }, [on, cloudUrl, cloudToken, load]);
 
+  const asks = Boolean(on && cloudUrl && cloudToken);
+  const waiting = !asks ? 0 : asked ? list.length + settling.filter((id) => !list.some((entry) => entry.id === id)).length : null;
+  useEffect(() => onWaiting(waiting), [onWaiting, waiting]);
+
   // The demo has no bank transfers waiting: they are the Dan cloud's.
   if (!on || session?.mode !== "remote" || !cloudUrl || !cloudToken) return null;
   if (list.length === 0 && !error) return null;
@@ -58,12 +68,14 @@ export function AwaitingTransfers() {
   const act = (id: string, work: (client: GraphQLDanClient) => Promise<void>) => {
     const done = guard.run(() => work(new GraphQLDanClient(cloudUrl, cloudToken)));
     if (!done) return;
+    setSettling((current) => [...current, id]);
     void done
       .then(async () => {
         setList((current) => current.filter((entry) => entry.id !== id));
         await shop.retryRemote().catch(() => undefined);
       })
-      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : t("errGeneric")));
+      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : t("errGeneric")))
+      .finally(() => setSettling((current) => current.filter((entry) => entry !== id)));
   };
 
   return (

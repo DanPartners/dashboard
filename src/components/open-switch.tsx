@@ -43,7 +43,15 @@ export function useShopClosed(): boolean {
   return Boolean(opening && !opening.open) && day?.canOrder !== false;
 }
 
-/** Whether the closed band is over this page. Not on Orders, which has its own overlay and card: the band would repeat the same Open the shop. */
+/** "Dan closed the shop at 20:14: no dashboard was open for 5 minutes.", when the cloud closed it by itself; else null. */
+export function useClosedByDan(): string | null {
+  const { t } = useI18n();
+  const opening = useOpening();
+  if (!opening || opening.open || opening.reason !== "no_dashboard") return null;
+  return t("closedByDan").replace("{time}", opening.since ? formatClock(new Date(opening.since)) : "");
+}
+
+/** Whether the closed band is over this page. Not on Orders, which has its own line or cover (DAN-264): the band would repeat the same Open the shop. */
 export function useClosedBandShown(): boolean {
   const closed = useShopClosed();
   return usePathname() !== "/shop/orders" && closed;
@@ -129,7 +137,7 @@ export function ClosedBand() {
   const opening = useOpening();
   const [busy, setBusy] = useState(false);
   const closed = useClosedBandShown();
-  const at = opening?.since ? formatClock(new Date(opening.since)) : null;
+  const why = useClosedByDan();
   // It opens its space and the page below moves with it; opening the shop folds it away (DAN-113).
   return (
     <Collapse open={closed} className="no-print">
@@ -140,9 +148,9 @@ export function ClosedBand() {
           <div className="flex min-w-48 flex-wrap items-center justify-between gap-3">
             <p className="min-w-0">
               <span className="type-tag text-accent-ink">{t("shopClosed")}</span> <span>{t("closedBand")}</span>
-              {opening.reason === "no_dashboard" ? (
+              {why ? (
                 <span className="block type-hint text-ink-soft" data-testid="closed-why">
-                  {t("closedByDan").replace("{time}", at ?? "")}
+                  {why}
                 </span>
               ) : null}
             </p>

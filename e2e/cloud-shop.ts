@@ -568,8 +568,8 @@ export async function refundSettled(request: APIRequestContext, paymentIntent: s
   expect(noticed.status()).toBe(200);
 }
 
-/** A customer's card order, placed on the shop's customer API and then paid: it reaches the board. A delivery when given a street. */
-export async function paidCardOrder(
+/** A customer's card order, placed on the shop's customer API and not paid yet: `cardPaid` pays it. A delivery when given a street. */
+export async function heldCardOrder(
   request: APIRequestContext,
   shop: CloudShop,
   name: string,
@@ -587,9 +587,14 @@ export async function paidCardOrder(
   const answer = (await placed.json()) as { data?: { placeOrder: { order: { totalPence: number; clientSecret: string } } }; errors?: { message: string }[] };
   expect(answer.errors, JSON.stringify(answer.errors)).toBeUndefined();
   const { totalPence, clientSecret } = answer.data!.placeOrder.order;
-  const intent = clientSecret.split("_secret")[0];
-  await cardPaid(request, intent, totalPence);
-  return { intent, totalPence };
+  return { intent: clientSecret.split("_secret")[0], totalPence };
+}
+
+/** The same, then paid: it reaches the board. */
+export async function paidCardOrder(...order: Parameters<typeof heldCardOrder>) {
+  const held = await heldCardOrder(...order);
+  await cardPaid(order[0], held.intent, held.totalPence);
+  return held;
 }
 
 /**
