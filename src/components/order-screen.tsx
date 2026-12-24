@@ -24,6 +24,7 @@ import { useTapGuard } from "@/lib/tap-guard";
 import { useBoardColour } from "@/lib/use-board-colour";
 import type { Addon, MenuItem, Order } from "@/lib/types";
 import { isVisitor } from "@/lib/visitor";
+import { BackOnSale } from "./back-on-sale";
 import { DishChooser, type DishChoice } from "./dish-chooser";
 import { LineDetails } from "./line-details";
 import { Docket } from "./orders-board";
@@ -371,6 +372,7 @@ export function OrderScreen({ id }: { id: string }) {
           ) : null}
         </div>
       </div>
+      <BackOnSale />
     </div>
   );
 }

@@ -297,11 +297,12 @@ test("an e-commerce shop's items are Available, not on a menu, on its Catalogue 
 
   // A takeaway's items are on its menu.
   await page.getByRole("link", { name: /^Menu/ }).first().click();
-  await expect(rice).toHaveText("On the menu");
+  // The button says what it does (DAN-211, text 39).
+  await expect(rice).toHaveText("Mark as sold out");
   await rice.click();
-  await expect(rice).toHaveText("Sold out");
+  await expect(rice).toHaveText("Back on the menu");
   await rice.click();
-  await expect(rice).toHaveText("On the menu");
+  await expect(rice).toHaveText("Mark as sold out");
   await openSettings(page, "activity");
   await expect(backOnSale).toContainText("Back on the menu");
 
@@ -309,14 +310,18 @@ test("an e-commerce shop's items are Available, not on a menu, on its Catalogue 
   await openSettings(page, "activity");
   await expect(backOnSale).toContainText("Available again");
   await page.getByRole("link", { name: /^Catalogue/ }).first().click();
-  await expect(rice).toHaveText("Available");
+  await expect(rice).toHaveText("Mark as sold out");
+  await rice.click();
+  await expect(rice).toHaveText("Available again");
   await expect(rail).toContainText("for money off their items: never off a delivery fee");
 
   // The same in Chinese.
   await page.getByRole("link", { name: /^Settings/ }).first().click();
   await page.getByTestId("settings-language").filter({ visible: true }).getByRole("button", { name: "繁體中文" }).click();
   await page.getByRole("link", { name: /^目錄/ }).first().click();
-  await expect(rice).toHaveText("有售");
+  await expect(rice).toHaveText("重新供應");
+  await rice.click();
+  await expect(rice).toHaveText("標示為售罄");
   await expect(rail).toContainText("可減免項目金額");
 });
 

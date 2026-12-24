@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { READING_STANDARD, readingScale } from "./reading-size";
 import { useRouter } from "next/navigation";
 import { DanError, isDanError } from "./errors";
+import { settle, soldOutOn, type GaveBack } from "./back-on-sale";
 import { formatPence, fulfilmentLabel, orderLabel } from "./format";
 import { english } from "./i18n";
 import { historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
@@ -92,6 +93,10 @@ type ShopContextValue = {
   /** Signs out; for a demo's visitor, leaves the demo. */
   logout: () => void;
   updateItem: (id: string, patch: MenuItemPatch) => Promise<void>;
+  /** The sold out dishes that orders rejected or cancelled here have given back (DAN-211, text 39): `backOnSale` says which are on sale again. */
+  gaveBack: GaveBack[];
+  /** The owner has read that a dish is on sale again. */
+  forgetGaveBack: (id: string) => void;
   /** Owner only, Dan Pro (DAN-138): how many of an item are left. Null takes the count off. */
   setItemRemaining: (id: string, remaining: number | null) => Promise<void>;
   /** Owner only, through the Dan cloud. */
@@ -245,6 +250,10 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const [remote, setRemote] = useState<ShopSnapshot | null>(null);
   const [remoteError, setRemoteError] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [gaveBack, setGaveBack] = useState<GaveBack[]>([]);
+  // The menu has changed since: a dish that is sold out again is not told of any more.
+  const settled = remote ? settle(gaveBack, remote.items) : gaveBack;
+  if (settled !== gaveBack) setGaveBack(settled);
 
   const session = ready ? persisted.session : null;
 
@@ -505,6 +514,19 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   }, [remote, session?.mode, visitorSamples]);
 
   const value = useMemo<ShopContextValue>(() => {
+    /** Turns an order down, and notes what was sold out before that: the cloud puts its portions back. */
+    const turnDown = async (work: (client: GraphQLDanClient) => Promise<Order>) => {
+      const end = endpointFor(getSnapshot().session);
+      if (!end) throw new Error("Sign in first.");
+      const before = snapshot?.items ?? [];
+      const order = await work(new GraphQLDanClient(end.url, end.token));
+      const ids = soldOutOn(order, before);
+      if (ids.length > 0) setGaveBack((current) => [...current.filter((entry) => !ids.includes(entry.id)), ...ids.map((id) => ({ id, known: false }))]);
+      await refreshRemote();
+      // The menu has been read since: what is sold out now stayed so.
+      if (ids.length > 0) setGaveBack((current) => current.map((entry) => (ids.includes(entry.id) ? { ...entry, known: true } : entry)));
+      return order;
+    };
     return {
       ready,
       persisted,
@@ -513,6 +535,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       cloud,
       notice,
       dismissNotice: () => setNotice(null),
+      gaveBack,
+      forgetGaveBack: (id) => setGaveBack((current) => current.filter((entry) => entry.id !== id)),
       async adoptCloudSession(signedIn) {
         await openCloudSession(signedIn);
       },
@@ -578,12 +602,15 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         writePersisted({ session: null, focus: null });
         writeSamples(null);
         setRemote(null);
+        setGaveBack([]);
       },
       async updateItem(id, patch) {
         const end = endpointFor(getSnapshot().session);
         if (!end) return;
-        await new GraphQLDanClient(end.url, end.token).updateMenuItem(id, patch);
-        await refreshRemote();
+        const saved = await new GraphQLDanClient(end.url, end.token).updateMenuItem(id, patch);
+        setRemote((current) => (current ? { ...current, items: current.items.map((item) => (item.id === id ? { ...item, ...saved } : item)) } : current));
+        // It is saved: a menu that could not be read again just now does not undo it, and the light in the corner says so (DAN-211, text 39).
+        await refreshRemote().catch(() => undefined);
       },
       async setItemRemaining(id, remaining) {
         const end = endpointFor(getSnapshot().session);
@@ -725,18 +752,10 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return moved;
       },
       async cancelOrder(id) {
-        const end = endpointFor(getSnapshot().session);
-        if (!end) throw new Error("Sign in first.");
-        const cancelled = await new GraphQLDanClient(end.url, end.token).cancelOrder(id);
-        await refreshRemote();
-        return cancelled;
+        return turnDown((client) => client.cancelOrder(id));
       },
       async rejectOrder(id) {
-        const end = endpointFor(getSnapshot().session);
-        if (!end) throw new Error("Sign in first.");
-        const rejected = await new GraphQLDanClient(end.url, end.token).rejectOrder(id);
-        await refreshRemote();
-        return rejected;
+        return turnDown((client) => client.rejectOrder(id));
       },
       async markOrderPaid(id) {
         if (isSample(id)) {
@@ -851,7 +870,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return refreshRemote();
       },
     };
-  }, [cloud, notice, openCloudSession, persisted, ready, refreshRemote, remoteError, snapshot]);
+  }, [cloud, gaveBack, notice, openCloudSession, persisted, ready, refreshRemote, remoteError, snapshot]);
 
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;
 }

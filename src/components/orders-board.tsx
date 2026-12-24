@@ -21,6 +21,7 @@ import { backStep, boardTracks, columnGloss, columnName, columnOf, completedCoun
 import type { Order } from "@/lib/types";
 import { billLines, lineDetails, PROMO_LINE } from "@/lib/ticket";
 import { lineSignature } from "@/lib/pricing";
+import { BackOnSale } from "./back-on-sale";
 import { LineDetails, SetParts } from "./line-details";
 import { Button, buttonClass, Dialog, OtherName, PageTitle, Pill, Segment, Segmented } from "./ui";
 import { AwaitingTransfers, type WaitingTransfers } from "./awaiting-transfers";
@@ -157,6 +158,7 @@ export function OrdersScreen() {
         </div>
         <ClosedShopOverlay covered={covered} />
       </div>
+      <BackOnSale />
       {/* On a phone, Create order floats in the thumb's corner, level with the menu button (DAN-152). */}
       {!locked && !visitor ? (
         <Link

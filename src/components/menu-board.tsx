@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Clock, Image as ImageIcon } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { countDrafts, publishPatch, withCount } from "@/lib/drafts";
+import { whyNotMarked } from "@/lib/back-on-sale";
 import { isDanError } from "@/lib/errors";
 import { formatPence, parsePoundsToPence, primaryName, secondaryName } from "@/lib/format";
 import { carried, labels } from "@/lib/constraints";
@@ -13,7 +14,7 @@ import { ADD_PARAM, menuAddAsked } from "@/lib/menu-add";
 import { showsTimedMenus, usesCatalogue } from "@/lib/shop-capabilities";
 import { offSale, setsWith } from "@/lib/short";
 import { useShop } from "@/lib/shop-context";
-import type { Category, DanClient, MenuItem } from "@/lib/types";
+import type { Category, DanClient, MenuItem, MenuItemPatch } from "@/lib/types";
 import { categoryExtras, checkOptions } from "@/lib/addons";
 import { AddonsSection, CategoryExtras, ItemExtras } from "./addons-section";
 import { ConstraintPicker } from "./constraint-picker";
@@ -87,6 +88,20 @@ export function MenuBoard() {
   const say = (message: string | null, languagesToType: MenuLanguage[] = []) => {
     setNotice(message);
     setMissing(languagesToType);
+  };
+  // A row's button that did not get through (DAN-211, text 39): said in red under its item, not in the green note at the page's top.
+  // Gone at the next tap, or once the item is as it was meant to be all the same.
+  const [failed, setFailed] = useState<Record<string, { patch: MenuItemPatch; error: unknown }>>({});
+  const change = (item: MenuItem, patch: MenuItemPatch) => {
+    say(null);
+    setFailed((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== item.id)));
+    void shop.updateItem(item.id, patch).catch((error: unknown) => setFailed((current) => ({ ...current, [item.id]: { patch, error } })));
+  };
+  const failedOn = (item: MenuItem) => {
+    const wrong = failed[item.id];
+    if (!wrong) return null;
+    const { soldOut, draft } = wrong.patch;
+    return (soldOut === undefined || item.soldOut === soldOut) && (draft === undefined || Boolean(item.draft) === draft) ? null : wrong;
   };
   // How many are left (DAN-138): Dan Pro's. On Basic a count set earlier is not used, so not shown.
   const plan = usePlan();
@@ -280,6 +295,7 @@ export function MenuBoard() {
               const soldOut = offSale(item, shop.snapshot?.shortSets);
               const short = item.soldOut ? undefined : shop.snapshot?.shortSets?.find((set) => set.number === item.number);
               const waitsFor = short ? items.find((entry) => entry.number === short.short) : undefined;
+              const wrong = failedOn(item);
               return (
               <li key={item.id} className={soldOut ? "opacity-70" : undefined}>
                 <div className={`flex flex-wrap items-start gap-x-3 gap-y-1 py-3 ${shape.row}`} data-testid="menu-row">
@@ -338,12 +354,7 @@ export function MenuBoard() {
                       className="mt-1 min-w-24"
                       data-testid="publish-toggle"
                       aria-label={`${item.draft ? t("menuPublish") : t("menuUnpublish")} ${item.number} ${item.nameEn}`}
-                      onClick={() => {
-                        say(null);
-                        void shop.updateItem(item.id, publishPatch(item)).catch((error: unknown) => {
-                          say(isDanError(error) ? error.message : t("errGeneric"));
-                        });
-                      }}
+                      onClick={() => change(item, publishPatch(item))}
                     >
                       {item.draft ? t("menuPublish") : t("menuUnpublish")}
                     </Button>
@@ -355,17 +366,17 @@ export function MenuBoard() {
                     aria-checked={!item.soldOut}
                     aria-label={`${item.number} ${item.nameEn}`}
                     className={`${buttonClass(item.soldOut ? "accent" : "neutral", "sm")} mt-1 min-w-16`}
-                    onClick={() => {
-                      say(null);
-                      void shop.updateItem(item.id, { soldOut: !item.soldOut }).catch((error: unknown) => {
-                        say(isDanError(error) ? error.message : t("errGeneric"));
-                      });
-                    }}
+                    onClick={() => change(item, { soldOut: !item.soldOut })}
                   >
-                    {item.soldOut ? t("menuSoldOut") : t(catalogue ? "menuAvailable" : "menuOnMenu")}
+                    {t(item.soldOut ? (catalogue ? "actAvailableAgain" : "actSoldOutOff") : "menuMarkSoldOut")}
                   </button>
                   </div>
                 </div>
+                {wrong ? (
+                  <p className="pb-3 pl-10 @min-[20rem]:pl-[3.25rem] type-hint text-accent-ink" role="alert" data-testid="menu-row-failed">
+                    {whyNotMarked(wrong.error, wrong.patch, t)}
+                  </p>
+                ) : null}
                 {/* Off the menu, and every set it is part of with it: said for as long as it is so (DAN-261). */}
                 {item.draft && !visitor
                   ? setsWith(item, items).map((set) => (
