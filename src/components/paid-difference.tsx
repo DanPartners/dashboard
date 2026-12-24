@@ -31,7 +31,15 @@ export function PaidDifference({
   const shop = useShop();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // Settled refused because the order is another by now: the sum it was pressed for, and the one read again since (null: not read).
+  const [refused, setRefused] = useState<{ pressed: number | null; now: number | null } | null>(null);
   const difference = paidDifference(order);
+  if (refused) {
+    // What is said of a sum goes when the sum does, and does not come back with it (DAN-273).
+    const shown = difference?.differencePence ?? null;
+    if (shown === null || (shown !== refused.now && shown !== refused.pressed)) setRefused(null);
+    else if (shown === refused.now && refused.pressed !== null) setRefused({ pressed: null, now: shown });
+  }
   if (!difference) return null;
   const online = paidOnlineBy(order.payment);
   const took = online ? TOOK_ONLINE[online] : order.payment?.method === "bank_transfer" ? "paidTookBank" : "paidTook";
@@ -42,16 +50,21 @@ export function PaidDifference({
     if (!done) return;
     setBusy(true);
     setProblem(null);
+    setRefused(null);
     void done
       .then(onSettled)
       .catch(async (error: unknown) => {
         const code = isDanError(error) ? error.code : undefined;
-        setProblem(messageForError(code, t, error instanceof Error ? error.message : undefined));
-        // An order the board does not have is read again by itself, with its new sum.
-        if (code === "difference_changed") await shop.loadOrder(order.id).then(onSettled, () => undefined);
+        if (code !== "difference_changed") return setProblem(messageForError(code, t, error instanceof Error ? error.message : undefined));
+        // Read again: an order the board does not have is not brought by the board. Only a sum that was read is called the one now.
+        const now = await shop.loadOrder(order.id).catch(() => null);
+        if (now) onSettled(now);
+        setRefused({ pressed: difference.differencePence, now: (now && paidDifference(now)?.differencePence) ?? null });
       })
       .finally(() => setBusy(false));
   };
+
+  const said = refused ? t(difference.differencePence === refused.now ? "errDifferenceChanged" : "errDifferenceUnread") : problem;
 
   return (
     <div className={`notice-bad px-3 py-2 text-sm leading-snug ${className}`} data-testid="paid-difference">
@@ -68,9 +81,9 @@ export function PaidDifference({
           {t("settled")}
         </Button>
       ) : null}
-      {problem ? (
+      {said ? (
         <p className="mt-2" role="alert" data-testid="settle-problem">
-          {problem}
+          {said}
         </p>
       ) : null}
     </div>

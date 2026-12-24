@@ -86,6 +86,7 @@ test("Settled takes the difference away on every device, and the record keeps wh
   // Changed again: £3.90 is what the shop holds, and only the new difference shows.
   await change(page, shop, id, 2);
   await expect(difference(page).locator("p")).toHaveText("Paid: £3.90. Bill is now £7.80. £3.90 to collect.");
+  await page.waitForTimeout(1000); // past the moment in which a double tap counts once
   await settled(page).click();
   await expect(difference(page)).toHaveCount(0);
 
@@ -122,14 +123,53 @@ test("Settled pressed twice counts once, and one for a sum that is another by no
   await settled(page).click();
   await expect(page.getByTestId("settle-problem")).toHaveText("This order has changed since. The sum here is the one now.");
   await expect(difference(page).locator("p").first()).toHaveText("Paid: £7.80. Bill is now £11.70. £3.90 to collect.");
+  // It was said of that sum: with another one there, it goes.
+  await change(page, shop, id, 4);
+  await expect(difference(page).locator("p").first()).toHaveText("Paid: £7.80. Bill is now £15.60. £7.80 to collect.");
+  await expect(page.getByTestId("settle-problem")).toHaveCount(0);
 
   // The same sum settled on another device a moment before: the press says nothing went wrong, and it counts once.
-  meanwhile = () => settle(page, shop, id, 390);
+  meanwhile = () => settle(page, shop, id, 780);
   await page.waitForTimeout(1000); // past the moment in which a double tap counts once
   await settled(page).click();
   await expect(difference(page)).toHaveCount(0);
   const { orderEdits } = await cloudGraphql<{ orderEdits: { kind: string; settledPence: number | null }[] }>(page.request, "query($id: ID!) { orderEdits(orderId: $id) { kind settledPence } }", { id }, shop.token);
-  expect(orderEdits.filter((edit) => edit.kind === "settle").map((edit) => edit.settledPence)).toEqual([390]);
+  expect(orderEdits.filter((edit) => edit.kind === "settle").map((edit) => edit.settledPence)).toEqual([780]);
+});
+
+test("refused with the new sum not to be read, Settled does not call the old one new; the next press that reads it does", async ({ page }) => {
+  const shop = await makeCloudShop(page.request, "settlestale");
+  const id = await cashOrder(page, shop);
+  await change(page, shop, id, 1);
+  // Once the page is open the live channel says nothing, and after the refusal no order can be read.
+  let quiet = false;
+  await page.routeWebSocket(/graphql\/ws/, (socket) => {
+    const cloud = socket.connectToServer();
+    cloud.onMessage((message) => {
+      if (!quiet) socket.send(message);
+    });
+  });
+  let down = false;
+  let first = true;
+  await openOrder(page, shop, id);
+  await expect(difference(page)).toContainText("£3.90 to refund");
+  quiet = true;
+  await page.route("**/graphql", async (route) => {
+    const query = (route.request().postDataJSON() as { query?: string } | null)?.query ?? "";
+    if (query.includes("settleDifference")) {
+      if (first) await change(page, shop, id, 3);
+      down = first;
+      first = false;
+    } else if (down) return route.abort();
+    await route.fallback();
+  });
+  await settled(page).click();
+  await expect(page.getByTestId("settle-problem")).toHaveText("This order has changed since, and the new sum could not be read. Press Settled again.");
+  await expect(difference(page)).toContainText("£3.90 to refund");
+  await page.waitForTimeout(1000);
+  await settled(page).click();
+  await expect(difference(page).locator("p").first()).toHaveText("Paid: £7.80. Bill is now £11.70. £3.90 to collect.");
+  await expect(page.getByTestId("settle-problem")).toHaveText("This order has changed since. The sum here is the one now.");
 });
 
 test("an order paid at the counter: the owner is told to give the money back, before it is turned down and on it afterwards, and no old difference stays", async ({ page }) => {
