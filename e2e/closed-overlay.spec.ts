@@ -75,7 +75,7 @@ const transfer = {
   lines: [{ number: 23, nameEn: "Salt and pepper chicken wings", nameZh: "椒鹽雞翼", qty: 1, unitPricePence: 780 }],
 };
 
-type Shop = { orders?: ReturnType<typeof order>[]; transfers?: (typeof transfer)[]; reason?: "owner" | "no_dashboard"; role?: "owner" | "demo"; /** How often the page has asked which transfers wait. */ asked?: number; /** Before the cloud says which transfers wait: what is waited for, or a refusal. */ before?: () => Promise<"answer" | "refuse">; /** What the cloud says when a transfer is marked Paid and it will not. */ refusesPaid?: string };
+type Shop = { orders?: ReturnType<typeof order>[]; transfers?: (typeof transfer)[]; reason?: "owner" | "no_dashboard"; role?: "owner" | "demo"; /** How often the page has asked which transfers wait. */ asked?: number; /** Before the cloud says which transfers wait: what is waited for, or a refusal. */ before?: () => Promise<"answer" | "refuse">; /** What the cloud says when a transfer is marked Paid and it will not. */ refusesPaid?: string; /** Until then the cloud has not said that the set-up is finished: the splash stands over the page. */ setUp?: Promise<void>; /** Tells the page over the live channel that something changed: there once the page listens. */ tell?: (kind: string) => void };
 
 async function standIn(page: Page, locale: "en" | "zh-Hant" = "en", shop: Shop = {}) {
   open = false;
@@ -88,6 +88,7 @@ async function standIn(page: Page, locale: "en" | "zh-Hant" = "en", shop: Shop =
       await route.fulfill({ json: { data: { setOpen: { open, reason: "owner", since: "2026-12-19T12:00:00.000Z" } } } });
       return;
     }
+    if (query.includes("setup {")) await shop.setUp;
     if (query.includes("awaitingPayments")) {
       shop.asked = (shop.asked ?? 0) + 1;
       // As they were when it was asked, however late the answer.
@@ -142,8 +143,11 @@ async function standIn(page: Page, locale: "en" | "zh-Hant" = "en", shop: Shop =
     socket.onMessage((message) => {
       const text = typeof message === "string" ? message : Buffer.from(message).toString("utf8");
       try {
-        const parsed = JSON.parse(text) as { type?: string };
+        const parsed = JSON.parse(text) as { type?: string; id?: string; payload?: { query?: string } };
         if (parsed.type === "connection_init") socket.send(JSON.stringify({ type: "connection_ack" }));
+        if (parsed.type === "subscribe" && parsed.payload?.query?.includes("shopEvents")) {
+          shop.tell = (kind) => socket.send(JSON.stringify({ id: parsed.id, type: "next", payload: { data: { shopEvents: { kind, order: null } } } }));
+        }
       } catch {
         // Not a protocol message.
       }
@@ -389,17 +393,22 @@ test("a demo's visitor reads the line, without the button", async ({ page }) => 
   await expect(page.getByTestId("closed-shop-overlay")).toHaveCount(0);
 });
 
-/** Every state of the line and the cover the page has drawn, from its first frame on. */
+/** Every state of the line and the cover the page has drawn, from its first frame on: under the splash nothing is drawn. */
 const watch = (page: Page) =>
   page.addInitScript(() => {
     const seen: string[] = [];
-    Object.defineProperty(window, "__seen", { value: seen });
     const look = () => {
-      const now = ["closed-line", "closed-shop-overlay"].filter((id) => document.querySelector(`[data-testid="${id}"]`)).join("+") || "neither";
+      const now = ["closed-line", "closed-shop-overlay"].filter((id) => document.querySelector(`[data-testid="${id}"]`)?.checkVisibility()).join("+") || "neither";
       if (seen.at(-1) !== now) seen.push(now);
-      requestAnimationFrame(look);
+      return seen;
     };
-    look();
+    // Looked at once more when it is asked: the frame the test has just seen may not have been written down yet.
+    Object.defineProperty(window, "__seen", { get: look });
+    const frame = () => {
+      look();
+      requestAnimationFrame(frame);
+    };
+    frame();
   });
 const seen = (page: Page) => page.evaluate(() => (window as unknown as { __seen: string[] }).__seen);
 
@@ -447,6 +456,53 @@ test("a slow answer about transfers leaves the line with its button, not nothing
   await page.reload();
   await expect(page.getByTestId("closed-shop-overlay")).toBeVisible();
   expect(await seen(page)).toEqual(["neither", "closed-shop-overlay"]);
+});
+
+test("the cover stays while bank transfers are switched on at another device: it does not go and come back (DAN-264)", async ({ page }) => {
+  test.setTimeout(90_000);
+  const shop: Shop = {
+    before: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      return "answer";
+    },
+  };
+  await standIn(page, "en", shop);
+  await watch(page);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.goto("/shop/orders");
+  await expect(page.getByTestId("closed-shop-open")).toBeEnabled({ timeout: 45_000 });
+  // From here the shop takes transfers, and none waits.
+  shop.transfers = [];
+  await expect.poll(() => Boolean(shop.tell)).toBe(true);
+  shop.tell!("settings");
+  await page.waitForTimeout(2_500);
+  expect(await seen(page)).toEqual(["neither", "closed-shop-overlay"]);
+});
+
+test("nothing is drawn, under the splash either, from a shop whose transfers are not known yet (DAN-264)", async ({ page }) => {
+  test.setTimeout(90_000);
+  let setUp = () => {};
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await standIn(page, "en", { transfers: [], setUp: new Promise<void>((resolve) => (setUp = resolve)), before: () => held.then(() => "answer" as const) });
+  // In the page at all, seen or not.
+  await page.addInitScript(() => {
+    const found = { cover: false };
+    Object.defineProperty(window, "__cover", { value: found });
+    const frame = () => {
+      if (document.querySelector('[data-testid="closed-shop-overlay"]')) found.cover = true;
+      requestAnimationFrame(frame);
+    };
+    frame();
+  });
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.goto("/shop/orders");
+  await expect(page.getByTestId("board-columns")).toBeAttached({ timeout: 45_000 });
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => (window as unknown as { __cover: { cover: boolean } }).__cover.cover)).toBe(false);
+  setUp();
+  answer();
+  await expect(page.getByTestId("closed-shop-overlay")).toBeVisible();
 });
 
 test("the cover that comes in the middle of work takes the focus on its card: Enter pressed again does not open the shop (DAN-211)", async ({ page }) => {

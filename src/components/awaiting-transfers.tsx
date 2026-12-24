@@ -34,7 +34,8 @@ export function AwaitingTransfers({ onWaiting }: { onWaiting: (waiting: WaitingT
   const shop = useShop();
   const guard = useTapGuard();
   const session = shop.persisted.session;
-  const on = shop.snapshot?.ordering.settings.bankTransfer ?? false;
+  // The switch is for what a customer may choose. Off, or not known yet, says nothing of whether one waits: the cloud is asked all the same (DAN-264).
+  const off = shop.snapshot?.ordering.settings.bankTransfer === false;
   const cloudUrl = session?.mode === "remote" ? session.cloudUrl : null;
   const cloudToken = session?.mode === "remote" ? session.cloudToken : null;
   const [list, setList] = useState<AwaitingPayment[]>([]);
@@ -63,7 +64,7 @@ export function AwaitingTransfers({ onWaiting }: { onWaiting: (waiting: WaitingT
   }, [cloudUrl, cloudToken]);
 
   useEffect(() => {
-    if (!on || !cloudUrl || !cloudToken) return;
+    if (!cloudUrl || !cloudToken) return;
     let cancelled = false;
     const tick = () => {
       if (!cancelled) void load();
@@ -74,20 +75,20 @@ export function AwaitingTransfers({ onWaiting }: { onWaiting: (waiting: WaitingT
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [on, cloudUrl, cloudToken, load]);
+  }, [cloudUrl, cloudToken, load]);
 
-  const asks = Boolean(on && cloudUrl && cloudToken);
+  const asks = Boolean(cloudUrl && cloudToken);
   useEffect(() => {
     if (!asks || answered) return;
     const timer = window.setTimeout(() => setOverdue(true), SLOW_MS);
     return () => window.clearTimeout(timer);
   }, [asks, answered]);
-  const waiting: WaitingTransfers = !asks ? 0 : answered ? list.length + settling.filter((id) => !list.some((entry) => entry.id === id)).length : overdue || error ? "unknown" : "asking";
+  const waiting: WaitingTransfers = !asks ? 0 : answered ? list.length + settling.filter((id) => !list.some((entry) => entry.id === id)).length : !overdue && !error ? "asking" : off ? 0 : "unknown";
   useEffect(() => onWaiting(waiting), [onWaiting, waiting]);
 
   // The demo has no bank transfers waiting: they are the Dan cloud's.
-  if (!on || session?.mode !== "remote" || !cloudUrl || !cloudToken) return null;
-  if (list.length === 0 && !error) return null;
+  if (session?.mode !== "remote" || !cloudUrl || !cloudToken) return null;
+  if (list.length === 0 && (off || !error)) return null;
 
   const act = (id: string, work: (client: GraphQLDanClient) => Promise<void>) => {
     const done = guard.run(() => work(new GraphQLDanClient(cloudUrl, cloudToken)));
