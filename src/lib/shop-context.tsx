@@ -270,12 +270,19 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const cloud = useLink(signInKey, ping === true && liveOpen && remoteError === null);
   const liveChannel = useRef<LiveHandle | null>(null);
 
+  /** The shop leaves this page with its sign-in, and what was told of its dishes too: the next sign-in starts without it (DAN-211, text 39). */
+  const dropShop = useCallback(() => {
+    setRemote(null);
+    setGaveBack([]);
+  }, []);
+
   /** Saves a sign-in and loads the shop it is for. */
   const openSession = useCallback(async (next: Session) => {
     if (!next.serverUrl || !next.token) throw new Error("Sign in first.");
     // Back in the shop whose sign-in had ended here: the orders that came meanwhile are to be heard (DAN-256).
     if (getSnapshot().signedOut === next.shop.id) signedInAgain();
     writePersisted({ session: next, signedOut: null });
+    setGaveBack([]);
     const loaded = await pullRemote(next.serverUrl, next.token, isVisitor(next));
     boardNow = loaded.board;
     noteBoard(loaded.orders, loaded.board);
@@ -305,7 +312,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         if (isVisitor(ended)) {
           void visitAgain(ended, openCloudSession, () => {
             writePersisted({ session: null });
-            setRemote(null);
+            dropShop();
           });
           return;
         }
@@ -314,9 +321,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         writePersisted({ session: null, signedOut: ended.shop.id });
-        setRemote(null);
+        dropShop();
       }),
-    [openCloudSession, router],
+    [dropShop, openCloudSession, router],
   );
 
   const refreshRemote = useCallback(async () => {
@@ -543,7 +550,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       async adoptSupportSession(signedIn, endsAt) {
         // From here this tab saves to itself: the device's own sign-in is untouched.
         startSupport(cloudHome(signedIn), endsAt);
-        setRemote(null);
+        dropShop();
         await openCloudSession(signedIn);
       },
       async editMenu(work) {
@@ -589,7 +596,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const signedIn = await demoSignIn(address);
         // A new visit starts with its own samples.
         writeSamples(null);
-        setRemote(null);
+        dropShop();
         setRemoteError(null);
         setNotice(null);
         await openCloudSession(signedIn);
@@ -601,8 +608,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         exitFullscreen();
         writePersisted({ session: null, focus: null });
         writeSamples(null);
-        setRemote(null);
-        setGaveBack([]);
+        dropShop();
       },
       async updateItem(id, patch) {
         const end = endpointFor(getSnapshot().session);
@@ -870,7 +876,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return refreshRemote();
       },
     };
-  }, [cloud, gaveBack, notice, openCloudSession, persisted, ready, refreshRemote, remoteError, snapshot]);
+  }, [cloud, dropShop, gaveBack, notice, openCloudSession, persisted, ready, refreshRemote, remoteError, snapshot]);
 
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;
 }

@@ -297,7 +297,7 @@ export function MenuBoard() {
               const waitsFor = short ? items.find((entry) => entry.number === short.short) : undefined;
               const wrong = failedOn(item);
               return (
-              <li key={item.id} className={soldOut ? "opacity-70" : undefined}>
+              <li key={item.id}>
                 <div className={`flex flex-wrap items-start gap-x-3 gap-y-1 py-3 ${shape.row}`} data-testid="menu-row">
                   <button
                     type="button"
@@ -306,13 +306,14 @@ export function MenuBoard() {
                     disabled={visitor}
                     data-testid="menu-row-open"
                   >
-                    <span className="flex items-baseline gap-2 @min-[20rem]:gap-3">
+                    {/* Off sale, its name and price are faded: not its buttons, which work, nor what is said of it (DAN-211, text 39). */}
+                    <span className={`flex items-baseline gap-2 @min-[20rem]:gap-3 ${soldOut ? "opacity-70" : ""}`}>
                       <span className="min-w-8 shrink-0 font-display text-xl text-accent-ink @min-[20rem]:w-10">{item.number}</span>
                       <span className={soldOut ? "line-through" : undefined}>{primaryName(item.nameEn, item.nameZh, locale)}</span>
                       <span className="ml-auto font-display @min-[20rem]:pl-3">{formatPence(item.pricePence)}</span>
                     </span>
                     <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 pl-10 @min-[20rem]:pl-[3.25rem] type-hint text-ink-soft">
-                      <span className="font-zh">{secondaryName(item.nameEn, item.nameZh, locale)}</span>
+                      <span className={`font-zh ${soldOut ? "opacity-70" : ""}`}>{secondaryName(item.nameEn, item.nameZh, locale)}</span>
                       {item.draft ? (
                         <Pill tone="accent" data-testid="draft-badge">
                           {t("menuDraft")}

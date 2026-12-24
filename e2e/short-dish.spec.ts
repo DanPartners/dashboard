@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { boardOrders, changeItem, cloudCommand, cloudShopOn, cloudShopSkip, counterOrder, makeCloudShop, openAsOwner, setLeft, setMeal } from "./cloud-shop";
+import { boardOrders, changeItem, cloudCommand, cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, makeCloudShop, openAsOwner, setLeft, setMeal, strength } from "./cloud-shop";
 
 /**
  * A dish is short (DAN-261), on a shop of its own in a local Dan cloud: the
@@ -90,6 +90,30 @@ test("Create order says which dish is short and how many are left, in the owner'
   expect(await boardOrders(request, shop)).toHaveLength(2);
 });
 
+test("an order that is changed says it too when the cloud refuses more than is left", async ({ page, request }) => {
+  test.setTimeout(180_000);
+  const shop = await makeCloudShop(request, "short-edit");
+  // A running cloud hears of the new plan within a minute.
+  cloudCommand(["shop", "plan", shop.address, "pro"]);
+  await expect(async () => setLeft(request, shop, 81, 10)).toPass({ timeout: 90_000, intervals: [5_000] });
+  const order = await counterOrder(request, shop, { name: "Ann", pay: "later" });
+  await deafToTheMenu(page);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await openAsOwner(page, shop);
+  await page.goto(`/shop/orders/${order.id}`);
+  await page.getByTestId("order-open-items").filter({ visible: true }).click();
+  // Three more on the order, then two are left.
+  const rice = page.locator('[data-testid="edit-line"][data-number="81"]').filter({ visible: true });
+  for (let n = 0; n < 3; n++) await rice.getByRole("button", { name: "+" }).click();
+  await expect(rice.getByTestId("edit-qty")).toHaveText("4");
+  await setLeft(request, shop, 81, 2);
+  await page.getByRole("button", { name: "Save changes" }).filter({ visible: true }).click();
+  await expect(page.getByTestId("edit-status").filter({ visible: true })).toHaveText("Only 2 left of 81 Egg fried rice. Take one off to go on.");
+  await rice.getByRole("button", { name: "−" }).click();
+  await page.getByRole("button", { name: "Save changes" }).filter({ visible: true }).click();
+  await expect.poll(async () => (await cloudGraphql<{ orders: { lines: { qty: number }[] }[] }>(request, "{ orders { lines { qty } } }", {}, shop.token)).orders[0].lines[0].qty).toBe(3);
+});
+
 test("a set that cannot be made is sold out in Create order and on an order's page, and on sale again by itself", async ({ page, request }) => {
   test.setTimeout(180_000);
   const shop = await makeCloudShop(request, "short-set");
@@ -151,6 +175,11 @@ test("the Menu page shows the set as sold out and why, and says what Unpublish d
   await expect(set.getByTestId("set-short")).toHaveText("42 Crispy chilli beef · Sold out");
   // The set's own switch stays as the owner left it.
   await expect(set.getByRole("switch")).toHaveAttribute("aria-checked", "true");
+  // Its name is faded. Its buttons work, so they are not, nor is what it waits for.
+  expect(await strength(set.getByText("Set meal for one"))).toBeLessThan(1);
+  expect(await strength(set.getByRole("switch"))).toBe(1);
+  expect(await strength(set.getByTestId("publish-toggle"))).toBe(1);
+  expect(await strength(set.getByTestId("set-short"))).toBe(1);
   await changeItem(request, shop, 42, { soldOut: false });
   await expect(set.getByTestId("set-short")).toHaveCount(0, { timeout: 15_000 });
   await expect(set.getByTestId("menu-row-open")).not.toContainText("Sold out");
@@ -159,6 +188,12 @@ test("the Menu page shows the set as sold out and why, and says what Unpublish d
   const line = beef.getByTestId("draft-in-set");
   await expect(line).toHaveText("100 Set meal for one uses this dish. It cannot be ordered until you publish the dish again.");
   await expect(set.getByTestId("set-short")).toHaveText("42 Crispy chilli beef · Draft");
+  // Sold out as well, it is said as plainly.
+  await changeItem(request, shop, 42, { soldOut: true });
+  await expect(page.getByRole("switch", { name: "42 Crispy chilli beef" })).toHaveAttribute("aria-checked", "false", { timeout: 15_000 });
+  expect(await strength(line)).toBe(1);
+  await changeItem(request, shop, 42, { soldOut: false });
+  await expect(page.getByRole("switch", { name: "42 Crispy chilli beef" })).toHaveAttribute("aria-checked", "true", { timeout: 15_000 });
   await inChinese(page);
   await expect(page.getByTestId("draft-in-set")).toHaveText("100 一人套餐包含此項目。重新發布此項目之前，客人不能點這個套餐。", { timeout: 20_000 });
   await page.getByRole("button", { name: "發布 42 Crispy chilli beef" }).click();

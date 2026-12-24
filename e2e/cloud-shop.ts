@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 /*
  * A shop of its own in a local Dan cloud, for the specs that need a real one
@@ -260,6 +260,14 @@ export async function openAsOwner(page: Page, shop: CloudShop) {
   });
   await openSignedIn(page, answer.signIn);
 }
+
+/** How much of an element's own strength is drawn, what it stands in counted: 1 is not faded. */
+export const strength = (target: Locator) =>
+  target.evaluate((element) => {
+    let shown = 1;
+    for (let at: Element | null = element; at; at = at.parentElement) shown *= Number(getComputedStyle(at).opacity);
+    return shown;
+  });
 
 /** A new shop of the spec's own (makeCloudShop), its owner signed in on the Orders page. */
 export async function ownerShop(page: Page, label: string, options?: ShopOptions): Promise<CloudShop> {

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { changeItem, cloudCommand, cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, customerOrder, makeCloudShop, openAsOwner, setLeft, type CloudShop } from "./cloud-shop";
+import { changeItem, cloudCommand, cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, customerOrder, makeCloudShop, openAsOwner, setLeft, strength, type CloudShop } from "./cloud-shop";
 
 /**
  * "Sold out" that comes undone by itself, or never took effect (DAN-211, text
@@ -54,6 +54,11 @@ test("a rejected order that puts sold out dishes back on sale says so on the boa
 
   await page.setViewportSize({ width: 390, height: 844 });
   await openAsOwner(page, shop);
+  // There, and empty, before there is anything to say: a screen reader reads what is put into it.
+  const region = page.getByTestId("back-on-sale");
+  await expect(region).toHaveRole("status");
+  await expect(region).toBeEmpty();
+  await region.evaluate((element) => element.setAttribute("data-from-before", ""));
   const docket = page.locator("section[data-column] article").filter({ visible: true }).filter({ hasText: "Ann" });
   await docket.getByTestId("docket-reject").click();
   await docket.getByTestId("reject-yes").click();
@@ -63,6 +68,7 @@ test("a rejected order that puts sold out dishes back on sale says so on the boa
     "42 Crispy chilli beef is on sale again: 1 left.",
   ]);
   await expect(lines(page).getByRole("button", { name: "Mark as sold out" })).toHaveCount(3);
+  await expect(page.locator("[data-from-before]").getByTestId("back-on-sale-line")).toHaveCount(3);
   // In sight, clear of the round buttons, and no wider than the phone.
   await expect(lines(page).first()).toBeInViewport({ ratio: 1 });
   // A copy of the rejected docket slides off to the side first, past the phone's edge, and is gone in a moment.
@@ -149,6 +155,39 @@ test("on the Menu page a tap that did not get through is said in red under its d
   await expect(beef.getByTestId("draft-badge")).toBeVisible();
   await expect(page.getByTestId("menu-row-failed")).toHaveCount(0);
   expect(await soldOut(page, shop)).toEqual([80]);
+
+  // On the way back too, and as strong a red: only the name and price of a sold-out dish are faded.
+  await offline(page, true);
+  await rice.getByRole("switch").click();
+  await expect(why).toBeVisible();
+  expect(await strength(why)).toBe(1);
+  expect(await strength(rice.getByRole("switch"))).toBe(1);
+  expect(await strength(rice.getByText("Boiled rice"))).toBeLessThan(1);
+  expect(await strength(rice.getByText("£3.10"))).toBeLessThan(1);
+});
+
+test("what one sign-in was told does not come back in the next, on the same page", async ({ page }) => {
+  test.setTimeout(240_000);
+  const shop = await countingShop(page, "gave-ended");
+  await setLeft(page.request, shop, 42, 1);
+  await customerOrder(page.request, shop.address, { name: "Ann", lines: [{ number: 42, qty: 1 }] });
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await openAsOwner(page, shop);
+  const docket = page.locator("section[data-column] article").filter({ visible: true }).filter({ hasText: "Ann" });
+  await docket.getByTestId("docket-reject").click();
+  await docket.getByTestId("reject-yes").click();
+  await expect(lines(page)).toHaveCount(1);
+  // The cloud ends the sign-in, as when its 30 days are up; nobody pressed Sign out.
+  const token = await page.evaluate(() => (JSON.parse(localStorage.getItem("dan.v1")!) as { session: { token: string } }).session.token);
+  await cloudGraphql(page.request, "mutation { logout }", {}, token);
+  await customerOrder(page.request, shop.address, { name: "Bob" });
+  await expect(page.getByTestId("signed-out").filter({ visible: true })).toBeVisible({ timeout: 25_000 });
+  await page.getByLabel("Email").fill(shop.email);
+  await page.getByLabel("Password").fill(shop.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.locator("section[data-column] article").filter({ visible: true }).filter({ hasText: "Bob" })).toBeVisible({ timeout: 20_000 });
+  expect(await soldOut(page, shop)).toEqual([]);
+  await expect(lines(page)).toHaveCount(0);
 });
 
 test("a dish that was marked is not said to be unmarked when only the look after it failed", async ({ page }) => {

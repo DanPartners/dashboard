@@ -19,14 +19,16 @@ import { Button, IconButton } from "./ui";
 export function BackOnSale() {
   const shop = useShop();
   const dishes = backOnSale(shop.gaveBack, shop.snapshot?.items ?? []);
-  if (dishes.length === 0) return null;
+  // The box is there, empty, before its words: a screen reader reads what is put into it, not always one that arrives full.
   return (
-    <div className="no-print sticky bottom-[var(--float-top)] z-20 mt-4 max-w-form md:bottom-4" data-testid="back-on-sale">
-      <ul className="max-h-[33dvh] divide-y divide-rule-faint overflow-y-auto rounded-panel bg-paper-raised px-4 shadow-float" role="status">
-        {dishes.map((item) => (
-          <Line key={item.id} item={item} />
-        ))}
-      </ul>
+    <div className={dishes.length > 0 ? "no-print sticky bottom-[var(--float-top)] z-20 mt-4 max-w-form md:bottom-4" : undefined} role="status" data-testid="back-on-sale">
+      {dishes.length > 0 ? (
+        <ul className="max-h-[33dvh] divide-y divide-rule-faint overflow-y-auto rounded-panel bg-paper-raised px-4 shadow-float">
+          {dishes.map((item) => (
+            <Line key={item.id} item={item} />
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
