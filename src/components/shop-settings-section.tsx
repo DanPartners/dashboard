@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
@@ -32,6 +32,14 @@ export function ShopDetailsSection() {
   const [city, setCity] = useState(current?.city ?? "");
   const [phone, setPhone] = useState(current?.phone ?? "");
   const [state, setState] = useState<Saving>(IDLE);
+  const shown = Boolean(current);
+  // Sent here for the phone number (DAN-273): the cursor is in its field, and the field on the screen.
+  useEffect(() => {
+    if (!shown || window.location.hash !== "#shop-details-phone") return;
+    const field = document.getElementById("shop-details-phone");
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: "center" });
+  }, [shown]);
   if (!current) return null;
 
   async function save(event: React.FormEvent) {
@@ -59,7 +67,7 @@ export function ShopDetailsSection() {
           <TextField name="shop-details-name-zh" label={t("shopDetailsNameZh")} value={nameZh} maxLength={40} onChange={(event) => setNameZh(event.target.value)} />
           <TextField name="shop-details-address" label={t("shopDetailsAddress")} value={address} maxLength={200} autoComplete="street-address" onChange={(event) => setAddress(event.target.value)} />
           <TextField name="shop-details-city" label={t("shopDetailsCity")} value={city} maxLength={80} autoComplete="address-level2" onChange={(event) => setCity(event.target.value)} />
-          <TextField name="shop-details-phone" label={t("shopDetailsPhone")} value={phone} maxLength={30} inputMode="tel" autoComplete="tel" onChange={(event) => setPhone(event.target.value)} />
+          <TextField name="shop-details-phone" label={t("shopDetailsPhone")} hint={t("phoneUse")} value={phone} maxLength={30} inputMode="tel" autoComplete="tel" onChange={(event) => setPhone(event.target.value)} />
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" variant="accent" disabled={state.busy}>

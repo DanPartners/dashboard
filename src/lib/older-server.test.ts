@@ -101,8 +101,8 @@ describe("a cloud from before open and closed (DAN-88)", () => {
     expect(setup.opening ?? null).toBeNull();
     expect(setup.settings.collection).toBe(true);
     // With when a table pays first (DAN-239), then the ways customers can order (DAN-220), the kind of shop (DAN-143), the estimated wait's switch (DAN-58), then with open and closed, then without either.
-    expect(asked).toHaveLength(6);
-    expect(asked[5]).not.toContain("opening");
+    expect(asked).toHaveLength(7);
+    expect(asked[6]).not.toContain("opening");
   });
 });
 
@@ -127,9 +127,9 @@ describe("a cloud from before the estimated wait (DAN-58)", () => {
     const setup = await client.getOrderingSettings();
     expect(setup.showWait).toBeUndefined();
     expect(setup.opening?.open).toBe(true);
-    expect(asked).toHaveLength(5);
-    expect(asked[3]).toContain("showWait");
-    expect(asked[4]).not.toContain("showWait");
+    expect(asked).toHaveLength(6);
+    expect(asked[4]).toContain("showWait");
+    expect(asked[5]).not.toContain("showWait");
   });
 });
 
@@ -155,8 +155,45 @@ describe("a cloud from before the ways customers can order by now (DAN-220)", ()
     expect(setup.waysReady).toBeUndefined();
     expect(setup.shopType).toBe("takeaway");
     expect(setup.opening?.open).toBe(true);
-    expect(asked).toHaveLength(3);
-    expect(asked[2]).not.toContain("waysReady");
+    expect(asked).toHaveLength(4);
+    expect(asked[3]).not.toContain("waysReady");
+  });
+});
+
+describe("a cloud from before a shop needed a phone number to open (DAN-273)", () => {
+  it("reads which ways work without it, with the settings and after they are saved, and asks for no number", async () => {
+    const waysReady = { table: false, collection: true, delivery: false, cards: true };
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const { query } = JSON.parse(String(init.body)) as { query: string };
+        asked.push(query);
+        if (query.includes("phoneNeeded")) return reply({ data: null, errors: [{ message: 'Unknown field "phoneNeeded" on type "WaysReady".' }] });
+        return reply({ data: { orderingSettings: { settings: { payments: null }, bank: null, showWait: false, tablePaysAtEnd: true, uberReady: false }, opening: { open: true, reason: "owner", since: null }, shopType: "takeaway", waysReady } });
+      }),
+    );
+    const client = new GraphQLDanClient("http://shop.test", "token");
+    const setup = await client.getOrderingSettings();
+    expect(setup.waysReady).toEqual(waysReady);
+    expect(setup.tablePaysAtEnd).toBe(true);
+    expect(await client.getWaysReady()).toEqual(waysReady);
+    expect(asked).toHaveLength(4);
+  });
+
+  it("reads an order's record without the settled sums", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const { query } = JSON.parse(String(init.body)) as { query: string };
+        asked.push(query);
+        if (query.includes("settledPence")) return reply({ data: null, errors: [{ message: 'Unknown field "settledPence" on type "OrderEdit".' }] });
+        return reply({ data: { orderEdits: [{ id: "e1", kind: "edit" }] } });
+      }),
+    );
+    expect(await new GraphQLDanClient("http://shop.test", "token").getOrderEdits("o1")).toHaveLength(1);
+    expect(asked[1]).toContain("detail");
   });
 });
 
@@ -183,8 +220,8 @@ describe("a cloud from before the owner said when a table pays (DAN-239)", () =>
     expect(setup.tablePaysAtEnd).toBeUndefined();
     expect(setup.waysReady?.table).toBe(true);
     expect(setup.shopType).toBe("restaurant");
-    expect(asked).toHaveLength(2);
-    expect(asked[1]).toContain("waysReady");
+    expect(asked).toHaveLength(3);
+    expect(asked[2]).toContain("waysReady");
   });
 });
 
@@ -209,9 +246,9 @@ describe("a cloud from before the kind of shop (DAN-143)", () => {
     const setup = await client.getOrderingSettings();
     expect(setup.shopType).toBeUndefined();
     expect(setup.showWait).toBe(false);
-    expect(asked).toHaveLength(4);
-    expect(asked[2]).toContain("shopType");
-    expect(asked[3]).not.toContain("shopType");
+    expect(asked).toHaveLength(5);
+    expect(asked[3]).toContain("shopType");
+    expect(asked[4]).not.toContain("shopType");
   });
 
   it("reads the kind the cloud gives, and none for a name it does not know", async () => {

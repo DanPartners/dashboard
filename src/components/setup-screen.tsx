@@ -163,6 +163,8 @@ export function SetupScreen() {
     finish: (to) =>
       run(async () => {
         await saveSetup(access.cloudUrl, access.cloudToken, { done: true, step: "items", skipped });
+        // The cloud closes a new shop here that still needs a phone number (DAN-273): the page it goes to says so at once.
+        await shop.retryRemote().catch(() => undefined);
         markSetupFinished(access.cloudToken, shop.persisted.session?.token);
         // Where Dan opens for the kind of shop picked (DAN-143).
         const ordering = shop.snapshot?.ordering;
@@ -320,7 +322,7 @@ function DetailsStep({ flow }: { flow: SetupFlow }) {
         <TextField name="setup-name-zh" label={t("shopDetailsNameZh")} value={nameZh} maxLength={40} onChange={(event) => setNameZh(event.target.value)} />
         <TextField name="setup-address" label={t("shopDetailsAddress")} value={address} maxLength={200} autoComplete="street-address" onChange={(event) => setAddress(event.target.value)} />
         <TextField name="setup-city" label={t("shopDetailsCity")} value={city} maxLength={80} autoComplete="address-level2" onChange={(event) => setCity(event.target.value)} />
-        <TextField name="setup-phone" label={t("shopDetailsPhone")} value={phone} maxLength={30} inputMode="tel" autoComplete="tel" onChange={(event) => setPhone(event.target.value)} />
+        <TextField name="setup-phone" label={t("shopDetailsPhone")} hint={t("phoneUse")} value={phone} maxLength={30} inputMode="tel" autoComplete="tel" onChange={(event) => setPhone(event.target.value)} />
       </div>
     </StepFrame>
   );
@@ -338,7 +340,7 @@ function DetailsStep({ flow }: { flow: SetupFlow }) {
 function DoneStep({ flow, skipped }: { flow: SetupFlow; skipped: SetupStep[] }) {
   const { t } = useI18n();
   const shop = useShop();
-  const day = useFirstDay();
+  const day = useFirstDay(true);
   const [copied, setCopied] = useState(false);
   const address = shopAddressOf(shop.persisted.session);
   const count = day?.missing.length ?? 0;

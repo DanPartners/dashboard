@@ -18,6 +18,11 @@ describe("detailWords", () => {
     expect(["at the end", "before"].map((when) => detailWords("table_pays", when, zh))).toEqual(["用餐後", "開始製作前"]);
   });
 
+  it("says what was settled on a changed order, in the page's language (DAN-273)", () => {
+    expect(["£3.90 given back", "£3.90 collected"].map((what) => detailWords("difference_settled", what, en))).toEqual(["£3.90 given back", "£3.90 collected"]);
+    expect(["£3.90 given back", "£3.90 collected"].map((what) => detailWords("difference_settled", what, zh))).toEqual(["已退回 £3.90", "已收取 £3.90"]);
+  });
+
   it("says the minutes before a kitchen ticket is late (DAN-133)", () => {
     expect(detailWords("kitchen_delay", "20", en)).toBe("20 minutes");
     expect(detailWords("kitchen_delay", "20", zh)).toBe("20 分鐘");

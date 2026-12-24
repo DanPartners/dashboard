@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MockDanServer } from "./testing/mock-server";
-import { applyEdit, canReject, cancelPlan, courierBooked, editedBy, paidDifference, refundState } from "./order-edit";
+import { applyEdit, canReject, cancelPlan, counterReturn, courierBooked, editedBy, paidDifference, refundState } from "./order-edit";
 import { createSeedState } from "./testing/seed";
 import type { MenuItem, Order, Session } from "./types";
 
@@ -108,6 +108,18 @@ describe("the owner's change to an order, by the server's rules", () => {
     expect(paidDifference(placed([[81, 1]]))).toBeNull();
   });
 
+  it("goes by what the cloud says of the difference: settled sums count, and a cancelled order has none (DAN-273)", () => {
+    const less = placed([[81, 1]], { payment: { method: "card", status: "paid" }, paidPence: 780, settledPence: null, differencePence: -390 });
+    expect(paidDifference(less)).toEqual({ paidPence: 780, differencePence: -390 });
+    const settled = { ...less, settledPence: -390, differencePence: null };
+    expect(paidDifference(settled)).toBeNull();
+    // Changed again after it was settled: only the new difference, before it is saved too.
+    const again = applyEdit(settled, { lines: [{ number: 81, qty: 3 }] }, menu, [], false).order;
+    expect(paidDifference(again)).toEqual({ paidPence: 390, differencePence: 780 });
+    // An order from a cloud before this, changed and then called off.
+    expect(paidDifference({ ...less, differencePence: undefined, status: "cancelled" })).toBeNull();
+  });
+
   it("keeps a delivery fee in the bill, locks the address while a courier is booked, and keeps a delivery's address", () => {
     const base = placed([[81, 2]], { fulfilment: "delivery", address: "1 High St", deliveryFeePence: 250 });
     const order = { ...base, totalPence: base.totalPence + 250 };
@@ -189,16 +201,45 @@ describe("the demo keeps the record as the cloud does", () => {
 });
 
 describe("cancelling an order, and money already paid online", () => {
+  // £11.70 by card, a dish off, £3.90 given back and marked Settled, then called off: the card gets the rest (DAN-273).
+  const partSettled = placed([[81, 2]], { payment: { method: "card", status: "paid" }, paidPence: 1170, totalPence: 780, settledPence: -390, differencePence: null, giveBack: { paymentPence: 780, counterPence: 0 } });
+
+  it("names the rest, not the first payment, when the refund of a part-settled order fails (DAN-273)", () => {
+    expect(refundState({ ...partSettled, status: "cancelled", refund: "failed" })).toEqual({ state: "failed", pence: 780 });
+    for (const refund of ["refunded", "pending", null]) expect(refundState({ ...partSettled, status: "cancelled", refund })?.pence).toBe(780);
+    expect(cancelPlan(partSettled)).toEqual({ kind: "card", pence: 780, counterPence: 0, rest: true });
+  });
+
+  it("waits for no refund when all of the payment went back before the cancel (DAN-273)", () => {
+    const nothing = { ...partSettled, totalPence: 390, settledPence: -780, giveBack: { paymentPence: 0, counterPence: 390 } };
+    expect(refundState({ ...nothing, status: "cancelled", refund: null })).toBeNull();
+    expect(cancelPlan(nothing)).toMatchObject({ kind: "none", counterPence: 390 });
+  });
+
+  it("gives back by hand what was taken at the counter: the whole of an order paid there, or the sum on top of a card or a transfer (DAN-273)", () => {
+    const cash = placed([[81, 2]], { payment: { method: "at_shop", status: "paid" }, giveBack: { paymentPence: 0, counterPence: 780 } });
+    expect(cancelPlan(cash)).toMatchObject({ kind: "none", counterPence: 780 });
+    const onTop = placed([[81, 3]], { payment: { method: "bank_transfer", status: "paid" }, paidPence: 780, settledPence: 390, giveBack: { paymentPence: 780, counterPence: 390 } });
+    expect(cancelPlan(onTop)).toEqual({ kind: "bank", pence: 780, counterPence: 390, rest: false });
+  });
+
+  it("reminds of counter money on a cancelled order, but not on one from before Dan kept what was given back (DAN-273)", () => {
+    const cash = placed([[81, 2]], { status: "cancelled", payment: { method: "at_shop", status: "paid" }, giveBack: { paymentPence: 0, counterPence: 780 } });
+    expect(counterReturn({ ...cash, createdAt: "2026-12-25T18:00:00Z" })).toBe(780);
+    expect(counterReturn({ ...cash, createdAt: "2026-12-20T18:00:00Z" })).toBe(0);
+    expect(counterReturn({ ...cash, createdAt: "2026-12-25T18:00:00Z", status: "new" })).toBe(0);
+  });
+
   it("refunds a card in full for what was taken, leaves a bank transfer to the owner, and has nothing else to refund", () => {
     const card = placed([[81, 2]], { payment: { method: "card", status: "paid" } });
-    expect(cancelPlan(card)).toEqual({ kind: "card", pence: card.totalPence });
+    expect(cancelPlan(card)).toMatchObject({ kind: "card", pence: card.totalPence, rest: false });
     // The bill was changed after it was paid: the card gets back what was taken.
     const changed = applyEdit(card, { lines: [{ number: 81, qty: 3 }] }, menu, [], false).order;
-    expect(cancelPlan(changed)).toEqual({ kind: "card", pence: card.totalPence });
-    expect(cancelPlan(placed([[81, 1]], { payment: { method: "bank_transfer", status: "paid" } }))).toEqual({ kind: "bank", pence: price(81) });
-    expect(cancelPlan(placed([[81, 1]], { payment: { method: "at_shop", status: "due" } }))).toEqual({ kind: "none" });
-    expect(cancelPlan(placed([[81, 1]], { payment: { method: "card", status: "due" } }))).toEqual({ kind: "none" });
-    expect(cancelPlan(placed([[81, 1]]))).toEqual({ kind: "none" });
+    expect(cancelPlan(changed)).toMatchObject({ kind: "card", pence: card.totalPence });
+    expect(cancelPlan(placed([[81, 1]], { payment: { method: "bank_transfer", status: "paid" } }))).toMatchObject({ kind: "bank", pence: price(81) });
+    expect(cancelPlan(placed([[81, 1]], { payment: { method: "at_shop", status: "due" } }))).toMatchObject({ kind: "none", counterPence: 0 });
+    expect(cancelPlan(placed([[81, 1]], { payment: { method: "card", status: "due" } }))).toMatchObject({ kind: "none", counterPence: 0 });
+    expect(cancelPlan(placed([[81, 1]]))).toMatchObject({ kind: "none", counterPence: 0 });
   });
 
   it("offers Reject on a new ticket to the owner, and to Dan support only with no card to refund (DAN-131)", () => {

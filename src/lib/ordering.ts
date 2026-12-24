@@ -84,6 +84,8 @@ export function isShopType(value: unknown): value is ShopType {
 export type WaysReady = Record<Way, boolean> & {
   /** Customers can pay by card. */
   cards: boolean;
+  /** The shop sells food and has no phone number: closed, it cannot be opened until it has one (DAN-273). Missing from an older cloud. */
+  phoneNeeded?: boolean;
 };
 
 export type OrderingSetup = {

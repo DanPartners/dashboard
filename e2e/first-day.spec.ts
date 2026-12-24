@@ -15,14 +15,15 @@ import { unreadable } from "./words";
 test.skip(!cloudShopOn, cloudShopSkip);
 test.describe.configure({ timeout: 120_000 });
 
-/** The setup from its first step to its items, with the shop's address filled in unless `details` is false. */
-async function toItems(page: Page, kind: ShopKind, details = true) {
+/** The setup from its first step to its items, with the shop's address and phone number filled in unless `details` is false, or "no phone". */
+async function toItems(page: Page, kind: ShopKind, details: boolean | "no phone" = true) {
   await page.getByTestId(`setup-type-${kind}`).getByRole("radio").check();
   await page.getByTestId("setup-continue").click();
   await expect(page.getByTestId("setup-step-details")).toBeVisible();
   if (details) {
     await page.locator('[name="setup-address"]').fill("12 High Street");
     await page.locator('[name="setup-city"]').fill("Watford");
+    if (details !== "no phone") await page.locator('[name="setup-phone"]').fill("01632 960123");
     await page.getByTestId("setup-continue").click();
   } else {
     await page.getByTestId("setup-skip").click();
@@ -68,7 +69,7 @@ async function addItem(page: Page): Promise<string> {
 
 test("a new takeaway: the setup ends with what is left, and Orders leads with it until customers can order", async ({ page }) => {
   await joinToSetup(page, "firstday");
-  await toItems(page, "takeaway");
+  await toItems(page, "takeaway", "no phone");
 
   // Three ways to a menu, as the website promises. Dan Basic reads a CSV file.
   const ways = page.getByTestId("menu-ways");
@@ -80,18 +81,21 @@ test("a new takeaway: the setup ends with what is left, and Orders leads with it
 
   await page.getByTestId("setup-continue").click();
   const end = page.getByTestId("setup-done");
-  await expect(end).toHaveAttribute("data-left", "2");
-  await expect(end.getByRole("heading", { name: "Nearly there: 2 things left" })).toBeVisible();
+  await expect(end).toHaveAttribute("data-left", "3");
+  await expect(end.getByRole("heading", { name: "Nearly there: 3 things left" })).toBeVisible();
   await expect(end).not.toContainText("Your shop is ready");
   const left = end.getByTestId("setup-left");
-  await expect(left.getByTestId("first-day-count")).toHaveText("2 of 4 done");
+  await expect(left.getByTestId("first-day-count")).toHaveText("2 of 5 done");
+  // It sells food and has no phone number: it does not open without one, and the end of the setup says so (DAN-273).
+  await expect(left.getByTestId("next-phone")).toContainText("Add your shop's phone number");
+  await expect(left.getByTestId("next-phone")).toContainText("Customers call this number when something goes wrong with an order.");
   await expect(left.getByTestId("next-details")).toHaveAttribute("data-state", "done");
   await expect(left.getByTestId("next-ordering")).toContainText("How customers order: Collection");
   await expect(left.getByTestId("next-publish")).toHaveAttribute("data-state", "todo");
   await expect(left.getByTestId("next-connect_card")).toHaveAttribute("data-state", "todo");
   // What an owner may do later is a suggestion: no tick, and nothing counted.
   for (const later of ["link", "tables", "till"]) await expect(end.getByTestId("setup-next").getByTestId(`next-${later}`)).toHaveAttribute("data-state", "ready");
-  expect(await filled(page)).toEqual(["next-publish-go"]);
+  expect(await filled(page)).toEqual(["next-phone-go"]);
 
   // Every way out finishes the setup, and goes where it says: it used to come straight back.
   await left.getByTestId("next-connect_card-go").click();
@@ -105,12 +109,26 @@ test("a new takeaway: the setup ends with what is left, and Orders leads with it
   const side = page.getByTestId("open-switch-menu");
   await expect(side).toHaveAttribute("data-open", "not_yet");
   await expect(side).toContainText("Not open yet");
-  await expect(side.getByTestId("open-switch-says")).toHaveText("Add an item and connect card payments first.");
+  await expect(side.getByTestId("open-switch-says")).toHaveText("Add your phone number and add an item first.");
   await expect(side.getByTestId("open-switch")).toHaveCount(0);
   await side.getByTestId("open-switch-left").click();
   await expect(page).toHaveURL(/\/shop\/orders$/);
 
+  // The number first: its button goes to the field, with the cursor in it, and what it is for under it.
   const list = page.getByTestId("first-day");
+  await expect(list.getByRole("heading", { name: "3 things to do before you open" })).toBeVisible();
+  expect(await filled(page)).toEqual(["next-phone-go"]);
+  await list.getByTestId("next-phone-go").click();
+  await expect(page).toHaveURL(/\/shop\/settings\/shop#shop-details-phone$/);
+  const number = page.locator('[name="shop-details-phone"]');
+  await expect(number).toBeFocused();
+  await expect(page.locator("#shop-details-phone-hint")).toHaveText("Customers call this number when something goes wrong with an order.");
+  await number.fill("01632 960123");
+  await number.press("Enter");
+  await expect(page.getByTestId("shop-details-status")).toHaveAttribute("role", "status");
+  await expect(side.getByTestId("open-switch-says")).toHaveText("Add an item and connect card payments first.");
+  await side.getByTestId("open-switch-left").click();
+  await expect(page).toHaveURL(/\/shop\/orders$/);
   await expect(list.getByRole("heading", { name: "2 things to do before you open" })).toBeVisible();
   expect(await filled(page)).toEqual(["next-publish-go"]);
   await expect(page.getByTestId("open-switch-left")).toHaveCount(0);
@@ -125,10 +143,12 @@ test("a new takeaway: the setup ends with what is left, and Orders leads with it
   await expect(side.getByTestId("open-switch-says")).toHaveText("Connect card payments first.");
   expect(await filled(page)).toEqual(["next-connect_card-go"]);
 
-  // Card payments connected: the list folds away, the switch is back, and Create order is the filled button again.
+  // Card payments connected: the list folds away and the switch is back. The setup ended without the number, so the shop is closed until its owner opens it.
   const { token, ask } = await owner(page);
   await connectCards(page.request, token, { ownerName: "Sam Lee" });
   await expect(list).toHaveCount(0);
+  await expect(side).toHaveAttribute("data-open", "false");
+  await page.getByTestId("closed-shop-overlay").getByRole("button", { name: "Open the shop" }).click();
   await expect(side).toHaveAttribute("data-open", "true");
   await expect(side.getByTestId("open-switch-says")).toHaveText("Customers can order now");
   await expect(side.getByTestId("open-switch")).toBeVisible();
@@ -173,7 +193,7 @@ test("a step skipped in the setup is listed at its end, and opens in Settings", 
   const end = page.getByTestId("setup-done");
   // No address, so no tick for the shop's details; the items are in the list above, and not twice.
   await expect(end.getByTestId("next-details")).toHaveCount(0);
-  await expect(end.getByTestId("first-day-count")).toHaveText("1 of 3 done");
+  await expect(end.getByTestId("first-day-count")).toHaveText("1 of 4 done");
   const later = end.getByTestId("setup-later").getByRole("button");
   await expect(later).toHaveText(["Add your shop details"]);
   await later.click();
@@ -209,23 +229,68 @@ test("on a phone, in Chinese: the setup's end, the list and the menu fit, and th
     localStorage.setItem("dan.v1", JSON.stringify({ ...saved, locale: "zh-Hant" }));
   });
   await page.reload();
-  await toItems(page, "takeaway");
+  await toItems(page, "takeaway", "no phone");
   await expect(page.getByTestId("menu-ways")).toContainText("交給我們");
   expect(await unreadable(page)).toEqual([]);
   await page.getByTestId("setup-continue").click();
-  await expect(page.getByTestId("setup-done").getByRole("heading", { name: "快完成了：還有 2 件事" })).toBeVisible();
+  await expect(page.getByTestId("setup-done").getByRole("heading", { name: "快完成了：還有 3 件事" })).toBeVisible();
+  await expect(page.getByTestId("next-phone")).toContainText("訂單有問題時，顧客會致電這個號碼。");
   await expect(page.getByTestId("next-ordering")).toContainText("落單方式：自取");
   expect(await unreadable(page)).toEqual([]);
   await page.getByTestId("setup-finish").click();
 
-  await expect(page.getByTestId("first-day").getByRole("heading", { name: "開始接單前，還有 2 件事要做" })).toBeVisible();
+  await expect(page.getByTestId("first-day").getByRole("heading", { name: "開始接單前，還有 3 件事要做" })).toBeVisible();
   expect(await unreadable(page)).toEqual([]);
   await expect(page.getByTestId("create-order-fab").filter({ visible: true })).toBeVisible();
-  expect(await filled(page)).toEqual(["next-publish-go"]);
+  expect(await filled(page)).toEqual(["next-phone-go"]);
   await page.getByTestId("phone-menu-button").click();
   const card = page.getByTestId("open-switch-phone");
   await expect(card).toContainText("尚未開始接單");
-  await expect(card.getByTestId("open-switch-says")).toHaveText("請先加入項目，再連接卡付款。");
+  await expect(card.getByTestId("open-switch-says")).toHaveText("請先填寫店舖電話，再加入項目。");
+});
+
+test("a closed shop with no phone number: the owner reads why it cannot open and where the number goes, saves it, and opens (DAN-273)", async ({ page }) => {
+  await ownerShop(page, "nonumber", { phone: false });
+  await page.setViewportSize({ width: 320, height: 568 });
+  const list = page.getByTestId("first-day");
+  await expect(list.getByRole("heading", { name: "1 thing to do before you open" })).toBeVisible();
+  await expect(page.getByTestId("closed-shop-overlay")).toHaveCount(0);
+  await page.getByTestId("phone-menu-button").click();
+  await expect(page.getByTestId("open-switch-phone").getByTestId("open-switch-says")).toHaveText("Add your phone number first.");
+  await page.keyboard.press("Escape");
+  await list.getByTestId("next-phone-go").click();
+  const number = page.locator('[name="shop-details-phone"]');
+  await expect(number).toBeFocused();
+  await expect(number).toBeInViewport();
+  await number.fill("01632 960123");
+  await number.press("Enter");
+  await expect(page.getByTestId("shop-details-status")).toHaveAttribute("role", "status");
+  await page.goto("/shop/orders");
+  await expect(list).toHaveCount(0);
+  await page.getByTestId("closed-shop-overlay").getByRole("button", { name: "Open the shop" }).click();
+  await expect(page.getByTestId("closed-shop-overlay")).toHaveCount(0);
+});
+
+test("an open shop that loses its number stays open and is asked for it on Orders; Open refused elsewhere says why (DAN-273)", async ({ page }) => {
+  await ownerShop(page, "asknumber");
+  const { ask } = await owner(page);
+  await ask('mutation { updateShop(patch: { phone: "" }) { phone } }');
+  await page.reload();
+  await expect(page.getByTestId("open-switch-menu")).toHaveAttribute("data-open", "true");
+  const left = page.getByTestId("first-day-left");
+  await expect(left).toContainText("Customers can order now. One thing left: add your phone number. Customers call this number when something goes wrong with an order.");
+  await expect(left.getByTestId("next-phone-go")).toHaveAttribute("href", "/shop/settings/shop#shop-details-phone");
+  await expect(left.getByTestId("first-day-left-hide")).toHaveCount(0);
+
+  // A page that does not know yet that the number went: the band's button says why the shop did not open.
+  await page.route("**/graphql", async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, body: (await answer.text()).replace('"phoneNeeded":true', '"phoneNeeded":false') });
+  });
+  await ask("mutation { setOpen(open: false) { open } }");
+  await page.goto("/shop/menu");
+  await page.getByTestId("closed-band-open").click();
+  await expect(page.getByTestId("closed-band-problem")).toHaveText("Add the shop's phone number in Settings before you open. Customers call it when something goes wrong with an order.");
 });
 
 test("a shop customers can order from has no list, and the end of its setup would call it ready", async ({ page }) => {

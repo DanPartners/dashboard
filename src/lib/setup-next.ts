@@ -9,7 +9,7 @@ import { settingsRoute } from "./settings";
  * none of them says that customers can order when they cannot, or ticks
  * something nobody has done. Pure, so it can be tested without a screen.
  */
-export type NextStepId = "details" | "ordering" | "publish" | "connect_card" | "bank" | "ways" | "link" | "tables" | "till";
+export type NextStepId = "details" | "phone" | "ordering" | "publish" | "connect_card" | "bank" | "ways" | "link" | "tables" | "till";
 
 export type NextStep = {
   id: NextStepId;
@@ -42,6 +42,8 @@ export type ShopNow = {
   address: string;
   /** An e-commerce shop: it has a catalogue, not a menu (DAN-201). */
   catalogue: boolean;
+  /** Open, and staying so. */
+  open: boolean;
 };
 
 export type FirstDay = {
@@ -58,16 +60,24 @@ export type FirstDay = {
 const done = (id: NextStepId, title: CopyKey): NextStep => ({ id, state: "done", blocks: false, title, body: null, action: null, href: null });
 const suggestion = (id: NextStepId, title: CopyKey, body: CopyKey, action: CopyKey | null = null, href: string | null = null): NextStep => ({ id, state: "ready", blocks: false, title, body, action, href });
 
+/** The shop's phone number, in Settings, Shop: the page goes to the field and puts the cursor in it (DAN-273). */
+export const PHONE_FIELD = `${settingsRoute("shop")}#shop-details-phone`;
+
 export function firstDay(now: ShopNow): FirstDay {
   const payments = byWay(now.settings);
   const on = WAYS.filter((way) => wayOn(now.settings, way));
   const open = WAYS.some((way) => now.ways[way]);
-  const canOrder = open && now.published > 0;
+  // A shop that sells food opens only with a phone number. One that is open already stays open, and is asked for it (DAN-273).
+  const phoneBlocks = now.ways.phoneNeeded === true && !now.open;
+  const canOrder = open && now.published > 0 && !phoneBlocks;
   const takesCard = on.some((way) => payments[way].card);
   const takesBank = on.some((way) => payments[way].bankTransfer);
   const steps: NextStep[] = [];
 
   if (now.details) steps.push(done("details", "nextDetailsDone"));
+  if (now.ways.phoneNeeded) {
+    steps.push({ id: "phone", state: "todo", blocks: phoneBlocks, title: "nextPhoneTitle", body: "phoneUse", action: "nextPhoneGo", href: PHONE_FIELD });
+  }
   if (on.length > 0) steps.push({ ...done("ordering", "nextOrderingDone"), ways: on });
 
   if (now.published > 0) steps.push(done("publish", now.catalogue ? "nextCatalogueDone" : "nextMenuDone"));
@@ -95,7 +105,7 @@ export function firstDay(now: ShopNow): FirstDay {
     else steps.push({ id: "bank", state: "todo", blocks: !open && !(takesCard && !now.ways.cards), title: "nextBankTitle", body: "nextBankBody", action: "nextBankGo", href: settingsRoute("ordering") });
   }
   // Nothing above would open a way: the owner is sent to look at the ways themselves.
-  if (!open && !steps.some((step) => step.blocks && step.id !== "publish")) {
+  if (!open && !steps.some((step) => step.blocks && step.id !== "publish" && step.id !== "phone")) {
     steps.push({ id: "ways", state: "todo", blocks: true, title: "nextWaysTitle", body: "nextWaysBody", action: "nextWaysGo", href: settingsRoute("ordering") });
   }
 
@@ -117,6 +127,7 @@ export function firstDay(now: ShopNow): FirstDay {
 export function stepWords(step: NextStep): CopyKey {
   if (step.id === "publish") return step.title === "nextPublishTitle" ? "notYetPublish" : "notYetAdd";
   if (step.id === "connect_card") return "notYetCard";
+  if (step.id === "phone") return "notYetPhone";
   return step.id === "bank" ? "notYetBank" : "notYetWays";
 }
 

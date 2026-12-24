@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, ViewTransition } from "react";
 import { isDanError } from "@/lib/errors";
 import { isToPay } from "@/lib/paying";
 import { FEATURES } from "@/lib/features";
-import { ago, formatPence, fulfilmentLabel, paymentBadge, orderLabel, paidOnlineBy, phoneDigits, placedAt, primaryName, secondaryName } from "@/lib/format";
+import { ago, formatPence, fulfilmentLabel, paymentBadge, orderLabel, phoneDigits, placedAt, primaryName, secondaryName } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { useTapGuard, type TapGuard } from "@/lib/tap-guard";
@@ -31,7 +31,7 @@ import { PrintOnAcceptToggle, printOrder } from "./print-ticket";
 import { WhereStrip } from "./where-strip";
 import { OrdersList } from "./orders-list";
 import { PaidDifference } from "./paid-difference";
-import { BankReturn, RefundFailures, RefundNote } from "./refund-note";
+import { cancelLines, RefundFailures, RefundNote } from "./refund-note";
 import { SquareFirstNote } from "./square-first-note";
 import { canReject, cancelPlan, courierBooked } from "@/lib/order-edit";
 import { ordersToFinish } from "@/lib/closed-shop";
@@ -538,6 +538,7 @@ function Slip({
   onError,
   detailsLink = true,
   bill = false,
+  onSettled,
   stations,
   carried = false,
 }: {
@@ -555,6 +556,8 @@ function Slip({
   detailsLink?: boolean;
   /** The bill's charges and discounts above the total: on the order's own page. */
   bill?: boolean;
+  /** Settled beside the difference on a changed, paid order (DAN-273): on the order's own page, for whoever may change it. */
+  onSettled?: (order: Order) => void;
   /** The kitchen stations with something on the order, and which are done (DAN-133): on the board while it is in the kitchen. */
   stations?: KitchenPart[];
   /** Being carried to another column (DAN-186): it stays in its place, faded, until the move is confirmed. */
@@ -729,7 +732,7 @@ function Slip({
             ))}
           </ul>
         ) : null}
-        <PaidDifference order={order} className="mt-2" />
+        <PaidDifference order={order} settle={onSettled ? { guard, onSettled } : undefined} className="mt-2" />
         <SquareFirstNote order={order} className="mt-2" />
         <RefundNote order={order} className="mt-2" />
         {rejecting && rejectable ? (
@@ -886,8 +889,8 @@ export function Docket(props: Parameters<typeof Slip>[0]) {
 }
 
 /**
- * Reject's one question (RK, 7 Dec 2026, DAN-131): what happens to money paid
- * online, that the customer is told, then Yes with the order and the refund
+ * Reject's one question (RK, 7 Dec 2026, DAN-131): what happens to the money
+ * that was paid, that the customer is told, then Yes with the order and the refund
  * named, or Keep.
  */
 function RejectConfirm({ order, busy, onReject, onKeep }: { order: Order; busy: boolean; onReject: () => void; onKeep: () => void }) {
@@ -895,17 +898,9 @@ function RejectConfirm({ order, busy, onReject, onKeep }: { order: Order; busy: 
   const plan = cancelPlan(order);
   return (
     <div className="-mx-2 mt-3 tile p-3 text-sm leading-snug" role="group" aria-label={t("rejectOrder")} data-testid="reject-confirm" data-refund={plan.kind}>
-      <p>
-        {plan.kind === "card" ? (
-          <>
-            <strong className="font-display">{formatPence(plan.pence)}</strong> {t(paidOnlineBy(order.payment) === "card" ? "cancelCard" : "cancelOnline")}
-          </>
-        ) : plan.kind === "bank" ? (
-          <BankReturn order={order} pence={plan.pence} without="cancelBank" />
-        ) : (
-          t("cancelNone")
-        )}
-      </p>
+      {cancelLines(order, plan, t).map(({ key, line }) => (
+        <p key={key}>{line}</p>
+      ))}
       {courierBooked(order) ? <p>{t("cancelCallsOffCourier")}</p> : null}
       <p className="text-ink-soft">{t("rejectTold")}</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">

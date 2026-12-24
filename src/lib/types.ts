@@ -361,6 +361,12 @@ export type Order = {
   editCount?: number | null;
   /** What was taken when it was paid, once a change has made the bill differ from it. */
   paidPence?: number | null;
+  /** What was settled since on a changed, paid order (DAN-273): plus collected, minus given back. Missing, as the two below, from an older cloud. */
+  settledPence?: number | null;
+  /** On a changed, paid order: above 0 to collect, below 0 to give back. Null when there is nothing, and once it is cancelled. */
+  differencePence?: number | null;
+  /** What goes back if the order is cancelled: the way it was paid, and by hand at the counter. Null when nothing was paid, and for a demo's pretend card. */
+  giveBack?: { paymentPence: number; counterPence: number } | null;
   /** Who took it at the counter or by phone (DAN-44): the owner, Dan support, or on an old order a member of staff. Null for an online order. */
   takenBy?: { id: string; name: string } | null;
 };

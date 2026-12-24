@@ -15,7 +15,7 @@ export type ShopKind = "stall" | "retail" | "takeaway" | "cafe" | "restaurant";
 /**
  * Invites a new address with the cloud's command (as Dan does by hand), then
  * joins with the link. The guided setup opens first and asks the kind of
- * shop (its first step); the rest of the setup is skipped. Ends on the
+ * shop (its first step), then the phone number (DAN-273); the rest of the setup is skipped. Ends on the
  * orders board. Every shop starts the same: an empty menu.
  */
 export async function joinNewShop(page: Page, kind: ShopKind, label: string) {
@@ -66,7 +66,7 @@ export async function finishJoining(page: Page) {
   await last.click();
 }
 
-/** The guided setup of a new shop: pick the kind of shop on step 1, skip the rest (card payments are passed over by themselves). */
+/** The guided setup of a new shop: pick the kind of shop on step 1, give its phone number on step 2, skip the rest (card payments are passed over by themselves). */
 export async function chooseKindAndSkipSetup(page: Page, kind: ShopKind) {
   await expect(page.getByTestId("setup-step-type")).toBeVisible({ timeout: 20_000 });
   // The first step asks the kind of shop (DAN-143): a stall, an e-commerce shop, a takeaway, a cafe or a restaurant.
@@ -76,8 +76,13 @@ export async function chooseKindAndSkipSetup(page: Page, kind: ShopKind) {
   await expect(page.getByTestId("setup-type-cafe")).toBeVisible();
   await page.getByTestId(`setup-type-${kind}`).getByRole("radio").check();
   await page.getByTestId("setup-continue").click();
-  // Business details, then how customers order and pay, then the items (none yet): each skipped.
-  for (const step of ["details", "ordering", "items"]) {
+  // Business details: the phone number, which a shop that sells food needs before it opens, and what it is for (DAN-273).
+  await expect(page.getByTestId("setup-step-details")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("#setup-phone-hint")).toHaveText("Customers call this number when something goes wrong with an order.");
+  await page.locator('[name="setup-phone"]').fill("01632 960123");
+  await page.getByTestId("setup-continue").click();
+  // How customers order and pay, then the items (none yet): each skipped.
+  for (const step of ["ordering", "items"]) {
     await expect(page.getByTestId(`setup-step-${step}`)).toBeVisible({ timeout: 20_000 });
     await page.getByTestId("setup-skip").click();
   }

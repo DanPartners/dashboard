@@ -51,8 +51,10 @@ export type OrderEdit = {
   /**
    * `cancel`: `changes` has the status it had, and `refund` with the pence asked back from the card.
    * `reject` (DAN-131): the same, for an order turned down while it was still new.
+   * `settle` (DAN-273): the difference on a changed, paid order was settled; `settledPence` says how much, above 0 collected and below 0 given back.
    */
-  kind: "edit" | "move" | "cancel" | "reject";
+  kind: "edit" | "move" | "cancel" | "reject" | "settle";
+  settledPence?: number | null;
   changes: FieldChange[];
   lines: LineChange[];
   totalBeforePence: number;
@@ -71,9 +73,9 @@ export function editedBy(edit: Pick<OrderEdit, "byId" | "byName">, customer: str
   return edit.byId === CUSTOMER_EDITOR ? customer : edit.byName;
 }
 
-/** The record's fields. `detail` is asked for only of a server that has item options (see graphql-client). */
-export const orderEditFields = (detail: boolean) =>
-  `id orderId at byId byName kind changes { field before after } lines { number nameEn nameZh ${detail ? "detail " : ""}beforeQty afterQty } totalBeforePence totalAfterPence`;
+/** The record's fields. `detail` is asked for only of a server that has item options, and `settled` of one that keeps what was settled (see graphql-client). */
+export const orderEditFields = (detail: boolean, settled = detail) =>
+  `id orderId at byId byName kind ${settled ? "settledPence " : ""}changes { field before after } lines { number nameEn nameZh ${detail ? "detail " : ""}beforeQty afterQty } totalBeforePence totalAfterPence`;
 export const ORDER_EDIT_FIELDS = orderEditFields(true);
 
 export type Applied = { order: Order; changes: FieldChange[]; lines: LineChange[] };
@@ -282,7 +284,11 @@ export function applyEdit(order: Order, input: OrderEditInput, menu: MenuItem[],
   if (changes.length > 0 || lines.length > 0) {
     next.editCount = (order.editCount ?? 0) + 1;
     // The first time the bill of a paid order moves, what was taken is kept beside it.
-    if (order.payment?.status === "paid" && next.totalPence !== order.totalPence && order.paidPence == null) next.paidPence = order.totalPence;
+    if (order.payment?.status === "paid") {
+      if (next.totalPence !== order.totalPence && order.paidPence == null) next.paidPence = order.totalPence;
+      // What the shop holds, sums settled since counted in (DAN-273), against the new bill.
+      next.differencePence = next.totalPence - (next.paidPence ?? next.totalPence) - (next.settledPence ?? 0) || null;
+    }
   }
   return { order: next, changes, lines };
 }
@@ -295,28 +301,51 @@ export function courierBooked(order: Pick<Order, "courier">): boolean {
 
 /**
  * For an order already paid whose bill a change has moved: what was taken,
- * and what is now to collect (positive) or to refund (negative). Null when
- * the bill is what was paid.
+ * with what was settled since, and what is now to collect (positive) or to
+ * refund (negative). Null when the bill is what was paid, and for a
+ * cancelled order: all of it goes back then. The cloud says the difference
+ * (DAN-273); one from before it does not, and nothing can be settled there.
  */
-export function paidDifference(order: Pick<Order, "paidPence" | "totalPence" | "payment">): { paidPence: number; differencePence: number } | null {
-  if (order.paidPence == null || order.payment?.status !== "paid" || order.paidPence === order.totalPence) return null;
-  return { paidPence: order.paidPence, differencePence: order.totalPence - order.paidPence };
+export function paidDifference(order: Pick<Order, "status" | "paidPence" | "totalPence" | "payment" | "differencePence">): { paidPence: number; differencePence: number } | null {
+  if (order.status === "cancelled" || order.payment?.status !== "paid") return null;
+  const difference = order.differencePence !== undefined ? order.differencePence : order.paidPence == null ? null : order.totalPence - order.paidPence;
+  return difference ? { paidPence: order.totalPence - difference, differencePence: difference } : null;
 }
 
 /**
- * What cancelling an order would do about money already paid online. A card
- * payment is refunded in full by the Dan cloud, for what was taken; a bank
- * transfer is the owner's to send back (Dan cannot); anything else was not
- * paid through Dan.
+ * What cancelling an order would do about the money. A card payment is
+ * refunded by the Dan cloud; a bank transfer is the owner's to send back (Dan
+ * cannot); anything else was not paid through Dan. `counterPence` was taken
+ * at the counter, for an order paid there or on top of a card payment or a
+ * transfer, and goes back by hand (DAN-273). `rest`: a part of the payment
+ * went back before, so `pence` is not the whole of it.
+ *
+ * The sums are the cloud's (`giveBack`). One from before it is asked for no
+ * settled sums, so what was first taken is what goes back.
  */
-export type CancelPlan = { kind: "card" | "bank"; pence: number } | { kind: "none" };
+export type CancelPlan = ({ kind: "card" | "bank"; pence: number; rest: boolean } | { kind: "none" }) & { counterPence: number };
 
-export function cancelPlan(order: Pick<Order, "payment" | "paidPence" | "totalPence">): CancelPlan {
-  if (order.payment?.status !== "paid") return { kind: "none" };
-  const pence = order.paidPence ?? order.totalPence;
-  if (order.payment.method === "card") return { kind: "card", pence };
-  if (order.payment.method === "bank_transfer") return { kind: "bank", pence };
-  return { kind: "none" };
+export function cancelPlan(order: Pick<Order, "payment" | "paidPence" | "totalPence" | "giveBack">): CancelPlan {
+  if (order.payment?.status !== "paid") return { kind: "none", counterPence: 0 };
+  const first = order.paidPence ?? order.totalPence;
+  const { paymentPence, counterPence } = order.giveBack === undefined ? { paymentPence: first, counterPence: 0 } : (order.giveBack ?? { paymentPence: 0, counterPence: 0 });
+  const kind = order.payment.method === "card" ? "card" : order.payment.method === "bank_transfer" ? "bank" : "none";
+  if (kind === "none" || paymentPence === 0) return { kind: "none", counterPence };
+  return { kind, pence: paymentPence, rest: paymentPence < first, counterPence };
+}
+
+/**
+ * When the cloud began to keep what a shop gave back (DAN-273). An order from
+ * before it, paid at the counter and then cancelled, had its money given back
+ * at the time or not at all: saying now that it is still to go back could
+ * have it given back twice, so such an order reads as it always did.
+ */
+const COUNTER_KEPT_SINCE = Date.parse("2026-12-24T17:04:00Z");
+
+/** The money taken at the counter that a cancelled order still says to give back by hand, or 0 (DAN-273). */
+export function counterReturn(order: Pick<Order, "status" | "createdAt" | "payment" | "paidPence" | "totalPence" | "giveBack">): number {
+  if (order.status !== "cancelled" || Date.parse(order.createdAt) < COUNTER_KEPT_SINCE) return 0;
+  return cancelPlan(order).counterPence;
 }
 
 /**
@@ -326,7 +355,7 @@ export function cancelPlan(order: Pick<Order, "payment" | "paidPence" | "totalPe
  * refund, as a refund is the owner's own to make (DAN-62). The cloud refuses
  * the rest anyway.
  */
-export function canReject(order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence">, session: Session | null | undefined): boolean {
+export function canReject(order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "giveBack">, session: Session | null | undefined): boolean {
   if (order.status !== "new" || session?.staff?.role !== "owner") return false;
   return !session.support || cancelPlan(order).kind !== "card";
 }
@@ -339,9 +368,10 @@ export function canReject(order: Pick<Order, "status" | "payment" | "paidPence" 
  */
 export type RefundState = { state: "refunded" | "pending" | "held" | "failed" | "bank"; pence: number } | null;
 
-export function refundState(order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "refund">): RefundState {
+export function refundState(order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "refund" | "giveBack">): RefundState {
   if (order.status !== "cancelled") return null;
   const plan = cancelPlan(order);
+  // All of a card payment went back before the cancel (DAN-273): there is no refund to wait for.
   if (plan.kind === "none") return null;
   if (plan.kind === "bank") return { state: "bank", pence: plan.pence };
   const state = !order.refund ? "pending" : order.refund === "refunded" ? "refunded" : order.refund === "pending" ? "held" : "failed";

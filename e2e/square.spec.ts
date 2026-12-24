@@ -260,6 +260,10 @@ test("a paid order changed in Dan moves on and is noted on Square, and its page 
   await edit(order.id, { lines: [{ number: 80, qty: 2 }] });
   await expect(seen(tab, "square-first-note")).toHaveText("The items changed after this was paid on Square. Square still shows the first version.", { timeout: 15_000 });
   await expect(seen(tab, "paid-difference")).toBeVisible();
+  // The difference is the shop's to settle, on Square (DAN-273).
+  await seen(tab, "order-open-details").click();
+  await expect(seen(tab, "edit-paid-ask")).toHaveText("Ask the customer before you change a paid order. Dan does not collect or refund the difference: do that yourself, in person or in Square.");
+  await seen(tab, "order-back").click();
   await expect.poll(onSquare, { timeout: 30_000 }).toEqual(["OPEN RESERVED 1 Sam: Items changed in Dan. Collection. Note: No nuts"]);
 
   // Handed over: closed there too.

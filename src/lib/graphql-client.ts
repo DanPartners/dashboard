@@ -115,7 +115,9 @@ const ORDERING = ORDERING_BEFORE.replace(
 /** What the server sent, with each way's payments always there. */
 const withWays = (setup: OrderingSetup): OrderingSetup => ({ ...setup, settings: normalised(setup.settings) });
 const OPENING = "open reason since";
-const WAYS_READY = "table collection delivery cards";
+const WAYS_READY_BEFORE = "table collection delivery cards";
+/** With whether the shop needs a phone number before it can open (DAN-273). */
+const WAYS_READY = `${WAYS_READY_BEFORE} phoneNeeded`;
 /** The order fields a shop server from before delivery and bank transfer knows. */
 const ORDER_HEAD = "id number createdAt source fulfilment status customerName phone address notes table totalPence payment { method status }";
 const LINE_FIELDS = "itemId number nameEn nameZh qty unitPricePence kind components { number nameEn nameZh qty }";
@@ -136,10 +138,11 @@ const ON_SQUARE = "paidOnSquare";
 const PAID_WAY = "payment { onlineWay }";
 /** Whether Square still shows the items as they were first paid for (DAN-253). */
 const SQUARE_FIRST = "squareShowsFirst";
-/** The reference a bank transfer was paid with (DAN-272). */
+/** The reference a bank transfer was paid with (DAN-272), and what a changed or cancelled order still owes either way (DAN-273): one cloud brought both. */
 const TRANSFER_REFERENCE = "bankReference";
+const MONEY_DUE = "settledPence differencePence giveBack { paymentPence counterPence }";
 /**
- * What the server knows: 11 with a bank transfer's reference (DAN-272), 10 with whether Square still shows the first items (DAN-253), 9 with which way an order was paid online (DAN-244), 8 with card payments on Square (DAN-243), 7 with promo codes (DAN-67), 6 with who took it (DAN-44), 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31),
+ * What the server knows: 11 with a bank transfer's reference (DAN-272) and what is due after a change (DAN-273), 10 with whether Square still shows the first items (DAN-253), 9 with which way an order was paid online (DAN-244), 8 with card payments on Square (DAN-243), 7 with promo codes (DAN-67), 6 with who took it (DAN-44), 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31),
  * 3 with board columns (DAN-25), 2 with couriers (DAN-23), 1 with delivery fees, 0 before them. How an order was paid in person
  * (`paidWith`, DAN-75) is no longer asked: an order is Paid or Not paid yet (DAN-91).
  */
@@ -147,7 +150,7 @@ let orderLevel = 11;
 /** The order fields the dashboard uses, for queries and the live channel alike. */
 export function orderFields(): string {
   const taken = `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence takenBy { id name } ${REJECTED}`;
-  if (orderLevel >= 11) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY} ${SQUARE_FIRST} ${TRANSFER_REFERENCE}`;
+  if (orderLevel >= 11) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY} ${SQUARE_FIRST} ${TRANSFER_REFERENCE} ${MONEY_DUE}`;
   if (orderLevel === 10) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY} ${SQUARE_FIRST}`;
   if (orderLevel === 9) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY}`;
   if (orderLevel === 8) return `${taken} ${PROMO} ${ON_SQUARE}`;
@@ -496,6 +499,16 @@ export class GraphQLDanClient implements DanClient {
     return this.courierAction("cancelOrder", id);
   }
 
+  /**
+   * Owner only (DAN-273): the difference on a changed, paid order was given
+   * back or collected, outside Dan. `differencePence` as the page showed it:
+   * refused (`difference_changed`) when it is another by now.
+   */
+  async settleDifference(id: string, differencePence: number): Promise<Order> {
+    const data = await this.run<{ settleDifference: Order }>(`mutation Settle($id: ID!, $differencePence: Int!) { settleDifference(id: $id, differencePence: $differencePence) { ${orderFields()} } }`, { id, differencePence });
+    return data.settleDifference;
+  }
+
   /** Owner only (DAN-131). Final: refused (`order_moved_on`) once the order has left New. */
   async rejectOrder(id: string): Promise<Order> {
     const data = await this.run<{ result: Order }>(`mutation Reject($id: ID!) { result: rejectOrder(id: $id) { ${orderFields()} } }`, { id });
@@ -504,14 +517,17 @@ export class GraphQLDanClient implements DanClient {
 
   /** Owner only. */
   async getOrderEdits(orderId: string): Promise<OrderEdit[]> {
-    const ask = (detail: boolean) => this.run<{ orderEdits: OrderEdit[] }>(`query OrderEdits($id: ID!) { orderEdits(orderId: $id) { ${orderEditFields(detail)} } }`, { id: orderId });
-    try {
-      return (await ask(true)).orderEdits;
-    } catch (error) {
-      // A shop server from before item options keeps the record without each line's detail.
-      if (error instanceof DanError && error.code === "bad_response") return (await ask(false)).orderEdits;
-      throw error;
+    const ask = async (detail: boolean, settled: boolean) =>
+      (await this.run<{ orderEdits: OrderEdit[] }>(`query OrderEdits($id: ID!) { orderEdits(orderId: $id) { ${orderEditFields(detail, settled)} } }`, { id: orderId })).orderEdits;
+    // A cloud from before settled sums (DAN-273), then one from before item options, which keeps the record without each line's detail.
+    for (const settled of [true, false]) {
+      try {
+        return await ask(true, settled);
+      } catch (error) {
+        if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      }
     }
+    return ask(false, false);
   }
 
   /**
@@ -534,11 +550,11 @@ export class GraphQLDanClient implements DanClient {
   /** How the shop takes orders and payment. A shop server from before them: v0.1's defaults. */
   async getOrderingSettings(): Promise<OrderingSetup> {
     // With when a table pays (DAN-239), the ways customers can order by now (DAN-220), the kind of shop (DAN-143), whether customers see the estimated wait (DAN-58), and whether the shop is open (DAN-88).
-    // Then as a cloud from before when a table pays knows them: no choice to show, and every order to pay is paid first.
-    for (const tablePays of ["tablePaysAtEnd", ""]) {
+    // Then as a cloud from before the phone number a shop needs to open (DAN-273), and one from before when a table pays: no choice to show, and every order to pay is paid first.
+    for (const [tablePays, ready] of [["tablePaysAtEnd", WAYS_READY], ["tablePaysAtEnd", WAYS_READY_BEFORE], ["", WAYS_READY_BEFORE]]) {
       try {
         const data = await this.run<{ orderingSettings: OrderingSetup; opening: Opening; shopType: string | null; waysReady: WaysReady }>(
-          `query Ordering { orderingSettings { ${ORDERING} showWait ${tablePays} } opening { ${OPENING} } shopType waysReady { ${WAYS_READY} } }`,
+          `query Ordering { orderingSettings { ${ORDERING} showWait ${tablePays} } opening { ${OPENING} } shopType waysReady { ${ready} } }`,
         );
         return { ...withWays(data.orderingSettings), opening: data.opening, shopType: isShopType(data.shopType) ? data.shopType : null, waysReady: data.waysReady };
       } catch (error) {
@@ -584,7 +600,13 @@ export class GraphQLDanClient implements DanClient {
 
   /** The ways customers can order by now (DAN-220), asked again after the settings are saved. */
   async getWaysReady(): Promise<WaysReady> {
-    return (await this.run<{ waysReady: WaysReady }>(`query WaysReady { waysReady { ${WAYS_READY} } }`)).waysReady;
+    const ask = async (fields: string) => (await this.run<{ waysReady: WaysReady }>(`query WaysReady { waysReady { ${fields} } }`)).waysReady;
+    try {
+      return await ask(WAYS_READY);
+    } catch (error) {
+      if (error instanceof NotKnownError) return ask(WAYS_READY_BEFORE);
+      throw error;
+    }
   }
 
   /** Owner only. Whether customers see the estimated wait on their order's page (DAN-58). */

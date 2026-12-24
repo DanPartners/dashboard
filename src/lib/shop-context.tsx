@@ -127,6 +127,8 @@ type ShopContextValue = {
   loadOrder: (id: string) => Promise<Order>;
   /** Owner only: changes an order's details or items. Recorded for good. */
   editOrder: (id: string, input: OrderEditInput) => Promise<Order>;
+  /** Owner only: the difference on a changed, paid order was given back or collected (DAN-273). `differencePence` as it was shown. */
+  settleDifference: (id: string, differencePence: number) => Promise<Order>;
   /** Owner only: moves a ticket to any column, back included. Recorded for good. */
   moveOrderTo: (order: Order, column: string) => Promise<Order>;
   /** Owner only: the record of the owner's changes to one order, oldest first. */
@@ -596,7 +598,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         if (!current || !end) throw new Error("Sign in first.");
         const saved = await new GraphQLDanClient(end.url, end.token).updateShop(patch);
         writePersisted({ session: { ...current, shop: saved } });
-        setRemote((snapshot) => (snapshot ? { ...snapshot, shop: saved } : snapshot));
+        // The phone number can be what kept the shop from opening (DAN-273). Saved all the same when that cannot be read now.
+        const waysReady = await new GraphQLDanClient(end.url, end.token).getWaysReady().catch(() => null);
+        setRemote((snapshot) => (snapshot ? { ...snapshot, shop: saved, ordering: { ...snapshot.ordering, waysReady: waysReady ?? snapshot.ordering.waysReady } } : snapshot));
       },
       async openDemo(address) {
         const signedIn = await demoSignIn(address);
@@ -660,9 +664,11 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         if (!end) throw new Error("Sign in first.");
         const client = new GraphQLDanClient(end.url, end.token);
         const shopType = await client.setShopType(type);
+        // Whether the shop needs a phone number to open goes by its kind (DAN-273).
+        const waysReady = await client.getWaysReady().catch(() => null);
         // Whether customers check allergens can change with the kind (DAN-199). Saved all the same when they cannot be read now.
         const constraints = await client.getConstraintGroups().catch(() => null);
-        setRemote((current) => (current ? { ...current, ordering: { ...current.ordering, shopType }, constraints: constraints ?? current.constraints } : current));
+        setRemote((current) => (current ? { ...current, ordering: { ...current.ordering, shopType, waysReady: waysReady ?? current.ordering.waysReady }, constraints: constraints ?? current.constraints } : current));
         return shopType;
       },
       async setOpen(open) {
@@ -753,6 +759,16 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const edited = await new GraphQLDanClient(end.url, end.token).editOrder(id, input);
         await refreshRemote();
         return edited;
+      },
+      async settleDifference(id, differencePence) {
+        const end = endpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        try {
+          return await new GraphQLDanClient(end.url, end.token).settleDifference(id, differencePence);
+        } finally {
+          // Settled, or refused because the order is another by now: either way the page shows it as it stands. A board that cannot be read just now does not undo it.
+          await refreshRemote().catch(() => undefined);
+        }
       },
       async moveOrderTo(order, column) {
         // This tablet's own move is not news to it.

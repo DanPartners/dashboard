@@ -17,6 +17,7 @@ const shop = (settings: Partial<OrderingSettings>, ways: Partial<WaysReady> = {}
   items: 0,
   address: "https://order.dan.partners/lotus",
   catalogue: false,
+  open: true,
   ...patch,
 });
 /** Every step with how it stands: `!` marks one that customers wait for. */
@@ -31,6 +32,7 @@ const EN: Record<string, string> = {
   notYetCard: "Connect card payments",
   notYetBank: "Save your bank details",
   notYetWays: "Check how customers order",
+  notYetPhone: "Add your phone number",
 };
 const says = (now: ShopNow) => notYetWords(firstDay(now), (key) => EN[key] ?? key);
 
@@ -62,6 +64,24 @@ describe("what stands between a new shop and its first order (DAN-220)", () => {
     expect(both.missing).toEqual([]);
     expect(both.left).toEqual([]);
     expect(both.steps.find((entry) => entry.id === "link")).toMatchObject({ title: "nextLinkTitle", body: "nextLinkBody" });
+  });
+
+  it("a shop that sells food and is closed opens only with a phone number; one that is open is asked for it (DAN-273)", () => {
+    const ready = { collection: true, cards: true, phoneNeeded: true };
+    const closed = shop(takeaway, ready, { published: 3, items: 3, open: false });
+    expect(firstDay(closed).canOrder).toBe(false);
+    expect(firstDay(closed).missing.map((entry) => entry.id)).toEqual(["phone"]);
+    expect(says(closed)).toBe("Add your phone number first.");
+    expect(step(closed, "phone")).toMatchObject({ body: "phoneUse", href: "/shop/settings/shop#shop-details-phone" });
+    // Beside what else is left, in the order to do it.
+    expect(says(shop(takeaway, { ...ready, collection: false, cards: false }, { open: false }))).toBe("Add your phone number and add an item first.");
+    const open = firstDay(shop(takeaway, ready, { published: 3, items: 3, open: true }));
+    expect(open.canOrder).toBe(true);
+    expect(open.missing).toEqual([]);
+    expect(open.left.map((entry) => entry.id)).toEqual(["phone"]);
+    // The number is there, or a cloud from before the rule says nothing of it.
+    expect(step(shop(takeaway, { ...ready, phoneNeeded: false }, { open: false }), "phone")).toBeUndefined();
+    expect(step(shop(takeaway, { collection: true, cards: true }, { open: false }), "phone")).toBeUndefined();
   });
 
   it("items that are all drafts are to be published, not added again", () => {

@@ -138,12 +138,16 @@ export function FirstDayOnOrders() {
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 notice" role="status" data-testid="first-day-left">
               <p className="min-w-0 flex-1 basis-60">
                 <span className="font-medium">{t("leftNow")}</span> {t("leftOne").replace("{step}", inSentence(t(stepWords(left))))}
+                {left.id === "phone" ? ` ${t("phoneUse")}` : null}
               </p>
               <span className="flex flex-wrap gap-2">
                 <StepButton step={left} filled={false} />
-                <Button type="button" variant="neutral" onClick={() => writePersisted({ leftHidden: nextKey })} data-testid="first-day-left-hide">
-                  {t("leftHide")}
-                </Button>
+                {/* The phone number is asked for until it is there: customers are told to call it (DAN-273). */}
+                {left.id === "phone" ? null : (
+                  <Button type="button" variant="neutral" onClick={() => writePersisted({ leftHidden: nextKey })} data-testid="first-day-left-hide">
+                    {t("leftHide")}
+                  </Button>
+                )}
               </span>
             </div>
           </div>

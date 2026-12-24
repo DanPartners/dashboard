@@ -37,12 +37,20 @@ export function detailWords(action: string, detail: string, t: (key: CopyKey) =>
     return found ? t("bookingsWordSeatsChange").replace("{table}", found[1]).replace("{was}", seats(found[2])).replace("{now}", seats(found[3])) : detail;
   }
   if (action.startsWith("booking_")) return bookingWords(action, detail, t);
+  // The difference on a changed, paid order (DAN-273): "£3.90 given back", "£3.90 collected".
+  if (action === "difference_settled") {
+    const found = /^(\S+) (given back|collected)$/.exec(detail);
+    return found ? settledWords(found[1], found[2] === "collected", t) : detail;
+  }
   const words = DETAILS[action];
   if (!words) return detail;
   if (words[detail]) return t(words[detail]);
   const parts = detail.split(",");
   return parts.every((part) => words[part]) ? parts.map((part) => t(words[part])).join(", ") : detail;
 }
+
+/** A settled sum, as the record of changes and Activity say it: "£3.90 given back". */
+export const settledWords = (sum: string, collected: boolean, t: (key: CopyKey) => string) => t(collected ? "settledCollected" : "settledGivenBack").replace("{sum}", sum);
 
 const BOOKING_WORDS: Record<string, CopyKey> = { phone: "bookingsWordPhone", online: "bookingsWordOnline", walk_in: "bookingsWordWalkIn", "no table": "bookingsWordNoTable" };
 

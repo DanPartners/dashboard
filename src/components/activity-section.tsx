@@ -76,6 +76,7 @@ const ACTIONS: Record<string, CopyKey> = {
   bank_transfer_paid: "actBankPaid",
   order_paid: "actOrderPaid",
   order_unpaid: "actOrderUnpaid",
+  difference_settled: "actDifferenceSettled",
   rejectBankTransfer: "actBankRejected",
   order_rejected: "actOrderRejected",
   card_refunded: "actCardRefunded",

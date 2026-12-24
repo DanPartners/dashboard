@@ -4,12 +4,13 @@ import { ArrowLeft, ChevronRight, Minus, Plus } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useEffect, useEffectEvent, useMemo, useState, ViewTransition } from "react";
+import { settledWords } from "@/lib/activity-details";
 import { columnName, columnOf, DEFAULT_BOARD, waitsToPay } from "@/lib/board";
 import { amountLabel, isOn, signedPence } from "@/lib/addons";
 import { dishesFor, draftKey } from "@/lib/create-order";
 import { sellable } from "@/lib/drafts";
 import { isDanError } from "@/lib/errors";
-import { formatPence, orderLabel, paidOnlineBy, primaryName, secondaryName } from "@/lib/format";
+import { formatPence, orderLabel, primaryName, secondaryName } from "@/lib/format";
 import { listTime } from "@/lib/history";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { applyEdit, cancelPlan, courierBooked, editedBy, newLines, paidDifference, type OrderEdit, type OrderEditInput } from "@/lib/order-edit";
@@ -29,7 +30,7 @@ import { DishChooser, type DishChoice } from "./dish-chooser";
 import { LineDetails } from "./line-details";
 import { Docket } from "./orders-board";
 import { PaidDifference } from "./paid-difference";
-import { BankReturn } from "./refund-note";
+import { cancelLines } from "./refund-note";
 import { WithReference } from "./with-reference";
 import { PayButtons } from "./pay-buttons";
 import { PrintButton, printOrder } from "./print-ticket";
@@ -299,6 +300,7 @@ export function OrderScreen({ id }: { id: string }) {
               onError={setCardError}
               detailsLink={false}
               bill
+              onSettled={visitor ? undefined : changed}
             />
           </div>
           <div className="min-w-0 space-y-6">
@@ -660,6 +662,12 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
         </span>
       </div>
       {difference && preview.applied ? <PaidDifference order={preview.applied.order} className="mt-2" /> : null}
+      {/* The customer agrees first, and the difference is the owner's to settle (RK, 24 Dec 2026, DAN-273). */}
+      {order.payment?.status === "paid" ? (
+        <p className="mt-4" data-testid="edit-paid-ask">
+          {t("editPaidAsk").replace("{pos}", order.paidOnSquare ? "Square" : "Stripe")}
+        </p>
+      ) : null}
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Button variant="accent" disabled={busy || !dirty} onClick={save}>
@@ -764,7 +772,7 @@ function MoveTicket({ order, onMoved }: { order: Order; onMoved: (order: Order) 
 
 /**
  * The owner calls an order off for good. What will happen to money already
- * paid online is said first; the second tap names the order and the refund.
+ * paid is said first; the second tap names the order and the refund.
  */
 function CancelOrder({ order, onCancelled }: { order: Order; onCancelled: (order: Order) => void }) {
   const { t } = useI18n();
@@ -794,17 +802,9 @@ function CancelOrder({ order, onCancelled }: { order: Order; onCancelled: (order
       </h2>
       <p className="mt-1 type-hint text-ink-soft">{t("cancelLede")}</p>
       <ul className="mt-3 space-y-1" data-testid="cancel-plan" data-refund={plan.kind}>
-        <li>
-          {plan.kind === "card" ? (
-            <>
-              <strong className="font-display">{formatPence(plan.pence)}</strong> {t(paidOnlineBy(order.payment) === "card" ? "cancelCard" : "cancelOnline")}
-            </>
-          ) : plan.kind === "bank" ? (
-            <BankReturn order={order} pence={plan.pence} without="cancelBank" />
-          ) : (
-            t("cancelNone")
-          )}
-        </li>
+        {cancelLines(order, plan, t).map(({ key, line }) => (
+          <li key={key}>{line}</li>
+        ))}
         {courierBooked(order) ? <li>{t("cancelCallsOffCourier")}</li> : null}
         {/* Still new: a cancel turns it down (DAN-131). */}
         {order.status === "new" ? <li data-testid="cancel-rejects">{t("rejectNewNote")}</li> : null}
@@ -881,6 +881,7 @@ function Record({ orderId, recordKey, now }: { orderId: string; recordKey: strin
                 {listTime(edit.at, new Date(now), locale)} · <span data-testid="record-by">{editedBy(edit, t("activityOnline"))}</span>
               </p>
               <ul className="mt-1 space-y-0.5">
+                {edit.kind === "settle" && edit.settledPence ? <li>{settledWords(formatPence(Math.abs(edit.settledPence)), edit.settledPence > 0, t)}</li> : null}
                 {edit.changes.map((change) => (
                   <li key={change.field}>
                     {edit.kind === "cancel" || edit.kind === "reject" ? (

@@ -136,6 +136,7 @@ export function ClosedBand() {
   const shop = useShop();
   const opening = useOpening();
   const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const closed = useClosedBandShown();
   const why = useClosedByDan();
   // It opens its space and the page below moves with it; opening the shop folds it away (DAN-113).
@@ -160,14 +161,21 @@ export function ClosedBand() {
               data-testid="closed-band-open"
               onClick={() => {
                 setBusy(true);
+                setProblem(null);
                 void shop
                   .setOpen(true)
-                  .catch(() => undefined)
+                  // Refused, for want of a phone number for one: it says why, as every other Open the shop does (DAN-273).
+                  .catch((error: unknown) => setProblem(messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined)))
                   .finally(() => setBusy(false));
               }}
             >
               {t("openShop")}
             </Button>
+            {problem ? (
+              <p role="alert" className="basis-full type-hint text-accent-ink" data-testid="closed-band-problem">
+                {problem}
+              </p>
+            ) : null}
           </div>
         </div>
       ) : null}
