@@ -154,11 +154,11 @@ test("an order paid at the counter: the owner is told to give the money back, be
   await inChinese(page);
   await expect(note).toHaveText("已在櫃檯付款：£7.80。請自行退還給顧客。", { timeout: 20_000 });
 
-  // One from before Dan kept what was given back reads as it always did: the money went back at the time.
+  // Placed long ago and cancelled now: the money is still to go back.
   await changeAnswers(page, (text) => text.replace(/"createdAt":"[^"]*"/g, '"createdAt":"2026-12-01T18:00:00.000Z"'));
   await page.reload();
   await expect(screen(page).getByTestId("order-cancelled-note")).toBeVisible({ timeout: 20_000 });
-  await expect(note).toHaveCount(0);
+  await expect(note).toHaveText("已在櫃檯付款：£7.80。請自行退還給顧客。");
 });
 
 test("a part given back and settled, then called off: the card gets the rest, and a refund that fails names the rest", async ({ page }) => {

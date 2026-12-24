@@ -223,11 +223,11 @@ describe("cancelling an order, and money already paid online", () => {
     expect(cancelPlan(onTop)).toEqual({ kind: "bank", pence: 780, counterPence: 390, rest: false });
   });
 
-  it("reminds of counter money on a cancelled order, but not on one from before Dan kept what was given back (DAN-273)", () => {
-    const cash = placed([[81, 2]], { status: "cancelled", payment: { method: "at_shop", status: "paid" }, giveBack: { paymentPence: 0, counterPence: 780 } });
-    expect(counterReturn({ ...cash, createdAt: "2026-12-25T18:00:00Z" })).toBe(780);
-    expect(counterReturn({ ...cash, createdAt: "2026-12-20T18:00:00Z" })).toBe(0);
-    expect(counterReturn({ ...cash, createdAt: "2026-12-25T18:00:00Z", status: "new" })).toBe(0);
+  it("reminds of counter money on a cancelled order, whenever it was placed (DAN-273)", () => {
+    const cash = (createdAt: string) => placed([[81, 2]], { status: "cancelled", createdAt, payment: { method: "at_shop", status: "paid" }, giveBack: { paymentPence: 0, counterPence: 780 } });
+    expect(counterReturn(cash("2026-12-25T18:00:00Z"))).toBe(780);
+    expect(counterReturn(cash("2026-11-20T18:00:00Z"))).toBe(780);
+    expect(counterReturn({ ...cash("2026-12-25T18:00:00Z"), status: "new" })).toBe(0);
   });
 
   it("refunds a card in full for what was taken, leaves a bank transfer to the owner, and has nothing else to refund", () => {

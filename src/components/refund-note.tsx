@@ -76,7 +76,7 @@ export function cancelLines(order: Order, plan: CancelPlan, t: (key: CopyKey) =>
  * one paid by card says the money goes to a card (DAN-244). What was taken at
  * the counter has a line of its own (DAN-273).
  */
-export function RefundNote({ order, className = "" }: { order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "refund" | "paidOnSquare" | "bankReference" | "createdAt" | "giveBack">; className?: string }) {
+export function RefundNote({ order, className = "" }: { order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "refund" | "paidOnSquare" | "bankReference" | "giveBack">; className?: string }) {
   const { t } = useI18n();
   const refund = refundState(order);
   const counter = counterReturn(order);

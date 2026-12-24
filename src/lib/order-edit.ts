@@ -334,18 +334,9 @@ export function cancelPlan(order: Pick<Order, "payment" | "paidPence" | "totalPe
   return { kind, pence: paymentPence, rest: paymentPence < first, counterPence };
 }
 
-/**
- * When the cloud began to keep what a shop gave back (DAN-273). An order from
- * before it, paid at the counter and then cancelled, had its money given back
- * at the time or not at all: saying now that it is still to go back could
- * have it given back twice, so such an order reads as it always did.
- */
-const COUNTER_KEPT_SINCE = Date.parse("2026-12-24T17:04:00Z");
-
 /** The money taken at the counter that a cancelled order still says to give back by hand, or 0 (DAN-273). */
-export function counterReturn(order: Pick<Order, "status" | "createdAt" | "payment" | "paidPence" | "totalPence" | "giveBack">): number {
-  if (order.status !== "cancelled" || Date.parse(order.createdAt) < COUNTER_KEPT_SINCE) return 0;
-  return cancelPlan(order).counterPence;
+export function counterReturn(order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "giveBack">): number {
+  return order.status === "cancelled" ? cancelPlan(order).counterPence : 0;
 }
 
 /**
