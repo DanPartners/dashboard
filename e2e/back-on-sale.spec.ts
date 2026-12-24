@@ -102,8 +102,15 @@ test("a cancelled order says it on its own page and on the board, in Chinese, an
   // From the board, as the owner comes to it: what is said there is still said on the way back.
   await page.locator(`article[data-order-id="${order.id}"]`).filter({ visible: true }).getByTestId("docket-number").click();
   await page.getByTestId("order-open-cancel").filter({ visible: true }).click();
+  // There, and empty, before the cancel: what is put into it is read out, as it is on the board. The page turns to the order round it.
+  const region = page.getByTestId("order-screen").locator("xpath=..").getByTestId("back-on-sale");
+  await expect(region).toHaveRole("status");
+  await expect(region).toBeEmpty();
+  await region.evaluate((element) => element.setAttribute("data-from-before", ""));
   await page.getByTestId("cancel-start").filter({ visible: true }).click();
   await page.getByTestId("cancel-confirm").filter({ visible: true }).click();
+  await expect(page.getByTestId("order-cancelled-note").filter({ visible: true })).toBeVisible();
+  await expect(page.locator("[data-from-before]").getByTestId("back-on-sale-line")).toHaveCount(1);
   await expect(lines(page).locator("p")).toHaveText("42 乾炒脆牛重新供應：剩 1 份。");
   await expect(lines(page)).toBeInViewport({ ratio: 1 });
   await page.getByRole("link", { name: "返回訂單" }).filter({ visible: true }).click();

@@ -236,144 +236,152 @@ export function OrderScreen({ id }: { id: string }) {
   const actions = visitor ? [] : ACTIONS.filter((action) => !cancelled || !action.live);
   const title = `${t("orderTitle")} ${orderLabel(order.number, t("numberWaiting"))}`;
 
+  // Last on every page of the order, outside the one that is open: it is there, empty, before a cancel turns the page, so its words are read out (DAN-211, text 39).
+  const backOnSale = <BackOnSale />;
+
   // One of the owner's sections, as the whole page, with the way back to the order.
   if (section !== "order" && actions.some((action) => action.section === section)) {
     return (
-      <div data-testid="order-screen" data-order={order.id} data-section={section}>
-        <div className="mb-4 flow-root">
-          <CornerSpace />
-          <Button type="button" variant="neutral" onClick={() => open("order")} data-testid="order-back">
-            <ArrowLeft className="size-4 shrink-0" aria-hidden />
-            {title}
-          </Button>
+      <>
+        <div data-testid="order-screen" data-order={order.id} data-section={section}>
+          <div className="mb-4 flow-root">
+            <CornerSpace />
+            <Button type="button" variant="neutral" onClick={() => open("order")} data-testid="order-back">
+              <ArrowLeft className="size-4 shrink-0" aria-hidden />
+              {title}
+            </Button>
+          </div>
+          <div className="max-w-read">
+            {section === "details" || section === "items" ? (
+              // A new editor for each saved state of the order, so the form always starts from what is saved.
+              <OrderEditor key={`${order.id}:${order.editCount ?? 0}:${section}`} part={section} order={order} justSaved={savedCount === (order.editCount ?? 0)} onSaved={saved} />
+            ) : section === "move" ? (
+              <MoveTicket order={order} onMoved={changed} />
+            ) : section === "cancel" ? (
+              <CancelOrder order={order} onCancelled={changed} />
+            ) : (
+              <Record orderId={order.id} recordKey={`${recordKey}:${order.editCount ?? 0}:${order.column ?? ""}:${order.status}`} now={now} />
+            )}
+          </div>
         </div>
-        <div className="max-w-read">
-          {section === "details" || section === "items" ? (
-            // A new editor for each saved state of the order, so the form always starts from what is saved.
-            <OrderEditor key={`${order.id}:${order.editCount ?? 0}:${section}`} part={section} order={order} justSaved={savedCount === (order.editCount ?? 0)} onSaved={saved} />
-          ) : section === "move" ? (
-            <MoveTicket order={order} onMoved={changed} />
-          ) : section === "cancel" ? (
-            <CancelOrder order={order} onCancelled={changed} />
-          ) : (
-            <Record orderId={order.id} recordKey={`${recordKey}:${order.editCount ?? 0}:${order.column ?? ""}:${order.status}`} now={now} />
-          )}
-        </div>
-      </div>
+        {backOnSale}
+      </>
     );
   }
 
   return (
-    <div className="@container" data-testid="order-screen" data-order={order.id} data-section="order">
-      {/* The number is shown once, on the ticket below (DAN-113); the heading still says it to a screen reader. */}
-      <PageTitle className="mb-4" title={t("orderTitle")} spoken={orderLabel(order.number, t("numberWaiting"))} gloss={locale === "zh-Hant" ? "Order" : "訂單"} />
-      {/* Print is here, not on the ticket (RK, 20 Dec 2026, DAN-172): this device's own print dialog (DAN-107), a cancelled order too. */}
-      <BackToOrders>
-        <PrintButton order={order} />
-      </BackToOrders>
-      {cardError ? (
-        <p className="mb-4 notice-bad text-sm" role="alert">
-          {cardError}
-        </p>
-      ) : null}
-      {/* What can be done sits beside the ticket where the page has room for both, the menu and the reading size counted (DAN-190). */}
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 @min-[40rem]:grid-cols-[22rem_minmax(0,1fr)]">
-        <div>
-          <Docket
-            order={order}
-            board={board}
-            colour={column ? shown(column.colour) : "var(--color-rule)"}
-            now={now}
-            rewardReady={false}
-            locked={false}
-            guard={guard}
-            onError={setCardError}
-            detailsLink={false}
-            bill
-          />
-        </div>
-        <div className="min-w-0 space-y-6">
-          {/* To pay in person: anyone signed in takes the money (DAN-75). */}
-          {isToPay(order) ? (
-            <section className="card p-card" aria-labelledby="pay-title" data-testid="order-to-pay">
-              <h2 id="pay-title" className="flex items-baseline justify-between gap-3 type-section">
-                <span>{t("toPay")}</span>
-                <span className="tabular-nums">{formatPence(order.totalPence)}</span>
-              </h2>
-              {/* The board offers Mark Paid alone on it: that it can be accepted first is said here, beside its ticket's Accept (DAN-239). */}
-              {waitsToPay(board, order, shop.snapshot?.ordering.tablePaysAtEnd ?? false) ? (
-                <p className="mt-1 type-hint text-ink-soft" data-testid="order-accept-now">
-                  {t("toPayAcceptNow")}
-                </p>
-              ) : null}
-              <div className="mt-3">
-                <PayButtons order={order} onPaid={changed} onError={setCardError} />
-              </div>
-            </section>
-          ) : null}
-          {/* The owner's correction for a payment in person marked by mistake. */}
-          {isPaidInPerson(order) && !cancelled && !visitor ? (
-            <p data-testid="order-paid-in-person">
-              <Button
-                type="button"
-                variant="neutral"
-                size="sm"
-                disabled={unpaying}
-                onClick={() => {
-                  setUnpaying(true);
-                  setCardError(null);
-                  shop
-                    .markOrderUnpaid(order.id)
-                    .then(changed)
-                    .catch((error: unknown) => setCardError(fail(error)))
-                    .finally(() => setUnpaying(false));
-                }}
-                data-testid="order-unpaid"
-              >
-                {t("notPaidAfterAll")}
-              </Button>
-            </p>
-          ) : null}
-          {/* Who took it (DAN-44): the owner, Dan support, a member of staff on an old order, or Online. */}
-          {order.takenBy || order.source === "online" ? (
-            <p className="font-display" data-testid="order-taken-by">
-              <span className="text-ink-soft">{t("orderTakenBy")}</span> {order.takenBy?.name ?? t("orderTakenOnline")}
-            </p>
-          ) : null}
-          {cancelled ? (
-            // Where its money stands is on the docket beside this.
-            <p className="notice" data-testid="order-cancelled-note">
-              {order.rejected ? `${t("orderRejectedNote")} ` : ""}
-              {t("orderCancelledNote")}
-            </p>
-          ) : null}
-          {/* Each thing the owner can do opens as a page of its own. */}
-          {actions.length > 0 ? (
-            <nav aria-label={t("orderDo")} data-testid="order-actions">
-              <ul className="list-card">
-                {actions.map((action) => (
-                  <li key={action.section}>
-                    <button
-                      type="button"
-                      className="list-row flex min-h-control cursor-pointer items-center justify-between gap-4 py-3 text-left"
-                      onClick={() => open(action.section)}
-                      data-testid={`order-open-${action.section}`}
-                    >
-                      <span className="min-w-0">
-                        <span className="block type-sub leading-tight">{t(action.label)}</span>
-                        <span className="block type-hint text-ink-soft">{t(action.hint)}</span>
-                      </span>
-                      <ChevronRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          ) : null}
+    <>
+      <div className="@container" data-testid="order-screen" data-order={order.id} data-section="order">
+        {/* The number is shown once, on the ticket below (DAN-113); the heading still says it to a screen reader. */}
+        <PageTitle className="mb-4" title={t("orderTitle")} spoken={orderLabel(order.number, t("numberWaiting"))} gloss={locale === "zh-Hant" ? "Order" : "訂單"} />
+        {/* Print is here, not on the ticket (RK, 20 Dec 2026, DAN-172): this device's own print dialog (DAN-107), a cancelled order too. */}
+        <BackToOrders>
+          <PrintButton order={order} />
+        </BackToOrders>
+        {cardError ? (
+          <p className="mb-4 notice-bad text-sm" role="alert">
+            {cardError}
+          </p>
+        ) : null}
+        {/* What can be done sits beside the ticket where the page has room for both, the menu and the reading size counted (DAN-190). */}
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 @min-[40rem]:grid-cols-[22rem_minmax(0,1fr)]">
+          <div>
+            <Docket
+              order={order}
+              board={board}
+              colour={column ? shown(column.colour) : "var(--color-rule)"}
+              now={now}
+              rewardReady={false}
+              locked={false}
+              guard={guard}
+              onError={setCardError}
+              detailsLink={false}
+              bill
+            />
+          </div>
+          <div className="min-w-0 space-y-6">
+            {/* To pay in person: anyone signed in takes the money (DAN-75). */}
+            {isToPay(order) ? (
+              <section className="card p-card" aria-labelledby="pay-title" data-testid="order-to-pay">
+                <h2 id="pay-title" className="flex items-baseline justify-between gap-3 type-section">
+                  <span>{t("toPay")}</span>
+                  <span className="tabular-nums">{formatPence(order.totalPence)}</span>
+                </h2>
+                {/* The board offers Mark Paid alone on it: that it can be accepted first is said here, beside its ticket's Accept (DAN-239). */}
+                {waitsToPay(board, order, shop.snapshot?.ordering.tablePaysAtEnd ?? false) ? (
+                  <p className="mt-1 type-hint text-ink-soft" data-testid="order-accept-now">
+                    {t("toPayAcceptNow")}
+                  </p>
+                ) : null}
+                <div className="mt-3">
+                  <PayButtons order={order} onPaid={changed} onError={setCardError} />
+                </div>
+              </section>
+            ) : null}
+            {/* The owner's correction for a payment in person marked by mistake. */}
+            {isPaidInPerson(order) && !cancelled && !visitor ? (
+              <p data-testid="order-paid-in-person">
+                <Button
+                  type="button"
+                  variant="neutral"
+                  size="sm"
+                  disabled={unpaying}
+                  onClick={() => {
+                    setUnpaying(true);
+                    setCardError(null);
+                    shop
+                      .markOrderUnpaid(order.id)
+                      .then(changed)
+                      .catch((error: unknown) => setCardError(fail(error)))
+                      .finally(() => setUnpaying(false));
+                  }}
+                  data-testid="order-unpaid"
+                >
+                  {t("notPaidAfterAll")}
+                </Button>
+              </p>
+            ) : null}
+            {/* Who took it (DAN-44): the owner, Dan support, a member of staff on an old order, or Online. */}
+            {order.takenBy || order.source === "online" ? (
+              <p className="font-display" data-testid="order-taken-by">
+                <span className="text-ink-soft">{t("orderTakenBy")}</span> {order.takenBy?.name ?? t("orderTakenOnline")}
+              </p>
+            ) : null}
+            {cancelled ? (
+              // Where its money stands is on the docket beside this.
+              <p className="notice" data-testid="order-cancelled-note">
+                {order.rejected ? `${t("orderRejectedNote")} ` : ""}
+                {t("orderCancelledNote")}
+              </p>
+            ) : null}
+            {/* Each thing the owner can do opens as a page of its own. */}
+            {actions.length > 0 ? (
+              <nav aria-label={t("orderDo")} data-testid="order-actions">
+                <ul className="list-card">
+                  {actions.map((action) => (
+                    <li key={action.section}>
+                      <button
+                        type="button"
+                        className="list-row flex min-h-control cursor-pointer items-center justify-between gap-4 py-3 text-left"
+                        onClick={() => open(action.section)}
+                        data-testid={`order-open-${action.section}`}
+                      >
+                        <span className="min-w-0">
+                          <span className="block type-sub leading-tight">{t(action.label)}</span>
+                          <span className="block type-hint text-ink-soft">{t(action.hint)}</span>
+                        </span>
+                        <ChevronRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            ) : null}
+          </div>
         </div>
       </div>
-      <BackOnSale />
-    </div>
+      {backOnSale}
+    </>
   );
 }
 
