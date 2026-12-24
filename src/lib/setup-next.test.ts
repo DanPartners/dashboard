@@ -27,6 +27,7 @@ const step = (now: ShopNow, id: string) => firstDay(now).steps.find((entry) => e
 const EN: Record<string, string> = {
   notYetOne: "{first} first.",
   notYetTwo: "{first} and {second} first.",
+  notYetThree: "{first}, {second} and {third} first.",
   notYetAdd: "Add an item",
   notYetPublish: "Publish an item",
   notYetCard: "Connect card payments",
@@ -74,7 +75,7 @@ describe("what stands between a new shop and its first order (DAN-220)", () => {
     expect(says(closed)).toBe("Add your phone number first.");
     expect(step(closed, "phone")).toMatchObject({ body: "phoneUse", href: "/shop/settings/shop#shop-details-phone" });
     // Beside what else is left, in the order to do it.
-    expect(says(shop(takeaway, { ...ready, collection: false, cards: false }, { open: false }))).toBe("Add your phone number and add an item first.");
+    expect(says(shop(takeaway, { ...ready, collection: false, cards: false }, { open: false }))).toBe("Add your phone number, add an item and connect card payments first.");
     const open = firstDay(shop(takeaway, ready, { published: 3, items: 3, open: true }));
     expect(open.canOrder).toBe(true);
     expect(open.missing).toEqual([]);

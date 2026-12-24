@@ -109,7 +109,7 @@ test("a new takeaway: the setup ends with what is left, and Orders leads with it
   const side = page.getByTestId("open-switch-menu");
   await expect(side).toHaveAttribute("data-open", "not_yet");
   await expect(side).toContainText("Not open yet");
-  await expect(side.getByTestId("open-switch-says")).toHaveText("Add your phone number and add an item first.");
+  await expect(side.getByTestId("open-switch-says")).toHaveText("Add your phone number, add an item and connect card payments first.");
   await expect(side.getByTestId("open-switch")).toHaveCount(0);
   await side.getByTestId("open-switch-left").click();
   await expect(page).toHaveURL(/\/shop\/orders$/);
@@ -246,7 +246,7 @@ test("on a phone, in Chinese: the setup's end, the list and the menu fit, and th
   await page.getByTestId("phone-menu-button").click();
   const card = page.getByTestId("open-switch-phone");
   await expect(card).toContainText("尚未開始接單");
-  await expect(card.getByTestId("open-switch-says")).toHaveText("請先填寫店舖電話，再加入項目。");
+  await expect(card.getByTestId("open-switch-says")).toHaveText("請先填寫店舖電話，再加入項目，然後連接卡付款。");
 });
 
 test("a closed shop with no phone number: the owner reads why it cannot open and where the number goes, saves it, and opens (DAN-273)", async ({ page }) => {

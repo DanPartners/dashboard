@@ -134,10 +134,11 @@ export function stepWords(step: NextStep): CopyKey {
 /** The same words inside a sentence. (Chinese has no capitals to lower.) */
 export const inSentence = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
 
-/** What is missing, in one line: "Add an item and connect card payments first." Empty once customers can order. */
+/** What is missing, all of it, in one line: "Add an item and connect card payments first." Three things at most: the phone number, an item, and a way to pay (DAN-273). Empty once customers can order. */
 export function notYetWords(day: Pick<FirstDay, "missing">, t: (key: CopyKey) => string): string {
-  const [first, second] = day.missing.map((step) => t(stepWords(step)));
+  const [first, second, third] = day.missing.map((step) => t(stepWords(step)));
   if (!first) return "";
   if (!second) return t("notYetOne").replace("{first}", first);
-  return t("notYetTwo").replace("{first}", first).replace("{second}", inSentence(second));
+  if (!third) return t("notYetTwo").replace("{first}", first).replace("{second}", inSentence(second));
+  return t("notYetThree").replace("{first}", first).replace("{second}", inSentence(second)).replace("{third}", inSentence(third));
 }
