@@ -75,7 +75,7 @@ const transfer = {
   lines: [{ number: 23, nameEn: "Salt and pepper chicken wings", nameZh: "椒鹽雞翼", qty: 1, unitPricePence: 780 }],
 };
 
-type Shop = { orders?: ReturnType<typeof order>[]; transfers?: (typeof transfer)[]; reason?: "owner" | "no_dashboard"; role?: "owner" | "demo" };
+type Shop = { orders?: ReturnType<typeof order>[]; transfers?: (typeof transfer)[]; reason?: "owner" | "no_dashboard"; role?: "owner" | "demo"; /** How often the page has asked which transfers wait. */ asked?: number };
 
 async function standIn(page: Page, locale: "en" | "zh-Hant" = "en", shop: Shop = {}) {
   open = false;
@@ -89,6 +89,7 @@ async function standIn(page: Page, locale: "en" | "zh-Hant" = "en", shop: Shop =
       return;
     }
     if (query.includes("awaitingPayments")) {
+      shop.asked = (shop.asked ?? 0) + 1;
       await route.fulfill({ json: { data: { awaitingPayments: shop.transfers ?? [] } } });
       return;
     }
@@ -286,6 +287,26 @@ test("a bank transfer that waits keeps the cover away until it is answered", asy
   await page.getByTestId("awaiting-transfer").getByRole("button", { name: "Paid", exact: true }).click();
   await expect(page.getByTestId("closed-shop-overlay")).toBeVisible();
   await expect(page.getByTestId("closed-line")).toHaveCount(0);
+});
+
+test("the cloud is asked which transfers wait once, then every 10 seconds, and after one is answered (DAN-211)", async ({ page }) => {
+  test.setTimeout(90_000);
+  const shop: Shop = { orders: [order(1, "new")], transfers: [transfer] };
+  await standIn(page, "en", shop);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.goto("/shop/orders");
+  await expect(page.getByTestId("awaiting-transfer")).toBeVisible({ timeout: 45_000 });
+  await page.waitForTimeout(5_000);
+  const early = shop.asked;
+  console.log(`awaitingPayments asked in the first 5 seconds: ${early}`);
+  expect(early).toBe(1);
+  await expect.poll(() => shop.asked, { timeout: 8_000 }).toBe(2);
+  // Answered: asked again at once, not at the next look.
+  await page.getByTestId("awaiting-transfer").getByRole("button", { name: "Paid", exact: true }).click();
+  await expect(page.getByTestId("awaiting-transfers")).toHaveCount(0);
+  await expect.poll(() => shop.asked, { timeout: 3_000 }).toBe(3);
+  await page.waitForTimeout(3_000);
+  expect(shop.asked).toBe(3);
 });
 
 test("Dan closed the shop: the line says when and why, and so does the cover", async ({ page }) => {

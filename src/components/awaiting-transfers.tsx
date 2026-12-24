@@ -11,6 +11,8 @@ import { Button, Pill } from "./ui";
 
 const CHECK_EVERY_MS = 10_000;
 
+const wentWrong = (caught: unknown) => ({ message: caught instanceof Error ? caught.message : null });
+
 /**
  * Bank transfers waiting for the shop to see the money arrive. They are held in
  * the Dan cloud, where customers' orders are taken, so the list comes from
@@ -27,21 +29,23 @@ export function AwaitingTransfers({ onWaiting }: { onWaiting: (count: number | n
   const cloudUrl = session?.mode === "remote" ? session.cloudUrl : null;
   const cloudToken = session?.mode === "remote" ? session.cloudToken : null;
   const [list, setList] = useState<AwaitingPayment[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  // What went wrong, in the cloud's words; null in it where there are none.
+  const [error, setError] = useState<{ message: string | null } | null>(null);
   const [asked, setAsked] = useState(false);
   // Being answered, until the board is read again: still counted, or a closed shop's cover would come and go before the paid order is there.
   const [settling, setSettling] = useState<string[]>([]);
 
+  // Nothing here may change at a render, as `t` does: the look below starts again with it, and asks the cloud at once (DAN-211).
   const load = useCallback(async () => {
     if (!cloudUrl || !cloudToken) return;
     try {
       setList(await new GraphQLDanClient(cloudUrl, cloudToken).getAwaitingPayments());
       setError(null);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t("errGeneric"));
+      setError(wentWrong(caught));
     }
     setAsked(true);
-  }, [cloudUrl, cloudToken, t]);
+  }, [cloudUrl, cloudToken]);
 
   useEffect(() => {
     if (!on || !cloudUrl || !cloudToken) return;
@@ -72,9 +76,13 @@ export function AwaitingTransfers({ onWaiting }: { onWaiting: (count: number | n
     void done
       .then(async () => {
         setList((current) => current.filter((entry) => entry.id !== id));
-        await shop.retryRemote().catch(() => undefined);
+        await Promise.all([load(), shop.retryRemote().catch(() => undefined)]);
       })
-      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : t("errGeneric")))
+      .catch(async (caught: unknown) => {
+        // It may have lapsed, or been answered on another device: the list first, then what went wrong.
+        await load();
+        setError(wentWrong(caught));
+      })
       .finally(() => setSettling((current) => current.filter((entry) => entry !== id)));
   };
 
@@ -88,7 +96,7 @@ export function AwaitingTransfers({ onWaiting }: { onWaiting: (count: number | n
       <p className="mt-1 type-hint text-ink-soft">{t("awaitingHint")}</p>
       {error ? (
         <p className="mt-2 type-hint text-accent-ink" role="alert">
-          {error}
+          {error.message ?? t("errGeneric")}
         </p>
       ) : null}
       <ul className="mt-2 divide-y divide-rule-faint *:last:pb-0">
