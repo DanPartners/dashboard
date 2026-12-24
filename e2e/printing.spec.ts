@@ -200,6 +200,8 @@ test("a device set to print what it accepts prints an order accepted on the boar
   await expect(inColumn(orders, "preparing", accepted)).toBeVisible();
   await expect(async () => expect((await printed(orders)).map((ticket) => [ticket.order, ticket.alone])).toEqual([[accepted, true]])).toPass();
   // Moving it on again is not accepting it.
+  // Past the moment in which the board drops the second tap of a double tap (src/lib/tap-guard.ts).
+  await orders.waitForTimeout(800);
   await docket(orders, accepted).getByRole("button", { name: "Ready", exact: true }).click();
   await expect(inColumn(orders, "ready", accepted)).toBeVisible();
   expect(await printed(orders)).toHaveLength(1);
