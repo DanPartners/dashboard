@@ -61,8 +61,9 @@ import { useShopClosed } from "./open-switch";
  * tickets scroll. Create order floats at the bottom right, level with the
  * menu button at the bottom left (DAN-152).
  *
- * The new-order sound plays here and nowhere else (DAN-93). Its mute is in
- * the top row, at the right.
+ * A new order sounds here and on no other page (DAN-93); a bank transfer that
+ * starts to wait sounds on every page but the kitchen's (DAN-272). The mute
+ * is in the top row, at the right.
  *
  * From a tablet up the board's completed column can be hidden on this
  * device, by an eye in its own title beside its count. Hidden, it is a slim

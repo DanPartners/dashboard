@@ -28,7 +28,9 @@ export type NewOrderSound = {
  * when an order reaches New for the first time (see `isNewOrder`). It is on
  * unless this device mutes it. Browsers keep sound off until a tap on the
  * page, so after a load a tap anywhere lets it play. Use it once, on
- * the Orders page: the sound plays nowhere else.
+ * the Orders page: a new order sounds nowhere else. (A bank transfer that
+ * starts to wait has a sound on every page but the kitchen's: see
+ * `TransfersProvider`, DAN-272.)
  */
 export function useNewOrderSound(): NewOrderSound {
   const sound = useSoundSetting();
