@@ -216,6 +216,18 @@ describe("cancelling an order, and money already paid online", () => {
     expect(cancelPlan(nothing)).toMatchObject({ kind: "none", counterPence: 390 });
   });
 
+  it("knows a payment that has gone back in full from none at all (DAN-273)", () => {
+    // The cloud says null once there is nothing left to give back, as it does for a demo's pretend card.
+    const allBack = { ...partSettled, totalPence: 0, settledPence: -1170, giveBack: null };
+    expect(cancelPlan(allBack)).toEqual({ kind: "none", counterPence: 0, allBack: true });
+    // Nothing paid, a free order, and a demo's pretend card: nothing went back.
+    expect(cancelPlan(placed([[81, 1]]))).toEqual({ kind: "none", counterPence: 0, allBack: false });
+    expect(cancelPlan({ ...partSettled, totalPence: 0, paidPence: 0, settledPence: null, giveBack: null })).toMatchObject({ allBack: false });
+    expect(cancelPlan({ ...partSettled, settledPence: null, giveBack: null })).toMatchObject({ kind: "none", allBack: false });
+    // Paid at the counter and given back by hand: nothing was paid online.
+    expect(cancelPlan({ ...allBack, payment: { method: "at_shop", status: "paid" } })).toMatchObject({ allBack: false });
+  });
+
   it("gives back by hand what was taken at the counter: the whole of an order paid there, or the sum on top of a card or a transfer (DAN-273)", () => {
     const cash = placed([[81, 2]], { payment: { method: "at_shop", status: "paid" }, giveBack: { paymentPence: 0, counterPence: 780 } });
     expect(cancelPlan(cash)).toMatchObject({ kind: "none", counterPence: 780 });

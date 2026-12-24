@@ -318,24 +318,26 @@ export function paidDifference(order: Pick<Order, "status" | "paidPence" | "tota
  * cannot); anything else was not paid through Dan. `counterPence` was taken
  * at the counter, for an order paid there or on top of a card payment or a
  * transfer, and goes back by hand (DAN-273). `rest`: a part of the payment
- * went back before, so `pence` is not the whole of it.
+ * went back before, so `pence` is not the whole of it. `allBack`: it was paid
+ * online or by bank transfer, and all of it went back before. The cloud's sums
+ * are null then, as for a demo's pretend card, so what was settled tells.
  *
  * The sums are the cloud's (`giveBack`). One from before it is asked for no
  * settled sums, so what was first taken is what goes back.
  */
-export type CancelPlan = ({ kind: "card" | "bank"; pence: number; rest: boolean } | { kind: "none" }) & { counterPence: number };
+export type CancelPlan = ({ kind: "card" | "bank"; pence: number; rest: boolean } | { kind: "none"; allBack: boolean }) & { counterPence: number };
 
-export function cancelPlan(order: Pick<Order, "payment" | "paidPence" | "totalPence" | "giveBack">): CancelPlan {
-  if (order.payment?.status !== "paid") return { kind: "none", counterPence: 0 };
+export function cancelPlan(order: Pick<Order, "payment" | "paidPence" | "totalPence" | "settledPence" | "giveBack">): CancelPlan {
+  if (order.payment?.status !== "paid") return { kind: "none", counterPence: 0, allBack: false };
   const first = order.paidPence ?? order.totalPence;
   const { paymentPence, counterPence } = order.giveBack === undefined ? { paymentPence: first, counterPence: 0 } : (order.giveBack ?? { paymentPence: 0, counterPence: 0 });
   const kind = order.payment.method === "card" ? "card" : order.payment.method === "bank_transfer" ? "bank" : "none";
-  if (kind === "none" || paymentPence === 0) return { kind: "none", counterPence };
+  if (kind === "none" || paymentPence === 0) return { kind: "none", counterPence, allBack: kind !== "none" && first > 0 && order.settledPence === -first };
   return { kind, pence: paymentPence, rest: paymentPence < first, counterPence };
 }
 
 /** The money taken at the counter that a cancelled order still says to give back by hand, or 0 (DAN-273). */
-export function counterReturn(order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "giveBack">): number {
+export function counterReturn(order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "settledPence" | "giveBack">): number {
   return order.status === "cancelled" ? cancelPlan(order).counterPence : 0;
 }
 
@@ -346,7 +348,7 @@ export function counterReturn(order: Pick<Order, "status" | "payment" | "paidPen
  * refund, as a refund is the owner's own to make (DAN-62). The cloud refuses
  * the rest anyway.
  */
-export function canReject(order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "giveBack">, session: Session | null | undefined): boolean {
+export function canReject(order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "settledPence" | "giveBack">, session: Session | null | undefined): boolean {
   if (order.status !== "new" || session?.staff?.role !== "owner") return false;
   return !session.support || cancelPlan(order).kind !== "card";
 }
@@ -359,7 +361,7 @@ export function canReject(order: Pick<Order, "status" | "payment" | "paidPence" 
  */
 export type RefundState = { state: "refunded" | "pending" | "held" | "failed" | "bank"; pence: number } | null;
 
-export function refundState(order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "refund" | "giveBack">): RefundState {
+export function refundState(order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "refund" | "settledPence" | "giveBack">): RefundState {
   if (order.status !== "cancelled") return null;
   const plan = cancelPlan(order);
   // All of a card payment went back before the cancel (DAN-273): there is no refund to wait for.

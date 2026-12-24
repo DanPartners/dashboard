@@ -64,7 +64,7 @@ export function cancelLines(order: Order, plan: CancelPlan, t: (key: CopyKey) =>
     });
   } else if (plan.kind === "bank") lines.push({ key: "bank", line: <BankReturn order={order} pence={plan.pence} without="cancelBank" /> });
   if (plan.counterPence > 0) lines.push({ key: "counter", line: <CounterReturn pence={plan.counterPence} /> });
-  return lines.length > 0 ? lines : [{ key: "none", line: t("cancelNone") }];
+  return lines.length > 0 ? lines : [{ key: "none", line: t(plan.kind === "none" && plan.allBack ? "cancelAllBack" : "cancelNone") }];
 }
 
 /**
@@ -76,7 +76,7 @@ export function cancelLines(order: Order, plan: CancelPlan, t: (key: CopyKey) =>
  * one paid by card says the money goes to a card (DAN-244). What was taken at
  * the counter has a line of its own (DAN-273).
  */
-export function RefundNote({ order, className = "" }: { order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "refund" | "paidOnSquare" | "bankReference" | "giveBack">; className?: string }) {
+export function RefundNote({ order, className = "" }: { order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "refund" | "paidOnSquare" | "bankReference" | "settledPence" | "giveBack">; className?: string }) {
   const { t } = useI18n();
   const refund = refundState(order);
   const counter = counterReturn(order);

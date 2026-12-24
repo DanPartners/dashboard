@@ -172,6 +172,21 @@ test("refused with the new sum not to be read, Settled does not call the old one
   await expect(page.getByTestId("settle-problem")).toHaveText("This order has changed since. The sum here is the one now.");
 });
 
+test("a card payment that has gone back in full already: calling the order off does not say that nothing was paid online", async ({ page }) => {
+  const shop = await makeCloudShop(page.request, "allback");
+  await paidCardOrder(page.request, shop, "Carol");
+  const { orders } = await cloudGraphql<{ orders: { id: string; paidPence: number }[] }>(page.request, "{ orders { id paidPence } }", {}, shop.token);
+  await openAsOwner(page, shop);
+  // As the cloud answers once the whole sum has gone back and is settled.
+  await changeAnswers(page, (text) => text.replace(/"giveBack":\{[^}]*\}/g, '"giveBack":null').replace(/"settledPence":null/g, `"settledPence":${-orders[0].paidPence}`));
+  await page.goto(`/shop/orders/${orders[0].id}`);
+  await screen(page).getByTestId("order-open-cancel").click();
+  await expect(screen(page).getByTestId("cancel-plan")).toContainText("The payment has already gone back in full, so there is nothing to refund.");
+  await inChinese(page);
+  await screen(page).getByTestId("order-open-cancel").click();
+  await expect(screen(page).getByTestId("cancel-plan")).toContainText("款項已全數退回，不用再退款。");
+});
+
 test("an order paid at the counter: the owner is told to give the money back, before it is turned down and on it afterwards, and no old difference stays", async ({ page }) => {
   const shop = await makeCloudShop(page.request, "cashback");
   // Ordered online to pay at the counter, and paid there while it is still New: that is when it can be turned down.
