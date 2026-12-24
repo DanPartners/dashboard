@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { boardOrders, cloudShopOn, cloudShopSkip, counterOrder, customerOrder, makeCloudShop, moveTo, openAsOwner, paidCardOrder, type CloudShop } from "./cloud-shop";
+import { boardOrders, cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, customerOrder, makeCloudShop, moveTo, openAsOwner, paidCardOrder, tableService, type CloudShop } from "./cloud-shop";
 import { addDish, backToOrders, placeOrder } from "./create-order";
+import { changeShopType } from "./settings";
 import { orderLabel } from "../src/lib/format";
 
 /**
@@ -171,6 +172,8 @@ test("new order: picked from the menu, paid now or later, and To pay finds what 
   const kind = page.getByTestId("order-kind");
   await expect(kind.getByRole("button")).toHaveText(["Collection"]);
   await expect(kind.getByTestId("kind-collection")).toHaveAttribute("aria-pressed", "true");
+  // The order's panel says so too, in the same word (DAN-211, text 59).
+  await expect(page.getByTestId("till-order").getByTestId("order-goes")).toHaveText("Collection");
 
   // From the menu: a category, a search by number, a search by name.
   const picker = page.getByTestId("till-menu").getByTestId("menu-picker");
@@ -345,6 +348,115 @@ test("an order whose answer is lost is placed once, however often it is pressed;
   await backToOrders(page);
   await expect(page.locator("section[data-column='preparing'] article[data-order-id]").filter({ visible: true })).toHaveCount(3);
 });
+
+/** The words this device reads the dashboard in. */
+const read = (page: Page, locale: "en" | "zh-Hant") =>
+  page.evaluate((to) => localStorage.setItem("dan.v1", JSON.stringify({ ...JSON.parse(localStorage.getItem("dan.v1")!), locale: to })), locale);
+
+test("Create order says where the order goes, and the next one from a table is that table's again (DAN-211, text 59)", async ({ page }) => {
+  const shop = await makeCloudShop(page.request, "nexttable");
+  await tableService(page.request, shop);
+  await openShop(page, shop);
+  const placed = async () =>
+    (await cloudGraphql<{ orders: { number: number; fulfilment: string; table: string | null }[] }>(page.request, "{ orders { number fulfilment table } }", {}, shop.token)).orders
+      .sort((a, b) => a.number - b.number)
+      .map((order) => `${order.fulfilment} ${order.table ?? "none"}`);
+  const line = page.getByTestId("order-goes").filter({ visible: true });
+  const box = page.getByTestId("order-table").filter({ visible: true });
+  const dish = page.locator("[data-testid='menu-picker-dish'][data-number='81']").filter({ visible: true });
+  const send = async (count: number) => {
+    await dish.click();
+    await page.getByTestId("pay-later").click();
+    await expect(page.getByTestId("order-sent")).toBeVisible();
+    await expect.poll(async () => (await placed()).length).toBe(count);
+  };
+
+  // From table 5: its order, then what the guests ask for a minute later.
+  await page.goto("/shop/orders/new?table=5");
+  await expect(line).toHaveText("Eat in · Table 5");
+  await expect(line).toHaveAttribute("data-table", "5");
+  await send(1);
+  await dish.click();
+  await expect(line).toHaveText("Eat in · Table 5");
+  await expect(box).toHaveValue("5");
+  await page.getByTestId("pay-later").click();
+  await expect.poll(async () => (await placed()).length).toBe(2);
+
+  // One to take away in between: it says so, and the one after it is the table's again.
+  await page.getByTestId("kind-collection").click();
+  await dish.click();
+  await expect(line).toHaveText("Takeaway");
+  await expect(line).toHaveJSProperty("tagName", "P");
+  await page.getByTestId("pay-later").click();
+  await expect.poll(async () => (await placed()).length).toBe(3);
+  await dish.click();
+  await expect(line).toHaveText("Eat in · Table 5");
+  expect(await placed()).toEqual(["eat_in 5", "eat_in 5", "collection none"]);
+
+  // Opened from the menu: without a table, in amber, and a tap on the line leads to the box, however far the menu has scrolled.
+  await page.setViewportSize({ width: 1180, height: 420 });
+  await page.goto("/shop/orders/new");
+  await expect(line).toHaveText("Eat in · no table");
+  await expect(line).toHaveAttribute("data-table", "");
+  expect((await line.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await line.click();
+  await expect(box).toBeFocused();
+  await expect(box).toBeInViewport({ ratio: 1 });
+  await page.keyboard.type("7");
+  await expect(line).toHaveText("Eat in · Table 7");
+  await send(4);
+  await dish.click();
+  await expect(line).toHaveText("Eat in · no table");
+  expect((await placed()).at(-1)).toBe("eat_in 7");
+
+  await read(page, "zh-Hant");
+  await page.goto("/shop/orders/new?table=5");
+  await expect(line).toHaveText("堂食 · 5 號枱");
+  await box.fill(" ");
+  await expect(line).toHaveText("堂食 · 未填枱號");
+  await page.getByTestId("kind-collection").click();
+  await expect(line).toHaveText("外賣");
+
+  // A cafe eats in with no tables: nothing is missing, so nothing is amber and there is nowhere to go.
+  await read(page, "en");
+  await page.goto("/shop/settings/ordering");
+  await changeShopType(page, "cafe");
+  await tableService(page.request, shop, false);
+  await page.goto("/shop/orders/new");
+  await expect(line).toHaveText("Eat in");
+  await expect(line).toHaveJSProperty("tagName", "P");
+});
+
+for (const height of [844, 568]) {
+  test(`on a phone ${height}px high the bill says where the order goes, just above the buttons (DAN-211, text 59)`, async ({ page }) => {
+    const shop = await makeCloudShop(page.request, `phonetable${height}`);
+    await tableService(page.request, shop);
+    await openShop(page, shop);
+    await page.setViewportSize({ width: height === 844 ? 390 : 320, height });
+    await page.goto("/shop/orders/new");
+    const line = page.getByTestId("order-goes").filter({ visible: true });
+    const box = page.getByTestId("order-table").filter({ visible: true });
+    await page.locator("[data-testid='menu-picker-dish'][data-number='81']").filter({ visible: true }).click();
+    await page.getByTestId("step-next").filter({ visible: true }).click();
+    await expect(line).toHaveText("Eat in · no table");
+    const [said, button] = [(await line.boundingBox())!, (await page.getByTestId("order-pay").getByRole("button", { name: "Take payment now" }).boundingBox())!];
+    expect(said.height).toBeGreaterThanOrEqual(44);
+    expect(button.y - (said.y + said.height)).toBeGreaterThanOrEqual(0);
+    expect(button.y - (said.y + said.height)).toBeLessThanOrEqual(24);
+    // It moves with the page, not fixed along the foot, so a keyboard has nothing to cover.
+    expect(await line.evaluate((one) => { for (let up: Element | null = one; up; up = up.parentElement) if (getComputedStyle(up).position === "fixed") return true; return false; })).toBe(false);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    // A tap leads to the box, on the page before; the order is kept.
+    await line.click();
+    await expect(page.getByTestId("step").filter({ visible: true })).toHaveAttribute("data-step", "items");
+    await expect(box).toBeFocused();
+    await expect(box).toBeInViewport({ ratio: 1 });
+    await page.keyboard.type("12");
+    await page.getByTestId("step-next").filter({ visible: true }).click();
+    await expect(line).toHaveText("Eat in · Table 12");
+  });
+}
 
 test("the owner changes an order: details and dishes, what was paid, the record, and a move back", async ({ page }) => {
   const shop = await makeCloudShop(page.request, "change");

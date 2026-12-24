@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Clock, Minus, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, Clock, Minus, Pencil, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -137,6 +137,22 @@ export function CreateOrder() {
     if (lineCount === 0) sentKeys.current.clear();
   }, [lineCount]);
   const place = stepPlace(steps, step);
+  // From the line that says where the order goes, to the box for the table (DAN-211, text 59). On a phone the box is on the page before.
+  const tableBox = useRef<HTMLInputElement>(null);
+  const toTable = useRef(false);
+  function reachTable() {
+    tableBox.current?.scrollIntoView({ block: "center" });
+    tableBox.current?.focus({ preventScroll: true });
+  }
+  useEffect(() => {
+    if (step === "items" && toTable.current) reachTable();
+    toTable.current = false;
+  }, [step]);
+  function openTable() {
+    if (wide || step === "items") return reachTable();
+    toTable.current = true;
+    go("items");
+  }
 
   /** Adds an item as chosen; with nothing chosen, as it comes: the first of each "choose one", and the add-ons ticked by default. */
   function add(item: MenuItem, qty: number, choice?: Omit<DishChoice, "qty">) {
@@ -223,7 +239,9 @@ export function CreateOrder() {
       setExtraOpen(false);
       setPhone("");
       setName("");
-      setTable("");
+      // Opened for a table, the next order is that table's too: what the guests ask for a minute later (DAN-211, text 59).
+      setTable(forTable);
+      if (forTable) setFulfilment("eat_in");
       setSent({ id: order.id, number: order.number, totalPence: order.totalPence, fulfilment: order.fulfilment, payment: order.payment ?? null });
       // Placed on a device set to print the orders it accepts: a manual order prints as it is placed (DAN-107).
       if (shop.persisted.printOnAccept) printOrder(order);
@@ -268,6 +286,7 @@ export function CreateOrder() {
         <label className="flex min-w-0 grow basis-40 items-center gap-2">
           <span className="shrink-0 type-label text-ink-soft">{t("newOrderTable")}</span>
           <input
+            ref={tableBox}
             value={table}
             maxLength={10}
             enterKeyHint="done"
@@ -280,6 +299,30 @@ export function CreateOrder() {
       ) : null}
     </div>
   );
+
+  // Where the order goes, beside what sends it: the row above scrolls away with the menu, and a drink sent with no table is on nobody's
+  // bill (DAN-211, text 59). Amber where a table may have been forgotten; a cafe has no tables to forget.
+  const goesTo = table.trim();
+  const kindWord = t(kindLabel(fulfilment, eating));
+  const goesLine =
+    fulfilment === "eat_in" && tables ? (
+      <button
+        type="button"
+        onClick={openTable}
+        className={`flex min-h-control w-full shrink-0 items-center justify-between gap-3 px-5 py-2 text-left font-semibold ${wide ? "border-b border-rule-faint" : "mt-3 rounded-control"} ${goesTo ? (wide ? "" : "bg-paper-raised") : "bg-warn-soft text-warn-ink"}`}
+        data-testid="order-goes"
+        data-table={goesTo}
+      >
+        <span className="min-w-0 break-words">
+          {kindWord} · {goesTo ? t("newOrderAtTable").replace("{table}", () => goesTo) : t("newOrderNoTable")}
+        </span>
+        <Pencil className="size-4 shrink-0" aria-hidden />
+      </button>
+    ) : (
+      <p className={`flex min-h-control shrink-0 items-center px-5 py-2 font-semibold ${wide ? "border-b border-rule-faint" : "mt-3 rounded-control bg-paper-raised"}`} data-testid="order-goes">
+        {kindWord}
+      </p>
+    );
 
   // Where items are added: the menu to tap.
   const menuArea = (
@@ -414,6 +457,7 @@ export function CreateOrder() {
         {t("newOrderPayHow")}
       </h2>
       <p className={`type-hint text-ink-soft ${wide ? "" : "mt-1"}`}>{t(later ? "newOrderPayLaterHint" : "newOrderPayFirst")}</p>
+      {wide ? null : goesLine}
       <div className={`grid gap-2 ${wide ? "mt-2" : "mt-3 sm:grid-cols-2"}`}>
         <Button variant="accent" disabled={busy || lines.length === 0} onClick={() => void send("paid")} data-testid="pay-paid">
           {t("newOrderTakeNow")}
@@ -503,8 +547,9 @@ export function CreateOrder() {
           >
             {sentBlock ?? (
               <>
-                {/* One card: what is on the order, which scrolls, and what it comes to, which stays. */}
+                {/* One card: where the order goes, what is on it, which scrolls, and what it comes to, which stays. */}
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden card">
+                  {goesLine}
                   <div ref={slipScroll} className="min-h-0 flex-1 overflow-y-auto px-5 pt-1 pb-3" data-testid="order-slip">
                     {slipLines}
                     {extraBlock}
