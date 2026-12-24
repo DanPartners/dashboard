@@ -363,6 +363,7 @@ test("Create order says where the order goes, and the next one from a table is t
       .map((order) => `${order.fulfilment} ${order.table ?? "none"}`);
   const line = page.getByTestId("order-goes").filter({ visible: true });
   const box = page.getByTestId("order-table").filter({ visible: true });
+  const slip = page.getByTestId("slip-line").filter({ visible: true });
   const dish = page.locator("[data-testid='menu-picker-dish'][data-number='81']").filter({ visible: true });
   const send = async (count: number) => {
     await dish.click();
@@ -381,6 +382,8 @@ test("Create order says where the order goes, and the next one from a table is t
   await expect(box).toHaveValue("5");
   await page.getByTestId("pay-later").click();
   await expect.poll(async () => (await placed()).length).toBe(2);
+  // Until the page has the cloud's answer the slip is still that order's: what is tapped now would go with it.
+  await expect(slip).toHaveCount(0);
 
   // One to take away in between: it says so, and the one after it is the table's again.
   await page.getByTestId("kind-collection").click();
@@ -389,6 +392,7 @@ test("Create order says where the order goes, and the next one from a table is t
   await expect(line).toHaveJSProperty("tagName", "P");
   await page.getByTestId("pay-later").click();
   await expect.poll(async () => (await placed()).length).toBe(3);
+  await expect(slip).toHaveCount(0);
   await dish.click();
   await expect(line).toHaveText("Eat in · Table 5");
   expect(await placed()).toEqual(["eat_in 5", "eat_in 5", "collection none"]);

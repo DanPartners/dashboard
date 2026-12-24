@@ -7,7 +7,9 @@ import { openSettings } from "./settings";
  * Pro, and Settings says what Dan Pro adds. Against a local Dan cloud
  * (e2e/cloud-shop.ts) started with DAN_DNS_URL at the stand-in for DNS over
  * HTTPS (the admin app's e2e/stand-ins/dns.mjs), whose address goes in
- * DAN_E2E_DNS, and DAN_OWN_DOMAIN_CNAME=b9873fdfead3f38d.vercel-dns-017.com.
+ * DAN_E2E_DNS, DAN_OWN_DOMAIN_CNAME=b9873fdfead3f38d.vercel-dns-017.com, and
+ * DAN_OWN_ADDRESS_URL at the local ordering site: the cloud opens an own
+ * address before it can be the main one (DAN-258), and this one is nowhere.
  */
 test.skip(!cloudShopOn || !customerSite || !process.env.DAN_E2E_DNS, `${cloudShopSkip} Own domains also need DAN_E2E_DNS (README).`);
 

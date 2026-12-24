@@ -140,16 +140,18 @@ const CATEGORIES: Record<string, string> = { Appetisers: "小食", Beef: "牛", 
 
 const EVERY_WAY = (inPerson: boolean, card: boolean) => ({ inPerson, card, bankTransfer: false });
 
-type ShopOptions = { acceptDeal?: boolean; allergens?: boolean };
+type ShopOptions = { acceptDeal?: boolean; allergens?: boolean; phone?: boolean };
 
 /**
  * A new shop in the test cloud, joined as Dan's invite allows, with its
  * setup finished, the items above, collection paid in person or by card,
  * and Stripe connected through the stand-in. `acceptDeal: false` leaves
  * Dan's deal for the spec to accept; `allergens: false` sells the same items
- * with none of them carrying an allergen, as a shop of goods does.
+ * with none of them carrying an allergen, as a shop of goods does. It has a
+ * phone number, as a shop that sells food opens only with one (DAN-273);
+ * `phone: false` leaves it out, and the shop closed.
  */
-export async function makeCloudShop(request: APIRequestContext, label: string, { acceptDeal = true, allergens = true }: ShopOptions = {}): Promise<CloudShop> {
+export async function makeCloudShop(request: APIRequestContext, label: string, { acceptDeal = true, allergens = true, phone = true }: ShopOptions = {}): Promise<CloudShop> {
   const termsVersion = ensureTerms();
   const stamp = `${Date.now().toString(36)}${crypto.randomBytes(2).toString("hex")}`;
   const email = `${label}-${stamp}@e2e.example`;
@@ -162,6 +164,9 @@ export async function makeCloudShop(request: APIRequestContext, label: string, {
   );
   const token = joined.join.token;
   const owner = <T>(query: string, variables: Record<string, unknown> = {}) => cloudGraphql<T>(request, query, variables, token);
+
+  // A made-up number, from the range kept for that. Before the setup is finished: that is when the cloud opens the shop, or leaves it closed.
+  if (phone) await owner("mutation($p: ShopPatch!) { updateShop(patch: $p) { phone } }", { p: { phone: "01632 960123" } });
 
   // Collection, paid in person or by card; the setup is finished, so the owner lands on the Orders page.
   await owner("mutation($s: OrderingSettingsInput!) { updateOrderingSettings(settings: $s) { __typename } }", {
