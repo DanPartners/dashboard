@@ -11,7 +11,7 @@ import { showsLoyalty, usesCatalogue } from "@/lib/shop-capabilities";
 import { NAV_ITEMS, navCount, navTag, visibleNav } from "@/lib/nav";
 import { featureState } from "@/lib/plans";
 import { formatClock, formatPence, formatStamp } from "@/lib/format";
-import { useI18n } from "@/lib/i18n";
+import { useI18n, type CopyKey } from "@/lib/i18n";
 import { CREATE_ORDER_ROUTE, KITCHEN_ROUTE, type Focus } from "@/lib/focus";
 import { useSessionRedirect, useShop } from "@/lib/shop-context";
 import { SETTINGS_ROUTE } from "@/lib/settings";
@@ -254,7 +254,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   // New order is a till screen, and takes the whole of a tablet or desktop: no side menu (RK, 1 Dec 2026, DAN-82).
   const whole = pathname === CREATE_ORDER_ROUTE;
   // What a link shows: its name, the name in the other language, and its picture on a phone.
-  type Shown = { href: string; name: string; gloss: string; icon: LucideIcon; active: boolean; locked?: boolean; pro?: boolean; count?: number | null };
+  type Shown = { href: string; name: string; gloss: string; icon: LucideIcon; active: boolean; locked?: boolean; pro?: boolean; count?: number | null; said: CopyKey };
   const tables = tableFeatures(shop.snapshot?.ordering?.settings ?? { table: false });
   const kind = kindOf(shop.snapshot?.ordering?.shopType, shop.snapshot?.ordering?.settings ?? { table: false });
   const catalogue = usesCatalogue(kind);
@@ -269,6 +269,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
     // The Pro tag on every plan; the lock too on Dan Basic (DAN-162).
     pro: navTag(link) === "pro",
     count: navCount(link, { bookings: unseen, orders: inNew + (typeof transfers === "number" ? transfers : 0) }),
+    // Orders counts waiting transfers with the orders in New, so "new" alone would not say it (DAN-272).
+    said: link.count === "orders" ? "navOrdersCount" : "navUnseen",
   }));
   const lock = (link: Shown) => (link.locked ? <LockIcon className="ml-1.5 align-[-1px]" /> : null);
   // Who is signed in: the owner, Dan support by name, or a demo's visitor.
@@ -340,7 +342,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                         {link.name}
                         {link.pro ? <ProTag /> : null}
                         {lock(link)}
-                        {link.count ? <NavCount count={link.count} /> : null}
+                        {link.count ? <NavCount count={link.count} said={link.said} /> : null}
                       </span>
                       <span className="ml-2 font-zh text-xs opacity-80">{link.gloss}</span>
                     </RailTip>
@@ -417,7 +419,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                   {link.name}
                   {link.pro ? <ProTag /> : null}
                   {lock(link)}
-                  {link.count ? <NavCount count={link.count} /> : null}
+                  {link.count ? <NavCount count={link.count} said={link.said} /> : null}
                 </span>
                 <span className="font-zh text-xs">{link.gloss}</span>
               </Link>

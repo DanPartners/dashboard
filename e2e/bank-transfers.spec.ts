@@ -45,6 +45,8 @@ test("one that starts to wait is told on any page: the banner, the number beside
   await openAsOwner(page, shop);
   // The order in New is counted (DAN-267).
   await expect(beside(page).getByTestId("nav-count")).toContainText("1");
+  // Read out for what it counts: orders in New, and transfers that wait.
+  await expect(beside(page).getByTestId("nav-count").locator(".sr-only")).toHaveText("New orders and bank transfers to check: 1");
   // A tap lets the browser play the sound; then the owner goes to Menu.
   await page.getByRole("heading", { name: "Orders" }).click();
   await expect(page.getByTestId("sounds-mute").filter({ visible: true })).toHaveAttribute("data-unlocked", "true");
