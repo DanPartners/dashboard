@@ -4,6 +4,35 @@ import { formatPence, orderLabel, paidOnlineBy } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { refundState } from "@/lib/order-edit";
 import type { Order } from "@/lib/types";
+import { WithReference } from "./with-reference";
+
+/**
+ * What the owner reads of a bank transfer they must send back themselves: the
+ * reference it came with and the sum (DAN-272), since the bank may show two
+ * payments of the same sum. An order from before the reference was kept says
+ * `without`.
+ */
+export function BankReturn({ order, pence, without }: { order: Pick<Order, "bankReference">; pence: number; without: "cancelBank" | "refundBank" }) {
+  const { t, locale } = useI18n();
+  const amount = <strong className="font-display">{formatPence(pence)}</strong>;
+  if (!order.bankReference) {
+    return (
+      <>
+        {t(without)} {amount}.
+      </>
+    );
+  }
+  const [before, after] = t("bankReturn").split("{amount}");
+  return (
+    <>
+      <WithReference words={t("bankPaidRef")} reference={order.bankReference} />
+      {locale === "zh-Hant" ? "" : " "}
+      {before}
+      {amount}
+      {after}
+    </>
+  );
+}
 
 /**
  * For a cancelled order that was paid online: the payment refunded, the refund
@@ -13,7 +42,7 @@ import type { Order } from "@/lib/types";
  * An order paid on the shop's Square account says Square (DAN-243), and only
  * one paid by card says the money goes to a card (DAN-244).
  */
-export function RefundNote({ order, className = "" }: { order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "refund" | "paidOnSquare">; className?: string }) {
+export function RefundNote({ order, className = "" }: { order: Pick<Order, "status" | "payment" | "paidPence" | "totalPence" | "refund" | "paidOnSquare" | "bankReference">; className?: string }) {
   const { t } = useI18n();
   const refund = refundState(order);
   if (!refund) return null;
@@ -35,9 +64,11 @@ export function RefundNote({ order, className = "" }: { order: Pick<Order, "stat
         <>
           <strong className="font-display">{amount}</strong> {t(refund.state !== "held" ? (byCard ? "refundPending" : "refundPendingOnline") : order.paidOnSquare ? "refundHeldSquare" : byCard ? "refundHeld" : "refundHeldOnline")}
         </>
+      ) : refund.state === "bank" ? (
+        <BankReturn order={order} pence={refund.pence} without="refundBank" />
       ) : (
         <>
-          {t(refund.state !== "failed" ? "refundBank" : order.paidOnSquare ? "refundFailedOneSquare" : "refundFailedOne")} <strong className="font-display">{amount}</strong>.
+          {t(order.paidOnSquare ? "refundFailedOneSquare" : "refundFailedOne")} <strong className="font-display">{amount}</strong>.
         </>
       )}
     </p>

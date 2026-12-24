@@ -29,6 +29,8 @@ import { DishChooser, type DishChoice } from "./dish-chooser";
 import { LineDetails } from "./line-details";
 import { Docket } from "./orders-board";
 import { PaidDifference } from "./paid-difference";
+import { BankReturn } from "./refund-note";
+import { WithReference } from "./with-reference";
 import { PayButtons } from "./pay-buttons";
 import { PrintButton, printOrder } from "./print-ticket";
 import { Button, buttonClass, CornerSpace, IconButton, OtherName, PageTitle } from "./ui";
@@ -317,6 +319,12 @@ export function OrderScreen({ id }: { id: string }) {
                   <PayButtons order={order} onPaid={changed} onError={setCardError} />
                 </div>
               </section>
+            ) : null}
+            {/* The reference it was paid with (DAN-272): to find the payment in the bank, or to send it back. Cancelled, the docket says it with the sum. */}
+            {order.bankReference && !cancelled ? (
+              <p data-testid="order-bank-reference">
+                <WithReference words={t("bankPaidRef")} reference={order.bankReference} />
+              </p>
             ) : null}
             {/* The owner's correction for a payment in person marked by mistake. */}
             {isPaidInPerson(order) && !cancelled && !visitor ? (
@@ -792,9 +800,7 @@ function CancelOrder({ order, onCancelled }: { order: Order; onCancelled: (order
               <strong className="font-display">{formatPence(plan.pence)}</strong> {t(paidOnlineBy(order.payment) === "card" ? "cancelCard" : "cancelOnline")}
             </>
           ) : plan.kind === "bank" ? (
-            <>
-              {t("cancelBank")} <strong className="font-display">{formatPence(plan.pence)}</strong>.
-            </>
+            <BankReturn order={order} pence={plan.pence} without="cancelBank" />
           ) : (
             t("cancelNone")
           )}

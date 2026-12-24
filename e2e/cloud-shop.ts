@@ -349,6 +349,53 @@ export async function customerAtTable(request: APIRequestContext, shop: CloudSho
   return customerOrder(request, shop.address, { ...order, tableToken: data.joinTable.token });
 }
 
+/** The shop takes bank transfers too, for collection and at its tables, as the owner switches them on with the bank's details. */
+export async function takesTransfers(request: APIRequestContext, shop: CloudShop, on = true) {
+  const way = { inPerson: true, card: true, bankTransfer: on };
+  await cloudGraphql(
+    request,
+    "mutation($s: OrderingSettingsInput!, $b: BankDetailsInput) { updateOrderingSettings(settings: $s, bank: $b) { __typename } }",
+    {
+      s: {
+        till: true, table: true, collection: true, delivery: false, uberDirect: false, payInPerson: true, stripe: true, bankTransfer: on,
+        payments: { table: way, collection: way, delivery: EVERY_WAY(false, true) },
+      },
+      b: { accountName: "Golden Dragon Ltd", sortCode: "12-34-56", accountNumber: "12345678", referencePrefix: "GD" },
+    },
+    shop.token,
+  );
+}
+
+/**
+ * A customer's order paid by bank transfer (DAN-272): it waits, off the
+ * board, until the shop marks it Paid. The reference the customer sends the
+ * money with. With `tableId`, from a phone that has scanned that table's card.
+ */
+export async function customerTransfer(request: APIRequestContext, shop: CloudShop, order: { name?: string; phone?: string; lines?: Line[]; tableId?: string } = {}): Promise<string> {
+  const site = <T>(query: string, variables: Record<string, unknown>) =>
+    request
+      .post(`${cloud}/graphql?shop=${shop.address}`, { headers: { origin: customerSite || "http://localhost:3001", "do-connecting-ip": caller() }, data: { query, variables } })
+      .then(async (answer) => (await answer.json()) as { data?: T; errors?: { message: string }[] });
+  let tableToken: string | undefined;
+  if (order.tableId) {
+    const { tableCodes } = await cloudGraphql<{ tableCodes: { tableId: string; code: string }[] }>(request, "{ tableCodes { tableId code } }", {}, shop.token);
+    const joined = await site<{ joinTable: { token: string } }>("mutation($c: String) { joinTable(code: $c) { token } }", { c: tableCodes.find((entry) => entry.tableId === order.tableId)!.code });
+    tableToken = joined.data!.joinTable.token;
+  }
+  const placed = await site<{ placeOrder: { order: { bankReference: string } } }>("mutation($i: PlaceOrderInput!) { placeOrder(input: $i) { order { bankReference } } }", {
+    i: {
+      customerName: order.name ?? "",
+      phone: order.name ? (order.phone ?? `07700 9${String(crypto.randomInt(0, 100_000)).padStart(5, "0")}`) : "",
+      lines: order.lines ?? [{ number: 81, qty: 1 }],
+      payWith: "bank_transfer",
+      allergensConfirmed: true,
+      ...(tableToken ? { tableToken } : {}),
+    },
+  });
+  expect(placed.errors, JSON.stringify(placed.errors)).toBeUndefined();
+  return placed.data!.placeOrder.order.bankReference;
+}
+
 /** An order the owner took at the counter (New order), straight into Preparing. Its id and number. */
 export async function counterOrder(
   request: APIRequestContext,

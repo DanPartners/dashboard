@@ -11,8 +11,9 @@ import { SETTINGS_ROUTE } from "./settings";
  * `tables`: only while table service is on.
  * `kitchen`: only while the shop uses kitchen screens.
  * `pro`: a Dan Pro feature, with a lock while the plan does not include it.
- * `count`: a number beside it while above 0 (DAN-157: online bookings staff
- * have not seen).
+ * `count`: a number beside it while above 0. Bookings: the online ones staff
+ * have not seen (DAN-157). Orders: the orders in New and the bank transfers
+ * that wait for the money (DAN-267, DAN-272).
  *
  * Floor plan shows only while table service is on (RK, 14 Dec 2026, DAN-155,
  * reversing 13 Dec), and so does Bookings (RK, 17 Dec 2026, DAN-162). Opened
@@ -33,11 +34,11 @@ export type NavItem = {
   tables?: boolean;
   kitchen?: boolean;
   loyalty?: boolean;
-  count?: "bookings";
+  count?: "bookings" | "orders";
 };
 
 export const NAV_ITEMS: readonly NavItem[] = [
-  { href: "/shop/orders", label: "navOrders", gloss: "navOrdersZh" },
+  { href: "/shop/orders", label: "navOrders", gloss: "navOrdersZh", count: "orders" },
   { href: FLOOR_ROUTE, label: "navFloor", gloss: "navFloorZh", tables: true },
   { href: KITCHEN_ROUTE, label: "navKitchen", gloss: "navKitchenZh", kitchen: true },
   { href: "/shop/bookings", label: "navBookings", gloss: "navBookingsZh", pro: "BOOKINGS", tables: true, count: "bookings" },
@@ -62,7 +63,7 @@ export function navTag(item: NavItem): "pro" | null {
 }
 
 /** The number beside a link, or none while it is 0. */
-export function navCount(item: NavItem, counts: { bookings: number }): number | null {
+export function navCount(item: NavItem, counts: { bookings: number; orders: number }): number | null {
   if (!item.count) return null;
   const count = counts[item.count];
   return count > 0 ? count : null;

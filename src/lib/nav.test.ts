@@ -30,9 +30,15 @@ describe("the dashboard menu", () => {
   it("the Bookings item shows the unseen count while above 0 (DAN-157)", () => {
     const bookings = NAV_ITEMS.find((item) => item.href === "/shop/bookings")!;
     const orders = NAV_ITEMS.find((item) => item.href === "/shop/orders")!;
-    expect(navCount(bookings, { bookings: 3 })).toBe(3);
-    expect(navCount(bookings, { bookings: 0 })).toBeNull();
-    expect(navCount(orders, { bookings: 3 })).toBeNull();
+    expect(navCount(bookings, { bookings: 3, orders: 0 })).toBe(3);
+    expect(navCount(bookings, { bookings: 0, orders: 2 })).toBeNull();
+    expect(navCount(orders, { bookings: 3, orders: 0 })).toBeNull();
+  });
+
+  it("the Orders item shows how many need someone while above 0 (DAN-267, DAN-272)", () => {
+    const orders = NAV_ITEMS.find((item) => item.href === "/shop/orders")!;
+    expect(navCount(orders, { bookings: 0, orders: 3 })).toBe(3);
+    expect(NAV_ITEMS.filter((item) => item.count).map((item) => item.href)).toEqual(["/shop/orders", "/shop/bookings"]);
   });
 
   it("shows Bookings only while table service is on, as Floor plan (RK, 17 Dec 2026, DAN-162)", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, BellRing, CalendarDays, CreditCard, DoorClosed, DoorOpen, KeyRound, List, Plus, Printer, RotateCcw } from "lucide-react";
+import { ArrowLeftRight, BellRing, CalendarDays, CreditCard, DoorClosed, DoorOpen, KeyRound, Landmark, List, Plus, Printer, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_BOARD, columnOf } from "@/lib/board";
@@ -69,6 +69,8 @@ import { usePlan } from "./pro-feature";
 import { useVisitor } from "./visitor-view";
 import { trackTabClass } from "./button-style";
 import { Button, buttonClass, PageTitle, Pill, SelectField, TextField } from "./ui";
+import { atTable } from "@/lib/transfers";
+import { useTransfers } from "./transfers-provider";
 import { useDock } from "@/lib/use-dock";
 
 const NO_ORDERS: Order[] = [];
@@ -92,6 +94,7 @@ export function FloorPlanView() {
   const tableService = tableFeatures(shop.snapshot?.ordering.settings ?? { table: false });
   const kind = kindOf(shop.snapshot?.ordering.shopType, shop.snapshot?.ordering.settings ?? { table: false });
   const orders = shop.snapshot?.orders ?? NO_ORDERS;
+  const { waits: transfers } = useTransfers();
   const [plan, setPlan] = useState<FloorPlan | null>(null);
   const [now, setNow] = useState<TableNow[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -452,6 +455,7 @@ export function FloorPlanView() {
                         selected={selected === tileKey(tile)}
                         dim={selected !== null && selected !== tileKey(tile) && !transferring}
                         transfer={target}
+                        bank={atTable(transfers, tile.now.name).length > 0}
                         onSelect={() => pickTile(tile)}
                       />
                     );
@@ -519,6 +523,7 @@ function TableTile({
   selected,
   dim,
   transfer,
+  bank,
   onSelect,
 }: {
   tile: Tile;
@@ -528,6 +533,8 @@ function TableTile({
   selected: boolean;
   dim: boolean;
   transfer: boolean;
+  /** An order from this table waits for its bank transfer (DAN-272). */
+  bank: boolean;
   onSelect: () => void;
 }) {
   const { t } = useI18n();
@@ -590,6 +597,18 @@ function TableTile({
         <span className="mt-0.5 block w-full min-w-0 px-0.5 text-center text-[clamp(0.625rem,0.9vw,0.8125rem)] leading-tight break-words" data-testid="floor-table-card-payment">
           {t("floorPayingByCard")}
         </span>
+      ) : bank ? (
+        // Said as a card payment is: the order is not on the board, so the total would not have it (DAN-272).
+        // In words where the shape has room for them; on a phone's small one, a bank, and the words are read out.
+        <>
+          <Landmark aria-hidden className="mt-0.5 size-3.5 shrink-0 @min-[4.5rem]:hidden" />
+          <span
+            className="sr-only @min-[4.5rem]:not-sr-only @min-[4.5rem]:mt-0.5 @min-[4.5rem]:block @min-[4.5rem]:w-full @min-[4.5rem]:min-w-0 @min-[4.5rem]:px-0.5 @min-[4.5rem]:text-center @min-[4.5rem]:text-[clamp(0.625rem,0.9vw,0.8125rem)] @min-[4.5rem]:leading-tight"
+            data-testid="floor-table-bank-transfer"
+          >
+            {t("awaitingTitle")}
+          </span>
+        </>
       ) : now.orderIds.length > 0 ? (
         <span className="mt-1 text-[clamp(0.625rem,0.9vw,0.8125rem)] leading-none tabular-nums" data-testid="floor-table-total">
           {formatPence(now.totalPence)}
@@ -741,6 +760,7 @@ function TableMenu({
   const minutes = minutesSince(table.since, clock);
   const tableId = tile.table?.id ?? null;
   const hasOrders = table.orderIds.length > 0;
+  const transfers = atTable(useTransfers().waits, table.name);
   const area = tile.table?.areaId ? plan.areas.find((entry) => entry.id === tile.table?.areaId)?.name : null;
   const seated = minutesSince(table.session?.openedAt ?? table.since, clock);
   const brief = tableBrief([
@@ -920,6 +940,14 @@ function TableMenu({
             ))}
           </ul>
         ) : null}
+        {/* Paid by bank transfer and not seen yet (DAN-272): not on the board, so not among the orders below. */}
+        {transfers.map((entry) => (
+          <Link key={entry.id} href="/shop/orders" className="mt-1 flex min-h-control items-center rounded-row bg-warn-soft px-3 py-1.5 font-medium text-warn-ink tabular-nums" data-testid="floor-menu-bank-transfer">
+            <span className="min-w-0">
+              {t("awaitingTitle")} · {formatPence(entry.totalPence)} · <span className="whitespace-nowrap">{entry.reference}</span>
+            </span>
+          </Link>
+        ))}
         {hasOrders ? (
           <>
             <p className="mt-1 flex flex-wrap items-baseline gap-x-3">
@@ -965,9 +993,9 @@ function TableMenu({
               </p>
             ) : null}
           </>
-        ) : (
+        ) : transfers.length === 0 ? (
           <p className="mt-1 text-ink-soft">{t(table.session ? "floorNoOrdersYet" : "floorNoOrders")}</p>
-        )}
+        ) : null}
         <Button variant="neutral" className="mt-3" onClick={() => setStep({ kind: "options" })} data-testid="floor-details-back">
           {t("floorBack")}
         </Button>
@@ -1163,6 +1191,11 @@ function TableMenu({
         {step.kind === "close" && tableId ? (
           <div className="mt-2" data-testid="floor-close-confirm">
             <p>{t("floorCloseConfirm").replace("{table}", table.name)}</p>
+            {transfers.map((entry) => (
+              <p key={entry.id} className="mt-1 font-medium" data-testid="floor-close-transfer">
+                {t("floorCloseTransfer").replace("{total}", formatPence(entry.totalPence))}
+              </p>
+            ))}
             <div className="mt-3 flex flex-wrap gap-2">
               <Button
                 disabled={busy}

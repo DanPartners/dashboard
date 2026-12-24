@@ -136,16 +136,19 @@ const ON_SQUARE = "paidOnSquare";
 const PAID_WAY = "payment { onlineWay }";
 /** Whether Square still shows the items as they were first paid for (DAN-253). */
 const SQUARE_FIRST = "squareShowsFirst";
+/** The reference a bank transfer was paid with (DAN-272). */
+const TRANSFER_REFERENCE = "bankReference";
 /**
- * What the server knows: 10 with whether Square still shows the first items (DAN-253), 9 with which way an order was paid online (DAN-244), 8 with card payments on Square (DAN-243), 7 with promo codes (DAN-67), 6 with who took it (DAN-44), 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31),
+ * What the server knows: 11 with a bank transfer's reference (DAN-272), 10 with whether Square still shows the first items (DAN-253), 9 with which way an order was paid online (DAN-244), 8 with card payments on Square (DAN-243), 7 with promo codes (DAN-67), 6 with who took it (DAN-44), 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31),
  * 3 with board columns (DAN-25), 2 with couriers (DAN-23), 1 with delivery fees, 0 before them. How an order was paid in person
  * (`paidWith`, DAN-75) is no longer asked: an order is Paid or Not paid yet (DAN-91).
  */
-let orderLevel = 10;
+let orderLevel = 11;
 /** The order fields the dashboard uses, for queries and the live channel alike. */
 export function orderFields(): string {
   const taken = `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence takenBy { id name } ${REJECTED}`;
-  if (orderLevel >= 10) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY} ${SQUARE_FIRST}`;
+  if (orderLevel >= 11) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY} ${SQUARE_FIRST} ${TRANSFER_REFERENCE}`;
+  if (orderLevel === 10) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY} ${SQUARE_FIRST}`;
   if (orderLevel === 9) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY}`;
   if (orderLevel === 8) return `${taken} ${PROMO} ${ON_SQUARE}`;
   if (orderLevel === 7) return `${taken} ${PROMO}`;
@@ -704,12 +707,16 @@ export class GraphQLDanClient implements DanClient {
     return data.result;
   }
 
-  /** Bank transfers waiting for the shop to see the money arrive. */
+  /** Bank transfers waiting for the shop to see the money arrive, then the late ones, which ended since the start of yesterday (DAN-272). A cloud from before gives those that wait. */
   async getAwaitingPayments(): Promise<AwaitingPayment[]> {
-    const data = await this.run<{ awaitingPayments: AwaitingPayment[] }>(
-      "query Awaiting { awaitingPayments { id reference customerName phone fulfilment table address totalPence createdAt expiresAt lines { number nameEn nameZh qty unitPricePence } } }",
-    );
-    return data.awaitingPayments;
+    const fields = "id reference customerName phone fulfilment table address totalPence createdAt expiresAt lines { number nameEn nameZh qty unitPricePence }";
+    const ask = async (query: string) => (await this.run<{ awaitingPayments: AwaitingPayment[] }>(query)).awaitingPayments;
+    try {
+      return await ask(`query Awaiting { awaitingPayments(late: true) { ${fields} state endedAt } }`);
+    } catch (error) {
+      if (!(error instanceof NotKnownError)) throw error;
+      return (await ask(`query Awaiting { awaitingPayments { ${fields} } }`)).map((entry) => ({ ...entry, state: "awaiting", endedAt: null }));
+    }
   }
 
   async markBankTransferPaid(id: string): Promise<void> {

@@ -24,13 +24,14 @@ import { lineSignature } from "@/lib/pricing";
 import { BackOnSale } from "./back-on-sale";
 import { LineDetails, SetParts } from "./line-details";
 import { Button, buttonClass, Dialog, OtherName, PageTitle, Pill, Segment, Segmented } from "./ui";
-import { AwaitingTransfers, type WaitingTransfers } from "./awaiting-transfers";
+import { AwaitingTransfers } from "./awaiting-transfers";
+import { useTransfers } from "./transfers-provider";
 import { NewOrderSoundNotice, NewOrderSoundToggle, useNewOrderSound } from "./new-order-sound";
 import { PrintOnAcceptToggle, printOrder } from "./print-ticket";
 import { WhereStrip } from "./where-strip";
 import { OrdersList } from "./orders-list";
 import { PaidDifference } from "./paid-difference";
-import { RefundFailures, RefundNote } from "./refund-note";
+import { BankReturn, RefundFailures, RefundNote } from "./refund-note";
 import { SquareFirstNote } from "./square-first-note";
 import { canReject, cancelPlan, courierBooked } from "@/lib/order-edit";
 import { ordersToFinish } from "@/lib/closed-shop";
@@ -84,7 +85,7 @@ export function OrdersScreen() {
   const closed = useShopClosed();
   // What is left to finish. Bank transfers are not on the board: their own list says how many, once it knows.
   const toFinish = ordersToFinish(shop.snapshot?.board ?? DEFAULT_BOARD, shop.snapshot?.orders ?? []);
-  const [transfers, setTransfers] = useState<WaitingTransfers>("asking");
+  const { waiting: transfers } = useTransfers();
   const nothingOnBoard = layout === "board" && toFinish === 0;
   const covered = closed && nothingOnBoard && transfers === 0;
   // Not in the moment before the transfers are known either: a line that comes only to go again. Slow or failed, the line it is (DAN-211).
@@ -148,7 +149,7 @@ export function OrdersScreen() {
       ) : null}
       <NewOrderSoundNotice sound={sound} />
       <ClosedShopLine open={lined} orders={toFinish} transfers={typeof transfers === "number" ? transfers : 0} />
-      <AwaitingTransfers onWaiting={setTransfers} />
+      <AwaitingTransfers />
       {/* Every order, cancelled ones included: that is where a refund fails. */}
       <RefundFailures orders={shop.snapshot?.orders ?? []} />
       {/* What crosses over when Board or List is chosen (DAN-113): the top row stays as it is. */}
@@ -900,9 +901,7 @@ function RejectConfirm({ order, busy, onReject, onKeep }: { order: Order; busy: 
             <strong className="font-display">{formatPence(plan.pence)}</strong> {t(paidOnlineBy(order.payment) === "card" ? "cancelCard" : "cancelOnline")}
           </>
         ) : plan.kind === "bank" ? (
-          <>
-            {t("cancelBank")} <strong className="font-display">{formatPence(plan.pence)}</strong>.
-          </>
+          <BankReturn order={order} pence={plan.pence} without="cancelBank" />
         ) : (
           t("cancelNone")
         )}

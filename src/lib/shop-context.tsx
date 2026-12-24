@@ -30,6 +30,7 @@ import {
 import type {
   ActivityPage,
   ActivityQuery,
+  AwaitingPayment,
   Brand,
   Addon,
   CreateOrderInput,
@@ -56,13 +57,10 @@ import { exitFullscreen } from "./focus";
 import { tellKitchen } from "./kitchen";
 import { tellPrinting } from "./printers";
 import { reloadFor, type ShopEventKind } from "./shop-events";
+import { tellTransfers } from "./transfers";
 
-export type Notice = {
-  id: string;
-  title: string;
-  detail: string;
-  href?: string;
-};
+/** The banner across the top: a new online order, or a bank transfer that has started to wait (DAN-272), worded where it is shown. */
+export type Notice = { id: string; href?: string } & ({ title: string; detail: string; transfer?: undefined } | { transfer: Pick<AwaitingPayment, "reference" | "totalPence" | "expiresAt"> });
 
 type ShopContextValue = {
   ready: boolean;
@@ -73,6 +71,8 @@ type ShopContextValue = {
   /** The Dan cloud light (DAN-94, DAN-154): connected, or for how long it has not been. */
   cloud: Link;
   notice: Notice | null;
+  /** Shows the banner, for the usual few seconds. */
+  tellNotice: (notice: Notice) => void;
   dismissNotice: () => void;
   /** Opens a sign-in the Dan cloud gave (email and password, an invite, a reset link). */
   adoptCloudSession: (cloud: CloudSession) => Promise<void>;
@@ -419,6 +419,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
               href: `/shop/orders/${order.id}`,
             });
           }
+          // One paid by bank transfer has left the list of those that wait, wherever Paid was pressed (DAN-272).
+          if (!seen.has(order.id) && order.payment?.method === "bank_transfer") tellTransfers();
           seen.add(order.id);
         } else if (what === "menu") {
           // The menus by time of day are told with the menu (DAN-166): what is served is read again.
@@ -462,6 +464,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         } else if (what === "bookings") {
           // A booking was made, changed, seated, cancelled or seen (DAN-157): the Bookings page, the floor plan and the unseen count load again.
           tellBookings();
+        } else if (what === "transfers") {
+          // A bank transfer has started to wait, or has ended (DAN-272): the list, the number beside Orders and the floor plan read it again.
+          tellTransfers();
         } else {
           tellFloorPlan();
           tellBookings();
@@ -541,6 +546,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       remoteError,
       cloud,
       notice,
+      tellNotice: setNotice,
       dismissNotice: () => setNotice(null),
       gaveBack,
       forgetGaveBack: (id) => setGaveBack((current) => current.filter((entry) => entry.id !== id)),

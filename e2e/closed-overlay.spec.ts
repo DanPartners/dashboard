@@ -351,6 +351,26 @@ test("a look asked before a transfer was marked Paid does not put it back when i
   await expect(page.getByTestId("closed-line-says")).toHaveText("Closed to new orders. 1 order still to finish.");
 });
 
+test("on a line where every answer takes longer than the time between two looks, the transfers still come, and Paid still takes one away (DAN-272)", async ({ page }) => {
+  test.setTimeout(120_000);
+  const shop: Shop = { orders: [order(1, "new")], transfers: [transfer] };
+  shop.before = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 12_000));
+    return "answer";
+  };
+  await standIn(page, "en", shop);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.goto("/shop/orders");
+  // The second look has begun by the time the first one is answered.
+  await expect(page.getByTestId("awaiting-transfer")).toBeVisible({ timeout: 45_000 });
+  expect(shop.asked).toBeGreaterThanOrEqual(2);
+  await page.getByTestId("awaiting-transfer").getByRole("button", { name: "Paid", exact: true }).click();
+  await expect(page.getByTestId("awaiting-transfers")).toHaveCount(0);
+  // The looks that were on their way as Paid was pressed answer now, with the transfer still on them.
+  await page.waitForTimeout(14_000);
+  await expect(page.getByTestId("awaiting-transfers")).toHaveCount(0);
+});
+
 test("nor does it wipe why Paid was refused (DAN-211)", async ({ page }) => {
   test.setTimeout(90_000);
   const why = "That transfer is being answered on another device.";

@@ -151,6 +151,11 @@ export function shownColumns(board: Board, hideCompleted: boolean): BoardColumn[
   return shown.length > 0 ? shown : board.columns;
 }
 
+/** How many orders are in New: the number beside Orders in the menu (DAN-267). */
+export function newOrders(board: Board, orders: Pick<Order, "status" | "column">[]): number {
+  return orders.filter((order) => columnOf(board, order)?.role === "incoming").length;
+}
+
 /** How many orders sit in the completed column: the count on the button that shows or hides it. */
 export function completedCount(board: Board, orders: Pick<Order, "status" | "column">[]): number {
   return orders.filter((order) => columnOf(board, order)?.role === "completed").length;

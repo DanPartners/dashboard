@@ -347,6 +347,8 @@ export type Order = {
   paidOnSquare?: boolean | null;
   /** The items changed after it was paid on Square, which still shows the first ones (DAN-253). Missing from an older cloud. */
   squareShowsFirst?: boolean | null;
+  /** The reference a bank transfer was paid with (DAN-272). Null for any other order, and for one from before it was kept. */
+  bankReference?: string | null;
   /** Turned down while it was still new (DAN-131): the customer hears the shop could not take it. */
   rejected?: boolean | null;
   /** The board column it sits in. Empty: the first column for its status. */
@@ -600,6 +602,10 @@ export type AwaitingPayment = {
   totalPence: number;
   createdAt: string;
   expiresAt: string;
+  /** Still waiting; its time ran out; or marked not received (DAN-272). Missing from an older cloud, which lists only those that wait. */
+  state?: "awaiting" | "expired" | "rejected";
+  /** When it ended. Null while it waits. */
+  endedAt?: string | null;
 };
 
 /**

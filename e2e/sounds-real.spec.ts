@@ -10,7 +10,7 @@ const played = (page: Page) => page.evaluate(() => ((window as unknown as { __da
 /** One way of ordering's tick for one payment (DAN-63). */
 const pay = (page: Page, way: "collection", kind: "bankTransfer") => page.getByTestId(`ordering-${way}-${kind}`).filter({ visible: true });
 
-test("a held bank transfer stays quiet, dings once on the Orders page when paid, and a reload replays nothing", async ({ browser, request }) => {
+test("a held bank transfer dings once when it starts to wait and once on the Orders page when paid, and a reload replays nothing", async ({ browser, request }) => {
   test.skip(!cloudShopOn, cloudShopSkip);
   test.setTimeout(180_000);
   const shop = await makeCloudShop(request, "sounds");
@@ -34,7 +34,7 @@ test("a held bank transfer stays quiet, dings once on the Orders page when paid,
   await board.getByRole("heading", { name: "Orders" }).click();
   await expect(board.getByTestId("sounds-mute").filter({ visible: true })).toHaveAttribute("data-unlocked", "true");
 
-  // A customer orders and chooses bank transfer: held off the board, no 叮.
+  // A customer orders and chooses bank transfer: held off the board, with one 叮 on this device, since it ends by itself (RK, 24 Dec 2026, DAN-272).
   const who = `Sasha ${String(Date.now()).slice(-6)}`;
   const customer = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
   await customer.goto(orderingSite(shop));
@@ -46,8 +46,9 @@ test("a held bank transfer stays quiet, dings once on the Orders page when paid,
   const reference = (await customer.getByTestId("bank-reference").textContent({ timeout: 15_000 }))!.trim();
   const waiting = counter.getByTestId("awaiting-transfer").filter({ hasText: reference });
   await expect(waiting).toBeVisible({ timeout: 20_000 });
+  await expect.poll(async () => (await played(board)).length + (await played(counter)).length).toBe(1);
   await board.waitForTimeout(2000);
-  expect([...(await played(board)), ...(await played(counter))]).toEqual([]);
+  expect([...(await played(board)), ...(await played(counter))].map((entry) => entry.key)).toEqual([expect.stringMatching(/^transfer\|/)]);
 
   // Marked paid: it lands in New on the board, and one 叮 plays for it on this device. Both tabs are on the
   // Orders page, so whichever sees it first plays it, never both.

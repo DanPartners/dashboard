@@ -10,7 +10,7 @@ import { homeRoute, kindOf, tableFeatures } from "@/lib/flows";
 import { showsLoyalty, usesCatalogue } from "@/lib/shop-capabilities";
 import { NAV_ITEMS, navCount, navTag, visibleNav } from "@/lib/nav";
 import { featureState } from "@/lib/plans";
-import { formatStamp } from "@/lib/format";
+import { formatClock, formatPence, formatStamp } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { CREATE_ORDER_ROUTE, KITCHEN_ROUTE, type Focus } from "@/lib/focus";
 import { useSessionRedirect, useShop } from "@/lib/shop-context";
@@ -36,6 +36,9 @@ import { DanGlyph } from "./mark";
 import { LockIcon, usePlan } from "./pro-feature";
 import { ClosedBand, OpenSwitch, useClosedBandShown, useLeaveWarning, useOpenSwitchShown } from "./open-switch";
 import { NoShopYet } from "./no-shop-yet";
+import { DEFAULT_BOARD, newOrders } from "@/lib/board";
+import { useTransfers } from "./transfers-provider";
+import { WithReference } from "./with-reference";
 import { useBookingsUnseen } from "./bookings-unseen";
 import { NavCount, PhoneMenu, ProTag } from "./phone-menu";
 import { ReadingSizeButtons } from "./reading-size";
@@ -140,6 +143,9 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const plan = usePlan();
   // Online bookings not seen yet (DAN-157): a count beside Bookings, and the 叮 when it goes up.
   const unseen = useBookingsUnseen();
+  // What waits on Orders, beside it in the menu: the orders in New (DAN-267), and the bank transfers to check (DAN-272).
+  const { waiting: transfers } = useTransfers();
+  const inNew = newOrders(shop.snapshot?.board ?? DEFAULT_BOARD, shop.snapshot?.orders ?? []);
   // The Kitchen link shows while the shop uses kitchen screens (DAN-133).
   const kitchen = useKitchen();
   const { ready, session } = useSessionRedirect("home");
@@ -262,7 +268,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
     locked: link.pro ? featureState(plan, link.pro) === "locked" : false,
     // The Pro tag on every plan; the lock too on Dan Basic (DAN-162).
     pro: navTag(link) === "pro",
-    count: navCount(link, { bookings: unseen }),
+    count: navCount(link, { bookings: unseen, orders: inNew + (typeof transfers === "number" ? transfers : 0) }),
   }));
   const lock = (link: Shown) => (link.locked ? <LockIcon className="ml-1.5 align-[-1px]" /> : null);
   // Who is signed in: the owner, Dan support by name, or a demo's visitor.
@@ -485,9 +491,21 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                     data-testid="order-toast"
                   >
                     <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-accent" />
-                    <span className="shrink-0 type-tag text-ink-soft">{t("noticeOnline")}</span>
-                    <span className="shrink-0 type-sub tabular-nums">{shop.notice.title}</span>
-                    <span className="min-w-0 truncate text-ink-soft tabular-nums">{shop.notice.detail}</span>
+                    {shop.notice.transfer ? (
+                      // Until when it waits is the news (DAN-272): the whole sentence, on as many lines as it needs.
+                      <span className="min-w-0 leading-snug" data-testid="toast-transfer">
+                        <WithReference
+                          words={t("noticeTransfer").replace("{total}", formatPence(shop.notice.transfer.totalPence)).replace("{time}", formatClock(new Date(shop.notice.transfer.expiresAt)))}
+                          reference={shop.notice.transfer.reference}
+                        />
+                      </span>
+                    ) : (
+                      <>
+                        <span className="shrink-0 type-tag text-ink-soft">{t("noticeOnline")}</span>
+                        <span className="shrink-0 type-sub tabular-nums">{shop.notice.title}</span>
+                        <span className="min-w-0 truncate text-ink-soft tabular-nums">{shop.notice.detail}</span>
+                      </>
+                    )}
                   </Link>
                 ) : null}
               </Collapse>

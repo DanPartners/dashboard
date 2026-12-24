@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backStep, boardTracks, columnName, columnOf, completedCount, DEFAULT_BOARD, nextStep, shownColour, shownColumns, startFor, waitsToPay, type Board } from "./board";
+import { backStep, boardTracks, columnName, columnOf, completedCount, DEFAULT_BOARD, newOrders, nextStep, shownColour, shownColumns, startFor, waitsToPay, type Board } from "./board";
 import type { Order } from "./types";
 
 const packing: Board = {
@@ -103,6 +103,11 @@ describe("hiding the completed column on a device", () => {
     const orders = [order("a", "completed"), order("b", "completed", "completed"), order("c", "ready"), order("d", "cancelled"), order("e", "new")];
     expect(completedCount(DEFAULT_BOARD, orders)).toBe(2);
     expect(completedCount(DEFAULT_BOARD, [])).toBe(0);
+  });
+
+  it("counts the orders in New, for the number beside Orders in the menu (DAN-267)", () => {
+    expect(newOrders(DEFAULT_BOARD, [order("a", "new"), order("b", "preparing"), order("c", "cancelled"), order("d", "new")])).toBe(2);
+    expect(newOrders(DEFAULT_BOARD, [])).toBe(0);
   });
 
   it("gives every column a track and every gap its own, the same tracks shown or hidden", () => {

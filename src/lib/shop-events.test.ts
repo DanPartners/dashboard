@@ -3,7 +3,7 @@ import { reloadFor, SHOP_EVENT_KINDS } from "./shop-events";
 
 describe("the shop's live events", () => {
   it("are named as the cloud sends them", () => {
-    expect([...SHOP_EVENT_KINDS]).toEqual(["order", "catalog", "customers", "theme", "settings", "printing", "floorplan", "booking", "resync"]);
+    expect([...SHOP_EVENT_KINDS]).toEqual(["order", "catalog", "customers", "theme", "settings", "printing", "floorplan", "booking", "bank_transfer", "resync"]);
   });
 
   it("load again only the part that changed", () => {
@@ -22,6 +22,10 @@ describe("the shop's live events", () => {
   it("a booking event reloads bookings (DAN-157)", () => {
     // Made, changed, seated, cancelled or seen: the Bookings page, the floor plan and the unseen count load again.
     expect(reloadFor("booking")).toBe("bookings");
+  });
+
+  it("a bank transfer's own event reloads the transfers alone (DAN-272)", () => {
+    expect(reloadFor("bank_transfer")).toBe("transfers");
   });
 
   it("load everything for a resync, a theme change and a kind from a newer cloud", () => {
