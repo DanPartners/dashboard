@@ -31,7 +31,8 @@ describe("the fixed words", () => {
   it("leave no placeholder for a word in the copy, and no dish in the English", () => {
     const source = readFileSync(fileURLToPath(new URL("./i18n.ts", import.meta.url)), "utf8");
     expect(source).not.toMatch(/\{(catalog|item|items|preparing)(:en|:zh)?\}/i);
-    const englishCopy = source.slice(source.indexOf("const en = {"), source.indexOf("export type CopyKey"));
+    // One sentence is the ticket's own, word for word: what a set loses when a dish of it is unpublished (DAN-261).
+    const englishCopy = source.slice(source.indexOf("const en = {"), source.indexOf("export type CopyKey")).replace(/^ {2}menuSetUsesDish: .*$/m, "");
     expect(englishCopy).not.toMatch(/\bdish(es)?\b/i);
   });
 });

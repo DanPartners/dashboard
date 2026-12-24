@@ -378,6 +378,36 @@ export async function setItemAllergens(request: APIRequestContext, shop: CloudSh
   await cloudGraphql(request, "mutation($id: ID!, $p: ItemPatch!) { updateItem(id: $id, patch: $p) { id } }", { id, p: { allergens } }, shop.token);
 }
 
+/** An item's id, by its number. */
+export async function itemId(request: APIRequestContext, shop: CloudShop, number: number): Promise<string> {
+  const { catalog } = await cloudGraphql<{ catalog: { items: { id: string; number: number }[] } }>(request, "{ catalog { items { id number } } }", {}, shop.token);
+  return catalog.items.find((item) => item.number === number)!.id;
+}
+
+/** One item changed as the owner does on another device: sold out, a draft. By the item's number. */
+export async function changeItem(request: APIRequestContext, shop: CloudShop, number: number, patch: { soldOut?: boolean; draft?: boolean }) {
+  const id = await itemId(request, shop, number);
+  await cloudGraphql(request, "mutation($id: ID!, $p: ItemPatch!) { updateItem(id: $id, patch: $p) { id } }", { id, p: patch }, shop.token);
+}
+
+/** How many of an item are left (DAN-138, Dan Pro), set on another device. By the item's number. */
+export async function setLeft(request: APIRequestContext, shop: CloudShop, number: number, remaining: number | null) {
+  const id = await itemId(request, shop, number);
+  await cloudGraphql(request, "mutation($id: ID!, $n: Int) { setItemRemaining(id: $id, remaining: $n) { id } }", { id, n: remaining }, shop.token);
+}
+
+/** 100 Set meal for one, with 42 Crispy chilli beef and 81 Egg fried rice in it: from a CSV, the way a shop gets a set. */
+export async function setMeal(request: APIRequestContext, shop: CloudShop) {
+  const csv = [
+    "number,name_en,name_zh,price,category_en,category_zh,allergens,description_en,includes,sold_out",
+    "42,Crispy chilli beef,乾炒脆牛,8.10,Beef,牛,gluten;soya,,,",
+    "81,Egg fried rice,蛋炒飯,3.90,Rice,飯,eggs;soya;gluten,,,",
+    "100,Set meal for one,一人套餐,12.50,Set meals,套餐,,,42x1;81x1,",
+  ].join("\n");
+  const read = await cloudGraphql<{ importMenuCsv: { id: string } }>(request, "mutation($c: String!) { importMenuCsv(csv: $c) { id } }", { c: csv }, shop.token);
+  await cloudGraphql(request, "mutation($id: ID!) { publishMenuImport(id: $id) { id } }", { id: read.importMenuCsv.id }, shop.token);
+}
+
 /** Table service on (or off with `on` false), beside collection, each paid in person or by card (DAN-143). */
 export async function tableService(request: APIRequestContext, shop: CloudShop, on = true) {
   await cloudGraphql(

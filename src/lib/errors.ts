@@ -1,10 +1,15 @@
+/** What an order is short of (DAN-261), by number: the item on the order, the dish that is short (the same, or one in it when it is a set), and how many are left. */
+export type Short = { item: number; short: number; left: number };
+
 export class DanError extends Error {
   readonly code: string;
+  readonly short?: Short;
 
-  constructor(code: string, message: string) {
+  constructor(code: string, message: string, short?: Short) {
     super(message);
     this.name = "DanError";
     this.code = code;
+    this.short = short;
   }
 }
 

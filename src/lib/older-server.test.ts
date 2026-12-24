@@ -22,8 +22,10 @@ describe("a shop server from before dish photos", () => {
     );
     const menu = await new GraphQLDanClient("http://shop.test", "token").getMenu();
     expect(menu.items[0].id).toBe("item-81");
-    // Asked with stock counts (DAN-138), then constraints, then drafts, then options, then photos, then none of them.
-    expect(asked).toHaveLength(6);
+    // Asked with the sets that cannot be made (DAN-261), then stock counts (DAN-138), then constraints, then drafts, then options, then photos, then none of them.
+    expect(asked).toHaveLength(7);
+    expect(asked.shift()).toContain("shortSets");
+    expect(asked[0]).not.toContain("shortSets");
     expect(asked[0]).toContain("remaining");
     expect(asked[0]).toContain("constraints");
     // The dish's own constraints, not only its choices'.

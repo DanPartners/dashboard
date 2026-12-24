@@ -1,4 +1,4 @@
-import { DanError } from "./errors";
+import { DanError, type Short } from "./errors";
 import { asApplied, bill, lineFromMenu, offered, withAddons } from "./pricing";
 import type { Addon, AppliedAddon, Category, CreateOrderInput, MenuItem, OrderLine } from "./types";
 
@@ -58,7 +58,7 @@ export type SlipRow = {
   item: MenuItem | undefined;
   /** The line priced; null when it cannot be (the item has gone, or sold out since). */
   line: OrderLine | null;
-  problem: { code: string | undefined; message: string } | null;
+  problem: { code: string | undefined; message: string; short?: Short } | null;
 };
 
 export type Slip = {
@@ -91,7 +91,7 @@ export function priceSlip(drafts: Draft[], billTicked: string[] | null, menu: Me
       const onDish = (item ? offered(all, item, "local") : []).filter((addon) => addon.required || draft.addons.includes(addon.id));
       return { key: draftKey(draft), draft, item, line: withAddons(fresh, onDish.map(asApplied)), problem: null };
     } catch (error) {
-      return { key: draftKey(draft), draft, item, line: null, problem: { code: error instanceof DanError ? error.code : undefined, message: error instanceof Error ? error.message : "" } };
+      return { key: draftKey(draft), draft, item, line: null, problem: { code: error instanceof DanError ? error.code : undefined, message: error instanceof Error ? error.message : "", short: error instanceof DanError ? error.short : undefined } };
     }
   });
   const onBill = billAddons.filter((addon) => addon.required || (billTicked ? billTicked.includes(addon.id) : addon.auto));

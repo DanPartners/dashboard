@@ -17,6 +17,7 @@ import { isPaidInPerson, isToPay } from "@/lib/paying";
 import { chosen, lineSignature, lineTotal, optionsFor } from "@/lib/pricing";
 import { isAccepting } from "@/lib/printing";
 import { lineDetails } from "@/lib/ticket";
+import { refusalWords, soldOutWord } from "@/lib/short";
 import { useShop } from "@/lib/shop-context";
 import { useSteps } from "@/lib/steps";
 import { useTapGuard } from "@/lib/tap-guard";
@@ -441,10 +442,10 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
           ? t("editNeedsDish")
           : order.fulfilment === "delivery" && !draft.address.trim()
             ? t("editNeedsAddress")
-            : messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined);
+            : refusalWords(error, items, t, locale);
       return { applied: null, problem: text };
     }
-  }, [order, input, draft, items, allAddons, locked, t]);
+  }, [order, input, draft, items, allAddons, locked, t, locale]);
   // The draft's lines priced: one already on the order as it was sold, a new one from the menu now.
   const shown = useMemo(() => {
     try {
@@ -475,7 +476,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
       .editOrder(order.id, input)
       // The editor starts again from the saved order, and says it was saved.
       .then(onSaved)
-      .catch((error: unknown) => setMessage({ text: messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined), failed: true }))
+      .catch((error: unknown) => setMessage({ text: refusalWords(error, items, t, locale), failed: true }))
       .finally(() => setBusy(false));
   };
 
@@ -562,11 +563,13 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
       </label>
       {matches.length > 0 ? (
         <ul className="mt-2 list-card" data-testid="edit-add-list">
-          {matches.map((item) => (
+          {matches.map((item) => {
+            const soldOut = soldOutWord(item, shop.snapshot?.shortSets);
+            return (
             <li key={item.id}>
               <button
                 type="button"
-                disabled={item.soldOut && !order.lines.some((line) => line.number === item.number)}
+                disabled={soldOut !== null && !order.lines.some((line) => line.number === item.number)}
                 onClick={() => addDish(item)}
                 className="list-row flex min-h-control cursor-pointer items-center gap-3 py-1 text-left disabled:hover:bg-transparent disabled:cursor-not-allowed disabled:opacity-50"
                 data-testid="edit-add-dish"
@@ -577,10 +580,11 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
                   {primaryName(item.nameEn, item.nameZh, locale)}
                   <OtherName>{secondaryName(item.nameEn, item.nameZh, locale)}</OtherName>
                 </span>
-                <span className="shrink-0 font-display">{item.soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
+                <span className="shrink-0 font-display">{soldOut ? t(soldOut) : formatPence(item.pricePence)}</span>
               </button>
             </li>
-          ))}
+            );
+          })}
         </ul>
       ) : null}
 

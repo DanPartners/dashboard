@@ -11,6 +11,7 @@ import { kindOf } from "@/lib/flows";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { ADD_PARAM, menuAddAsked } from "@/lib/menu-add";
 import { showsTimedMenus, usesCatalogue } from "@/lib/shop-capabilities";
+import { offSale, setsWith } from "@/lib/short";
 import { useShop } from "@/lib/shop-context";
 import type { Category, DanClient, MenuItem } from "@/lib/types";
 import { categoryExtras, checkOptions } from "@/lib/addons";
@@ -274,8 +275,13 @@ export function MenuBoard() {
             </h2>
           ) : null}
           <ul className="@container divide-y divide-rule-faint">
-            {listed.map((item) => (
-              <li key={item.id} className={item.soldOut ? "opacity-70" : undefined}>
+            {listed.map((item) => {
+              // A set that cannot be made reads as sold out, and names the dish it waits for (DAN-261). Its switch stays the owner's.
+              const soldOut = offSale(item, shop.snapshot?.shortSets);
+              const short = item.soldOut ? undefined : shop.snapshot?.shortSets?.find((set) => set.number === item.number);
+              const waitsFor = short ? items.find((entry) => entry.number === short.short) : undefined;
+              return (
+              <li key={item.id} className={soldOut ? "opacity-70" : undefined}>
                 <div className={`flex flex-wrap items-start gap-x-3 gap-y-1 py-3 ${shape.row}`} data-testid="menu-row">
                   <button
                     type="button"
@@ -286,7 +292,7 @@ export function MenuBoard() {
                   >
                     <span className="flex items-baseline gap-2 @min-[20rem]:gap-3">
                       <span className="min-w-8 shrink-0 font-display text-xl text-accent-ink @min-[20rem]:w-10">{item.number}</span>
-                      <span className={item.soldOut ? "line-through" : undefined}>{primaryName(item.nameEn, item.nameZh, locale)}</span>
+                      <span className={soldOut ? "line-through" : undefined}>{primaryName(item.nameEn, item.nameZh, locale)}</span>
                       <span className="ml-auto font-display @min-[20rem]:pl-3">{formatPence(item.pricePence)}</span>
                     </span>
                     <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 pl-10 @min-[20rem]:pl-[3.25rem] type-hint text-ink-soft">
@@ -296,14 +302,19 @@ export function MenuBoard() {
                           {t("menuDraft")}
                         </Pill>
                       ) : null}
-                      {item.soldOut ? <Pill tone="accent">{t("menuSoldOut")}</Pill> : null}
-                      {!item.soldOut && leftOf(item, counting) !== null ? (
+                      {soldOut ? <Pill tone="accent">{t("menuSoldOut")}</Pill> : null}
+                      {!soldOut && leftOf(item, counting) !== null ? (
                         <Pill data-testid="dish-left">{withCount(t("menuLeft"), leftOf(item, counting) ?? 0)}</Pill>
                       ) : null}
                     </span>
                     {item.draft ? (
                       <span className="mt-1 block pl-10 @min-[20rem]:pl-[3.25rem] type-hint text-ink-soft" data-testid="draft-note">
                         {t("menuDraftNote")}
+                      </span>
+                    ) : null}
+                    {short && waitsFor ? (
+                      <span className="mt-1 block pl-10 @min-[20rem]:pl-[3.25rem] type-hint text-ink-soft" data-testid="set-short">
+                        {waitsFor.number} {primaryName(waitsFor.nameEn, waitsFor.nameZh, locale)} · {t(short.reason === "OFF_MENU" ? "menuDraft" : "menuSoldOut")}
                       </span>
                     ) : null}
                     {carriedNames(item).length > 0 ? (
@@ -355,8 +366,17 @@ export function MenuBoard() {
                   </button>
                   </div>
                 </div>
+                {/* Off the menu, and every set it is part of with it: said for as long as it is so (DAN-261). */}
+                {item.draft && !visitor
+                  ? setsWith(item, items).map((set) => (
+                      <p key={set.id} className="pb-3 pl-10 @min-[20rem]:pl-[3.25rem] type-hint" role="status" data-testid="draft-in-set">
+                        {t("menuSetUsesDish").replace("{name}", () => `${set.number} ${primaryName(set.nameEn, set.nameZh, locale)}`)}
+                      </p>
+                    ))
+                  : null}
               </li>
-            ))}
+              );
+            })}
           </ul>
           </section>
           ))}

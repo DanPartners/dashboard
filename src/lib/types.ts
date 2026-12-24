@@ -278,9 +278,14 @@ export type MenuItemPatch = Partial<
   >
 >;
 
+/** A set that cannot be made now: its number, the first dish it is short of, and whether that is sold out or off the menu (DAN-261). */
+export type ShortSet = { number: number; short: number; reason: "SOLD_OUT" | "OFF_MENU" };
+
 export type MenuPayload = {
   categories: Category[];
   items: MenuItem[];
+  /** Every set that cannot be made now. Its own `soldOut` does not say so: that is the owner's switch. */
+  shortSets?: ShortSet[];
 };
 
 /** One of a set meal's parts, as the order holds it. */
@@ -576,6 +581,8 @@ export type ShopSnapshot = {
   constraints: ConstraintGroup[];
   categories: Category[];
   items: MenuItem[];
+  /** The sets that cannot be made now (DAN-261). */
+  shortSets?: ShortSet[];
   orders: Order[];
   customers: Customer[];
 };

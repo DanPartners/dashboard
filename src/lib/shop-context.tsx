@@ -181,6 +181,7 @@ async function pullRemote(baseUrl: string, token: string, visitor: boolean): Pro
   return {
     categories: menu.categories,
     items: menu.items,
+    shortSets: menu.shortSets,
     orders: orders.orders,
     customers: customers.customers,
     ordering,
@@ -549,7 +550,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const saved = await client.saveConstraintGroups(groups);
         // A group or entry that went is off every item.
         const menu = await client.getMenu();
-        setRemote((current) => (current ? { ...current, constraints: saved, items: menu.items, categories: menu.categories } : current));
+        setRemote((current) => (current ? { ...current, constraints: saved, ...menu } : current));
         return saved;
       },
       async saveShop(patch) {

@@ -1,7 +1,7 @@
 import { BASIC_PLAN, readPlan, type ShopPlan } from "./plans";
 import { allergensOf, carried, groupsInput, normalizeGroups, type ConstraintGroup, type GroupDraft } from "./constraints";
 import { normalizeAddons } from "./addons";
-import { asDanError, DanError } from "./errors";
+import { asDanError, DanError, type Short } from "./errors";
 import { tellSignInEnded } from "./sign-in-ended";
 import { normalizeServerUrl } from "./url";
 import type {
@@ -61,6 +61,8 @@ const MENU_ITEM_CONSTRAINTS = MENU_ITEM.replace("allergens soldOut", "allergens 
 const MENU_ITEM_STOCK = `${MENU_ITEM_CONSTRAINTS} remaining`;
 /** What the server may know of an item, newest first: asked in turn until one is read. */
 const MENU_ITEM_LEVELS = [MENU_ITEM_STOCK, MENU_ITEM_CONSTRAINTS, MENU_ITEM, MENU_ITEM_OPTIONS, MENU_ITEM_PHOTO, MENU_ITEM_BASE];
+/** A set that cannot be made now, and the dish it is short of (DAN-261). */
+const SHORT_SET = "number short reason";
 const CONSTRAINT_GROUP = "id nameEn nameZh entries { id nameEn nameZh } confirmEn confirmZh ask on locked";
 
 /**
@@ -162,7 +164,7 @@ const SALES_PAID = `${SALES} paidInPersonPence toPayPence`;
 /** A cloud from before Paid only (DAN-91): paid in person was split into cash and card machine. */
 const SALES_CASH = `${SALES} cashPence cardMachinePence toPayPence`;
 
-type GraphQLError = { message?: string; extensions?: { code?: unknown } };
+type GraphQLError = { message?: string; extensions?: { code?: unknown; item?: unknown; short?: unknown; left?: unknown } };
 type GraphQLBody<T> = { data?: T | null; errors?: GraphQLError[] };
 
 export function endpoint(baseUrl: string): string {
@@ -177,9 +179,15 @@ export function endpoint(baseUrl: string): string {
  */
 class NotKnownError extends DanError {}
 
+/** The numbers a refusal for too little stock comes with (DAN-261); none from a cloud from before them. */
+function shortFrom(extensions: GraphQLError["extensions"]): Short | undefined {
+  const { item, short, left } = extensions ?? {};
+  return typeof item === "number" && typeof short === "number" && typeof left === "number" ? { item, short, left } : undefined;
+}
+
 function errorFrom(error: GraphQLError | undefined, status: number): DanError {
   const code = typeof error?.extensions?.code === "string" ? error.extensions.code : undefined;
-  if (code) return new DanError(code, error?.message || "The server could not do that.");
+  if (code) return new DanError(code, error?.message || "The server could not do that.", shortFrom(error?.extensions));
   if (status === 401) return new DanError("unauthorized", "Those details were not recognised.");
   return new (error ? NotKnownError : DanError)("bad_response", "The server answered in a way Dan could not read.");
 }
@@ -285,10 +293,15 @@ export class GraphQLDanClient implements DanClient {
   }
 
   async getMenu(): Promise<MenuPayload> {
-    const data = await this.withPhotos<{ catalog: MenuPayload }>(
-      (fields) => `query Catalog { catalog { categories { id nameEn nameZh sort } items { ${fields} } } }`,
-    );
-    return { ...data.catalog, items: data.catalog.items.map(withDraft) };
+    const ask = (fields: string, sets = "") => `query Catalog { catalog { categories { id nameEn nameZh sort } items { ${fields} }${sets} } }`;
+    const menu = ({ catalog }: { catalog: MenuPayload }) => ({ ...catalog, items: catalog.items.map(withDraft), shortSets: catalog.shortSets ?? [] });
+    try {
+      return menu(await this.run(ask(MENU_ITEM_STOCK, ` shortSets { ${SHORT_SET} }`)));
+    } catch (error) {
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+    }
+    // A cloud from before it said which sets cannot be made.
+    return menu(await this.withPhotos<{ catalog: MenuPayload }>(ask));
   }
 
   /** Owner only. Takes an item's photo off (any server). */

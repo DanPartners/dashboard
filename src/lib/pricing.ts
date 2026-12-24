@@ -114,8 +114,10 @@ export function optionsFor(item: MenuItem, wanted: string[]): ChosenOption[] {
 export function componentsFor(item: MenuItem, menu: MenuItem[], qty: number): TicketComponent[] {
   return item.includes.map((include) => {
     const part = menu.find((entry) => entry.number === include.number);
-    if (!part) throw new DanError("bad_item", `Set ${item.number} refers to a missing item.`);
-    if (part.soldOut) throw new DanError("sold_out", `${part.number} ${part.nameEn} is sold out.`);
+    // As the cloud refuses it, with its numbers (DAN-261). A draft is not on the menu.
+    const short = { item: item.number, short: include.number, left: 0 };
+    if (!part || part.draft) throw new DanError("bad_item", `Set ${item.number} refers to a missing item.`, short);
+    if (part.soldOut) throw new DanError("sold_out", `${part.number} ${part.nameEn} is sold out.`, short);
     return { number: part.number, nameEn: part.nameEn, nameZh: part.nameZh, qty: include.qty * qty };
   });
 }
