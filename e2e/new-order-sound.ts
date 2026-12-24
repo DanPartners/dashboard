@@ -11,14 +11,16 @@ import { boardOrders, customerOrder, type CloudShop } from "./cloud-shop";
  * The browser keeps sound off until a real tap on the page, as a tablet's does. Chromium counts
  * Playwright's own checks on a page as a tap, so whether a page starts with sound allowed would
  * depend on timing: here sound waits for a real tap or key press (a click, a tap or a key in a
- * test) on each page, whatever the browser would allow.
+ * test) on each page, whatever the browser would allow. As in the browser, a mouse counts as its
+ * button goes down and a finger only as it is lifted (DAN-211, text 63).
  */
 export function soundWaitsForATap() {
   let tapped = false;
   const tap = (event: Event) => {
     if (event.isTrusted) tapped = true;
   };
-  window.addEventListener("pointerdown", tap, true);
+  window.addEventListener("pointerdown", (event) => event.pointerType === "mouse" && tap(event), true);
+  window.addEventListener("pointerup", tap, true);
   window.addEventListener("keydown", tap, true);
   const state = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, "state")!.get!;
   const resume = AudioContext.prototype.resume;

@@ -34,7 +34,8 @@ function soundWaitsForATap() {
   const tap = (event: Event) => {
     if (event.isTrusted) tapped = true;
   };
-  window.addEventListener("pointerdown", tap, true);
+  window.addEventListener("pointerdown", (event) => event.pointerType === "mouse" && tap(event), true);
+  window.addEventListener("pointerup", tap, true);
   window.addEventListener("keydown", tap, true);
   const state = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, "state")!.get!;
   const resume = AudioContext.prototype.resume;

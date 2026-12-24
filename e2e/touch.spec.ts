@@ -65,7 +65,7 @@ test("on a tablet, a double tap moves an order one step, the lock is held with a
   await lockTo(page, "board");
 
   // Every control on the locked board, the new-order sound's mute among them, is at least 44 by 44 pixels.
-  await expect(page.getByTestId("sounds-mute").filter({ visible: true })).toBeVisible();
+  await expect(page.getByTestId(/^sounds-(un)?mute$/).filter({ visible: true })).toBeVisible();
   await controlsBigEnough(page);
 
   // The same on the locked till, with a dish on the slip. Two orders the same are placed, into Preparing.

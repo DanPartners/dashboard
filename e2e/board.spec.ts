@@ -157,7 +157,7 @@ test("on a phone the four columns are tabs fixed at the top, Completed always am
   const list = page.getByTestId("orders-layout-list").filter({ visible: true });
   await expect(board).toHaveText("Board");
   await expect(list).toHaveText("List");
-  const [mute, listBox, rowBox] = await Promise.all([box(page.getByTestId("sounds-mute").filter({ visible: true })), box(list), box(row)]);
+  const [mute, listBox, rowBox] = await Promise.all([box(page.getByTestId(/^sounds-(un)?mute$/).filter({ visible: true })), box(list), box(row)]);
   expect(390 - (listBox.x + listBox.width)).toBeLessThanOrEqual(16);
   expect(mute.x + mute.width).toBeLessThanOrEqual((await box(board)).x);
   expect(listBox.y + listBox.height).toBeLessThanOrEqual(rowBox.y + 1);
@@ -373,7 +373,7 @@ test("the board's layout (DAN-172, DAN-175): an empty column stays empty, Create
   await expect(create).toHaveText("Create order");
   // Board and List are at the right of the top row, after the device's own switches.
   const [button, boardChoice, list, mute, print, main] = await Promise.all(
-    [create, page.getByTestId("orders-layout-board"), page.getByTestId("orders-layout-list"), page.getByTestId("sounds-mute"), page.getByTestId("print-on-accept"), page.locator("#main")].map((one) =>
+    [create, page.getByTestId("orders-layout-board"), page.getByTestId("orders-layout-list"), page.getByTestId(/^sounds-(un)?mute$/), page.getByTestId("print-on-accept"), page.locator("#main")].map((one) =>
       box(one.filter({ visible: true })),
     ),
   );

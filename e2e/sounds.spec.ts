@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { cloudShopOn, cloudShopSkip, makeCloudShop, openAsOwner, type CloudShop } from "./cloud-shop";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { cloudCommand, cloudGraphql, cloudShopOn, cloudShopSkip, customerOrder, makeCloudShop, openAsOwner, tableService, type CloudShop } from "./cloud-shop";
 import { addDish, openTill, placeOrder } from "./create-order";
 import { arrive, ours, played, soundWaitsForATap, ticket } from "./new-order-sound";
 
@@ -28,11 +28,12 @@ test("a new order plays one 叮 on the Orders page by default, once per device; 
   const shop = await openOrders(orders, "sound");
   // On by default. The browser wants a tap first, and the page says so in one line.
   await expect(orders.getByTestId("sounds-blocked")).toHaveText("Tap anywhere to turn on the new-order sound.");
+  // Until then the loudspeaker is crossed out, as a muted one is (DAN-211, text 63).
+  await expect(orders.getByTestId("sounds-unmute").filter({ visible: true })).toHaveAccessibleName("Turn the new-order sound on");
   const mute = orders.getByTestId("sounds-mute").filter({ visible: true });
-  await expect(mute).toHaveAttribute("data-unlocked", "false");
-  await expect(mute).toHaveAccessibleName("Mute the new-order sound");
   await orders.getByRole("heading", { name: "Orders" }).click();
   await expect(mute).toHaveAttribute("data-unlocked", "true");
+  await expect(mute).toHaveAccessibleName("Mute the new-order sound");
   await expect(orders.getByTestId("sounds-blocked")).toHaveCount(0);
 
   // A second Orders tab on the same device, and a tab on another page.
@@ -93,8 +94,13 @@ test("muting on this device plays nothing and survives a reload; turning it on a
   test.setTimeout(120_000);
   const orders = await context.newPage();
   const shop = await openOrders(orders, "mute");
-  await orders.getByTestId("sounds-mute").filter({ visible: true }).click();
   const unmute = orders.getByTestId("sounds-unmute").filter({ visible: true });
+  // Not allowed yet: the first press on the loudspeaker turns the sound on and does not mute it (DAN-211, text 63). The next one mutes.
+  await unmute.click();
+  await expect(orders.getByTestId("sounds-mute").filter({ visible: true })).toHaveAttribute("data-unlocked", "true");
+  await orders.waitForTimeout(1500);
+  await expect(unmute).toHaveCount(0);
+  await orders.getByTestId("sounds-mute").filter({ visible: true }).click();
   await expect(unmute).toHaveAccessibleName("Turn the new-order sound on");
   // Muted: nothing to ask the browser for.
   await expect(orders.getByTestId("sounds-blocked")).toHaveCount(0);
@@ -122,7 +128,7 @@ test.describe("on a phone", () => {
   test("the mute is in the Orders page's top row, big enough to tap", async ({ page }) => {
     test.setTimeout(120_000);
     await openOrders(page, "mutephone");
-    const mute = page.getByTestId("sounds-mute").filter({ visible: true });
+    const mute = page.getByTestId("sounds-unmute").filter({ visible: true });
     await expect(mute).toBeVisible();
     const box = (await mute.boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(44);
@@ -132,4 +138,106 @@ test.describe("on a phone", () => {
     await page.getByRole("heading", { name: "Orders" }).tap();
     await expect(page.getByTestId("sounds-blocked")).toHaveCount(0);
   });
+});
+
+/*
+ * A real finger and a real mouse (DAN-211, text 63). Every press Playwright makes, and every look it takes at a page, counts
+ * as a person's press and hides the fault. So these pages are driven and read through the browser's own protocol, which says
+ * that nobody pressed anything, and the browser's own rule on sound is the one at work.
+ */
+async function realPage(browser: Browser, shop: CloudShop, path: string) {
+  const context = await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true });
+  const first = await context.newPage();
+  await openAsOwner(first, shop);
+  const page = await context.newPage();
+  await first.close();
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Page.enable");
+  // The page's own sound, so a test can have the browser take it away.
+  await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: "const A = window.AudioContext; window.AudioContext = class extends A { constructor(...a) { super(...a); window.__ctx = this; } };",
+  });
+  const look = async <T>(expression: string) => (await cdp.send("Runtime.evaluate", { expression, userGesture: false, awaitPromise: true, returnByValue: true })).result.value as T;
+  const shown = (testId: string) => look<boolean>(`Boolean(document.querySelector('[data-testid="${testId}"]')?.getClientRects().length)`);
+  const point = (selector: string) =>
+    look<{ x: number; y: number }>(`(() => { const box = document.querySelector('${selector}').getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; })()`);
+  const finger = async (at: { x: number; y: number }, held = 60) => {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    await new Promise((resolve) => setTimeout(resolve, held));
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  const mouse = async (type: "mousePressed" | "mouseReleased", at: { x: number; y: number }) => {
+    await cdp.send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+  };
+  const open = async () => {
+    await cdp.send("Page.navigate", { url: `http://localhost:3000${path}` });
+  };
+  await open();
+  return { look, shown, point, finger, mouse, open, close: () => context.close() };
+}
+const spot = { x: 700, y: 760 };
+
+test("a real finger's one tap turns the sound on, and the next order sounds; a sound the browser takes away is asked for again", async ({ browser, request }) => {
+  test.setTimeout(150_000);
+  const shop = await makeCloudShop(request, "finger");
+  const page = await realPage(browser, shop, "/shop/orders");
+  await expect.poll(() => page.shown("sounds-blocked"), { timeout: 30_000 }).toBe(true);
+  expect(await page.shown("sounds-unmute")).toBe(true);
+
+  await page.finger(spot);
+  await expect.poll(() => page.shown("sounds-blocked"), { timeout: 5_000 }).toBe(false);
+  expect(await page.shown("sounds-mute")).toBe(true);
+  await customerOrder(request, shop.address, { name: "Ann" });
+  await expect.poll(() => page.look<number>("(window.__danSounds ?? []).length"), { timeout: 15_000 }).toBe(1);
+
+  // The tablet slept, and the browser took the sound away: the line is back, and a tap turns it on again.
+  await page.look("window.__ctx.suspend()");
+  await expect.poll(() => page.shown("sounds-blocked"), { timeout: 5_000 }).toBe(true);
+  await page.finger(spot);
+  await expect.poll(() => page.shown("sounds-blocked"), { timeout: 5_000 }).toBe(false);
+
+  // Opened again, the first press is on the loudspeaker: it turns the sound on, and stays on.
+  await page.open();
+  await expect.poll(() => page.shown("sounds-unmute"), { timeout: 30_000 }).toBe(true);
+  await page.finger(await page.point('[data-testid="sounds-unmute"]'));
+  await expect.poll(() => page.shown("sounds-mute"), { timeout: 5_000 }).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  expect(await page.shown("sounds-mute")).toBe(true);
+  expect(await page.shown("sounds-blocked")).toBe(false);
+  await page.close();
+});
+
+test("on the floor plan the line goes only after the press: the first click opens the table, and so does the first tap, with the sound on", async ({ browser, request }) => {
+  test.setTimeout(150_000);
+  const shop = await makeCloudShop(request, "firstpress");
+  await tableService(request, shop);
+  cloudCommand(["shop", "plan", shop.address, "pro"]);
+  const tables = ["1", "2"].map((name, index) => ({ id: `t${String(index + 1).repeat(16)}`, name, areaId: null }));
+  await cloudGraphql(request, "mutation($p: FloorPlanInput!) { saveFloorPlan(plan: $p) { tables { id } } }", { p: { areas: [], tables } }, shop.token);
+  const page = await realPage(browser, shop, "/shop/floor");
+  const table = '[data-testid="floor-table"][data-table="2"]';
+  const ready = async () => (await page.shown("floor-calls-sound")) && (await page.shown("floor-table"));
+  const menuOpen = () => page.look<boolean>(`Boolean(document.querySelector('dialog[open], [role="dialog"], [role="menu"]'))`);
+
+  // Dan Pro reaches the page within a minute: opened again until calls are offered.
+  await expect(async () => {
+    await page.open();
+    await expect.poll(ready, { timeout: 4_000 }).toBe(true);
+  }).toPass({ timeout: 90_000 });
+  const at = await page.point(table);
+  await page.mouse("mousePressed", at);
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  // Held down for longer than the page takes to look: the line and the table are where they were.
+  expect(await page.shown("floor-calls-sound")).toBe(true);
+  expect(await page.point(table)).toEqual(at);
+  await page.mouse("mouseReleased", at);
+  await expect.poll(menuOpen, { timeout: 5_000 }).toBe(true);
+  await expect.poll(() => page.shown("floor-calls-sound"), { timeout: 5_000 }).toBe(false);
+
+  await page.open();
+  await expect.poll(ready, { timeout: 30_000 }).toBe(true);
+  await page.finger(await page.point(table));
+  await expect.poll(menuOpen, { timeout: 5_000 }).toBe(true);
+  await expect.poll(() => page.shown("floor-calls-sound"), { timeout: 5_000 }).toBe(false);
+  await page.close();
 });

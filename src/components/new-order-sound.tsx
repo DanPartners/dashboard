@@ -16,6 +16,10 @@ export type NewOrderSound = {
   muted: boolean;
   /** The browser lets the page play sound. Null until first checked. */
   unlocked: boolean | null;
+  /** On, but the browser has not allowed it yet (DAN-211, text 63): drawn as muted, since nothing can be heard. */
+  blocked: boolean;
+  /** A press on the loudspeaker begins. */
+  press: () => void;
   toggle: () => void;
 };
 
@@ -23,7 +27,7 @@ export type NewOrderSound = {
  * The new-order sound (RK, 1 Dec 2026, DAN-93): one 叮 on the Orders page
  * when an order reaches New for the first time (see `isNewOrder`). It is on
  * unless this device mutes it. Browsers keep sound off until a tap on the
- * page, so after a load the first tap anywhere lets it play. Use it once, on
+ * page, so after a load a tap anywhere lets it play. Use it once, on
  * the Orders page: the sound plays nowhere else.
  */
 export function useNewOrderSound(): NewOrderSound {
@@ -62,8 +66,17 @@ export function useSoundSetting(): NewOrderSound {
   const muted = shop.persisted.soundMuted;
   const [unlocked, setUnlocked] = useSoundAllowed(muted);
 
+  const blocked = !muted && unlocked === false;
+  // How it stood as the press began: the same press may have allowed the sound by the time it is a click, and must not mute it then.
+  const pressedBlocked = useRef<boolean | null>(null);
+  const press = () => {
+    pressedBlocked.current = blocked;
+  };
+
   const toggle = () => {
-    if (!muted) {
+    const wasBlocked = pressedBlocked.current ?? blocked;
+    pressedBlocked.current = null;
+    if (!muted && !wasBlocked) {
       writePersisted({ soundMuted: true });
       return;
     }
@@ -75,20 +88,31 @@ export function useSoundSetting(): NewOrderSound {
     });
   };
 
-  return { muted, unlocked, toggle };
+  return { muted, unlocked, blocked, press, toggle };
 }
+
+/** After a press, how long the page is left as it is: its click, which a finger's comes a moment later, reaches what was pressed. */
+const PRESS_SETTLES_MS = 350;
 
 /**
  * Whether the browser lets this page play sound: null until first checked.
- * While the sound is on and not allowed yet, the first tap anywhere allows
- * it. The new-order sound and the call sound (DAN-132) share it.
+ * This is the one place where a tap turns the sound on: the new-order sound,
+ * the kitchen screen and the call sound (DAN-132) all share it.
+ *
+ * While the sound is on and not allowed, every press anywhere asks for it,
+ * until it is really on (DAN-211, text 63). It asks as the finger or the
+ * button is lifted: a finger that has only touched is not yet a press to the
+ * browser, and what it is asked then it never answers.
  */
 export function useSoundAllowed(muted: boolean): [boolean | null, (allowed: boolean) => void] {
   const [unlocked, setUnlocked] = useState<boolean | null>(null);
+  const settlesAt = useRef(0);
 
-  // Sound already allowed on this page (an earlier tap): no need to ask.
+  // Looked at all the time: allowed on this page by an earlier tap, or taken away while the tablet slept.
   useEffect(() => {
-    const check = () => setUnlocked(audioUnlocked());
+    const check = () => {
+      if (Date.now() >= settlesAt.current) setUnlocked(audioUnlocked());
+    };
     const first = window.setTimeout(check, 0);
     const timer = window.setInterval(check, 1000);
     return () => {
@@ -97,14 +121,21 @@ export function useSoundAllowed(muted: boolean): [boolean | null, (allowed: bool
     };
   }, []);
 
-  // On, but not allowed yet: the first tap anywhere allows it.
+  // On, but not allowed: each press asks, until one is answered with yes.
   useEffect(() => {
     if (muted || unlocked) return;
-    const allow = () => void unlockAudio().then(setUnlocked);
-    window.addEventListener("pointerdown", allow, { once: true });
-    window.addEventListener("keydown", allow, { once: true });
+    let timer = 0;
+    const allow = () => {
+      settlesAt.current = Date.now() + PRESS_SETTLES_MS;
+      void unlockAudio();
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setUnlocked(audioUnlocked()), PRESS_SETTLES_MS);
+    };
+    window.addEventListener("pointerup", allow);
+    window.addEventListener("keydown", allow);
     return () => {
-      window.removeEventListener("pointerdown", allow);
+      window.clearTimeout(timer);
+      window.removeEventListener("pointerup", allow);
       window.removeEventListener("keydown", allow);
     };
   }, [muted, unlocked]);
@@ -115,7 +146,7 @@ export function useSoundAllowed(muted: boolean): [boolean | null, (allowed: bool
 /** One line, only while the sound is on and the browser has not allowed it yet. It opens and folds its own space (DAN-113). */
 export function NewOrderSoundNotice({ sound }: { sound: NewOrderSound }) {
   const { t } = useI18n();
-  const show = !sound.muted && sound.unlocked === false;
+  const show = sound.blocked;
   return (
     <Collapse open={show}>
       {show ? (
@@ -129,18 +160,23 @@ export function NewOrderSoundNotice({ sound }: { sound: NewOrderSound }) {
   );
 }
 
-/** Mutes the new-order sound on this device, or turns it on again. */
+/** Mutes the new-order sound on this device, or turns it on: also when it is only the browser that keeps it quiet. */
 export function NewOrderSoundToggle({ sound, className = "" }: { sound: NewOrderSound; className?: string }) {
   const { t } = useI18n();
+  const quiet = sound.muted || sound.blocked;
   return (
     <IconButton
-      label={t(sound.muted ? "newOrderSoundUnmute" : "newOrderSoundMute")}
+      label={t(quiet ? "newOrderSoundUnmute" : "newOrderSoundMute")}
       className={className}
+      onPointerDown={sound.press}
+      onKeyDown={(event) => {
+        if (!event.repeat) sound.press();
+      }}
       onClick={sound.toggle}
-      data-testid={sound.muted ? "sounds-unmute" : "sounds-mute"}
+      data-testid={quiet ? "sounds-unmute" : "sounds-mute"}
       data-unlocked={sound.unlocked ? "true" : "false"}
     >
-      {sound.muted ? <VolumeX className="size-5" aria-hidden /> : <Volume2 className="size-5" aria-hidden />}
+      {quiet ? <VolumeX className="size-5" aria-hidden /> : <Volume2 className="size-5" aria-hidden />}
     </IconButton>
   );
 }
