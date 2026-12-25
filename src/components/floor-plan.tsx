@@ -537,7 +537,7 @@ function TableTile({
   bank: boolean;
   onSelect: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { now } = tile;
   const minutes = minutesSince(now.since, clock);
   const calling = now.session?.calls?.length ?? 0;
@@ -574,7 +574,7 @@ function TableTile({
       <span className="sr-only" data-testid="floor-table-state">
         {now.busy && minutes !== null ? (
           <>
-            {t("floorBusy")} · {sinceLabel(minutes)}
+            {t("floorBusy")} · {sinceLabel(minutes, locale)}
           </>
         ) : (
           t(now.busy ? "floorBusy" : "floorFree")
@@ -659,7 +659,7 @@ function callsLabel(calls: number, t: (key: "floorOneCall" | "floorCallsCount") 
  * demo shop's visitor.
  */
 function CallsPanel({ calls, clock, seeing, canSee, onSee }: { calls: WaitingCall[]; clock: number; seeing: string | null; canSee: boolean; onSee: (call: WaitingCall) => void }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   return (
     <section aria-labelledby="floor-calls-title" aria-live="polite" className={calls.length > 0 ? "mb-4 rounded-panel bg-accent-soft px-5 py-4" : "sr-only"} data-testid="floor-calls" data-count={calls.length}>
       <h2 id="floor-calls-title" className="flex items-center gap-2 type-sub text-accent-deep">
@@ -674,7 +674,7 @@ function CallsPanel({ calls, clock, seeing, canSee, onSee }: { calls: WaitingCal
               <li key={call.id} className="flex min-h-control flex-wrap items-center gap-x-3 gap-y-1 py-1.5" data-testid="floor-call" data-table={call.table} data-kind={call.kind}>
                 <span className="type-sub tabular-nums">{t("floorCallTable").replace("{table}", call.table)}</span>
                 <span className={call.kind === "bill" ? "font-medium text-accent-deep" : ""}>{t(CALL_WORDS[call.kind])}</span>
-                <span className="ml-auto text-ink-soft tabular-nums">{sinceLabel(minutesSince(call.at, clock) ?? 0)}</span>
+                <span className="ml-auto text-ink-soft tabular-nums">{sinceLabel(minutesSince(call.at, clock) ?? 0, locale)}</span>
                 {canSee ? (
                   <Button variant="neutral" disabled={seeing === call.id} onClick={() => onSee(call)} data-testid="floor-call-seen">
                     {t("floorCallSeen")}
@@ -765,7 +765,7 @@ function TableMenu({
   const seated = minutesSince(table.session?.openedAt ?? table.since, clock);
   const brief = tableBrief([
     table.session ? phonesLabel(table.session.phones, t) : null,
-    seated !== null && (table.session || table.since) ? sinceLabel(seated) : null,
+    seated !== null && (table.session || table.since) ? sinceLabel(seated, locale) : null,
     hasOrders ? formatPence(table.totalPence) : null,
   ]);
   const heading = area ? t("floorHere").replace("{area}", area).replace("{table}", table.name) : `${t("table")} ${table.name}`;
@@ -919,7 +919,7 @@ function TableMenu({
               <li key={call.id} className="flex min-h-control items-center gap-2 py-1" data-testid="floor-menu-call" data-kind={call.kind}>
                 <BellRing aria-hidden className="size-4 shrink-0 text-accent-deep" />
                 <span className="type-sub">{t(CALL_WORDS[call.kind])}</span>
-                <span className="text-ink-soft tabular-nums">{sinceLabel(minutesSince(call.at, clock) ?? 0)}</span>
+                <span className="text-ink-soft tabular-nums">{sinceLabel(minutesSince(call.at, clock) ?? 0, locale)}</span>
                 {!visitor ? (
                   <Button
                     variant="neutral"
@@ -955,7 +955,7 @@ function TableMenu({
               <span className="text-ink-soft">{table.orderIds.length === 1 ? t("floorOneOrder") : t("floorOrders").replace("{n}", String(table.orderIds.length))}</span>
               {table.since && minutes !== null ? (
                 <span className="text-ink-soft" data-testid="floor-menu-since">
-                  {t("floorFirstOrder").replace("{time}", formatClock(new Date(table.since)))} · {sinceLabel(minutes)}
+                  {t("floorFirstOrder").replace("{time}", formatClock(new Date(table.since)))} · {sinceLabel(minutes, locale)}
                 </span>
               ) : null}
             </p>
@@ -1301,7 +1301,7 @@ function CollectionAside({ orders, clock }: { orders: Order[]; clock: number }) 
                 </span>
                 <span className="mt-0.5 flex items-center gap-2 type-hint text-ink-soft">
                   {column ? <span>{primaryName(column.nameEn, column.nameZh, locale)}</span> : null}
-                  <span className="tabular-nums">{sinceLabel(minutes)}</span>
+                  <span className="tabular-nums">{sinceLabel(minutes, locale)}</span>
                   {isToPay(order) ? (
                     <Pill tone="warn" className="ml-auto">
                       {t("floorToPay")}

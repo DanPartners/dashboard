@@ -2,6 +2,7 @@ import { graphql } from "./graphql-client";
 import { isToPay } from "./paying";
 import { MAX_TABLES, parseTables, tooManyTables } from "./tables";
 import type { CopyKey } from "./i18n";
+import type { Locale } from "./storage";
 import type { Order } from "./types";
 
 /**
@@ -345,10 +346,12 @@ export function minutesSince(iso: string | null, now: number): number | null {
   return Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000));
 }
 
-/** "12 min", "1 h 05". */
-export function sinceLabel(minutes: number): string {
-  if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
+/** "12 min", "1 h 05"; 12 分, 1 小時 05 分. */
+export function sinceLabel(minutes: number, locale: Locale = "en"): string {
+  const zh = locale === "zh-Hant";
+  if (minutes < 60) return zh ? `${minutes} 分` : `${minutes} min`;
+  const rest = String(minutes % 60).padStart(2, "0");
+  return zh ? `${Math.floor(minutes / 60)} 小時 ${rest} 分` : `${Math.floor(minutes / 60)} h ${rest}`;
 }
 
 /** Collection orders still going, oldest first: not collected or cancelled yet, or still to pay. */

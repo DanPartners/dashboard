@@ -107,6 +107,9 @@ describe("how long a table has been busy", () => {
     expect(sinceLabel(59)).toBe("59 min");
     expect(sinceLabel(65)).toBe("1 h 05");
     expect(sinceLabel(130)).toBe("2 h 10");
+    // In Chinese as the ticket on the board says it (DAN-300).
+    expect(sinceLabel(3, "zh-Hant")).toBe("3 分");
+    expect(sinceLabel(65, "zh-Hant")).toBe("1 小時 05 分");
   });
 });
 
