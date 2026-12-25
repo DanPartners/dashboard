@@ -271,7 +271,7 @@ function TableOpeningSwitch() {
 /**
  * When a table that pays at the counter pays (RK, 23 Dec 2026, DAN-239): at
  * the end, so the board offers Accept on its order, or before the shop
- * starts, so it offers Mark Paid. Saved at once. Shown while a table can
+ * starts, so it offers Mark paid. Saved at once. Shown while a table can
  * order and pay at the counter; a cloud from before has no such choice, so
  * none is shown.
  */

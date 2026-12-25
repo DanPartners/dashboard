@@ -34,7 +34,7 @@ export function mayPayLater(settings: OrderingSettings, fulfilment: Fulfilment):
 export function staffPayment(settings: OrderingSettings, fulfilment: Fulfilment, pay: StaffPay): OrderPayment {
   if (pay === "paid") return { method: "at_shop", status: "paid" };
   if (!mayPayLater(settings, fulfilment)) {
-    throw new DanError("payment_required", "This kind of order is paid before it is placed. Place it as Paid.");
+    throw new DanError("payment_required", "This kind of order is paid before it is placed. Place it as paid.");
   }
   return { method: "at_shop", status: "due" };
 }

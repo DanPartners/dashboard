@@ -5,7 +5,7 @@ import { orderLabel } from "../src/lib/format";
 /*
  * The one board every shop has (RK, 3 Dec 2026, DAN-118): New, Preparing,
  * Ready, Completed. New is one column (RK, 21 Dec 2026, DAN-183): an order
- * to pay at the counter waits there, greyed, with Mark Paid. Any order can be
+ * to pay at the counter waits there, greyed, with Mark paid. Any order can be
  * accepted before it is paid (RK, 23 Dec 2026, DAN-239): a table's on the
  * board itself while tables pay at the end, every other from its own page. On
  * a shop of the spec's own in a local Dan cloud (e2e/cloud-shop.ts).
@@ -26,12 +26,12 @@ test("New is one column; an order to pay waits there greyed until it is Paid, an
   await expect(page.getByTestId("split-title")).toHaveCount(0);
   await expect(newColumn.locator("[data-split]")).toHaveCount(0);
 
-  // The customer's order waits in New, marked as to pay, with Mark Paid and no Accept on the board.
+  // The customer's order waits in New, marked as to pay, with Mark paid and no Accept on the board.
   const ticket = page.locator("article[data-order-id]", { hasText: orderLabel(online) });
   await expect(newColumn.locator("article[data-to-pay='true']", { hasText: orderLabel(online) })).toBeVisible();
   await expect(ticket.getByTestId("docket-payment")).toHaveText("To pay");
   await expect(ticket.getByTestId("docket-payment")).toHaveAttribute("data-paid", "false");
-  await expect(ticket.getByTestId("docket-paid")).toHaveText("Mark Paid");
+  await expect(ticket.getByTestId("docket-paid")).toHaveText("Mark paid");
   await expect(ticket.getByRole("button", { name: "Accept" })).toHaveCount(0);
 
   // The owner took the other at the counter: it starts in Preparing, is not held, and is not greyed though it is still to pay.
@@ -70,18 +70,18 @@ test("any order can be accepted before it is paid: a table's on the board while 
   // A table pays at the end, until the owner says otherwise: its order is not greyed, says To pay, and Accept comes first.
   await expect(ticket(seated)).toHaveAttribute("data-to-pay", "false");
   await expect(ticket(seated).getByTestId("docket-payment")).toHaveText("To pay");
-  await expect(actions(seated)).toHaveText(["Accept", "Mark Paid", "Reject"]);
-  // The one to collect waits to be paid: greyed, with Mark Paid and no Accept.
+  await expect(actions(seated)).toHaveText(["Accept", "Mark paid", "Reject"]);
+  // The one to collect waits to be paid: greyed, with Mark paid and no Accept.
   await expect(ticket(collecting)).toHaveAttribute("data-to-pay", "true");
-  await expect(actions(collecting)).toHaveText(["Mark Paid", "Reject"]);
+  await expect(actions(collecting)).toHaveText(["Mark paid", "Reject"]);
 
   // Its own page offers Accept too, and says so. Accepted there, it is being made and still to pay.
   await ticket(collecting).getByTestId("docket-number").click();
   const own = page.getByTestId("order-screen").filter({ visible: true });
   await expect(own.getByTestId("order-accept-now")).toHaveText("You can accept it now and mark it paid later.");
-  await expect(own.getByTestId("docket-actions").getByRole("button")).toHaveText(["Accept", "Mark Paid", "Reject"]);
+  await expect(own.getByTestId("docket-actions").getByRole("button")).toHaveText(["Accept", "Mark paid", "Reject"]);
   await own.getByTestId("docket-actions").getByRole("button", { name: "Accept" }).click();
-  await expect(own.getByTestId("docket-actions").getByRole("button")).toHaveText(["Ready", "Mark Paid"]);
+  await expect(own.getByTestId("docket-actions").getByRole("button")).toHaveText(["Ready", "Mark paid"]);
   await expect(own.getByTestId("docket-payment")).toHaveText("To pay");
   await expect(own.getByTestId("order-accept-now")).toHaveCount(0);
   await expect(own.getByTestId("order-to-pay")).toBeVisible();
@@ -92,7 +92,7 @@ test("any order can be accepted before it is paid: a table's on the board while 
   await actions(seated).filter({ hasText: "Accept" }).click();
   await expect(inColumn("preparing", seated)).toBeVisible();
   await expect(ticket(seated).getByTestId("docket-payment")).toHaveText("To pay");
-  await actions(seated).filter({ hasText: "Mark Paid" }).click();
+  await actions(seated).filter({ hasText: "Mark paid" }).click();
   await expect(ticket(seated).getByTestId("docket-payment")).toHaveText("Paid");
   await expect(inColumn("preparing", seated)).toBeVisible();
 
@@ -110,7 +110,7 @@ test("any order can be accepted before it is paid: a table's on the board while 
   await expect(when).toHaveAttribute("data-at-end", "false");
   await expect(page.getByTestId("ordering-way-table")).toContainText("At the counter, paid first");
   await expect(ticket(again, elsewhere)).toHaveAttribute("data-to-pay", "true");
-  await expect(actions(again, elsewhere)).toHaveText(["Mark Paid", "Reject"]);
+  await expect(actions(again, elsewhere)).toHaveText(["Mark paid", "Reject"]);
   await elsewhere.close();
   // It is kept, through a reload and through saving the rest of the page, and Activity names it.
   await page.getByTestId("ordering-collection-card").uncheck();

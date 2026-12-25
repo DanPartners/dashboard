@@ -577,7 +577,7 @@ function Slip({
   const rejectable = canReject(order, shop.persisted.session);
   // Waiting in New to be paid (RK, 21 Dec 2026, DAN-183): the ticket is muted, flat on grey, until it is. Its buttons stay as they are.
   const held = waitsToPay(board, order, shop.snapshot?.ordering.tablePaysAtEnd ?? false);
-  // Such a ticket has Mark Paid and no Accept, but on the order's own page, where it can be accepted before it is paid (RK, 23 Dec 2026, DAN-239).
+  // Such a ticket has Mark paid and no Accept, but on the order's own page, where it can be accepted before it is paid (RK, 23 Dec 2026, DAN-239).
   const step = held && details ? null : nextStep(board, order);
   const next = step ? { label: stepLabel(step, order, t, locale) } : null;
   // Moving an order back is the owner's: the cloud refuses a visitor's (DAN-105).
@@ -823,7 +823,7 @@ function Slip({
                   {columnName(back, locale)}
                 </Button>
               ) : null}
-              {/* Still to pay in person: Mark Paid, with one tap, on the card itself (DAN-91). */}
+              {/* Still to pay in person: Mark paid, with one tap, on the card itself (DAN-91). */}
               {isToPay(order) ? (
                 <Button
                   variant="ok"

@@ -42,7 +42,7 @@ test("an order on a demo's ordering page reaches its visitor's board live, and t
   await expect(ticket).not.toContainText("Visitor Spec");
   await expect(ticket.getByTestId("docket-payment")).toContainText("To pay");
 
-  // To pay at the counter: greyed in New, with Mark Paid and no Accept, until it is paid (DAN-118, DAN-183).
+  // To pay at the counter: greyed in New, with Mark paid and no Accept, until it is paid (DAN-118, DAN-183).
   const newColumn = page.locator("section[data-column='new']").filter({ visible: true });
   await expect(newColumn.locator(`article[data-to-pay="true"][data-order-id="${mine.id}"]`)).toBeVisible();
   await expect(ticket.getByRole("button", { name: "Accept" })).toHaveCount(0);
@@ -66,13 +66,13 @@ test("an order on a demo's ordering page reaches its visitor's board live, and t
 test("a visitor marks a sample Paid in their tab; the cloud refuses a visitor's menu change", async ({ page, browser }) => {
   const token = await openAsVisitor(page);
 
-  // Sample 1, in New, is to pay at the counter: greyed, with Mark Paid and no Accept (DAN-118, DAN-183).
+  // Sample 1, in New, is to pay at the counter: greyed, with Mark paid and no Accept (DAN-118, DAN-183).
   const first = sample(page, 1);
   const newColumn = page.locator("section[data-column='new']").filter({ visible: true });
   await expect(newColumn.locator("article[data-to-pay='true'][data-order-id='sample-1']")).toBeVisible();
   await expect(first.getByTestId("docket-payment")).toContainText("To pay");
   await expect(first.getByRole("button", { name: "Accept" })).toHaveCount(0);
-  // Mark Paid, on the ticket itself: no longer greyed, and it can be accepted.
+  // Mark paid, on the ticket itself: no longer greyed, and it can be accepted.
   await first.getByTestId("docket-paid").click();
   await expect(newColumn.locator("article[data-to-pay='false'][data-order-id='sample-1']")).toBeVisible();
   await expect(first.getByTestId("docket-paid")).toHaveCount(0);

@@ -57,6 +57,11 @@ describe("one name for one thing (DAN-300)", () => {
     const other = /ordering page|\bslip\b(?!; the bill)|\b[Tt]ap(ped)?\b|\b[Tt]urn (the \S+ \S+ )?on\b|\b[Pp]icked\b|\bPick\b|Settings >|under Integrations|Settings, under/;
     expect(words("en").filter((line) => other.test(line))).toEqual([]);
   });
+
+  it("writes paid small in a sentence and on a button: the capital is the tag's own", () => {
+    expect(english("markPaid")).toBe("Mark paid");
+    expect(words("en").filter((line) => /\b([Mm]ark|it|order|pay) Paid\b/.test(line))).toEqual([]);
+  });
 });
 
 describe("the side menu's toggle", () => {

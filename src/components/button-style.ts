@@ -14,7 +14,7 @@
  *   card's surface with a drawn edge: plainly a button, and quiet beside a
  *   filled one.
  * - `danger`: an action that removes or throws something away. Filled.
- * - `ok`: an action that settles something well (Mark Paid). Green, filled.
+ * - `ok`: an action that settles something well (Mark paid). Green, filled.
  *
  * All share the shape, height, weight, press and disabled state, and none
  * has a shadow: only cards and what floats do. A control that is part of a

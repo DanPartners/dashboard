@@ -30,7 +30,7 @@ const TO_PAY = 0;
  * Four sample orders for a shop's menu and board: one or two of its items
  * each, taken as they come (an item's first choice in each of its options),
  * collection, online. The newest is to pay at the counter, so the board
- * offers Mark Paid on it before Accept (DAN-118); the others were
+ * offers Mark paid on it before Accept (DAN-118); the others were
  * paid by card. Fewer when the board has no column for a step, none when
  * nothing on the menu can be taken.
  */

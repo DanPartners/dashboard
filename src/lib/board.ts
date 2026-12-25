@@ -10,7 +10,7 @@ import type { Order, OrderSource, OrderStatus } from "./types";
  *
  * New is one column (RK, 21 Dec 2026, DAN-183: it was split into To pay and
  * Paid). An order to pay at the counter, not yet marked Paid, waits in it,
- * drawn muted, with Mark Paid as its step. A table's order does not wait
+ * drawn muted, with Mark paid as its step. A table's order does not wait
  * where tables pay at the end, and any order can be accepted before it is
  * paid (RK, 23 Dec 2026, DAN-239): see `waitsToPay`.
  *
@@ -131,7 +131,7 @@ export function nextStep(board: Board, order: Order): NextStep | null {
 
 /**
  * Whether an order waits in New to be paid (RK, 3 Dec 2026, DAN-118): the
- * board draws it muted and offers Mark Paid in place of Accept. Not a table's
+ * board draws it muted and offers Mark paid in place of Accept. Not a table's
  * order where tables pay at the end, which the owner chooses (RK, 23 Dec
  * 2026, DAN-239): that one is accepted on the board as a paid one is. An
  * order the shop took itself starts in Preparing and does not wait.

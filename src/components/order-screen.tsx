@@ -311,7 +311,7 @@ export function OrderScreen({ id }: { id: string }) {
                   <span>{t("toPay")}</span>
                   <span className="tabular-nums">{formatPence(order.totalPence)}</span>
                 </h2>
-                {/* The board offers Mark Paid alone on it: that it can be accepted first is said here, beside its ticket's Accept (DAN-239). */}
+                {/* The board offers Mark paid alone on it: that it can be accepted first is said here, beside its ticket's Accept (DAN-239). */}
                 {waitsToPay(board, order, shop.snapshot?.ordering.tablePaysAtEnd ?? false) ? (
                   <p className="mt-1 type-hint text-ink-soft" data-testid="order-accept-now">
                     {t("toPayAcceptNow")}
