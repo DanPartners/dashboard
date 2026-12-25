@@ -37,6 +37,28 @@ describe("the fixed words", () => {
   });
 });
 
+describe("one name for one thing (DAN-300)", () => {
+  const words = (locale: "en" | "zh-Hant") => {
+    const source = readFileSync(fileURLToPath(new URL("./i18n.ts", import.meta.url)), "utf8");
+    const cut = source.indexOf("const zhHant");
+    const lines = (locale === "en" ? source.slice(0, cut) : source.slice(cut)).split("\n");
+    // The title a table's bill prints with waits for the legal review, as the bill's other words do.
+    return lines.filter((line) => /^ {2}\w+: /.test(line) && !line.startsWith("  floorBill:"));
+  };
+
+  it("holds in Chinese: the ordering site, the Orders board, the bill, the owner, printing and the rest", () => {
+    // Escapes keep the characters the app no longer uses out of the font subset (scripts/subset-zh-fonts.py).
+    const other =
+      /\u8001\u95C6|\u5217\u5370|\u5E33\u55AE|\u7D50\u5E33|\u770B\u677F|\u9EDE\u9910\u9801|\u843D\u55AE\u7DB2\u7AD9|\u6AC3\u67B1|\u6AC3\u53F0|\u5E97\u54E1|\u83DC\u5F0F|\u985E\u5225|\u8A02\u67B1|\u9001\u9910\u8CBB|\u4FEE\u6539|\u653E\u68C4|\u4ECA\u65E5|\u6B64\u88DD\u7F6E|\u5100\u8868\u677F|\u88CF|\u7740|\u63C0/;
+    expect(words("zh-Hant").filter((line) => other.test(line))).toEqual([]);
+  });
+
+  it("holds in English: the ordering site, choosing, pressing and switching on", () => {
+    const other = /ordering page|\bslip\b(?!; the bill)|\b[Tt]ap(ped)?\b|\b[Tt]urn (the \S+ \S+ )?on\b|\b[Pp]icked\b|\bPick\b|Settings >|under Integrations|Settings, under/;
+    expect(words("en").filter((line) => other.test(line))).toEqual([]);
+  });
+});
+
 describe("the side menu's toggle", () => {
   it("says what it does, in English and in written Chinese", () => {
     expect(english("menuCollapse")).toBe("Collapse the menu");

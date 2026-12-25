@@ -93,7 +93,7 @@ test("Not received asks once, and Paid still takes it; the reference stays with 
   await row.getByTestId("awaiting-end-yes").click();
   await expect(row).toBeVisible();
   await page.waitForTimeout(1_000);
-  await row.getByRole("button", { name: "Yes, not received", exact: true }).click();
+  await row.getByRole("button", { name: "Mark not received", exact: true }).click();
 
   // It stays on the card, under those whose time ran out, and says that somebody here ended it.
   await expect(row).toHaveCount(0);

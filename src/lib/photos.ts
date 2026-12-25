@@ -1,3 +1,4 @@
+import { DanError } from "./errors";
 import type { Session } from "./types";
 
 export type PhotoSize = "thumb" | "large";
@@ -31,19 +32,19 @@ export async function shrinkPhoto(file: Blob): Promise<Blob> {
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   } catch {
-    throw new Error("This photo cannot be read here. Choose a JPEG or PNG photo.");
+    throw new DanError("photo_unreadable", "This photo cannot be read here. Choose a JPEG or PNG photo.");
   }
   const scale = Math.min(1, SEND_SIDE / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
   canvas.height = Math.max(1, Math.round(bitmap.height * scale));
   const context = canvas.getContext("2d");
-  if (!context) throw new Error("This browser cannot prepare photos.");
+  if (!context) throw new DanError("photo_not_prepared", "This browser cannot prepare photos.");
   context.fillStyle = "#fff";
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
   return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("The photo could not be prepared."))), "image/jpeg", 0.88),
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new DanError("photo_not_prepared", "The photo could not be prepared."))), "image/jpeg", 0.88),
   );
 }

@@ -12,7 +12,7 @@ import { Segment, Segmented } from "./ui";
 export function LanguageToggle({ className = "shrink-0" }: { className?: string }) {
   const { t, locale, setLocale } = useI18n();
   return (
-    <Segmented label="Language" className={className} data-testid="language-toggle">
+    <Segmented label={t("language")} className={className} data-testid="language-toggle">
       <Segment pressed={locale === "en"} className="text-sm" onClick={() => setLocale("en")}>
         {t("langEn")}
       </Segment>

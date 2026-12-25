@@ -85,7 +85,7 @@ test("the owner switches methods on and off, with the cloud's rules, kept by the
   await page.getByLabel("Account name").fill("Golden Dragon Ltd");
   await page.getByLabel("Sort code").fill("12-34");
   await page.getByLabel("Account number").fill("12345678");
-  await expect(await save(page)).toHaveText("A sort code is six digits, such as 12-34-56.");
+  await expect(await save(page)).toHaveText("A sort code is 6 digits, such as 12-34-56.");
   await page.getByLabel("Sort code").fill("12-34-56");
   await expect(await save(page)).toContainText("Saved.");
 

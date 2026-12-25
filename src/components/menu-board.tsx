@@ -908,7 +908,12 @@ function PhotoPicker({ itemId }: { itemId: string }) {
     void work()
       .then(() => setState({ busy: false, message: done, failed: false }))
       .catch((error: unknown) =>
-        setState({ busy: false, message: error instanceof Error ? error.message : t("errGeneric"), failed: true }),
+        setState({
+          busy: false,
+          // Said in the owner's language where the page has the words (DAN-300). "invalid" could be anything, so the cloud's own words say which.
+          message: messageForError(isDanError(error) && error.code !== "invalid" ? error.code : undefined, t, error instanceof Error ? error.message : undefined),
+          failed: true,
+        }),
       );
   };
 

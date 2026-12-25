@@ -101,7 +101,7 @@ test("chat with a key, and an imported draft to review", async ({ page }) => {
   const change = page.getByTestId("ai-change");
   await expect(change).toHaveAttribute("data-state", "waiting");
   await expect(change.getByTestId("ai-change-summary")).toHaveText("Mark 12 Salt and pepper chicken wings sold out.");
-  await expect(change).toContainText("Nothing changes until you tap Confirm");
+  await expect(change).toContainText("Nothing changes until you press Confirm");
   await expect(page.getByTestId("ai-transcript")).toContainText("Tap Confirm");
   await shot(page, "ai-chat-with-key-desktop");
   await change.getByTestId("ai-confirm").click();

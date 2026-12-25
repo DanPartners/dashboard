@@ -196,7 +196,7 @@ describe("what is served (DAN-166)", () => {
   });
 
   it("words the cloud's refusals", () => {
-    expect(messageForError("menu_name_taken", english)).toBe("Another menu already has that name.");
+    expect(messageForError("menu_name_taken", english)).toBe("Another menu already has that name. Type another.");
     expect(messageForError("menu_category", english)).toBe("A chosen category is no longer on the menu. Choose again.");
     // The hours are checked here first; should the cloud still refuse them, its own words are shown.
     expect(messageForError("bad_menu_hours", english, "Two of the menu's periods overlap. 餐牌有兩個時段重疊。")).toBe("Two of the menu's periods overlap. 餐牌有兩個時段重疊。");

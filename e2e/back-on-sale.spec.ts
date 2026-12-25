@@ -140,7 +140,7 @@ test("on the Menu page a tap that did not get through is said in red under its d
   await offline(page, true);
   await rice.getByRole("switch").click();
   const why = rice.getByTestId("menu-row-failed");
-  await expect(why).toHaveText("Not marked as sold out. Tap again when the internet is back.");
+  await expect(why).toHaveText("Not marked as sold out. Press again when the internet is back.");
   await expect(why).toBeInViewport({ ratio: 1 });
   await expect(why).toHaveRole("alert");
   // The red of what went wrong, not the green of "Saved.".

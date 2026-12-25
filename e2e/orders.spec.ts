@@ -688,7 +688,7 @@ test("the owner cancels any order from its page: the refund is said first, a car
   await expect(cancel.getByTestId("cancel-rejects")).toHaveText("It is still new, so this turns it down: the customer is told the shop could not take it.");
   await expect(cancel.getByTestId("cancel-confirm")).toHaveCount(0);
   await cancel.getByTestId("cancel-start").click();
-  await expect(cancel.getByTestId("cancel-confirm")).toHaveText(`Yes, cancel ${number} and refund ${taken}`);
+  await expect(cancel.getByTestId("cancel-confirm")).toHaveText(`Cancel order ${number} and refund ${taken}`);
   // Second thoughts: nothing happened.
   await cancel.getByRole("button", { name: "Keep the order" }).click();
   await expect(cancel.getByTestId("cancel-start")).toBeVisible();
@@ -738,7 +738,7 @@ test("the owner cancels any order from its page: the refund is said first, a car
   await expect(cancel.getByTestId("cancel-plan")).not.toContainText("CANCELLED");
   await expect(cancel.getByTestId("cancel-rejects")).toHaveCount(0);
   await cancel.getByTestId("cancel-start").click();
-  await expect(cancel.getByTestId("cancel-confirm")).toHaveText(`Yes, cancel ${doneNumber}`);
+  await expect(cancel.getByTestId("cancel-confirm")).toHaveText(`Cancel order ${doneNumber}`);
   await cancel.getByTestId("cancel-confirm").click();
   await expect(screen.getByTestId("order-cancelled-note")).toHaveText("A cancelled order cannot be changed.");
   await expect(screen.getByTestId("refund-note")).toHaveCount(0);

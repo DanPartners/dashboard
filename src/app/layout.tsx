@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Bodoni_Moda, DM_Sans } from "next/font/google";
+import { SkipLink } from "@/components/ui";
 import { ShopProvider } from "@/lib/shop-context";
 import "./globals.css";
 
@@ -40,9 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" data-theme="dan" data-typeface="dm" className={`${dmSans.variable} ${bodoni.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="min-h-full">
-        <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:bg-paper focus:px-3 focus:py-2">
-          Skip to the counter
-        </a>
+        <SkipLink />
         <ShopProvider>{children}</ShopProvider>
       </body>
     </html>

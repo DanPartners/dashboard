@@ -2,10 +2,21 @@
 
 import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { buttonClass, type ButtonSize, type ButtonTone } from "./button-style";
+import { useI18n } from "@/lib/i18n";
 import { DanMark } from "./mark";
 import { SlowToOpen } from "./slow-to-open";
 
 export { buttonClass, type ButtonSize, type ButtonTone };
+
+/** The first stop of the Tab key on every page: past the menu, in the language of this device (DAN-300). */
+export function SkipLink() {
+  const { t } = useI18n();
+  return (
+    <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:bg-paper focus:px-3 focus:py-2">
+      {t("skip")}
+    </a>
+  );
+}
 
 export function Splash() {
   return (

@@ -391,7 +391,7 @@ test("Dan closed the shop: the line says when and why, and so does the cover", a
   await page.goto("/shop/orders");
   const line = page.getByTestId("closed-line");
   await expect(line.getByTestId("closed-line-says")).toHaveText("已停止接單。還有 1 張單未完成。還有 1 筆銀行轉賬待核對。", { timeout: 45_000 });
-  await expect(line.getByTestId("closed-why")).toHaveText("由於 5 分鐘內沒有打開任何管理頁面，Dan 於 12:00 暫停了接單。");
+  await expect(line.getByTestId("closed-why")).toHaveText("由於 5 分鐘內沒有打開任何管理介面，Dan 於 12:00 暫停了接單。");
   await expect(line.getByTestId("closed-line-open")).toHaveText("開始接單");
 
   // Nothing left: the same sentence on the card.
@@ -399,7 +399,7 @@ test("Dan closed the shop: the line says when and why, and so does the cover", a
   shop.transfers = [];
   await page.reload();
   const cover = page.getByTestId("closed-shop-overlay");
-  await expect(cover.getByTestId("closed-why")).toHaveText("由於 5 分鐘內沒有打開任何管理頁面，Dan 於 12:00 暫停了接單。");
+  await expect(cover.getByTestId("closed-why")).toHaveText("由於 5 分鐘內沒有打開任何管理介面，Dan 於 12:00 暫停了接單。");
 });
 
 test("a demo's visitor reads the line, without the button", async ({ page }) => {

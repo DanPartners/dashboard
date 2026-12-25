@@ -55,7 +55,7 @@ import { kindOf, tableFeatures } from "@/lib/flows";
 import { capabilitiesOf } from "@/lib/shop-capabilities";
 import { CREATE_ORDER_ROUTE } from "@/lib/focus";
 import { formatClock, formatPence, orderLabel, primaryName } from "@/lib/format";
-import { cloudMessage, useI18n } from "@/lib/i18n";
+import { cloudMessage, messageForError, useI18n } from "@/lib/i18n";
 import { isToPay } from "@/lib/paying";
 import { getPrinting, type PrinterStatus } from "@/lib/printers";
 import { useShop } from "@/lib/shop-context";
@@ -1399,7 +1399,7 @@ function FloorEditor({
       setAdding("");
       if (result.already.length > 0) setAddNote(t("floorAlready").replace("{names}", result.already.join(", ")));
     } catch (caught) {
-      setAddError(isDanError(caught) ? caught.message : String(caught));
+      setAddError(messageForError(isDanError(caught) ? caught.code : undefined, t, isDanError(caught) ? caught.message : undefined));
     }
   };
   const save = async () => {

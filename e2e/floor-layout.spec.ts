@@ -273,7 +273,7 @@ test("the owner picks several with a box and Shift, moves them together, lines t
   });
   await expect(page.getByTestId("floor-layout-box")).toHaveCount(0);
   await expect(group).toHaveAttribute("data-count", "3");
-  await expect(page.getByTestId("floor-layout-picked")).toHaveText("3 picked");
+  await expect(page.getByTestId("floor-layout-picked")).toHaveText("3 chosen");
   for (const name of ["1", "2", "3"]) await expect(item(page, name)).toHaveAttribute("data-picked", "true");
   await expect(item(page, "4")).toHaveAttribute("data-picked", "false");
   await expect(page.getByTestId("floor-layout-handle")).toHaveCount(0);
@@ -312,7 +312,7 @@ test("the owner picks several with a box and Shift, moves them together, lines t
   await expect(item(page, "3")).toHaveCount(0);
   await expect(item(page, "4")).toHaveCount(0);
   await expect(item(page, "2")).toHaveAttribute("data-picked", "true");
-  await expect(page.getByTestId("floor-layout-note")).toHaveText("1 table(s) with open orders stayed.");
+  await expect(page.getByTestId("floor-layout-note")).toHaveText("Tables kept because they have open orders: 1.");
   await picture(page, "floor-layout-kept");
 
   // Undo brings them back.

@@ -103,7 +103,7 @@ test("the owner makes promo codes on Dan Pro; an order shows its code, the code 
   await form.locator('input[name="promo-code"]').fill("Lunch10");
   await form.locator('input[name="promo-amount"]').fill("2");
   await form.getByTestId("promo-save").click();
-  await expect(form.getByTestId("promo-problem")).toHaveText("The shop has that code already.");
+  await expect(form.getByTestId("promo-problem")).toHaveText("The shop has that code already. Type another.");
   await form.getByRole("button", { name: "Cancel" }).click();
 
   // FREE: £50.00 off, so a small order comes to nothing.

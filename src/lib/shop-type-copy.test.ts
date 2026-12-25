@@ -14,7 +14,7 @@ describe("changing the kind of shop", () => {
   it("warns in formal Traditional Chinese, with 店舖", () => {
     expect(copyFor("zh-Hant", "shopTypeChangeTitle")).toBe("要更改店舖類型嗎？");
     expect(copyFor("zh-Hant", "shopTypeChangeBody")).toContain("店舖");
-    expect(copyFor("zh-Hant", "shopTypeChangeBody")).toContain("儀表板");
+    expect(copyFor("zh-Hant", "shopTypeChangeBody")).toContain("管理介面");
     expect(copyFor("zh-Hant", "shopTypeChangeConfirm")).toBe("更改店舖類型");
   });
 

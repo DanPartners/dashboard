@@ -96,7 +96,7 @@ test("a guest at a table calls staff from their phone; the floor plan shows it w
   // Staff keep the floor plan open; the first tap lets calls make a sound.
   await page.goto("/shop/floor");
   await expect(tile(page, "1")).toHaveAttribute("data-session", "open");
-  await expect(page.getByTestId("floor-calls-sound")).toHaveText("Tap anywhere so calls from tables make a sound.");
+  await expect(page.getByTestId("floor-calls-sound")).toHaveText("Press anywhere so calls from tables make a sound.");
   await page.getByRole("heading", { level: 1 }).first().click();
   await expect(page.getByTestId("floor-calls-sound")).toHaveCount(0);
 

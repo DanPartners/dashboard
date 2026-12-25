@@ -79,8 +79,9 @@ function TableQrCodes() {
   if (address.trim()) {
     try {
       origin = normalizeOrderingAddress(address);
-    } catch (error) {
-      addressError = isDanError(error) ? error.message : String(error);
+    } catch {
+      // Whatever is wrong with it, the way to put it right is the same: an address like the example, in the owner's language (DAN-300).
+      addressError = t("qrAddressMissing");
     }
   }
   const cards = tableService && tables ? cardsOf(tables.plan, tables.codes) : [];

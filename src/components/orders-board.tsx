@@ -228,7 +228,7 @@ function OrdersBoard() {
     A ticket is carried to another column (RK, 21 Dec 2026, DAN-186): with a
     mouse, or with press and hold under a finger. Let go over another column,
     the board asks first ("Move #0006 to Ready?") and nothing moves until
-    Confirm. The owner's move is to any column, as on the order's own page;
+    Move order. The owner's move is to any column, as on the order's own page;
     a demo's visitor moves an order one step on. Not on a phone, which shows
     one column at a time.
   */
@@ -431,7 +431,7 @@ function OrdersBoard() {
               {t("cancel")}
             </Button>
             {/*
-              Confirm is the button in hand when the popup opens: the carry was the ask. A popup puts its first
+              Move order is the button in hand when the popup opens: the carry was the ask. A popup puts its first
               button in hand unless one is marked `autofocus` in the page itself, which React's own autoFocus is not.
             */}
             <button

@@ -68,7 +68,7 @@ test("a new password on a phone: the counter tablet says it was signed out, and 
   await page.getByLabel("Email").fill(shop.email);
   await page.getByLabel("Password").fill(shop.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByTestId("sign-in-error")).toHaveText("That email or password is not right.");
+  await expect(page.getByTestId("sign-in-error")).toHaveText("That email or password is not right. Check both, then try again.");
   await expect(says(page)).toBeVisible();
 
   // Signed in again: it is on the board, in New, and rings. The one from before is there too, and does not ring again.
@@ -170,4 +170,20 @@ test("a demo that Dan has taken away leads its visitor to the sign-in page, whic
   await expect(page.getByTestId("demo-failed").filter({ visible: true })).toBeVisible({ timeout: 25_000 });
   await expect(page.getByTestId("sign-in")).toBeVisible();
   await expect(page.getByTestId("signed-out")).toHaveCount(0);
+});
+
+test("an address with no page says so, and the first Tab passes the menu, in this device's language (DAN-300)", async ({ page }) => {
+  await page.goto("/no-such-page");
+  await expect(page.locator("h1")).toHaveText("Page not found");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to the page" })).toBeFocused();
+  await page.evaluate(() => {
+    const kept = JSON.parse(localStorage.getItem("dan.v1") ?? "{}") as object;
+    localStorage.setItem("dan.v1", JSON.stringify({ ...kept, locale: "zh-Hant" }));
+  });
+  await page.reload();
+  await expect(page.locator("h1")).toHaveText("找不到這個頁面");
+  await expect(page.getByRole("link", { name: "跳到頁面內容" })).toHaveCount(1);
+  await page.getByRole("link", { name: "打開管理介面" }).click();
+  await expect(page).toHaveURL(/\/$/);
 });

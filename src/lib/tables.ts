@@ -6,6 +6,9 @@ export const MAX_TABLES = 200;
 /** What a table may be called (letters and digits; a hyphen means a range). */
 const LABEL = /^[A-Za-z0-9]{1,8}$/;
 
+/** More tables than a plan holds. The words are the page's, in the owner's language, by the code (DAN-300). */
+export const tooManyTables = () => new DanError("too_many_tables", `Up to ${MAX_TABLES} tables.`);
+
 /**
  * Reads tables the way an owner writes them: "1-12, 20, A1". Ranges are
  * numbers only. Order is kept, repeats are dropped.
@@ -14,19 +17,19 @@ export function parseTables(input: string): string[] {
   const out: string[] = [];
   const add = (label: string) => {
     if (!out.includes(label)) out.push(label);
-    if (out.length > MAX_TABLES) throw new DanError("invalid", `Up to ${MAX_TABLES} tables at a time.`);
+    if (out.length > MAX_TABLES) throw tooManyTables();
   };
   for (const part of input.split(/[,\s]+/).filter(Boolean)) {
     const range = /^(\d{1,4})-(\d{1,4})$/.exec(part);
     if (range) {
       const [from, to] = [Number(range[1]), Number(range[2])];
-      if (to < from) throw new DanError("invalid", `"${part}" runs backwards.`);
-      if (to - from >= MAX_TABLES) throw new DanError("invalid", `Up to ${MAX_TABLES} tables at a time.`);
+      if (to < from) throw new DanError("table_range", `"${part}" runs backwards.`);
+      if (to - from >= MAX_TABLES) throw tooManyTables();
       for (let n = from; n <= to; n++) add(String(n));
     } else if (LABEL.test(part)) {
       add(part);
     } else {
-      throw new DanError("invalid", `"${part}" is not a table. Use numbers, ranges like 1-12, or short names like A1.`);
+      throw new DanError("table_name", `"${part}" is not a table. Use numbers, ranges like 1-12, or short names like A1.`);
     }
   }
   return out;

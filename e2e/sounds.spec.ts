@@ -27,9 +27,9 @@ test("a new order plays one 叮 on the Orders page by default, once per device; 
   const orders = await context.newPage();
   const shop = await openOrders(orders, "sound");
   // On by default. The browser wants a tap first, and the page says so in one line.
-  await expect(orders.getByTestId("sounds-blocked")).toHaveText("Tap anywhere to turn on the new-order sound.");
+  await expect(orders.getByTestId("sounds-blocked")).toHaveText("Press anywhere to switch on the new-order sound.");
   // Until then the loudspeaker is crossed out, as a muted one is (DAN-211, text 63).
-  await expect(orders.getByTestId("sounds-unmute").filter({ visible: true })).toHaveAccessibleName("Turn the new-order sound on");
+  await expect(orders.getByTestId("sounds-unmute").filter({ visible: true })).toHaveAccessibleName("Switch the new-order sound on");
   const mute = orders.getByTestId("sounds-mute").filter({ visible: true });
   await orders.getByRole("heading", { name: "Orders" }).click();
   await expect(mute).toHaveAttribute("data-unlocked", "true");
@@ -101,7 +101,7 @@ test("muting on this device plays nothing and survives a reload; turning it on a
   await orders.waitForTimeout(1500);
   await expect(unmute).toHaveCount(0);
   await orders.getByTestId("sounds-mute").filter({ visible: true }).click();
-  await expect(unmute).toHaveAccessibleName("Turn the new-order sound on");
+  await expect(unmute).toHaveAccessibleName("Switch the new-order sound on");
   // Muted: nothing to ask the browser for.
   await expect(orders.getByTestId("sounds-blocked")).toHaveCount(0);
   await orders.reload();

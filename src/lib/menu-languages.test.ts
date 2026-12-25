@@ -89,8 +89,8 @@ describe("Menu languages (DAN-137)", () => {
         }),
         en,
       ),
-    ).toBe("Item 81, Option on 82, Section and 2 more");
-    expect(placesWords(name({ places: [{ kind: "addon", itemNumber: null }] }), en)).toBe("Add-on");
+    ).toBe("Item 81, Option on 82, Category and 2 more");
+    expect(placesWords(name({ places: [{ kind: "addon", itemNumber: null }] }), en)).toBe("Extra, charge or discount");
   });
 
   it("names a language from the activity log in the page's language", () => {

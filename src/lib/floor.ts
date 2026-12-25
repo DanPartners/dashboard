@@ -1,7 +1,6 @@
-import { DanError } from "./errors";
 import { graphql } from "./graphql-client";
 import { isToPay } from "./paying";
-import { MAX_TABLES, parseTables } from "./tables";
+import { MAX_TABLES, parseTables, tooManyTables } from "./tables";
 import type { CopyKey } from "./i18n";
 import type { Order } from "./types";
 
@@ -403,7 +402,7 @@ export function addTables(plan: FloorPlan, input: string, areaId: string | null)
   const have = new Set(plan.tables.map((table) => table.name.toLowerCase()));
   const added = names.filter((name) => !have.has(name.toLowerCase()));
   const already = names.filter((name) => have.has(name.toLowerCase()));
-  if (plan.tables.length + added.length > MAX_TABLES) throw new DanError("invalid", `Up to ${MAX_TABLES} tables.`);
+  if (plan.tables.length + added.length > MAX_TABLES) throw tooManyTables();
   return { plan: { ...plan, tables: [...plan.tables, ...added.map((name) => ({ id: newId("t"), name, areaId, place: null }))] }, added, already };
 }
 

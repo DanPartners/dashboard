@@ -57,8 +57,8 @@ describe("why a dish was not marked (DAN-211, text 39)", () => {
     (["en", "zh-Hant"] as const).map((locale) => whyNotMarked(error, patch, (key: CopyKey) => copyFor(locale, key)));
   const offline = new DanError("unreachable", "The Dan cloud could not be reached. Check the internet connection.");
 
-  it("says that it is not marked, and when to tap again, while the internet is away", () => {
-    const said = ["Not marked as sold out. Tap again when the internet is back.", "未能標示為售罄。網絡恢復後請再按一次。"];
+  it("says that it is not marked, and when to press again, while the internet is away", () => {
+    const said = ["Not marked as sold out. Press again when the internet is back.", "未能標示為售罄。網絡恢復後請再按一次。"];
     expect(words(offline, { soldOut: true })).toEqual(said);
     expect(words(new DanError("timeout", "x"), { soldOut: true })).toEqual(said);
   });

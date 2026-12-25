@@ -168,7 +168,7 @@ describe("editing the plan", () => {
     } catch (caught) {
       refused = caught;
     }
-    expect(isDanError(refused) && refused.code).toBe("invalid");
+    expect(isDanError(refused) && refused.code).toBe("too_many_tables");
   });
 
   it("takes an area off and keeps its tables, in no area", () => {
@@ -303,6 +303,6 @@ describe("a guest paying by card (DAN-146)", () => {
     expect(guestName({ number: 1, name: "Ana" }, copyFor("en", "floorGuestN"))).toBe("Ana");
     expect(guestName(card.by, copyFor("zh-Hant", "floorGuestN"))).toBe("客人 2");
     expect(copyFor("en", "floorPayingByCard")).toBe("Paying by card");
-    expect(copyFor("zh-Hant", "floorPayingByCard")).toBe("刷卡付款中");
+    expect(copyFor("zh-Hant", "floorPayingByCard")).toBe("用卡付款中");
   });
 });
