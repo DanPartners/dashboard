@@ -54,6 +54,7 @@ import { percentOf, piecesIn, roomRects, type RoomTable } from "@/lib/floor-room
 import { kindOf, tableFeatures } from "@/lib/flows";
 import { capabilitiesOf } from "@/lib/shop-capabilities";
 import { CREATE_ORDER_ROUTE } from "@/lib/focus";
+import { growFrom, useSurface } from "@/lib/surface";
 import { formatClock, formatPence, orderLabel, primaryName } from "@/lib/format";
 import { cloudMessage, messageForError, useI18n } from "@/lib/i18n";
 import { isToPay } from "@/lib/paying";
@@ -835,14 +836,14 @@ function TableMenu({
         setPos({ top: 8, left: 8 });
         return;
       }
-      const measured = menu.getBoundingClientRect();
-      setPos(
-        placeBeside(
-          { top: box.top, left: box.left, width: box.width, height: box.height },
-          { width: measured.width, height: measured.height },
-          { width: window.innerWidth, height: window.innerHeight },
-        ),
+      // Its own size, not its box: that is still smaller while it opens.
+      const at = placeBeside(
+        { top: box.top, left: box.left, width: box.width, height: box.height },
+        { width: menu.offsetWidth, height: menu.offsetHeight },
+        { width: window.innerWidth, height: window.innerHeight },
       );
+      growFrom(menu, box, at);
+      setPos(at);
     };
     place();
     window.addEventListener("resize", place);
@@ -852,6 +853,9 @@ function TableMenu({
       document.removeEventListener("scroll", place, true);
     };
   }, [step.kind, roomKey, table.name, table.orderIds.length, table.totalPence, table.session?.phones, table.session?.status, bookings.length]);
+
+  // It opens from its table and closes back to it, and the focus with it (DAN-302).
+  useSurface(panel, () => document.querySelector<HTMLElement>(`[data-testid="floor-table"][data-table="${CSS.escape(table.name)}"]`));
 
   const chooseKey = async (id: string) => {
     setStep({ kind: "key", log: null });
@@ -870,9 +874,10 @@ function TableMenu({
       ref={panel}
       data-floor-keep
       role="dialog"
+      tabIndex={-1}
       aria-label={`${t("table")} ${table.name}`}
       style={pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: "hidden" }}
-      className="fixed z-40 max-h-[min(70dvh,24rem)] w-[min(16.5rem,calc(100vw-1.5rem))] overflow-y-auto rounded-panel bg-paper-raised text-ink shadow-float"
+      className="grows fixed z-40 max-h-[min(70dvh,24rem)] w-[min(16.5rem,calc(100vw-1.5rem))] overflow-y-auto rounded-panel bg-paper-raised text-ink shadow-float"
       data-testid="floor-menu"
       data-table={table.name}
     >

@@ -57,28 +57,31 @@ export function PhoneMenu({
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const id = useId();
-  const shut = useCallback(() => setOpen(false), []);
+  // Shut, the menu gives the focus back to its button (DAN-302).
+  const shut = useCallback(() => {
+    setOpen(false);
+    button.current?.focus({ preventScroll: true });
+  }, []);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
-      setOpen(false);
-      button.current?.focus();
+      shut();
     };
     document.addEventListener("keydown", onKey);
     // The page you are on takes the focus, or else the first.
     const here = panel.current?.querySelector<HTMLElement>("[aria-current='page']") ?? panel.current?.querySelector<HTMLElement>("a[href]");
     here?.focus({ preventScroll: true });
     return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [open, shut]);
 
   return (
     <>
       <div
         aria-hidden
-        className={`no-print fixed inset-0 z-40 bg-[rgb(27_25_22/0.25)] transition-opacity duration-200 md:hidden motion-reduce:transition-none ${open ? "opacity-100" : "pointer-events-none opacity-0"}`}
+        className={`no-print fixed inset-0 z-40 bg-[rgb(27_25_22/0.25)] transition-opacity md:hidden motion-reduce:transition-none ${open ? "opacity-100 duration-200" : "pointer-events-none opacity-0 duration-150"}`}
         onClick={shut}
         data-testid="phone-menu-shade"
       />
@@ -88,7 +91,7 @@ export function PhoneMenu({
         role="dialog"
         aria-label={t("phoneMenu")}
         inert={!open}
-        className={`no-print fixed bottom-[calc(var(--float-top)+0.5rem)] left-3 z-50 flex max-h-[calc(100dvh-var(--float-top)-1.5rem)] w-[min(20rem,calc(100vw-1.5rem))] origin-bottom-left flex-col overflow-y-auto rounded-panel bg-paper-raised text-ink shadow-float transition-[opacity,transform,visibility] duration-200 ease-(--ease-arrive) md:hidden motion-reduce:transition-none ${open ? "visible scale-100 opacity-100" : "invisible translate-y-2 scale-95 opacity-0"}`}
+        className={`no-print fixed bottom-[calc(var(--float-top)+0.5rem)] left-3 z-50 flex max-h-[calc(100dvh-var(--float-top)-1.5rem)] w-[min(20rem,calc(100vw-1.5rem))] origin-[1.75rem_calc(100%+2.25rem)] flex-col overflow-y-auto rounded-panel bg-paper-raised text-ink shadow-float transition-[opacity,scale,visibility] md:hidden motion-reduce:transition-none ${open ? "visible scale-100 opacity-100 duration-200 ease-arrive" : "invisible scale-[0.94] opacity-0 duration-150 ease-travel"}`}
         data-testid="phone-menu"
         data-open={open ? "true" : "false"}
       >
@@ -117,7 +120,7 @@ export function PhoneMenu({
             );
           })}
         </nav>
-        {bottom ? <div className="space-y-2 px-5 pt-1 pb-4">{bottom(shut)}</div> : null}
+        {bottom ? <div className="space-y-2 px-5 pt-1 pb-4">{bottom(() => setOpen(false))}</div> : null}
       </div>
       <button
         ref={button}

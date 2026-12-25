@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { announce } from "@/lib/announce";
 import { buttonClass, type ButtonSize, type ButtonTone } from "./button-style";
 import { useI18n } from "@/lib/i18n";
+import { growFrom, leaveBehind, openerNow } from "@/lib/surface";
 import { DanMark } from "./mark";
 import { SlowToOpen } from "./slow-to-open";
 
@@ -548,16 +549,26 @@ export function Dialog({
   // shut the item editor the moment it opened.
   const closingQuietly = useRef(false);
 
-  useEffect(() => {
+  // Before the first paint: it opens from the button pressed for it, and closes back to it (DAN-302).
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const closeQuietly = () => {
       closingQuietly.current = true;
       el.close();
     };
-    if (open && !el.open) el.showModal();
+    if (open && !el.open) {
+      const opener = openerNow();
+      // The browser gives the focus back to where it was. Safari leaves it nowhere after a press.
+      if (opener && document.activeElement === document.body) opener.on.focus({ preventScroll: true });
+      el.showModal();
+      growFrom(el, opener?.box ?? null);
+    }
     if (!open && el.open) closeQuietly();
     return () => {
+      // Most dialogs are simply taken off the page to shut them: a picture of it closes in its place.
+      // Escape has closed it already, a moment ago, and it is still to be seen.
+      if (el.open || getComputedStyle(el).display !== "none") leaveBehind(el, { shade: true });
       if (el.open) closeQuietly();
     };
   }, [open]);

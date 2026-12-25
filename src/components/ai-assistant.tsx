@@ -25,6 +25,7 @@ import {
 import { DanError } from "@/lib/errors";
 import { FEATURES } from "@/lib/features";
 import { CREATE_ORDER_ROUTE } from "@/lib/focus";
+import { useSurface } from "@/lib/surface";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { featureState } from "@/lib/plans";
 import { settingsRoute } from "@/lib/settings";
@@ -308,13 +309,7 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
         </button>
       )}
       {open ? (
-        <aside
-          id="ai-panel"
-          role="dialog"
-          aria-labelledby={titleId}
-          data-testid="ai-panel"
-          className="no-print fixed inset-0 z-40 flex flex-col overflow-hidden bg-paper-raised text-ink shadow-float md:inset-y-3 md:right-3 md:left-auto md:w-[24rem] md:rounded-panel"
-        >
+        <Panel labelledBy={titleId} className="no-print grows fixed inset-0 z-40 flex flex-col overflow-hidden bg-paper-raised text-ink shadow-float md:inset-y-3 md:right-3 md:left-auto md:w-[24rem] md:rounded-panel">
           <header className="flex shrink-0 items-center justify-between gap-3 px-5 pt-4 pb-2">
             <h2 id={titleId} className="flex items-baseline gap-2 type-section">
               {t("aiChatTitle")}
@@ -453,9 +448,20 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
               </form>
             </>
           )}
-        </aside>
+        </Panel>
       ) : null}
     </>
+  );
+}
+
+/** The panel itself: it opens from its button and closes back to it, and the focus with it (DAN-302). */
+function Panel({ labelledBy, className, children }: { labelledBy: string; className: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  useSurface(ref, () => document.querySelector<HTMLElement>('[data-testid="ai-open"]'));
+  return (
+    <aside ref={ref} id="ai-panel" role="dialog" tabIndex={-1} aria-labelledby={labelledBy} data-testid="ai-panel" className={className}>
+      {children}
+    </aside>
   );
 }
 
