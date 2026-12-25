@@ -9,6 +9,7 @@ import { billTotals, onPrintingChange, printedOrder, printingBill, printingOrder
 import { useShop } from "@/lib/shop-context";
 import { writePersisted } from "@/lib/storage";
 import type { Order } from "@/lib/types";
+import { IconTurn } from "./icon-turn";
 import { buttonClass, IconButton } from "./ui";
 
 /** Takes the last ticket out of the page, if one is still there. */
@@ -303,7 +304,7 @@ export function PrintOnAcceptToggle({ className = "" }: { className?: string }) 
       data-testid="print-on-accept"
       data-on={on ? "true" : "false"}
     >
-      {on ? <Printer className="size-5" aria-hidden /> : <PrinterX className="size-5" aria-hidden />}
+      <IconTurn on={!on} from={<Printer className="size-5" />} to={<PrinterX className="size-5" />} />
     </IconButton>
   );
 }

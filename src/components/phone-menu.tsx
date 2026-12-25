@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { Menu, X, type LucideIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { Roll } from "@/stageshow/kit/motion/Roll";
+import { MenuMark } from "./icon-turn";
 import { LockIcon } from "./pro-feature";
 
 /** A page in the phone's menu: its name, the name in the other language, its icon, and a count beside it with the words it is read out in. */
@@ -135,7 +136,7 @@ export function PhoneMenu({
         className={`no-print fixed bottom-[var(--float-bottom)] left-3 grid size-14 cursor-pointer place-items-center rounded-full bg-paper-raised text-ink shadow-float transition-[background-color,transform] duration-150 hover:bg-paper-raised-tint active:scale-[0.94] md:hidden ${open ? "z-50" : "z-30"}`}
         data-testid="phone-menu-button"
       >
-        {open ? <X className="size-6" aria-hidden /> : <Menu className="size-6" aria-hidden />}
+        <MenuMark open={open} />
       </button>
     </>
   );

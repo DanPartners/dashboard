@@ -9,6 +9,7 @@ import { soundForArrival } from "@/lib/sound-queue";
 import { audioUnlocked, playSound, unlockAudio } from "@/lib/sounds";
 import { writePersisted } from "@/lib/storage";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
+import { IconTurn } from "./icon-turn";
 import { IconButton } from "./ui";
 
 export type NewOrderSound = {
@@ -178,7 +179,7 @@ export function NewOrderSoundToggle({ sound, className = "" }: { sound: NewOrder
       data-testid={quiet ? "sounds-unmute" : "sounds-mute"}
       data-unlocked={sound.unlocked ? "true" : "false"}
     >
-      {quiet ? <VolumeX className="size-5" aria-hidden /> : <Volume2 className="size-5" aria-hidden />}
+      <IconTurn on={quiet} from={<Volume2 className="size-5" />} to={<VolumeX className="size-5" />} />
     </IconButton>
   );
 }

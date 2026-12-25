@@ -1113,6 +1113,55 @@ dialog.sheet:not([open])::backdrop {
 }
 
 /*
+ * Two icons that take turns in one button (`IconTurn`, DAN-302), such as the
+ * speaker with and without its cross: the speaker holds still and only the
+ * rest changes. A press while they change turns them round.
+ */
+.icon-turn {
+  display: inline-grid;
+  place-items: center;
+}
+
+.icon-turn > span {
+  display: grid;
+  grid-area: 1 / 1;
+  transition: opacity 0.18s ease-out;
+}
+
+.icon-turn[data-on="false"] > :last-child,
+.icon-turn[data-on="true"] > :first-child {
+  opacity: 0;
+}
+
+/* The phone menu's three lines, which cross into its close mark. */
+.menu-mark > path {
+  transform-origin: 50% 50%;
+  transition:
+    transform 0.2s var(--ease-travel),
+    opacity 0.12s ease-out;
+}
+
+.menu-mark[data-open="true"] > :nth-child(1) {
+  transform: rotate(45deg) translateY(7px);
+}
+
+.menu-mark[data-open="true"] > :nth-child(2) {
+  transform: scaleX(0.3);
+  opacity: 0;
+}
+
+.menu-mark[data-open="true"] > :nth-child(3) {
+  transform: rotate(-45deg) translateY(-7px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-turn > span,
+  .menu-mark > path {
+    transition: none;
+  }
+}
+
+/*
  * A rolling count or figure (the kit's Roll) measures its digits once, in
  * pixels, when it is made or changes, and hides what is past that. At rest its
  * box is as wide as its digits instead (DAN-190), so they stay whole when the
