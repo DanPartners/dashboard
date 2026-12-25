@@ -4,23 +4,23 @@ import { useEffect, useId, useRef, useState } from "react";
 import { closedWords } from "@/lib/closed-shop";
 import { isDanError } from "@/lib/errors";
 import { messageForError, useI18n } from "@/lib/i18n";
-import { useShop } from "@/lib/shop-context";
 import { TAP_GUARD_MS } from "@/lib/tap-guard";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
 import { LateFood, useClosedByDan, useOpenSwitchShown } from "./open-switch";
-import { Button } from "./ui";
+import { useTerms } from "./terms-provider";
+import { Button, buttonClass } from "./ui";
 
 /** Open the shop, in one press: who may, whether it is on its way, and what went wrong. */
 function useOpenShop() {
   const { t } = useI18n();
-  const shop = useShop();
+  const terms = useTerms();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const openShop = () => {
     setBusy(true);
     setProblem(null);
-    void shop
-      .setOpen(true)
+    void terms
+      .openShop()
       .catch((error: unknown) => setProblem(messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined)))
       .finally(() => setBusy(false));
   };

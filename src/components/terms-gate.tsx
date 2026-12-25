@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { ArrowLeft } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { acceptDanTerms, canAccept, getDanTerms, type DanTerms, type TermsText } from "@/lib/dan-terms";
 import { isDanError } from "@/lib/errors";
 import { cloudMessage, useI18n } from "@/lib/i18n";
 import { downloadTerms } from "@/lib/terms-copy";
+import { LanguageToggle } from "./language-toggle";
 import { DanGlyph } from "./mark";
-import { Button, TextField } from "./ui";
+import { Button, Dialog, TextField } from "./ui";
 
 /** Dan's terms in a box the owner can scroll, as on Settings, Account, Dan Plan. */
 export function TermsBox({ text, label }: { text: string; label: string }) {
@@ -38,27 +40,35 @@ export function TermsCopy({ terms, accepting = false }: { terms: TermsText; acce
 }
 
 /**
- * The owner reads Dan's terms and accepts them before carrying on (RK, 30 Nov
- * 2026, DAN-73): shown in place of the dashboard to an owner whose shop has
- * not accepted the terms in force. Nothing else opens until they accept;
- * signing out is always there.
+ * Why the terms are on the screen: `read`, from the band while the shop is at
+ * work; `opening`, asked as the shop is opened; `page`, before anything else.
  */
-export function TermsGateScreen({
+type TermsWhy = "read" | "opening" | "page";
+
+/**
+ * The owner reads Dan's terms and accepts them (RK, 30 Nov 2026, DAN-73), over
+ * the page that is open and without taking it away (DAN-270). `onBack` goes
+ * back to it. Null once the shop is closed and nothing is left to finish: then
+ * nothing else opens until they are accepted, and signing out is always there.
+ */
+export function TermsLayer({
   status,
   cloudUrl,
   cloudToken,
   shopName,
+  why,
+  onBack,
   onAccepted,
   onSignOut,
-  languageToggle,
 }: {
   status: DanTerms;
   cloudUrl: string;
   cloudToken: string;
   shopName: string;
-  onAccepted: () => void;
+  why: TermsWhy;
+  onBack: (() => void) | null;
+  onAccepted: (next: DanTerms) => void;
   onSignOut: () => void;
-  languageToggle: React.ReactNode;
 }) {
   const { t } = useI18n();
   // The terms on screen: a newer version takes their place if one was published meanwhile.
@@ -67,6 +77,9 @@ export function TermsGateScreen({
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // The first words, and not a button: they can come while someone types, whose next key must press nothing.
+  const lede = useRef<HTMLParagraphElement>(null);
+  useEffect(() => lede.current?.focus(), []);
   const terms = shown.terms;
   if (!terms) return null;
 
@@ -79,12 +92,12 @@ export function TermsGateScreen({
     setBusy(true);
     setMessage(null);
     acceptDanTerms(cloudUrl, cloudToken, terms.version, name)
-      .then(() => onAccepted())
+      .then(onAccepted)
       .catch(async (error: unknown) => {
         if (isDanError(error) && error.code === "terms_changed") {
           // Dan published a newer version while this page was open: show it, and ask again.
           const next = await getDanTerms(cloudUrl, cloudToken).catch(() => null);
-          if (next && !next.needsAcceptance) return onAccepted();
+          if (next && !next.needsAcceptance) return onAccepted(next);
           if (next?.terms) setShown(next);
           setAgreed(false);
           setMessage(t("termsChanged"));
@@ -95,48 +108,66 @@ export function TermsGateScreen({
       });
   };
 
+  const accepted = shown.accepted;
+  const says = accepted ? t(why === "page" ? "termsGateChanged" : "termsLayerChanged").replace("{version}", accepted.termsVersion) : t(why === "page" ? "termsGateFirst" : "termsLayerFirst");
+
   return (
-    <div className="min-h-dvh bg-paper text-ink" data-testid="terms-gate">
-      <header className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3">
-          <DanGlyph />
-          <span className="truncate font-display text-lg">{shopName}</span>
+    <Dialog
+      open
+      full
+      title={t("dealTermsTitle")}
+      onClose={onBack ?? undefined}
+      data-testid="terms-gate"
+      top={
+        <div className="flex min-h-control flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          {onBack ? (
+            <Button type="button" variant="neutral" onClick={onBack} data-testid="terms-back">
+              <ArrowLeft className="size-4 shrink-0" aria-hidden />
+              {t("stepBack")}
+            </Button>
+          ) : (
+            <>
+              <div className="flex min-w-0 items-center gap-3">
+                <DanGlyph />
+                <span className="truncate font-display text-lg">{shopName}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <LanguageToggle />
+                <Button type="button" variant="neutral" onClick={onSignOut} data-testid="sign-out">
+                  {t("signOut")}
+                </Button>
+              </div>
+            </>
+          )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {languageToggle}
-          <Button variant="neutral" onClick={onSignOut} data-testid="sign-out">
-            {t("signOut")}
-          </Button>
+      }
+    >
+      <form className="space-y-stack" onSubmit={accept}>
+        <p ref={lede} tabIndex={-1} className="read-out type-lede text-ink-soft" data-testid="terms-gate-lede">
+          {says}
+        </p>
+        {why === "page" ? null : <p data-testid="terms-gate-why">{t(why === "opening" ? "termsBeforeOpening" : "termsMeanwhile")}</p>}
+        <p className="type-hint text-ink-soft">
+          {t("dealTermsVersion")} <span data-testid="terms-version">{terms.version}</span>
+        </p>
+        <TermsBox text={terms.text} label={t("dealTermsTitle")} />
+        <TermsCopy terms={terms} accepting />
+        <div className="max-w-sm">
+          <TextField label={t("dealYourName")} id="terms-name" name="name" autoComplete="name" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
         </div>
-      </header>
-      <main id="main" className="mx-auto w-full max-w-read px-4 py-8 sm:px-6 sm:py-12">
-        <form className="section-card space-y-stack" onSubmit={accept}>
-          <h1 className="type-page">{t("dealTermsTitle")}</h1>
-          <p className="type-lede text-ink-soft" data-testid="terms-gate-lede">
-            {shown.accepted ? t("termsGateChanged").replace("{version}", shown.accepted.termsVersion) : t("termsGateFirst")}
+        <label className="flex min-h-control cursor-pointer items-start gap-3">
+          <input type="checkbox" className="mt-1 size-5" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} data-testid="terms-agree" />
+          <span>{t("termsAgree")}</span>
+        </label>
+        {message ? (
+          <p className="notice-bad type-hint" role="alert" data-testid="terms-gate-message">
+            {message}
           </p>
-          <p className="type-hint text-ink-soft">
-            {t("dealTermsVersion")} <span data-testid="terms-version">{terms.version}</span>
-          </p>
-          <TermsBox text={terms.text} label={t("dealTermsTitle")} />
-          <TermsCopy terms={terms} accepting />
-          <div className="max-w-sm">
-            <TextField label={t("dealYourName")} id="terms-name" name="name" autoComplete="name" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
-          </div>
-          <label className="flex min-h-control cursor-pointer items-start gap-3">
-            <input type="checkbox" className="mt-1 size-5" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} data-testid="terms-agree" />
-            <span>{t("termsAgree")}</span>
-          </label>
-          {message ? (
-            <p className="notice-bad type-hint" role="alert" data-testid="terms-gate-message">
-              {message}
-            </p>
-          ) : null}
-          <Button type="submit" variant="accent" className="px-4" busy={busy} busyWords={t("termsAccepting")} data-testid="terms-accept">
-            {t("termsAccept")}
-          </Button>
-        </form>
-      </main>
-    </div>
+        ) : null}
+        <Button type="submit" variant="accent" className="px-4" busy={busy} busyWords={t("termsAccepting")} data-testid="terms-accept">
+          {t(why === "opening" ? "termsAcceptAndOpen" : "termsAccept")}
+        </Button>
+      </form>
+    </Dialog>
   );
 }

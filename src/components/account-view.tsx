@@ -9,6 +9,7 @@ import { messageForError, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { orderingSiteLabel, orderingSiteLink } from "@/lib/tables";
 import { SubscriptionView } from "./payments-view";
+import { SignOutButton } from "./sign-out";
 import { Button, buttonClass, Notice, OtherName, TextField } from "./ui";
 import { useVisitor } from "./visitor-view";
 
@@ -313,17 +314,16 @@ function DanPlanSection() {
 /** Signing out, or a demo's visitor leaving the demo: the same thing (DAN-111). A card of one line and its button. */
 function SignOutSection({ visitor }: { visitor: boolean }) {
   const { t } = useI18n();
-  const shop = useShop();
   return (
     <section aria-labelledby="account-sign-out-title" className={`${CARD} ${CARD_HEAD}`} data-testid="account-sign-out">
       <div className="min-w-0 flex-1 basis-64">
         <SectionTitle id="account-sign-out-title" title={visitor ? t("leaveDemo") : t("accountSignOut")} gloss={t(visitor ? "accountLeaveDemoZh" : "accountSignOutZh")} />
         <p className="mt-1 type-hint text-ink-soft">{t(visitor ? "accountLeaveDemoHint" : "accountSignOutHint")}</p>
       </div>
-      <Button variant="neutral" onClick={() => shop.logout()} data-testid="sign-out">
+      <SignOutButton>
         <LogOut className="size-4" aria-hidden />
         {visitor ? t("leaveDemo") : t("signOut")}
-      </Button>
+      </SignOutButton>
     </section>
   );
 }

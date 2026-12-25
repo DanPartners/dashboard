@@ -12,9 +12,11 @@ import { notYetWords } from "@/lib/setup-next";
 import { sellsFood } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
 import { useFirstDay } from "@/lib/use-first-day";
+import { useShopOpen } from "@/lib/use-shop-open";
 import { isVisitor } from "@/lib/visitor";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
 import { Roll } from "@/stageshow/kit/motion/Roll";
+import { useTerms } from "./terms-provider";
 import { Button, CornerSpace, Switch } from "./ui";
 
 /**
@@ -95,6 +97,7 @@ export function OpenSwitch({ place }: { place: "menu" | "phone" | "settings" }) 
   const { t } = useI18n();
   const shop = useShop();
   const opening = useOpening();
+  const { openShop } = useTerms();
   const shown = useOpenSwitchShown();
   const day = useFirstDay();
   const pathname = usePathname();
@@ -120,8 +123,7 @@ export function OpenSwitch({ place }: { place: "menu" | "phone" | "settings" }) 
   const flip = () => {
     setBusy(true);
     setProblem(null);
-    void shop
-      .setOpen(!opening.open)
+    void (opening.open ? shop.setOpen(false) : openShop())
       .catch((error: unknown) => setProblem(messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined)))
       .finally(() => setBusy(false));
   };
@@ -162,7 +164,7 @@ export function OpenSwitch({ place }: { place: "menu" | "phone" | "settings" }) 
 /** While the shop is closed, a band on every screen, saying why when the cloud closed it. */
 export function ClosedBand() {
   const { t } = useI18n();
-  const shop = useShop();
+  const { openShop } = useTerms();
   const opening = useOpening();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -191,8 +193,7 @@ export function ClosedBand() {
               onClick={() => {
                 setBusy(true);
                 setProblem(null);
-                void shop
-                  .setOpen(true)
+                void openShop()
                   // Refused, for want of a phone number for one: it says why, as every other Open the shop does (DAN-273).
                   .catch((error: unknown) => setProblem(messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined)))
                   .finally(() => setBusy(false));
@@ -222,10 +223,8 @@ export function ClosedBand() {
  */
 export function useLeaveWarning() {
   const shop = useShop();
-  const opening = useOpening();
-  const day = useFirstDay();
   const real = Boolean(shop.persisted.session) && !isVisitor(shop.persisted.session);
-  const open = opening?.open === true && day?.canOrder !== false;
+  const open = useShopOpen();
   useEffect(() => {
     if (!real || !open) return;
     const ask = (event: BeforeUnloadEvent) => {

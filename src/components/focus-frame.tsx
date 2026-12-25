@@ -10,6 +10,7 @@ import type { Session } from "@/lib/types";
 import { AiAssistant } from "./ai-assistant";
 import { ConnectionStatus } from "./connection-status";
 import { NoShopYet } from "./no-shop-yet";
+import { TermsBand } from "./terms-provider";
 import { watchTopBand } from "@/lib/top-band";
 
 /** How long the lock must be held to leave focus mode. */
@@ -58,6 +59,8 @@ export function FocusFrame({ session, focus, children }: { session: Session; foc
           <HoldToUnlock />
         </div>
       </header>
+      {/* New terms are read over this page, which stays locked (DAN-270). */}
+      <TermsBand pad="px-3 md:px-6" />
       {/* A drop is the corner light's to tell (DAN-154). */}
       <main id="main" className="px-3 py-4 md:px-6 md:py-5">
         {shop.snapshot ? children : <NoShopYet />}

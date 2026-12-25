@@ -1612,8 +1612,9 @@ dialog.sheet:not([open])::backdrop {
     transform 0.26s var(--ease-arrive);
 }
 
-/* It has the focus only to be read out (DAN-211): nothing to press, and a red ring round it reads as an error. */
-.closed-shop-card:focus-visible {
+/* It has the focus only to be read out (DAN-211, DAN-270): nothing to press, and a red ring round it reads as an error. */
+.closed-shop-card:focus-visible,
+.read-out:focus-visible {
   outline: none;
 }
 /* A card that is one choice: one ring, round the card and not its small box as well, and only for a keyboard (DAN-302). */
