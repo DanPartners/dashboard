@@ -24,7 +24,7 @@ export function NavCount({ count, said }: { count: number; said: CopyKey }) {
 export function ProTag() {
   const { t } = useI18n();
   return (
-    <span className="ml-1.5 inline-block rounded border border-rule px-1.5 py-0.5 align-[1px] text-[10px] leading-none font-semibold tracking-wide text-ink-soft" data-testid="nav-pro">
+    <span className="ml-1.5 inline-block rounded border border-rule px-1.5 py-0.5 align-[1px] text-[10px] leading-none font-semibold tracking-wide text-ink-soft" data-tip-tag data-testid="nav-pro">
       <span aria-hidden>{t("navProTag")}</span>
       <span className="sr-only">{t("planPro")}</span>
     </span>

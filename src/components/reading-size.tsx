@@ -25,7 +25,7 @@ export function ReadingSizeButtons({ className = "" }: { className?: string }) {
     return {
       type: "button" as const,
       "aria-label": t(by < 0 ? "readingSmaller" : "readingLarger"),
-      title: end ? undefined : t(by < 0 ? "readingSmaller" : "readingLarger"),
+      "data-tip": t(by < 0 ? "readingSmaller" : "readingLarger"),
       "aria-disabled": end ? true : undefined,
       "aria-description": end,
       "data-why": end,

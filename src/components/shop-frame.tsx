@@ -91,13 +91,13 @@ function OrderingSiteLink({ href, label, name, testId }: { href: string; label: 
 const MENU_ID = "side-menu";
 
 /**
- * What an icon in the collapsed menu stands for, beside it on a hover or a
- * keyboard focus. It stays in the link while hidden, so it is also what a
- * screen reader reads out.
+ * A rail's icon has no words beside it: they come up in the dashboard's tip,
+ * to its right, over everything, so the bar and cards never cut them off. They
+ * stay in the link, which they name for a screen reader (DAN-302).
  */
 function RailTip({ children }: { children: React.ReactNode }) {
   return (
-    <span className="pointer-events-none absolute top-1/2 left-full z-40 ml-3 flex -translate-y-1/2 items-baseline rounded-control bg-ink px-2.5 py-1.5 text-sm leading-none font-medium whitespace-nowrap text-paper opacity-0 shadow-float transition-opacity duration-150 group-hover:opacity-100 group-hover:delay-150 group-focus-visible:opacity-100 motion-reduce:transition-none [&_[data-testid=nav-pro]]:border-paper/40 [&_[data-testid=nav-pro]]:text-paper">
+    <span className="sr-only" data-tip-words>
       {children}
     </span>
   );
@@ -125,13 +125,13 @@ function MenuToggle({ collapsed, label, onToggle, refocusRef }: { collapsed: boo
       aria-expanded={!collapsed}
       aria-controls={MENU_ID}
       aria-label={label}
-      title={collapsed ? undefined : label}
+      data-tip={label}
+      data-tip-side={collapsed ? "right" : undefined}
       onClick={onToggle}
       className={`group relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-control transition-[background-color,transform] duration-150 active:scale-[0.97] motion-reduce:transition-none text-on-seal hover:bg-white/15 active:bg-white/25 focus-visible:outline-on-seal`}
       data-testid="menu-toggle"
     >
       <Icon className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />
-      {collapsed ? <RailTip>{label}</RailTip> : null}
     </button>
   );
 }
@@ -328,6 +328,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                     href={link.href}
                     aria-current={link.active ? "page" : undefined}
                     className={`group relative grid size-11 place-items-center rounded-row transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-offset-0 ${link.active ? "bg-paper-raised text-ink shadow-knob" : "text-ink-soft hover:bg-tint-1 hover:text-ink"}`}
+                    data-tip={link.name}
+                    data-tip-side="right"
                     data-testid="rail-link"
                   >
                     <Icon className="size-5" strokeWidth={1.75} aria-hidden />
@@ -358,6 +360,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                   target="_blank"
                   rel="noopener noreferrer"
                   className="group relative grid size-11 place-items-center rounded-row text-ink-soft transition-colors duration-150 hover:bg-tint-1 hover:text-ink"
+                  data-tip={siteLabel}
+                  data-tip-side="right"
                   data-testid="rail-view-ordering-site"
                 >
                   <ArrowUpRight className="size-5" strokeWidth={1.75} aria-hidden />

@@ -76,9 +76,12 @@ test("collapses to a rail of icons, keeps it across a reload, and opens in full 
   const rail = menu.getByRole("navigation", { name: "Dan" });
   await expect(rail.getByRole("link", { name: /^Menu/ })).toHaveAttribute("aria-current", "page");
   await rail.getByRole("link", { name: /^Orders/ }).hover();
-  const tip = rail.getByRole("link", { name: /^Orders/ }).locator("span").filter({ hasText: "Orders" }).first();
+  // Its name comes beside it, clear of the rail (the dashboard's one tip, DAN-302).
+  const tip = page.getByTestId("tip");
   await expect(tip).toBeVisible();
-  await expect.poll(() => tip.evaluate((element) => getComputedStyle(element.parentElement!).opacity)).toBe("1");
+  await expect(tip).toContainText("Orders");
+  await expect.poll(() => tip.evaluate((element) => getComputedStyle(element).opacity)).toBe("1");
+  expect((await tip.boundingBox())!.x).toBeGreaterThan(60);
   await rail.getByRole("link", { name: /^Settings/ }).click();
   await expect(page).toHaveURL(/\/shop\/settings$/);
 

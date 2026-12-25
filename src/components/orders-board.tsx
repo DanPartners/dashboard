@@ -166,7 +166,7 @@ export function OrdersScreen() {
         <Link
           href={CREATE_ORDER_ROUTE}
           aria-label={t("createOrder")}
-          title={t("createOrder")}
+          data-tip={t("createOrder")}
           className={`no-print fixed right-3 bottom-[var(--float-bottom)] z-20 grid size-14 place-items-center rounded-full shadow-float transition-[background-color,color,transform] duration-150 active:scale-[0.94] md:hidden ${notYet ? "bg-paper-raised text-ink hover:bg-paper-raised-tint" : "bg-accent text-on-accent hover:bg-accent-deep"}`}
           data-testid="create-order-fab"
         >
@@ -481,7 +481,7 @@ function CompletedEye() {
   const label = t("hideCompleted");
   return (
     // A full tap (DAN-78) around a narrow mark: the button is a control wide, reaching back towards the count (in a narrow title, under it: DAN-190) so it takes little more than a narrow icon's room, and only the narrow mark at its right shows under the pointer.
-    <button type="button" aria-label={label} title={label} className="group -ml-6 inline-grid size-control shrink-0 cursor-pointer items-center justify-items-end @min-[12rem]/title:-ml-2" onClick={completed.toggle} data-testid="toggle-completed" data-hidden="false">
+    <button type="button" aria-label={label} data-tip={label} className="group -ml-6 inline-grid size-control shrink-0 cursor-pointer items-center justify-items-end @min-[12rem]/title:-ml-2" onClick={completed.toggle} data-testid="toggle-completed" data-hidden="false">
       <span className={`${GHOST_MARK} h-control w-6 @min-[12rem]/title:w-8`} data-testid="toggle-completed-mark">
         <EyeOff className="size-[1.125rem] shrink-0" aria-hidden />
       </span>
@@ -511,7 +511,7 @@ function CompletedStrip({ column }: { column: BoardColumn }) {
     <button
       type="button"
       aria-label={label}
-      title={label}
+      data-tip={label}
       className={`${GHOST} hidden min-h-40 w-full flex-1 content-start justify-items-center gap-3 bg-tint-1 py-3 md:grid md:starting:opacity-0`}
       onClick={completed.toggle}
       data-testid="completed-strip"

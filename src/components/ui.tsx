@@ -304,7 +304,7 @@ export function IconButton({
   const pressed = props["aria-pressed"] === true || props["aria-pressed"] === "true";
   const held = useHeld({ busy, busyWords, why }, onClick);
   return (
-    <button type="button" aria-label={label} title={why ? undefined : label} {...props} {...held.props} className={`${buttonClass(pressed ? "ink" : tone, "icon")} ${held.look} ${className}`}>
+    <button type="button" aria-label={label} data-tip={/\p{L}{2}/u.test(label) ? label : undefined} {...props} {...held.props} className={`${buttonClass(pressed ? "ink" : tone, "icon")} ${held.look} ${className}`}>
       {children}
       {held.ring}
     </button>

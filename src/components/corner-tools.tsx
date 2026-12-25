@@ -43,7 +43,7 @@ export function CornerTools({ session, clock, onFocus }: { session: Session; /**
       <button
         type="button"
         aria-label={t("focusButton")}
-        title={t("focusButton")}
+        data-tip={t("focusButton")}
         onClick={onFocus}
         className="grid size-control shrink-0 cursor-pointer place-items-center rounded-control text-ink-soft transition-colors duration-150 hover:bg-tint-1 hover:text-ink active:bg-tint-2"
         data-testid="focus-button"

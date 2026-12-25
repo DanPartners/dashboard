@@ -677,7 +677,9 @@ input[type="file"]::file-selector-button {
   pointer-events: none;
   box-shadow: var(--shadow-float);
   opacity: 0;
-  transform: translateY(0.25rem);
+  /* It comes from its button's side. */
+  --lean: 0, 0.25rem;
+  transform: translate(var(--lean));
   transition:
     opacity 100ms ease-in,
     transform 100ms ease-in,
@@ -685,7 +687,15 @@ input[type="file"]::file-selector-button {
     display 100ms allow-discrete;
 }
 .tip[data-side="bottom"] {
-  transform: translateY(-0.25rem);
+  --lean: 0, -0.25rem;
+}
+.tip[data-side="right"] {
+  --lean: -0.25rem, 0;
+}
+/* The Pro tag, in a tip beside the side menu's icons. */
+.tip [data-tip-tag] {
+  border-color: color-mix(in oklab, currentColor 40%, transparent);
+  color: inherit;
 }
 .tip:popover-open {
   opacity: 1;
@@ -696,7 +706,7 @@ input[type="file"]::file-selector-button {
 @starting-style {
   .tip:popover-open {
     opacity: 0;
-    transform: translateY(0.25rem);
+    transform: translate(var(--lean));
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -63,7 +63,7 @@ export function ConnectionStatus({ session, compact = false, mini = false }: { s
         type="button"
         {...common}
         className={buttonClass("danger", "sm")}
-        title={t("statusTryAgain")}
+        data-tip={t("statusTryAgain")}
         onClick={() => void retryRemote().catch(() => undefined)}
       >
         <span aria-hidden className="inline-block size-2.5 shrink-0 rounded-full bg-on-status" />
