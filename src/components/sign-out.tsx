@@ -72,8 +72,8 @@ export function SignOutButton({ children }: { children: React.ReactNode }) {
             </p>
           ) : null}
           <div className="mt-4 flex flex-wrap gap-2">
-            <Button variant="accent" disabled={closing} onClick={closeThenLeave} data-testid="sign-out-close">
-              {closing ? t("signOutClosing") : t("signOutClose")}
+            <Button variant="accent" busy={closing} busyWords={t("signOutClosing")} onClick={closeThenLeave} data-testid="sign-out-close">
+              {t("signOutClose")}
             </Button>
             <Button variant="neutral" onClick={leave} data-testid="sign-out-only">
               {t("signOutOnly")}
