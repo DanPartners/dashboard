@@ -11,7 +11,8 @@ import { ALLERGENS, type Allergen } from "./types";
  *
  * Allergens are one group, with the fourteen entries UK law names. That list
  * is fixed (`locked`): the owner switches it on or off and says when it is
- * asked, nothing more. Every other group is the owner's own.
+ * asked, nothing more. Any other group the cloud marks as fixed is only
+ * shown, and never sent back (DAN-288). The rest are the owner's own.
  */
 export type AskWhen = "every_order" | "when_tagged";
 export type ConstraintEntry = { id: string; nameEn: string; nameZh: string };
@@ -30,7 +31,7 @@ export type ConstraintGroup = {
 };
 
 /** A group as the form holds it: one not yet saved has no id, and neither has a new entry. */
-export type GroupDraft = Omit<ConstraintGroup, "id" | "entries" | "locked"> & { id: string | null; entries: (Omit<ConstraintEntry, "id"> & { id: string | null })[] };
+export type GroupDraft = Omit<ConstraintGroup, "id" | "entries"> & { id: string | null; entries: (Omit<ConstraintEntry, "id"> & { id: string | null })[] };
 
 export const ALLERGENS_GROUP = "allergens";
 export const MAX_GROUPS = 10;
@@ -134,7 +135,7 @@ export function draftOf(group: ConstraintGroup): GroupDraft {
     entries: group.entries.map((entry) => ({ ...entry, nameZh: zh(entry.nameEn, entry.nameZh) })),
   };
 }
-export const newDraft = (): GroupDraft => ({ id: null, nameEn: "", nameZh: "", entries: [{ id: null, nameEn: "", nameZh: "" }], confirmEn: "", confirmZh: "", ask: "when_tagged", on: true });
+export const newDraft = (): GroupDraft => ({ id: null, nameEn: "", nameZh: "", entries: [{ id: null, nameEn: "", nameZh: "" }], confirmEn: "", confirmZh: "", ask: "when_tagged", on: true, locked: false });
 
 /** What is wrong with a group before it is sent, as the server would say it; null when nothing is. */
 export type GroupProblem = "name" | "entry_name" | "sentence" | "entries" | "too_many_entries";
@@ -148,9 +149,14 @@ export function problemOf(draft: GroupDraft): GroupProblem | null {
   return null;
 }
 
-/** The groups as they are sent: the allergens group says only whether and when it is asked. */
+/** A group with nothing for the owner to say: fixed, and not the allergens. */
+export const isFixed = (draft: Pick<GroupDraft, "id" | "locked">) => draft.locked && draft.id !== ALLERGENS_GROUP;
+/** A group the owner made, or is making. */
+export const isOwn = (draft: Pick<GroupDraft, "id" | "locked">) => !draft.locked && draft.id !== ALLERGENS_GROUP;
+
+/** The groups as they are sent: the allergens group says only whether and when it is asked, and a fixed one is left out. */
 export function groupsInput(drafts: GroupDraft[]) {
-  return drafts.map((draft) =>
+  return drafts.filter((draft) => !isFixed(draft)).map((draft) =>
     draft.id === ALLERGENS_GROUP
       ? { id: ALLERGENS_GROUP, ask: draft.ask, on: draft.on }
       : {
@@ -186,6 +192,7 @@ export function checkGroups(drafts: GroupDraft[], before: ConstraintGroup[]): { 
       allergens = { on: draft.on, ask: draft.ask };
       continue;
     }
+    if (isFixed(draft)) continue;
     if (own.length >= MAX_GROUPS) throw new DanError("too_many_constraints", `A shop has up to ${MAX_GROUPS} groups of its own.`);
     const problem = problemOf(draft);
     if (problem === "name" || problem === "entry_name") throw new DanError("constraint_name", "Give each group and each entry a name.");

@@ -4,9 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { isDanError } from "@/lib/errors";
+import { kindOf } from "@/lib/flows";
 import { formatClock } from "@/lib/format";
 import { messageForError, useI18n } from "@/lib/i18n";
+import { isLateInTheUk } from "@/lib/late-food";
 import { notYetWords } from "@/lib/setup-next";
+import { sellsFood } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
 import { useFirstDay } from "@/lib/use-first-day";
 import { isVisitor } from "@/lib/visitor";
@@ -55,6 +58,28 @@ export function useClosedByDan(): string | null {
 export function useClosedBandShown(): boolean {
   const closed = useShopClosed();
   return usePathname() !== "/shop/orders" && closed;
+}
+
+/**
+ * From 10pm to 5am in the UK, beside every button that opens a shop selling
+ * food or drink, and the switch in Settings (DAN-288): hot food sold late may
+ * need a licence. Not in the menus: while the shop is closed the page beside
+ * them has a button of its own, with this line.
+ */
+export function LateFood({ className = "" }: { className?: string }) {
+  const { t } = useI18n();
+  const ordering = useShop().snapshot?.ordering;
+  const [late, setLate] = useState(() => isLateInTheUk(new Date()));
+  useEffect(() => {
+    const timer = window.setInterval(() => setLate(isLateInTheUk(new Date())), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  if (!late || !ordering || !sellsFood(kindOf(ordering.shopType, ordering.settings))) return null;
+  return (
+    <p className={`type-hint text-ink-soft ${className}`} data-testid="late-food">
+      {t("lateFood")}
+    </p>
+  );
 }
 
 /**
@@ -126,6 +151,7 @@ export function OpenSwitch({ place }: { place: "menu" | "phone" | "settings" }) 
           {problem}
         </p>
       ) : null}
+      {place === "settings" ? <LateFood className="mt-2" /> : null}
     </div>
   );
 }
@@ -176,6 +202,7 @@ export function ClosedBand() {
                 {problem}
               </p>
             ) : null}
+            <LateFood className="basis-full" />
           </div>
         </div>
       ) : null}

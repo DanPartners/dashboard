@@ -90,6 +90,7 @@ export function RefundNote({ order, className = "" }: { order: Pick<Order, "stat
   const amount = formatPence(refund.pence);
   const byCard = paidOnlineBy(order.payment) === "card";
   const urgent = refund.state === "failed" || refund.state === "bank";
+  const failed = t(order.paidOnSquare ? "refundFailedOneSquare" : "refundFailedOne").split("{amount}");
   return (
     <>
     <p
@@ -110,7 +111,9 @@ export function RefundNote({ order, className = "" }: { order: Pick<Order, "stat
         <BankReturn order={order} pence={refund.pence} without="refundBank" />
       ) : (
         <>
-          {t(order.paidOnSquare ? "refundFailedOneSquare" : "refundFailedOne")} <strong className="font-display">{amount}</strong>.
+          {failed[0]}
+          <strong className="font-display">{amount}</strong>
+          {failed[1]}
         </>
       )}
     </p>

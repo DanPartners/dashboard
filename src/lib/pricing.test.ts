@@ -187,6 +187,17 @@ describe("the owner's add-ons and a dish's options, checked as the server checks
     expect(refused(Array.from({ length: 101 }, (_, n) => addon(`a${n}`, "bill", "fixed", 10)))).toBe("addons_size");
   });
 
+  it("ticks a discount by default when the owner says so, and a charge only when it is required (DAN-288)", () => {
+    const [bag, tip, offer, service] = checkAddons([
+      addon("bag", "bill", "fixed", 10, { auto: true }),
+      addon("tip", "bill", "percent", 1_250, { auto: true }),
+      addon("offer", "bill", "percent", -500, { auto: true }),
+      addon("service", "bill", "percent", 1_000, { required: true }),
+    ]);
+    expect([bag.auto, tip.auto]).toEqual([false, false]);
+    expect([offer.auto, service.auto]).toEqual([true, true]);
+  });
+
   it("refuses options that could take a dish below nothing, and any on a set meal", () => {
     const dish = { kind: "item" as const, pricePence: 390 };
     expect(checkOptions(dish, RICE_OPTIONS)).toHaveLength(2);
@@ -234,7 +245,7 @@ describe("an add-on on the bill, on a category, or on an item (DAN-86)", () => {
 
   it("offers an item its own extras and its category's, and no other item's", () => {
     expect(rice.categoryId).not.toBe(duck.categoryId);
-    const priced = price([wanted(81, 1, []), wanted(1, 2, [])], undefined, items, all, "online");
+    const priced = price([wanted(81, 1, [], ["box"]), wanted(1, 2, [], ["dip", "box"])], undefined, items, all, "online");
     expect(priced.lines.map((line) => line.addons?.map((entry) => [entry.id, entry.amountPence]))).toEqual([
       [["box", 10]],
       [
@@ -245,6 +256,10 @@ describe("an add-on on the bill, on a category, or on an item (DAN-86)", () => {
     expect(price([wanted(81, 1, [], ["egg", "box"])], undefined, items, all, "online").lines[0].addons?.map((entry) => entry.id)).toEqual(["egg", "box"]);
     expect(code(() => price([wanted(1, 1, [], ["egg"])], undefined, items, all, "online"))).toBe("bad_addon");
     expect(code(() => price([wanted(81, 1, [], ["dip"])], undefined, items, all, "online"))).toBe("bad_addon");
+  });
+
+  it("puts one that adds money on nothing by itself, whatever was saved before (DAN-288)", () => {
+    expect(price([wanted(81, 1, []), wanted(1, 2, [])], undefined, items, all, "online").lines.map((line) => line.addons ?? [])).toEqual([[], []]);
   });
 
   it("sorts them by what they belong to", () => {

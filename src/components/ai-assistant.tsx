@@ -440,12 +440,16 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
                       }
                     }}
                     className="field min-h-16 flex-1 py-2 outline-none placeholder:text-ink-soft"
+                    aria-describedby="ai-no-details"
                     data-testid="ai-compose"
                   />
                   <Button type="submit" disabled={busy || (!draft.trim() && !file)} data-testid="ai-send">
                     {t("aiChatSend")}
                   </Button>
                 </div>
+                <p id="ai-no-details" className="mt-2 type-hint text-ink-soft" data-testid="ai-no-details">
+                  {t("aiChatNoDetails")}
+                </p>
               </form>
             </>
           )}

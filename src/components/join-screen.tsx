@@ -12,7 +12,7 @@ import { afterSignInRoute } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
 import { stepAfter, stepBefore, stepPlace, useSteps } from "@/lib/steps";
 import { SignedOutPage } from "./brand-header";
-import { TermsBox } from "./terms-gate";
+import { TermsBox, TermsCopy } from "./terms-gate";
 import { Button, buttonClass, Kicker, TextField } from "./ui";
 
 /** A link that can be used carries whose it is, and for an invite, Dan's terms to accept on joining (DAN-73). */
@@ -79,6 +79,9 @@ export function JoinScreen() {
     </SignedOutPage>
   );
 }
+
+/** Dan's notice on personal information, at the part for a shop's owner. */
+const OWNER_NOTICE = "https://www.dan.partners/privacy/#owner";
 
 const JOIN_STEPS = ["you", "shop", "terms"] as const;
 type JoinStep = (typeof JOIN_STEPS)[number];
@@ -201,6 +204,14 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
           onChange={(event) => setPassword(event.target.value)}
           hint={t("joinPasswordHint")}
         />
+        {/* Who uses the name and the email, said where they are given (DAN-288). */}
+        <div className="type-hint text-ink-soft" data-testid="join-privacy">
+          <p>{t("joinPrivacy")}</p>
+          <a href={OWNER_NOTICE} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-control items-center font-medium text-ink underline underline-offset-4">
+            {t("joinPrivacyLink")}
+            <span className="sr-only"> {t("opensNewTab")}</span>
+          </a>
+        </div>
       </div>
       <div className={step === "shop" ? "mt-5 space-y-stack" : "hidden"}>
         <TextField label={t("joinShopName")} id="join-shop-name" name="shop-name" autoComplete="organization" value={shopName} onChange={(event) => setShopName(event.target.value)} maxLength={80} />
@@ -235,6 +246,7 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
             {t("dealTermsVersion")} <span data-testid="terms-version">{terms.version}</span>
           </p>
           <TermsBox text={terms.text} label={t("dealTermsTitle")} />
+          <TermsCopy terms={terms} />
           <label className="flex min-h-control cursor-pointer items-start gap-3">
             <input type="checkbox" className="mt-1 size-5" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} data-testid="join-agree" />
             <span>{t("termsAgree")}</span>

@@ -102,6 +102,12 @@ async function setAddons(page: Page) {
   while ((await section.getByTestId("addon-row").count()) > 0) await section.getByRole("button", { name: /^Remove:/ }).first().click();
   await addAddon(section, { name: "Service charge", kind: "percent", amount: "10", required: true });
   await addAddon(section, { name: "Carrier bag", amount: "0.10" });
+  // One that adds money and can be refused never starts ticked: the customer chooses it (DAN-288). A discount may.
+  const bag = section.getByTestId("addon-row").last();
+  await expect(bag.locator('input[name="addon-auto"]')).toBeDisabled();
+  await expect(bag.locator('input[name="addon-auto"]')).not.toBeChecked();
+  await expect(bag.getByTestId("addon-unticked")).toContainText("A paid extra starts unticked. Customers must choose it themselves.");
+  await expect(section.getByTestId("addons-no-surcharge")).toContainText("You cannot charge customers extra because of the way that they pay");
   await addAddon(section, { name: "Web offer", kind: "percent", minus: true, amount: "5", auto: true, channels: "online" });
   // The amounts as an order will show them, before anything is saved.
   await expect(section.getByTestId("addon-amount-shown")).toHaveText(["+10%", "+£0.10", "-5%"]);

@@ -4,13 +4,13 @@ import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
-import { getDanTerms, type DanTerms } from "@/lib/dan-terms";
+import { getDanTerms, type DanTerms, type TermsAccepted } from "@/lib/dan-terms";
 import { isDanError } from "@/lib/errors";
 import { acceptTerms, connectPayments, dealSentences, finishSquare, getPayments, sameDeal, setTill, squareReturn, withoutSquareReturn, type Deal, type PaymentsStatus, type SquareReturn } from "@/lib/payments";
 import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
 import { SquareLink } from "./square-integration";
-import { TermsBox } from "./terms-gate";
+import { TermsBox, TermsCopy } from "./terms-gate";
 import { Button, buttonClass } from "./ui";
 import { PlanSection } from "./pro-feature";
 import { isVisitor } from "@/lib/visitor";
@@ -157,6 +157,7 @@ function TermsSection({ cloudUrl, cloudToken, sub = false }: { cloudUrl: string;
             {t("termsRead")} ({t("dealTermsVersion").toLowerCase()} {terms.version})
           </summary>
           <TermsBox text={terms.text} label={t("dealTermsTitle")} />
+          <TermsCopy terms={terms} />
         </details>
       ) : null}
     </section>
@@ -401,9 +402,32 @@ function day(iso: string, locale: string): string {
 }
 
 /**
- * Dan's deal with the shop and Dan's terms: what the owner agrees to before
- * customers can pay by card. A new deal or terms are shown here; until the
- * owner accepts, the deal they last accepted applies.
+ * The owner's yes to the terms in force, which they may have given while
+ * joining: the deal's box then asks for the deal alone. Null: not given, or
+ * the cloud cannot say, and the box shows the terms too. Undefined: asking.
+ */
+function useTermsInForce(wanted: string | null, cloudUrl: string, cloudToken: string): TermsAccepted | null | undefined {
+  const [found, setFound] = useState<{ version: string; accepted: TermsAccepted | null } | null>(null);
+  useEffect(() => {
+    if (!wanted) return;
+    let cancelled = false;
+    getDanTerms(cloudUrl, cloudToken)
+      .then((next) => next?.accepted ?? null)
+      .catch(() => null)
+      .then((accepted) => {
+        if (!cancelled) setFound({ version: wanted, accepted: accepted?.termsVersion === wanted ? accepted : null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [wanted, cloudUrl, cloudToken]);
+  return found && found.version === wanted ? found.accepted : undefined;
+}
+
+/**
+ * Dan's deal with the shop: what the owner agrees to before customers can pay
+ * by card. Dan's terms come with it only while the ones in force are not
+ * accepted yet. Until the owner accepts, the deal they last accepted applies.
  */
 export function DealSection({
   status,
@@ -425,6 +449,7 @@ export function DealSection({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const deal = status.deal;
+  const termsAccepted = useTermsInForce(status.needsAcceptance && status.terms ? status.terms.version : null, cloudUrl, cloudToken);
   if (!deal || !status.terms) {
     // Dan has published no terms yet, or the fee cannot be read (DAN-70):
     // there is nothing to accept, so say so instead of showing nothing.
@@ -441,6 +466,7 @@ export function DealSection({
   const offer = status.offer ?? null;
   const offerEnds = offer ? day(offer.endsAt, locale) : null;
   const accepted = status.agreement;
+  const dealIsNew = Boolean(accepted && !sameDeal(accepted.deal, deal));
   const terms = status.terms;
 
   const accept = () => {
@@ -466,6 +492,11 @@ export function DealSection({
         {t("dealTitle")}
       </PartTitle>
       <p data-testid="deal-words">{dealWords(deal, t, offerEnds)}</p>
+      {offer ? (
+        <p className="type-hint text-ink-soft" data-testid="deal-offer-rules">
+          {t("dealOfferRules")}
+        </p>
+      ) : null}
       <p className="type-hint text-ink-soft">{t("dealNoFee")}</p>
       {deal.freeCardOrders > 0 ? (
         <p className="font-display text-lg" data-testid="deal-usage">
@@ -485,27 +516,44 @@ export function DealSection({
           {t("dealAcceptedBy")} {accepted.ownerName} ({accepted.ownerEmail}), {new Date(accepted.acceptedAt).toLocaleDateString(locale === "zh-Hant" ? "zh-HK" : "en-GB", { timeZone: "Europe/London" })} · {t("dealTermsVersion")} {accepted.termsVersion}
         </p>
       ) : null}
-      {status.needsAcceptance ? (
+      {status.needsAcceptance && termsAccepted !== undefined ? (
         <div className="space-y-stack notice-strong" data-testid="deal-accept">
-          <p className="font-display">{accepted ? t("dealNewToAccept") : t("dealAcceptToStart")}</p>
-          {accepted && !sameDeal(accepted.deal, deal) ? (
+          <p className="font-display">
+            {t(
+              termsAccepted
+                ? accepted
+                  ? dealIsNew
+                    ? "dealAloneNew"
+                    : "dealAloneNewTerms"
+                  : "dealAloneToStart"
+                : accepted
+                  ? "dealNewToAccept"
+                  : "dealAcceptToStart",
+            )}
+          </p>
+          {accepted && dealIsNew ? (
             <p className="type-hint" data-testid="deal-until">
               {t("dealUntil")} {dealWords(accepted.deal, t, null)}
             </p>
           ) : null}
-          <p className="type-hint text-ink-soft">
-            {t("dealTermsVersion")} {terms.version}
-          </p>
-          <div className="max-h-80 overflow-y-auto rounded-field bg-paper-raised p-4 type-hint whitespace-pre-line" tabIndex={0} data-testid="terms-text" aria-label={t("dealTermsTitle")}>
-            {terms.text}
-          </div>
+          {termsAccepted ? null : (
+            <>
+              <p className="type-hint text-ink-soft">
+                {t("dealTermsVersion")} {terms.version}
+              </p>
+              <div className="max-h-80 overflow-y-auto rounded-field bg-paper-raised p-4 type-hint whitespace-pre-line" tabIndex={0} data-testid="terms-text" aria-label={t("dealTermsTitle")}>
+                {terms.text}
+              </div>
+              <TermsCopy terms={terms} />
+            </>
+          )}
           <label className="block">
             <span className="type-label text-ink-soft">{t("dealYourName")}</span>
             <input className="mt-1 field max-w-sm text-lg" value={name} maxLength={80} autoComplete="name" onChange={(event) => setName(event.target.value)} />
           </label>
           <label className="flex min-h-control cursor-pointer items-start gap-3">
             <input type="checkbox" className="mt-1 size-5" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} data-testid="deal-agree" />
-            <span>{t("dealAgree")}</span>
+            <span>{termsAccepted ? t("dealAloneAgree").replace("{version}", termsAccepted.termsVersion).replace("{date}", day(termsAccepted.acceptedAt, locale)) : t("dealAgree")}</span>
           </label>
           <Button variant="accent" className="px-4" disabled={busy} onClick={accept} data-testid="deal-accept-button">
             {t("dealAccept")}

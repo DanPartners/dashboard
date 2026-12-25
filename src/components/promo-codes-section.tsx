@@ -122,6 +122,11 @@ export function PromoCodesSection() {
       </div>
       {/* What a code is: said while changing them, while there are none, and while locked. */}
       {edit || locked || (codes !== null && codes.length === 0) ? <p className="mt-1 type-hint text-ink-soft">{t("promoLede")}</p> : null}
+      {!locked && (edit || (codes !== null && codes.length === 0)) ? (
+        <p className="mt-1 type-hint text-ink-soft" data-testid="promo-platforms">
+          {t("promoPlatforms")}
+        </p>
+      ) : null}
       {locked ? (
         <p className="mt-3 notice type-hint text-ink-soft" data-testid="promo-codes-locked">
           {t("promoPro")}

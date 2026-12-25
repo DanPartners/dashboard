@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { openSettings } from "./settings";
 import { expect, test, type Page } from "@playwright/test";
 import { addDish, backToOrders, openTill, placeOrder } from "./create-order";
@@ -94,6 +95,9 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await expect(page.getByTestId("join-email")).toHaveText(email);
   // The token is taken out of the address bar.
   expect(new URL(page.url()).hash).toBe("");
+  // Who uses the name and the email, and where to read how (DAN-288).
+  await expect(page.getByTestId("join-privacy")).toContainText("Slashie Ltd, trading as Dan Partners, uses your name and email to run your account.");
+  await expect(page.getByTestId("join-privacy").getByRole("link")).toHaveAttribute("href", "https://www.dan.partners/privacy/#owner");
   // Joining is a page a step (DAN-77): who you are, then your shop.
   await page.getByLabel("Your name").fill("Mei Chan");
   // A password too short to be one is caught here, before the shop is asked about.
@@ -119,6 +123,14 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await expect(page.getByLabel("Your name")).toHaveValue("Mei Chan");
   await page.getByTestId("step-next").click();
   await expect(page.getByLabel("Shop name")).toHaveValue(shopName);
+  // Dan's terms: which language applies, and a copy to keep, before they are accepted (DAN-288).
+  await page.getByTestId("step-next").click();
+  await expect(page.getByTestId("terms-english")).toContainText("These terms are in English, and the English version applies.");
+  const version = await page.getByTestId("terms-version").innerText();
+  const [copy] = await Promise.all([page.waitForEvent("download"), page.getByTestId("terms-download").click()]);
+  expect(copy.suggestedFilename()).toBe(`dan-terms-${version}.txt`);
+  expect(readFileSync(await copy.path(), "utf8")).toBe(`Dan's terms for shops\nVersion ${version}\n\n${await page.getByTestId("terms-text").evaluate((box) => box.textContent)}\n`);
+  await page.getByTestId("join-agree").check();
   await finishJoining(page);
 
   // A new shop opens on the guided setup, in the cloud. Its first step asks the kind of shop.

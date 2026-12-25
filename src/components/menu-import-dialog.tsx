@@ -128,6 +128,9 @@ export function MenuImportDialog({ open, onClose, onSaved }: { open: boolean; on
     <Dialog open={open} title={t("importTitle")} onClose={close}>
       <div className="grid gap-4" data-testid="menu-import">
         <p className="type-hint text-ink-soft">{t("importLede")}</p>
+        <p className="type-hint text-ink-soft" data-testid="menu-import-own">
+          {t("importOwnMenu")}
+        </p>
         {/* Two by two on a phone, one row wider: every choice in sight. */}
         <div role="group" aria-label={t("importFrom")} className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="menu-import-sources">
           {SOURCES.map((entry) => (
