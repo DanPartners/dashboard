@@ -49,7 +49,7 @@ describe("one name for one thing (DAN-300)", () => {
   it("holds in Chinese: the ordering site, the Orders board, the bill, the owner, printing and the rest", () => {
     // Escapes keep the characters the app no longer uses out of the font subset (scripts/subset-zh-fonts.py).
     const other =
-      /\u8001\u95C6|\u5217\u5370|\u5E33\u55AE|\u7D50\u5E33|\u770B\u677F|\u9EDE\u9910\u9801|\u843D\u55AE\u7DB2\u7AD9|\u6AC3\u67B1|\u6AC3\u53F0|\u5E97\u54E1|\u83DC\u5F0F|\u985E\u5225|\u8A02\u67B1|\u9001\u9910\u8CBB|\u4FEE\u6539|\u653E\u68C4|\u4ECA\u65E5|\u6B64\u88DD\u7F6E|\u5100\u8868\u677F|\u88CF|\u7740|\u63C0/;
+      /\u8001\u95C6|\u5217\u5370|\u5E33\u55AE|\u7D50\u5E33|\u770B\u677F|\u9EDE\u9910\u9801|\u843D\u55AE\u7DB2\u7AD9|\u6AC3\u67B1|\u6AC3\u53F0|\u5E97\u54E1|\u83DC\u5F0F|\u985E\u5225|\u8A02\u67B1|\u9001\u9910\u8CBB|\u4FEE\u6539|\u653E\u68C4|\u4ECA\u65E5|\u6B64\u88DD\u7F6E|\u5100\u8868\u677F|\u88CF|\u7740|\u63C0|\u53EF\u4E0D\u586B|\u7E3D\u6578/;
     expect(words("zh-Hant").filter((line) => other.test(line))).toEqual([]);
   });
 
