@@ -75,6 +75,11 @@ export function usesCatalogue(type: ShopType): boolean {
   return capabilitiesOf(type).catalogue;
 }
 
+/** Whether this kind sells food or drink, by the cloud's own rule: every kind but an e-commerce shop. */
+export function sellsFood(type: ShopType): boolean {
+  return type !== "retail";
+}
+
 /** Whether the menus offer Loyalty: every kind but a stall. The page still opens from an old link. */
 export function showsLoyalty(type: ShopType): boolean {
   return capabilitiesOf(type).loyalty;
@@ -91,7 +96,7 @@ export function shopTypeSwitchNeedsConfirm(current: ShopType, next: ShopType): b
  * a kind that sells food. The cloud switches them on; Settings says so first.
  */
 export function allergensComeBackOn(current: ShopType, next: ShopType, groups: ConstraintGroup[]): boolean {
-  return current === "retail" && next !== "retail" && groups.some((group) => group.id === ALLERGENS_GROUP && !group.on);
+  return !sellsFood(current) && sellsFood(next) && groups.some((group) => group.id === ALLERGENS_GROUP && !group.on);
 }
 
 /** The ordering switches this kind shows, keeping a leftover way that is already on. */

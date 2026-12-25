@@ -34,22 +34,28 @@ export function MenuWays({ onImport, onType, busy = false }: { onImport: () => v
   );
   const row = "list-row flex cursor-pointer items-center gap-4 py-3.5 text-left disabled:cursor-not-allowed disabled:opacity-50";
   return (
-    <ul className="list-card" aria-label={t("menuWaysLabel")} data-testid="menu-ways">
-      <li>
-        <button type="button" className={row} disabled={busy} onClick={onImport} data-testid="menu-ways-import">
-          {words(FileUp, t("menuWaysImport"), t(reads ? "menuWaysImportPro" : "menuWaysImportBasic"))}
-        </button>
-      </li>
-      <li>
-        <button type="button" className={row} disabled={busy} onClick={onType} data-testid="menu-ways-type">
-          {words(Pencil, t("menuWaysType"), t("menuWaysTypeHint"))}
-        </button>
-      </li>
-      <li>
-        <a className={row} href={`mailto:${DAN_EMAIL}?subject=${encodeURIComponent(subject)}`} data-testid="menu-ways-send">
-          {words(Mail, t("menuWaysSend"), t("menuWaysSendHint").replace("{email}", DAN_EMAIL))}
-        </a>
-      </li>
-    </ul>
+    <>
+      <ul className="list-card" aria-label={t("menuWaysLabel")} data-testid="menu-ways">
+        <li>
+          <button type="button" className={row} disabled={busy} onClick={onImport} data-testid="menu-ways-import">
+            {words(FileUp, t("menuWaysImport"), t(reads ? "menuWaysImportPro" : "menuWaysImportBasic"))}
+          </button>
+        </li>
+        <li>
+          <button type="button" className={row} disabled={busy} onClick={onType} data-testid="menu-ways-type">
+            {words(Pencil, t("menuWaysType"), t("menuWaysTypeHint"))}
+          </button>
+        </li>
+        <li>
+          <a className={row} href={`mailto:${DAN_EMAIL}?subject=${encodeURIComponent(subject)}`} data-testid="menu-ways-send">
+            {words(Mail, t("menuWaysSend"), t("menuWaysSendHint").replace("{email}", DAN_EMAIL))}
+          </a>
+        </li>
+      </ul>
+      {/* A menu that Dan builds comes with pictures made by AI: the owner checks each one (DAN-288). */}
+      <p className="mt-3 px-1 type-hint text-ink-soft" data-testid="menu-ways-pictures">
+        {t("menuWaysPictures")}
+      </p>
+    </>
   );
 }

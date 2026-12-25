@@ -112,7 +112,7 @@ describe("the marks of the text (DAN-300)", () => {
     value: JSON.parse(value) as string,
   }));
   /** Dan's terms, the deal, the allergens and the company line wait for the legal review, to the letter. */
-  const legal = /^(terms|deal|joinTerms|joinNeedTerms|stripeAcceptTerms|setupPaymentsLede|setupPaymentsTerms|constraintsSelfDeclared|companyLine)/;
+  const legal = /^(terms|deal|joinTerms|joinNeedTerms|stripeAcceptTerms|setupPaymentsLede|setupPaymentsTerms|constraintsSelfDeclared|companyLine|addonsNoSurcharge|aiChatNoDetails)/;
 
   it("are a curly apostrophe and curly quotes, the legal words aside", () => {
     expect(entries.length).toBeGreaterThan(1000);

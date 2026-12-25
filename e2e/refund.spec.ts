@@ -78,7 +78,7 @@ test("the owner cancels a card order: the cloud refunds the card through Stripe,
   await cancel.getByTestId("cancel-start").click();
   await cancel.getByTestId("cancel-confirm").click();
   await expect(note).toHaveAttribute("data-refund", "failed", { timeout: 60_000 });
-  await expect(note).toHaveText("The refund failed. Refund this in Stripe: £7.80.");
+  await expect(note).toHaveText("The refund of £7.80 failed. Try it in Stripe. If it cannot go back that way, pay the customer another way.");
   await screen.getByRole("link", { name: "Back to orders" }).click();
   await expect(page.getByTestId("refund-failed").filter({ visible: true })).toContainText(number);
 });

@@ -1,8 +1,8 @@
 "use client";
 
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { useState } from "react";
-import { addonNotes, amountLabel, categoryExtras, checkAddons, MAX_ADDON_NAME, MAX_ADDONS, newId, type AddonNote } from "@/lib/addons";
+import { useId, useState } from "react";
+import { addonNotes, amountLabel, categoryExtras, checkAddons, MAX_ADDON_NAME, MAX_ADDONS, newId, startsTicked, type AddonNote } from "@/lib/addons";
 import { isDanError } from "@/lib/errors";
 import { parsePoundsToPence, primaryName, secondaryName } from "@/lib/format";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
@@ -264,6 +264,7 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
   const rows = draft ?? toRows(saved);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const notes = useId();
 
   const edit = (change: (rows: Row[]) => Row[]) => {
     setMessage(null);
@@ -324,6 +325,12 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
 
   return (
     <div className="@container" data-testid="addons-editor" data-level={place.level}>
+      {/* Above the charges' names: a surcharge for a way to pay is against the law, whatever it is called (DAN-288). */}
+      {place.level === "bill" && rows.some((row) => !row.minus) ? (
+        <p className="mb-4 type-hint text-ink-soft" data-testid="addons-no-surcharge">
+          {t("addonsNoSurcharge")}
+        </p>
+      ) : null}
       {rows.length === 0 ? (
         <p className="notice text-ink-soft" data-testid="addons-none">
           {t(copy.none)}
@@ -333,6 +340,8 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
           {rows.map((row, index) => {
             const name = row.nameEn || row.nameZh || t(copy.fresh);
             const value = valueOf(row);
+            // Adds money and can be refused: the customer ticks it, never Dan (DAN-288).
+            const paidChoice = !row.minus && !row.required;
             return (
               <li key={row.id ?? `new-${index}`} className="py-4" data-testid="addon-row" data-addon={row.id ?? ""}>
                 <fieldset className="grid gap-3 @md:grid-cols-2">
@@ -397,9 +406,21 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
                   <div className="@md:col-span-2">
                     {/* Required is always on, so it is ticked by default too: the first box follows the second. */}
                     <label className="flex min-h-control items-center gap-2">
-                      <input type="checkbox" name="addon-auto" checked={row.auto || row.required} disabled={row.required} onChange={(event) => set(index, { auto: event.target.checked })} />
+                      <input
+                        type="checkbox"
+                        name="addon-auto"
+                        checked={startsTicked({ value: row.minus ? -1 : 1, auto: row.auto, required: row.required })}
+                        disabled={row.required || !row.minus}
+                        aria-describedby={paidChoice ? `${notes}-${index}` : undefined}
+                        onChange={(event) => set(index, { auto: event.target.checked })}
+                      />
                       {t("addonsAuto")}
                     </label>
+                    {paidChoice ? (
+                      <p id={`${notes}-${index}`} className="mb-3 type-hint text-ink-soft" data-testid="addon-unticked">
+                        {t("addonsPaidUnticked")}
+                      </p>
+                    ) : null}
                     <label className="flex min-h-control items-center gap-2">
                       <input type="checkbox" name="addon-required" checked={row.required} onChange={(event) => set(index, { required: event.target.checked, auto: row.auto || event.target.checked })} />
                       {t("addonsRequired")}

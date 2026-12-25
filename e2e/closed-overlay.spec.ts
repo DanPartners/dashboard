@@ -207,6 +207,32 @@ test("a closed shop covers the Orders board, and Open the shop clears it", async
   await expect(page.getByTestId("open-switch-menu")).toHaveAttribute("data-open", "true");
 });
 
+test("late at night, whoever opens a shop that sells food reads that it may need a licence (DAN-288)", async ({ page }) => {
+  test.setTimeout(90_000);
+  const says = "Selling hot food or hot drink between 11pm and 5am may need a licence, for delivery too. In Scotland this covers any food. Ask your council.";
+  const late = page.getByTestId("late-food");
+  // A minute to ten in the UK, by this device's clock: not yet.
+  await page.clock.install({ time: new Date("2026-12-25T21:59:00Z") });
+  await standIn(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/shop/orders");
+  const overlay = page.getByTestId("closed-shop-overlay");
+  await expect(overlay).toBeVisible({ timeout: 45_000 });
+  await expect(late).toHaveCount(0);
+  // Ten o'clock comes while the page is open.
+  await page.clock.fastForward("02:00");
+  await expect(overlay.getByTestId("late-food")).toHaveText(says);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+  // Beside every other button that opens the shop: over the list, and on the other pages. In Settings under the switch too.
+  await page.getByTestId("orders-layout-list").click();
+  await expect(page.getByTestId("closed-line").getByTestId("late-food")).toHaveText(says);
+  await page.goto("/shop/settings/ordering");
+  await expect(page.getByTestId("closed-band").getByTestId("late-food")).toHaveText(says);
+  await expect(page.getByTestId("open-switch-settings").getByTestId("late-food")).toHaveText(says);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
 test("the overlay covers the board with the menu collapsed, on a tablet, and on a phone", async ({ page }) => {
   test.setTimeout(90_000);
   await standIn(page);

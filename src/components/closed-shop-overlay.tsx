@@ -7,7 +7,7 @@ import { messageForError, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { TAP_GUARD_MS } from "@/lib/tap-guard";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
-import { useClosedByDan, useOpenSwitchShown } from "./open-switch";
+import { LateFood, useClosedByDan, useOpenSwitchShown } from "./open-switch";
 import { Button, buttonClass } from "./ui";
 
 /** Open the shop, in one press: who may, whether it is on its way, and what went wrong. */
@@ -57,6 +57,7 @@ export function ClosedShopLine({ open, orders, transfers }: { open: boolean; ord
                 {t("openShop")}
               </Button>
             ) : null}
+            {canOpen ? <LateFood className="basis-full" /> : null}
             {problem ? (
               <p role="alert" className="basis-full type-hint text-accent-ink">
                 {problem}
@@ -150,6 +151,7 @@ export function ClosedShopOverlay({ covered }: { covered: boolean }) {
               {t("openShop")}
             </button>
           ) : null}
+          {canOpen ? <LateFood className="mt-4 max-w-form" /> : null}
           {problem ? (
             <p role="alert" className="mt-3 type-hint text-accent-ink">
               {problem}

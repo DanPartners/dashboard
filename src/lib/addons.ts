@@ -58,7 +58,6 @@ export function checkAddons(list: Addon[]): Addon[] {
     }
     const required = Boolean(addon.required);
     const channels = addon.channels === "online" || addon.channels === "local" ? addon.channels : "both";
-    // A required add-on is always on, so it is ticked by default too.
     return {
       id,
       nameEn: named[0],
@@ -68,11 +67,20 @@ export function checkAddons(list: Addon[]): Addon[] {
       targets,
       kind,
       value: addon.value,
-      auto: Boolean(addon.auto) || required,
+      auto: startsTicked({ value: addon.value, auto: Boolean(addon.auto), required }),
       required,
       channels,
     } satisfies Addon;
   });
+}
+
+/**
+ * Whether an add-on is ticked before anyone chooses: a required one always,
+ * as it is always on, and a discount the owner set so. One that adds money
+ * and can be refused never is (DAN-288): the customer has to choose it.
+ */
+export function startsTicked(addon: Pick<Addon, "value" | "auto" | "required">): boolean {
+  return addon.required || (addon.auto && addon.value < 0);
 }
 
 /** What an order asks add-ons for: the bill, or one item. */

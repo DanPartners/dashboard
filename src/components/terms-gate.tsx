@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { acceptDanTerms, canAccept, getDanTerms, type DanTerms } from "@/lib/dan-terms";
+import { acceptDanTerms, canAccept, getDanTerms, type DanTerms, type TermsText } from "@/lib/dan-terms";
 import { isDanError } from "@/lib/errors";
 import { cloudMessage, useI18n } from "@/lib/i18n";
+import { downloadTerms } from "@/lib/terms-copy";
 import { DanGlyph } from "./mark";
 import { Button, TextField } from "./ui";
 
@@ -12,6 +13,19 @@ export function TermsBox({ text, label }: { text: string; label: string }) {
   return (
     <div className="max-h-80 overflow-y-auto tile p-4 type-hint whitespace-pre-line" tabIndex={0} data-testid="terms-text" aria-label={label}>
       {text}
+    </div>
+  );
+}
+
+/** Under Dan's terms wherever they are read (DAN-288): the language that applies, and a copy to keep. */
+export function TermsCopy({ terms }: { terms: TermsText }) {
+  const { t } = useI18n();
+  return (
+    <div className="type-hint text-ink-soft" data-testid="terms-english">
+      <p>{t("termsEnglish")}</p>
+      <button type="button" className="min-h-control font-medium text-ink underline underline-offset-4" onClick={() => downloadTerms(terms)} data-testid="terms-download">
+        {t("termsDownload")}
+      </button>
     </div>
   );
 }
@@ -98,6 +112,7 @@ export function TermsGateScreen({
             {t("dealTermsVersion")} <span data-testid="terms-version">{terms.version}</span>
           </p>
           <TermsBox text={terms.text} label={t("dealTermsTitle")} />
+          <TermsCopy terms={terms} />
           <div className="max-w-sm">
             <TextField label={t("dealYourName")} id="terms-name" name="name" autoComplete="name" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
           </div>

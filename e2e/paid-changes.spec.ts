@@ -232,7 +232,7 @@ test("a part given back and settled, then called off: the card gets the rest, an
     await screen(page).getByTestId("cancel-start").click();
     await expect(screen(page).getByTestId("cancel-confirm")).toHaveText(/and refund £3\.90$/);
     await screen(page).getByTestId("cancel-confirm").click();
-    await expect(screen(page).getByTestId("refund-note")).toHaveText(fails ? "The refund failed. Refund this in Stripe: £3.90." : "£3.90 refunded to the card.", { timeout: 60_000 });
+    await expect(screen(page).getByTestId("refund-note")).toHaveText(fails ? "The refund of £3.90 failed. Try it in Stripe. If it cannot go back that way, pay the customer another way." : "£3.90 refunded to the card.", { timeout: 60_000 });
     await expect(screen(page).getByTestId("counter-note")).toHaveCount(0);
   }
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ALLERGENS_GROUP, draftOf, MAX_ENTRIES, MAX_GROUPS, MAX_NAME, MAX_SENTENCE, nameOf, newDraft, problemOf, type AskWhen, type ConstraintGroup, type GroupDraft, type GroupProblem } from "@/lib/constraints";
+import { draftOf, isFixed, isOwn, MAX_ENTRIES, MAX_GROUPS, MAX_NAME, MAX_SENTENCE, nameOf, newDraft, problemOf, type AskWhen, type ConstraintGroup, type GroupDraft, type GroupProblem } from "@/lib/constraints";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { Button, Switch, TextField } from "./ui";
@@ -19,7 +19,8 @@ const PROBLEM: Record<GroupProblem, CopyKey> = {
 /**
  * Settings, Shop, Constraints (DAN-69): the groups of things a
  * customer reads and confirms before ordering. Allergens are every shop's,
- * with a fixed list: the owner says whether and when they are asked. The
+ * with a fixed list: the owner says whether and when they are asked. Any
+ * other group the cloud has fixed is shown with nothing to change. The
  * owner's own groups (an age limit, the shop's terms) are made here, and
  * items are tagged with their entries on the menu.
  */
@@ -43,7 +44,7 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
   // A new group has no id yet: its place in the list at the time it was added tells it from the others.
   const [keys, setKeys] = useState<string[]>(() => groups.map((group) => group.id));
   const [busy, setBusy] = useState(false);
-  const own = drafts.filter((draft) => draft.id !== ALLERGENS_GROUP).length;
+  const own = drafts.filter(isOwn).length;
   const label = "type-label text-ink-soft";
   const field = "mt-1 field";
 
@@ -56,7 +57,7 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    const wrong = drafts.filter((draft) => draft.id !== ALLERGENS_GROUP).map(problemOf).find((problem) => problem !== null);
+    const wrong = drafts.filter(isOwn).map(problemOf).find((problem) => problem !== null);
     if (wrong) return setNote({ text: t(PROBLEM[wrong]), failed: true });
     setNote(null);
     setBusy(true);
@@ -88,17 +89,21 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
       <p className="mt-1 mb-4 text-ink-soft">{t("constraintsLede")}</p>
       <form onSubmit={save} className="space-y-6">
         {drafts.map((draft, at) =>
-          draft.id === ALLERGENS_GROUP ? (
-            <fieldset key={keys[at]} className="min-w-0 tile p-4 sm:p-5" data-testid="constraint-group" data-group={ALLERGENS_GROUP}>
+          !isOwn(draft) ? (
+            <fieldset key={keys[at]} className="min-w-0 tile p-4 sm:p-5" data-testid="constraint-group" data-group={draft.id}>
               {/* Floated, so the tile starts above its name and not half way down it, as a legend's box does. */}
               <legend className="float-left w-full type-sub">{nameOf(draft, locale)}</legend>
-              <p className="clear-both pt-1 type-hint text-ink-soft">{t("constraintsLocked")}</p>
+              <p className="clear-both pt-1 type-hint text-ink-soft">{t(isFixed(draft) ? "constraintsFixed" : "constraintsLocked")}</p>
               <p className="mt-2 type-hint">{draft.entries.map((entry) => nameOf(entry, locale)).join(" · ")}</p>
-              <div className="mt-4 flex items-center justify-between gap-4">
-                <p className="min-w-0">{t("constraintsOn")}</p>
-                <GroupSwitch on={draft.on} label={`${nameOf(draft, locale)}: ${t("constraintsOn")}`} onChange={(on) => change(at, { on })} testId="constraint-on" />
-              </div>
-              <div className="mt-3">{askPicker(at, draft)}</div>
+              {isFixed(draft) ? null : (
+                <>
+                  <div className="mt-4 flex items-center justify-between gap-4">
+                    <p className="min-w-0">{t("constraintsOn")}</p>
+                    <GroupSwitch on={draft.on} label={`${nameOf(draft, locale)}: ${t("constraintsOn")}`} onChange={(on) => change(at, { on })} testId="constraint-on" />
+                  </div>
+                  <div className="mt-3">{askPicker(at, draft)}</div>
+                </>
+              )}
               <p className="mt-3 type-hint text-ink-soft">
                 {t("constraintsSentence")}: {locale === "zh-Hant" ? draft.confirmZh : draft.confirmEn}
               </p>

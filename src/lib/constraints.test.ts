@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALLERGENS_GROUP, allergensGroup, allergensOf, carried, checkGroups, draftOf, groupsInput, known, labels, newDraft, normalizeGroups, problemOf, type ConstraintGroup, type GroupDraft } from "./constraints";
+import { ALLERGENS_GROUP, allergensGroup, allergensOf, carried, checkGroups, draftOf, groupsInput, isFixed, isOwn, known, labels, newDraft, normalizeGroups, problemOf, type ConstraintGroup, type GroupDraft } from "./constraints";
 import { MockDanServer } from "./testing/mock-server";
 
 const legal: ConstraintGroup = {
@@ -60,6 +60,21 @@ describe("the shop's groups", () => {
     const sent = groupsInput([{ ...draftOf(groups[0]), on: false, nameEn: "Changed" }, { ...draftOf(legal), nameEn: " Legal " }]);
     expect(sent[0]).toEqual({ id: "allergens", ask: "every_order", on: false });
     expect(sent[1]).toMatchObject({ id: "g-legal", nameEn: "Legal", entries: [{ id: "e-18" }, { id: "e-knife" }] });
+  });
+
+  it("have a fixed one besides the allergens as it came: not the shop's own, and not sent back", () => {
+    const fixed: ConstraintGroup = { ...legal, id: "set-by-dan", nameEn: "Set by Dan", nameZh: "Set by Dan", locked: true };
+    const [first, second, third] = normalizeGroups([allergensGroup(true), fixed, legal]).map(draftOf);
+    // Its Chinese is shown as it came, also where it is the same as the English.
+    expect(second).toEqual(fixed);
+    expect([first, second, third].map((draft) => [isFixed(draft), isOwn(draft)])).toEqual([
+      [false, false],
+      [true, false],
+      [false, true],
+    ]);
+    expect(isOwn(newDraft())).toBe(true);
+    expect(groupsInput([first, second, third]).map((group) => group.id)).toEqual(["allergens", "g-legal"]);
+    expect(checkGroups([first, second, third], [allergensGroup(true), fixed, legal]).own.map((group) => group.id)).toEqual(["g-legal"]);
   });
 
   it("keep the ids the shop had, so items stay tagged, and give new ones to the rest", () => {
