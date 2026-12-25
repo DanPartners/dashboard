@@ -1823,7 +1823,7 @@ const en = {
   constraintsLede: "What customers read and confirm before they order. Dan sets the groups for allergens and the age limit. Make a group here for anything else, such as your terms, then tick its entries on each item in the menu.",
   constraintsLocked: "The 14 allergens UK law names. This list cannot be changed.",
   constraintsFixed: "Dan sets this for every shop, and it cannot be changed or switched off. Tick it on an item in the menu, and customers confirm it when their order has that item.",
-  constraintsAgeCheck: "Whoever hands the order over checks their ID: the order and its tickets say \"18+ CHECK ID\".",
+  constraintsAgeCheck: "Whoever hands the order over checks their ID: the order and its tickets say “18+ CHECK ID”.",
   ageCheck: "18+ CHECK ID",
   constraintsOn: "Ask customers to confirm before ordering",
   constraintsAsk: "When to ask",
