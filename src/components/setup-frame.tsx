@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import type { SetupStep } from "@/lib/setup";
 import { Button } from "./ui";
@@ -41,7 +42,7 @@ export function StepFrame({
   flow,
   children,
   onContinue,
-  canContinue = true,
+  whyNot = null,
   form = false,
 }: {
   step: SetupStep;
@@ -50,10 +51,13 @@ export function StepFrame({
   flow: SetupFlow;
   children: React.ReactNode;
   onContinue: () => void;
-  canContinue?: boolean;
+  /** What the step still needs before Continue can be pressed (DAN-302). Nothing when it can. */
+  whyNot?: string | null | false;
   form?: boolean;
 }) {
   const { t } = useI18n();
+  // Which of the three was pressed: that one says it is at work.
+  const [pressed, setPressed] = useState<"back" | "skip" | "on">("on");
   const Wrapper = form ? "form" : "div";
   return (
     <Wrapper
@@ -63,7 +67,9 @@ export function StepFrame({
         ? {
             onSubmit: (event: React.FormEvent) => {
               event.preventDefault();
-              if (canContinue && !flow.busy) onContinue();
+              if (whyNot || flow.busy) return;
+              setPressed("on");
+              onContinue();
             },
           }
         : {})}
@@ -77,11 +83,33 @@ export function StepFrame({
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex gap-2">
             {flow.first ? null : (
-              <Button type="button" variant="neutral" className="flex-1 sm:flex-none" disabled={flow.busy} onClick={() => void flow.run(flow.back)} data-testid="setup-back">
+              <Button
+                type="button"
+                variant="neutral"
+                className="flex-1 sm:flex-none"
+                busy={flow.busy && pressed === "back"}
+                disabled={flow.busy && pressed !== "back"}
+                onClick={() => {
+                  setPressed("back");
+                  void flow.run(flow.back);
+                }}
+                data-testid="setup-back"
+              >
                 {t("setupBack")}
               </Button>
             )}
-            <Button type="button" variant="neutral" className="flex-1 sm:flex-none" disabled={flow.busy} onClick={() => void flow.run(() => flow.leave("skip"))} data-testid="setup-skip">
+            <Button
+              type="button"
+              variant="neutral"
+              className="flex-1 sm:flex-none"
+              busy={flow.busy && pressed === "skip"}
+              disabled={flow.busy && pressed !== "skip"}
+              onClick={() => {
+                setPressed("skip");
+                void flow.run(() => flow.leave("skip"));
+              }}
+              data-testid="setup-skip"
+            >
               {t("setupSkip")}
             </Button>
           </div>
@@ -89,11 +117,21 @@ export function StepFrame({
             type={form ? "submit" : "button"}
             variant="accent"
             className="sm:min-w-48"
-            disabled={flow.busy || !canContinue}
-            onClick={form ? undefined : onContinue}
+            busy={flow.busy && pressed === "on"}
+            busyWords={t("setupSaving")}
+            disabled={flow.busy && pressed !== "on"}
+            why={whyNot}
+            onClick={
+              form
+                ? undefined
+                : () => {
+                    setPressed("on");
+                    onContinue();
+                  }
+            }
             data-testid="setup-continue"
           >
-            {flow.busy ? t("setupSaving") : t("setupContinue")}
+            {t("setupContinue")}
           </Button>
         </div>
         <p className="mt-3 type-hint text-ink-soft">{t("setupSkipNote")}</p>
@@ -123,7 +161,7 @@ export function ChoiceRow({
   return (
     <label
       htmlFor={id}
-      className={`flex min-h-control cursor-pointer items-start gap-3 rounded-tile bg-paper-raised px-4 py-3.5 transition-[background-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${checked ? "ring-2 ring-ink" : "shadow-card hover:bg-paper-raised-tint"}`}
+      className={`flex min-h-control cursor-pointer items-start gap-3 rounded-tile bg-paper-raised px-4 py-3.5 transition-[background-color,box-shadow] duration-150 choice-card ${checked ? "ring-2 ring-ink" : "shadow-card hover:bg-paper-raised-tint"}`}
     >
       <input id={id} type={type} name={name} checked={checked} onChange={(event) => onChange(event.target.checked)} className="mt-1 size-5 shrink-0" />
       <span className="min-w-0">

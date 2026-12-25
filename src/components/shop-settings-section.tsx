@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { isDanError } from "@/lib/errors";
+import { useFormProblem } from "@/lib/form-problem";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { Button, TextField } from "./ui";
@@ -32,6 +33,7 @@ export function ShopDetailsSection() {
   const [city, setCity] = useState(current?.city ?? "");
   const [phone, setPhone] = useState(current?.phone ?? "");
   const [state, setState] = useState<Saving>(IDLE);
+  const problem = useFormProblem();
   const shown = Boolean(current);
   // Sent here for the phone number (DAN-273): the cursor is in its field, and the field on the screen.
   useEffect(() => {
@@ -44,7 +46,11 @@ export function ShopDetailsSection() {
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    if (!name.trim()) return setState({ busy: false, message: t("errGeneric"), failed: true });
+    if (!name.trim()) {
+      setState(IDLE);
+      return problem.say(t("fieldEmpty"), "shop-details-name");
+    }
+    problem.clear();
     setState({ busy: true, message: null, failed: false });
     try {
       await shop.saveShop({ name, nameZh, address, city, phone });
@@ -63,14 +69,14 @@ export function ShopDetailsSection() {
       <p className="mt-1 mb-4 text-ink-soft">{t("shopDetailsLede")}</p>
       <form onSubmit={save} className="@container space-y-stack">
         <div className="grid gap-4 @min-[28rem]:grid-cols-2">
-          <TextField name="shop-details-name" label={t("shopDetailsName")} value={name} maxLength={80} onChange={(event) => setName(event.target.value)} required />
+          <TextField name="shop-details-name" label={t("shopDetailsName")} value={name} error={problem.at("shop-details-name")} maxLength={80} onChange={(event) => setName(event.target.value)} required />
           <TextField name="shop-details-name-zh" label={t("shopDetailsNameZh")} value={nameZh} maxLength={40} onChange={(event) => setNameZh(event.target.value)} />
           <TextField name="shop-details-address" label={t("shopDetailsAddress")} value={address} maxLength={200} autoComplete="street-address" onChange={(event) => setAddress(event.target.value)} />
           <TextField name="shop-details-city" label={t("shopDetailsCity")} value={city} maxLength={80} autoComplete="address-level2" onChange={(event) => setCity(event.target.value)} />
           <TextField name="shop-details-phone" label={t("shopDetailsPhone")} hint={t("phoneUse")} value={phone} maxLength={30} inputMode="tel" autoComplete="tel" onChange={(event) => setPhone(event.target.value)} />
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" variant="accent" disabled={state.busy}>
+          <Button type="submit" variant="accent" busy={state.busy}>
             {t("shopDetailsSave")}
           </Button>
           <Status state={state} testId="shop-details-status" />

@@ -12,6 +12,24 @@
 }
 
 /*
+ * What answers a pointer: only what can be pressed (DAN-302). A button that is
+ * off, that says why not (aria-disabled), or that is at work stays as it is.
+ * The hover is for a pointer that can hover, so none is left behind by a tap.
+ */
+@custom-variant live-hover {
+  @media (hover: hover) {
+    &:hover:not(:disabled, [aria-disabled="true"]) {
+      @slot;
+    }
+  }
+}
+@custom-variant live-press {
+  &:active:not(:disabled, [aria-disabled="true"]) {
+    @slot;
+  }
+}
+
+/*
  * Colour.
  *
  * Components never name a colour. They paint with the roles below, and the
@@ -330,10 +348,12 @@
   border-radius: var(--radius-row);
   padding-inline: 0.75rem;
   transition: background-color 150ms;
-  &:hover {
-    background-color: var(--color-tint-1);
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      background-color: var(--color-tint-1);
+    }
   }
-  &:active {
+  &:active:not(:disabled) {
     background-color: var(--color-tint-2);
   }
 }
@@ -381,8 +401,15 @@
   font-size: 1rem;
   color: var(--color-ink);
   transition: border-color 150ms;
-  &:hover:not(:disabled) {
-    border-color: var(--color-edge-strong);
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      border-color: var(--color-edge-strong);
+    }
+  }
+  /* The field that is wrong: its edge, beside the words under it (DAN-302). */
+  &[aria-invalid="true"] {
+    border-color: var(--color-bad);
+    box-shadow: inset 0 0 0 1px var(--color-bad);
   }
 }
 /* A slip of paper (an order's ticket): a soft drop shadow that follows its torn edge. */
@@ -570,8 +597,112 @@ input[type="file"]::file-selector-button {
   cursor: pointer;
 }
 
-input[type="file"]::file-selector-button:hover {
-  border-color: color-mix(in srgb, transparent, var(--dan-ink) 32%);
+@media (hover: hover) {
+  input[type="file"]::file-selector-button:hover {
+    border-color: color-mix(in srgb, transparent, var(--dan-ink) 32%);
+  }
+}
+
+/*
+ * A button at its own work (DAN-302): its words make way for a turning ring
+ * and keep their room, so it is as wide as it was. Not in the first moment: an
+ * answer that comes at once leaves the button as it was. For someone who asked
+ * for less motion the ring stands still.
+ */
+@layer components {
+  .at-work {
+    position: relative;
+  }
+}
+.at-work {
+  animation: at-work 1ms 140ms both;
+}
+.at-work > :not(.at-work__ring) {
+  animation: at-work-part 1ms 140ms both;
+}
+.at-work__ring {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  animation: at-work-ring 120ms 140ms var(--ease-arrive) both;
+}
+.at-work__ring::before {
+  content: "";
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-top-color: currentColor;
+  border-radius: 9999px;
+  animation: at-work-turn 800ms linear infinite;
+}
+@keyframes at-work {
+  to {
+    -webkit-text-fill-color: transparent;
+  }
+}
+@keyframes at-work-part {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes at-work-ring {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes at-work-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* The one tip (tips.tsx, DAN-302): ink, over everything, in from its button and quicker out. */
+.tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  max-width: min(17rem, calc(100vw - 1rem));
+  border: 0;
+  border-radius: var(--radius-small);
+  background: var(--color-ink);
+  padding: 0.4375rem 0.625rem;
+  color: var(--color-paper);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.3;
+  text-wrap: pretty;
+  pointer-events: none;
+  box-shadow: var(--shadow-float);
+  opacity: 0;
+  transform: translateY(0.25rem);
+  transition:
+    opacity 100ms ease-in,
+    transform 100ms ease-in,
+    overlay 100ms allow-discrete,
+    display 100ms allow-discrete;
+}
+.tip[data-side="bottom"] {
+  transform: translateY(-0.25rem);
+}
+.tip:popover-open {
+  opacity: 1;
+  transform: none;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-arrive);
+}
+@starting-style {
+  .tip:popover-open {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tip {
+    transition: none;
+  }
 }
 
 button,
@@ -1291,6 +1422,14 @@ dialog.sheet:not([open])::backdrop {
 
 /* It has the focus only to be read out (DAN-211): nothing to press, and a red ring round it reads as an error. */
 .closed-shop-card:focus-visible {
+  outline: none;
+}
+/* A card that is one choice: one ring, round the card and not its small box as well, and only for a keyboard (DAN-302). */
+.choice-card:has(:focus-visible) {
+  outline: 2px solid var(--dan-accent-ink);
+  outline-offset: 4px;
+}
+.choice-card :focus-visible {
   outline: none;
 }
 

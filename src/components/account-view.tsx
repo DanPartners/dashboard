@@ -4,6 +4,7 @@ import { ArrowUpRight, LogOut } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { accountEmail, accountWho, changePassword, MIN_PASSWORD, passwordChangeProblem } from "@/lib/account";
 import { isDanError } from "@/lib/errors";
+import { useFormProblem } from "@/lib/form-problem";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { orderingSiteLabel, orderingSiteLink } from "@/lib/tables";
@@ -162,7 +163,7 @@ function PasswordSection() {
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const trouble = useFormProblem();
   const [done, setDone] = useState(false);
   // The three fields stay shut until they are asked for (DAN-185).
   const [open, setOpen] = useState(false);
@@ -179,7 +180,7 @@ function PasswordSection() {
     setCurrent("");
     setNext("");
     setAgain("");
-    setError(null);
+    trouble.clear();
     setOpen(false);
   }
 
@@ -187,17 +188,17 @@ function PasswordSection() {
     event.preventDefault();
     setDone(false);
     const problem = passwordChangeProblem({ current, next, again });
-    if (problem) return setError(t(problem));
-    if (!cloudUrl || !cloudToken) return setError(t("errUnreachable"));
+    if (problem) return trouble.say(t(problem), problem === "accountCurrentNeeded" ? "account-current-password" : problem === "newPasswordMismatch" ? "account-new-password-again" : "account-new-password");
+    if (!cloudUrl || !cloudToken) return trouble.say(t("errUnreachable"));
     setBusy(true);
-    setError(null);
+    trouble.clear();
     try {
       await changePassword(cloudUrl, cloudToken, current, next);
       shut();
       setDone(true);
     } catch (caught) {
       const code = isDanError(caught) ? caught.code : undefined;
-      setError(messageForError(code, t, caught instanceof Error ? caught.message : undefined));
+      trouble.say(messageForError(code, t, caught instanceof Error ? caught.message : undefined), code === "wrong_password" ? "account-current-password" : code === "weak_password" ? "account-new-password" : null);
     } finally {
       setBusy(false);
     }
@@ -245,6 +246,8 @@ function PasswordSection() {
             type="password"
             autoComplete="current-password"
             value={current}
+            error={trouble.at("account-current-password")}
+            errorTestId="account-password-error"
             onChange={(event) => setCurrent(event.target.value)}
             autoFocus
             required
@@ -256,6 +259,8 @@ function PasswordSection() {
             type="password"
             autoComplete="new-password"
             value={next}
+            error={trouble.at("account-new-password")}
+            errorTestId="account-password-error"
             onChange={(event) => setNext(event.target.value)}
             hint={t("joinPasswordHint")}
             minLength={MIN_PASSWORD}
@@ -268,17 +273,19 @@ function PasswordSection() {
             type="password"
             autoComplete="new-password"
             value={again}
+            error={trouble.at("account-new-password-again")}
+            errorTestId="account-password-error"
             onChange={(event) => setAgain(event.target.value)}
             required
           />
-          {error ? (
+          {trouble.rest ? (
             <Notice tone="problem" className="type-hint" data-testid="account-password-error">
-              {error}
+              {trouble.rest}
             </Notice>
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="submit" variant="accent" disabled={busy} data-testid="account-password-submit">
-              {busy ? t("accountChangingPassword") : t("accountChangePassword")}
+            <Button type="submit" variant="accent" busy={busy} busyWords={t("accountChangingPassword")} data-testid="account-password-submit">
+              {t("accountChangePassword")}
             </Button>
             <Button type="button" variant="neutral" disabled={busy} onClick={shut}>
               {t("cancel")}

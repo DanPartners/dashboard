@@ -127,7 +127,7 @@ function TableQrCodes() {
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button
             variant="accent"
-            disabled={!ready}
+            why={!ready && t("whyNoAddress")}
             onClick={() => {
               writePersisted({ orderingAddress: origin });
               window.print();

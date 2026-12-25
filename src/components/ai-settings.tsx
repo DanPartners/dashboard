@@ -254,15 +254,15 @@ export function AiSettings() {
           data-testid="ai-model"
         />
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="neutral" disabled={busy !== ""} onClick={() => void run("test")} data-testid="ai-test">
-            {busy === "test" ? t("aiTesting") : t("aiTest")}
+          <Button type="button" variant="neutral" busy={busy === "test"} busyWords={t("aiTesting")} disabled={busy !== "" && busy !== "test"} onClick={() => void run("test")} data-testid="ai-test">
+            {t("aiTest")}
           </Button>
-          <Button type="button" disabled={busy !== ""} onClick={() => void run("save")} data-testid="ai-save">
-            {busy === "save" ? t("aiSaving") : t("aiSave")}
+          <Button type="button" busy={busy === "save"} busyWords={t("aiSaving")} disabled={busy !== "" && busy !== "save"} onClick={() => void run("save")} data-testid="ai-save">
+            {t("aiSave")}
           </Button>
           {settings?.last4 ? (
-            <Button type="button" variant="danger" disabled={busy !== ""} onClick={() => void run("remove")} data-testid="ai-remove">
-              {busy === "remove" ? t("aiRemoving") : t("aiRemove")}
+            <Button type="button" variant="danger" busy={busy === "remove"} busyWords={t("aiRemoving")} disabled={busy !== "" && busy !== "remove"} onClick={() => void run("remove")} data-testid="ai-remove">
+              {t("aiRemove")}
             </Button>
           ) : null}
         </div>

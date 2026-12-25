@@ -214,7 +214,7 @@ export function DomainSettings() {
         <Switch
           on={subdomain}
           aria-labelledby="domain-subdomain-label"
-          disabled={busy}
+          busy={busy}
           data-testid="domain-subdomain"
           onClick={toggleSubdomain}
         />
@@ -248,8 +248,8 @@ export function DomainSettings() {
       </fieldset>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" variant="accent" disabled={busy} data-testid="domain-save">
-          {busy ? t("domainSaving") : t("domainSave")}
+        <Button type="submit" variant="accent" busy={busy} busyWords={t("domainSaving")} data-testid="domain-save">
+          {t("domainSave")}
         </Button>
         {saved ? (
           <p className="type-hint text-ink-soft" role="status" data-testid="domain-saved">

@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { cloudLogin, demoLogoUrl, listDemos, type DemoShop } from "@/lib/cloud";
 import { isDanError } from "@/lib/errors";
+import { useFormProblem } from "@/lib/form-problem";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { afterSignInRoute } from "@/lib/setup";
 import { useSessionRedirect, useShop } from "@/lib/shop-context";
@@ -47,13 +48,13 @@ export function SignInScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const problem = useFormProblem();
 
   if (ready && session) return <Splash />;
 
   const fail = (caught: unknown, wrong: "errSignIn" | "errUnauthorized") => {
     const code = isDanError(caught) ? caught.code : undefined;
-    setError(code === "unauthorized" ? t(wrong) : messageForError(code, t, caught instanceof Error ? caught.message : undefined));
+    problem.say(code === "unauthorized" ? t(wrong) : messageForError(code, t, caught instanceof Error ? caught.message : undefined));
   };
 
   // This device's sign-in ended without anyone here signing out (DAN-256).
@@ -61,15 +62,15 @@ export function SignInScreen() {
 
   async function signIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
+    problem.clear();
     // The tap that signs in also lets the page play sound: the orders that came meanwhile are to be heard.
     if (signedOut) void unlockAudio();
     // What the fields hold, and not only what this page heard typed: some of it can be from before its code was there.
     const typed = new FormData(event.currentTarget);
     const address = String(typed.get("email") ?? "").trim();
     const secret = String(typed.get("password") ?? "");
-    if (!address.includes("@")) return setError(t("signInEmailInvalid"));
-    if (!secret) return setError(t("loginPasswordRequired"));
+    if (!address.includes("@")) return problem.say(t("signInEmailInvalid"), "signin-email");
+    if (!secret) return problem.say(t("loginPasswordRequired"), "signin-password");
     setBusy(true);
     try {
       const cloud = await cloudLogin(address, secret);
@@ -129,6 +130,7 @@ export function SignInScreen() {
             type="email"
             autoComplete="username"
             defaultValue={email}
+            error={problem.at("signin-email")}
             onChange={(event) => setEmail(event.target.value)}
             required
           />
@@ -139,18 +141,19 @@ export function SignInScreen() {
             type="password"
             autoComplete="current-password"
             defaultValue={password}
+            error={problem.at("signin-password")}
             onChange={(event) => setPassword(event.target.value)}
             hint={t("signInForgot")}
             required
           />
         </div>
-        {error ? (
+        {problem.rest ? (
           <p className="mt-4 notice-bad type-hint" role="alert" data-testid="sign-in-error">
-            {error}
+            {problem.rest}
           </p>
         ) : null}
-        <Button type="submit" variant="accent" className="mt-4 w-full" disabled={busy || !ready}>
-          {busy ? t("loginSubmitting") : t("loginSubmit")}
+        <Button type="submit" variant="accent" className="mt-4 w-full" disabled={!ready} busy={busy} busyWords={t("loginSubmitting")}>
+          {t("loginSubmit")}
         </Button>
       </form>
 

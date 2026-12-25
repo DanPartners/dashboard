@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { announce } from "@/lib/announce";
 import { buttonClass, type ButtonSize, type ButtonTone } from "./button-style";
 import { useI18n } from "@/lib/i18n";
 import { DanMark } from "./mark";
@@ -79,6 +80,45 @@ export function Notice({
       {children}
     </div>
   );
+}
+
+/** What a button adds to a plain one when it cannot be pressed now (DAN-302). */
+export type Held = {
+  /** Its own work is under way: a turning ring in place of its words, as wide as before, and no second press. */
+  busy?: boolean;
+  /** What a screen reader hears when the work starts. "One moment…" when nothing better is said. */
+  busyWords?: string;
+  /** Why it cannot be pressed now, in a few words: shown on a press, a hover and a keyboard's focus. Nothing when it can. */
+  why?: string | null | false;
+};
+
+/**
+ * A button that is off keeps its place under a finger and for a keyboard: it
+ * is `aria-disabled` and swallows the press, where `disabled` would drop the
+ * focus and say nothing. A press swallowed on a form's own button does not
+ * send the form, and Enter in a field presses that same button.
+ */
+function useHeld({ busy = false, busyWords, why }: Held, onClick?: React.MouseEventHandler<HTMLButtonElement>) {
+  const { t } = useI18n();
+  const words = busyWords ?? t("oneMoment");
+  useEffect(() => {
+    if (busy) announce(words);
+  }, [busy, words]);
+  if (!busy && !why) return { props: { onClick }, look: "", ring: null };
+  return {
+    props: {
+      "aria-disabled": true,
+      "aria-busy": busy || undefined,
+      "aria-description": busy ? undefined : why || undefined,
+      "data-why": busy ? undefined : why || undefined,
+      onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+        event.preventDefault();
+        event.stopPropagation();
+      },
+    },
+    look: busy ? "at-work" : "",
+    ring: busy ? <span aria-hidden className="at-work__ring" /> : null,
+  };
 }
 
 /**
@@ -175,17 +215,24 @@ export function Segment({
 export function Switch({
   on,
   className = "",
+  busy,
+  busyWords,
+  why,
+  onClick,
   ...props
-}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "type" | "role" | "aria-checked"> & { on: boolean }) {
+}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "type" | "role" | "aria-checked"> & { on: boolean } & Held) {
+  const held = useHeld({ busy, busyWords, why }, onClick);
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
       {...props}
-      className={`group grid h-control w-16 shrink-0 cursor-pointer place-items-center disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+      {...held.props}
+      // Being saved it stays as bright as it was: the answer is most often there before the eye has moved (DAN-302).
+      className={`group grid h-control w-16 shrink-0 cursor-pointer place-items-center rounded-control disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed data-why:opacity-50 aria-busy:cursor-progress ${className}`}
     >
-      <span aria-hidden className={`relative h-[2.125rem] w-15 rounded-full transition-colors duration-200 ${on ? "bg-ok" : "bg-tint-4 group-enabled:group-hover:bg-tint-5"}`}>
+      <span aria-hidden className={`relative h-[2.125rem] w-15 rounded-full transition-colors duration-200 ${on ? "bg-ok" : "bg-tint-4 group-live-hover:bg-tint-5"}`}>
         <span className={`absolute top-[3px] left-[3px] size-7 rounded-full bg-white shadow-switch transition-transform duration-250 ease-travel motion-reduce:transition-none ${on ? "translate-x-[1.625rem]" : ""}`} />
       </span>
     </button>
@@ -247,12 +294,18 @@ export function IconButton({
   tone = "neutral",
   className = "",
   children,
+  busy,
+  busyWords,
+  why,
+  onClick,
   ...props
-}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "type" | "aria-label"> & { label: string; tone?: ButtonTone }) {
+}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "type" | "aria-label"> & { label: string; tone?: ButtonTone } & Held) {
   const pressed = props["aria-pressed"] === true || props["aria-pressed"] === "true";
+  const held = useHeld({ busy, busyWords, why }, onClick);
   return (
-    <button type="button" aria-label={label} title={label} {...props} className={`${buttonClass(pressed ? "ink" : tone, "icon")} ${className}`}>
+    <button type="button" aria-label={label} title={why ? undefined : label} {...props} {...held.props} className={`${buttonClass(pressed ? "ink" : tone, "icon")} ${held.look} ${className}`}>
       {children}
+      {held.ring}
     </button>
   );
 }
@@ -298,54 +351,122 @@ export function PageTitle({
 
 /**
  * A button (DAN-113), in the look of buttonClass. `accent`, the default, is
- * the main action; one step darker under the pointer, never grey.
+ * the main action; one step darker under the pointer, never grey. `why` and
+ * `busy` are for a button that cannot be pressed now (`Held`); plain
+ * `disabled` is for the ones beside a button at work.
  */
 export function Button({
   variant = "accent",
   size = "md",
   className = "",
+  busy,
+  busyWords,
+  why,
+  onClick,
+  children,
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonTone; size?: ButtonSize }) {
-  return <button {...props} className={`${buttonClass(variant, size)} ${className}`} />;
+}: React.ComponentProps<"button"> & { variant?: ButtonTone; size?: ButtonSize } & Held) {
+  const held = useHeld({ busy, busyWords, why }, onClick);
+  return (
+    <button {...props} {...held.props} className={`${buttonClass(variant, size)} ${held.look} ${className}`}>
+      {children}
+      {held.ring}
+    </button>
+  );
 }
+
+type FormControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+/** What a field needs beside its label: the words under it, tied to it, and its red edge while it is wrong. */
+type FieldWords = {
+  label: string;
+  hint?: string;
+  /** What is wrong with it. The hint stays: it often says how to put it right. */
+  error?: string;
+  /** For a test that looks for the words of the error. */
+  errorTestId?: string;
+};
+
+/**
+ * The browser's own check of a field (`required`, an email, a shortest
+ * length) still decides whether a form may be sent. What it says is said
+ * here, under the field, in the shop's language, and stays until the field is
+ * put right: the browser's own bubble is in the browser's language and goes
+ * after a few seconds (DAN-302).
+ */
+function useFieldCheck(error: string | undefined) {
+  const { t } = useI18n();
+  const [wrong, setWrong] = useState<string | null>(null);
+  const said = error ?? wrong ?? undefined;
+  return {
+    said,
+    onInvalid: (event: React.InvalidEvent<FormControl>) => {
+      const field = event.currentTarget;
+      event.preventDefault();
+      const { valueMissing, typeMismatch, tooShort } = field.validity;
+      setWrong(
+        valueMissing
+          ? t(field.type === "password" ? "loginPasswordRequired" : field.type === "date" ? "fieldDay" : "fieldEmpty")
+          : typeMismatch && field.type === "email"
+            ? t("fieldEmail")
+            : tooShort && field.type === "password"
+              ? t("errPasswordWeak")
+              : field.validationMessage,
+      );
+      // The first of them takes the focus, as it does with the browser's own words.
+      const first = [...(field.form?.elements ?? [])].find((one) => "validity" in one && !(one as FormControl).validity.valid && !(one instanceof HTMLFieldSetElement));
+      if (first === field) field.focus();
+    },
+    onInput: () => setWrong(null),
+  };
+}
+
+const describedBy = (id: string, said: string | undefined, hint: string | undefined, more?: string) => [said && `${id}-error`, hint && `${id}-hint`, more].filter(Boolean).join(" ") || undefined;
 
 export function TextField({
   label,
   hint,
   error,
+  errorTestId,
   id,
+  className = "",
+  "aria-describedby": more,
   ...props
-}: React.InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string; error?: string }) {
+}: React.InputHTMLAttributes<HTMLInputElement> & FieldWords) {
   const fieldId = id ?? props.name ?? "field";
-  const describedBy = error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined;
+  const { said, ...check } = useFieldCheck(error);
   return (
     <div>
       <Label htmlFor={fieldId}>{label}</Label>
       <input
         id={fieldId}
-        aria-describedby={describedBy}
+        aria-describedby={describedBy(fieldId, said, hint, more)}
+        aria-invalid={said ? true : undefined}
+        {...check}
         {...props}
-        className="mt-2 field outline-none placeholder:text-ink-soft"
+        className={`mt-2 field placeholder:text-ink-soft ${className}`}
       />
-      <FieldNote id={fieldId} hint={hint} error={error} />
+      <FieldNote id={fieldId} hint={hint} error={said} testId={errorTestId} />
     </div>
   );
 }
 
-/** What sits under a field: what is wrong with it, or else its hint. */
-function FieldNote({ id, hint, error }: { id: string; hint?: string; error?: string }) {
-  if (error) {
-    return (
-      <p id={`${id}-error`} className="mt-2 type-hint text-accent-ink" role="alert">
-        {error}
-      </p>
-    );
-  }
-  return hint ? (
-    <Hint id={`${id}-hint`} className="mt-2">
-      {hint}
-    </Hint>
-  ) : null;
+/** What sits under a field: what is wrong with it, then its hint. */
+function FieldNote({ id, hint, error, testId }: { id: string; hint?: string; error?: string; testId?: string }) {
+  return (
+    <>
+      {error ? (
+        <p id={`${id}-error`} className="mt-2 type-hint font-medium text-accent-ink" role="alert" data-testid={testId}>
+          {error}
+        </p>
+      ) : null}
+      {hint ? (
+        <Hint id={`${id}-hint`} className={error ? "mt-1" : "mt-2"}>
+          {hint}
+        </Hint>
+      ) : null}
+    </>
+  );
 }
 
 /** A choice from a list, with the same label, hint and error as a text field. */
@@ -353,18 +474,22 @@ export function SelectField({
   label,
   hint,
   error,
+  errorTestId,
   id,
+  className = "",
+  "aria-describedby": more,
   children,
   ...props
-}: React.SelectHTMLAttributes<HTMLSelectElement> & { label: string; hint?: string; error?: string }) {
+}: React.SelectHTMLAttributes<HTMLSelectElement> & FieldWords) {
   const fieldId = id ?? props.name ?? "select";
+  const { said, ...check } = useFieldCheck(error);
   return (
     <div>
       <Label htmlFor={fieldId}>{label}</Label>
-      <select id={fieldId} aria-describedby={error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined} {...props} className="mt-2 field">
+      <select id={fieldId} aria-describedby={describedBy(fieldId, said, hint, more)} aria-invalid={said ? true : undefined} {...check} {...props} className={`mt-2 field ${className}`}>
         {children}
       </select>
-      <FieldNote id={fieldId} hint={hint} error={error} />
+      <FieldNote id={fieldId} hint={hint} error={said} testId={errorTestId} />
     </div>
   );
 }
@@ -374,15 +499,27 @@ export function TextArea({
   label,
   hint,
   error,
+  errorTestId,
   id,
+  className = "",
+  "aria-describedby": more,
   ...props
-}: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; hint?: string; error?: string }) {
+}: React.TextareaHTMLAttributes<HTMLTextAreaElement> & FieldWords) {
   const fieldId = id ?? props.name ?? "text";
+  const { said, ...check } = useFieldCheck(error);
   return (
     <div>
       <Label htmlFor={fieldId}>{label}</Label>
-      <textarea id={fieldId} aria-describedby={error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined} rows={3} {...props} className="mt-2 field py-2 outline-none placeholder:text-ink-soft" />
-      <FieldNote id={fieldId} hint={hint} error={error} />
+      <textarea
+        id={fieldId}
+        aria-describedby={describedBy(fieldId, said, hint, more)}
+        aria-invalid={said ? true : undefined}
+        rows={3}
+        {...check}
+        {...props}
+        className={`mt-2 field py-2 placeholder:text-ink-soft ${className}`}
+      />
+      <FieldNote id={fieldId} hint={hint} error={said} testId={errorTestId} />
     </div>
   );
 }

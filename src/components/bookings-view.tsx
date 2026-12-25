@@ -367,7 +367,7 @@ function WalkInForm({ cloud, minutes, tables, onSaved, onClose }: { cloud: Cloud
             {error}
           </p>
         ) : null}
-        <Button type="submit" disabled={busy} data-testid="walk-in-save">
+        <Button type="submit" busy={busy} data-testid="walk-in-save">
           {t("bookingsWalkInSeat")}
         </Button>
       </form>

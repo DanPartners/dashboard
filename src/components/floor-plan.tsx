@@ -676,7 +676,7 @@ function CallsPanel({ calls, clock, seeing, canSee, onSee }: { calls: WaitingCal
                 <span className={call.kind === "bill" ? "font-medium text-accent-deep" : ""}>{t(CALL_WORDS[call.kind])}</span>
                 <span className="ml-auto text-ink-soft tabular-nums">{sinceLabel(minutesSince(call.at, clock) ?? 0, locale)}</span>
                 {canSee ? (
-                  <Button variant="neutral" disabled={seeing === call.id} onClick={() => onSee(call)} data-testid="floor-call-seen">
+                  <Button variant="neutral" busy={seeing === call.id} onClick={() => onSee(call)} data-testid="floor-call-seen">
                     {t("floorCallSeen")}
                   </Button>
                 ) : null}
@@ -1147,7 +1147,7 @@ function TableMenu({
             <div className="mt-2 flex flex-wrap gap-2">
               <Button
                 variant="neutral"
-                disabled={busy || open.length === 0}
+                disabled={busy} why={open.length === 0 && t("whyNothingToPrint")}
                 onClick={() => {
                   printBill({ table: table.name, orders: open });
                   setStep({ kind: "options" });
@@ -1455,7 +1455,7 @@ function FloorEditor({
         <Button
           variant="neutral"
           className="mt-2"
-          disabled={draft.areas.length >= MAX_AREAS}
+          why={draft.areas.length >= MAX_AREAS && t("whyMost").replace("{n}", String(MAX_AREAS))}
           onClick={() => {
             const id = newId("a");
             setDraft((current) => ({ ...current, areas: [...current.areas, { id, name: "" }] }));
@@ -1497,7 +1497,7 @@ function FloorEditor({
               </option>
             ))}
           </SelectField>
-          <Button variant="neutral" disabled={!adding.trim()} onClick={add} className="@min-[28rem]:self-end" data-testid="floor-tables-add">
+          <Button variant="neutral" why={!adding.trim() && t("whyTables")} onClick={add} className="@min-[28rem]:self-end" data-testid="floor-tables-add">
             {t("floorAdd")}
           </Button>
         </div>
@@ -1568,7 +1568,7 @@ function FloorEditor({
         ref={dock}
         className="fixed inset-x-0 bottom-0 z-20 flex gap-2 bg-bar px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-dock max-md:max-w-none md:sticky md:inset-x-auto md:z-10 md:-mx-8 md:mt-8 md:max-w-none md:px-8 md:pb-3"
       >
-        <Button disabled={saving} onClick={() => void save()} data-testid="floor-save">
+        <Button busy={saving} onClick={() => void save()} data-testid="floor-save">
           {saving ? t("floorSaving") : t("floorSave")}
         </Button>
         <Button variant="neutral" disabled={saving} onClick={onCancel} data-testid="floor-cancel">

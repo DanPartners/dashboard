@@ -163,7 +163,7 @@ export function BookingMenu({ booking, tables, plan, onDone }: { booking: Bookin
               data-testid="booking-cancel-reason"
             />
             <div className="flex flex-wrap gap-3">
-              <Button type="submit" disabled={busy || !reason.trim()} data-testid="booking-cancel-confirm">
+              <Button type="submit" busy={busy} why={!reason.trim() && t("whyReason")} data-testid="booking-cancel-confirm">
                 {t("bookingsCancelConfirm")}
               </Button>
               {back}

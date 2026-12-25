@@ -136,8 +136,8 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
       {asking ? (
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <p className="type-hint">{t("importUndoSure")}</p>
-          <Button type="button" disabled={busy !== ""} onClick={() => void undo()} data-testid="import-undo-yes">
-            {busy === "undo" ? t("importUndoing") : t("importUndoYes")}
+          <Button type="button" busy={busy === "undo"} busyWords={t("importUndoing")} disabled={busy !== "" && busy !== "undo"} onClick={() => void undo()} data-testid="import-undo-yes">
+            {t("importUndoYes")}
           </Button>
           <Button type="button" variant="neutral" disabled={busy !== ""} onClick={() => setAsking(false)}>
             {t("importUndoKeep")}
@@ -398,8 +398,8 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
           // In the place of the two buttons, so the red one never stands beside Publish.
           <div role="group" aria-labelledby="imported-draft-sure" className="notice mt-3 flex flex-wrap items-center gap-3" data-testid="imported-draft-discard-sure">
             <p id="imported-draft-sure" className="type-hint">{t("aiImportDiscardSure")}</p>
-            <Button type="button" variant="danger" disabled={busy !== ""} onClick={() => void discard()} data-testid="imported-draft-discard-yes">
-              {busy === "discard" ? t("aiImportDiscarding") : t("aiImportDiscardYes")}
+            <Button type="button" variant="danger" busy={busy === "discard"} busyWords={t("aiImportDiscarding")} disabled={busy !== "" && busy !== "discard"} onClick={() => void discard()} data-testid="imported-draft-discard-yes">
+              {t("aiImportDiscardYes")}
             </Button>
             <Button type="button" variant="neutral" autoFocus disabled={busy !== ""} onClick={() => setDiscarding(false)} data-testid="imported-draft-discard-keep">
               {t("importUndoKeep")}
@@ -407,8 +407,8 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
           </div>
         ) : (
           <div className="mt-3 flex flex-wrap items-center gap-3">
-            <Button type="button" disabled={busy !== ""} onClick={() => void publish()} data-testid="imported-draft-publish">
-              {busy === "publish" ? t("aiImportPublishing") : t("aiImportPublish")}
+            <Button type="button" busy={busy === "publish"} busyWords={t("aiImportPublishing")} disabled={busy !== "" && busy !== "publish"} onClick={() => void publish()} data-testid="imported-draft-publish">
+              {t("aiImportPublish")}
             </Button>
             {/* Quiet, so it is not pressed for Publish beside it. */}
             <Button type="button" variant="neutral" disabled={busy !== ""} onClick={() => setDiscarding(true)} data-testid="imported-draft-discard">

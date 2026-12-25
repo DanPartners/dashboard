@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useFormProblem } from "@/lib/form-problem";
 import { cloudMessage, useI18n } from "@/lib/i18n";
 import {
   blankPrinter,
@@ -251,7 +252,7 @@ function PrinterEditor({
   const [whole, setWhole] = useState(start.whole);
   const [link, setLink] = useState(start.link);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const trouble = useFormProblem();
   const [note, setNote] = useState<string | null>(null);
   const change = (patch: Partial<PrinterDraft>) => {
     setDraft((current) => ({ ...current, ...patch }));
@@ -261,12 +262,12 @@ function PrinterEditor({
 
   async function run(work: () => Promise<void>) {
     setBusy(true);
-    setError(null);
+    trouble.clear();
     setNote(null);
     try {
       await work();
     } catch (caught) {
-      setError(cloudMessage(caught, t));
+      trouble.say(cloudMessage(caught, t));
     } finally {
       setBusy(false);
     }
@@ -276,7 +277,7 @@ function PrinterEditor({
     event.preventDefault();
     const problem = printerProblem(draft, whole);
     if (problem) {
-      setError(t(problem));
+      trouble.say(t(problem), problem === "printerNameNeeded" ? "printer-name" : null);
       return;
     }
     await run(async () => {
@@ -306,6 +307,8 @@ function PrinterEditor({
           label={t("printerName")}
           name="printer-name"
           value={draft.name}
+          error={trouble.at("printer-name")}
+          errorTestId="printer-error"
           maxLength={MAX_NAME}
           placeholder={t("printerNameHint")}
           onChange={(event) => change({ name: event.target.value })}
@@ -389,9 +392,9 @@ function PrinterEditor({
           </span>
           <Switch on={draft.enabled} aria-labelledby="printer-enabled-label" onClick={() => change({ enabled: !draft.enabled })} data-testid="printer-enabled" />
         </div>
-        {error ? (
+        {trouble.rest ? (
           <p className="notice-bad type-hint" role="alert" data-testid="printer-error">
-            {error}
+            {trouble.rest}
           </p>
         ) : null}
         {note ? (
@@ -400,8 +403,8 @@ function PrinterEditor({
           </p>
         ) : null}
         <div className="flex flex-wrap gap-3">
-          <Button type="submit" disabled={busy} data-testid="printer-save">
-            {busy ? t("printerSaving") : t("printerSave")}
+          <Button type="submit" busy={busy} busyWords={t("printerSaving")} data-testid="printer-save">
+            {t("printerSave")}
           </Button>
           {id ? (
             <Button

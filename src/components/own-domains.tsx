@@ -78,7 +78,7 @@ export function OwnDomains({ addresses, cloudUrl, cloudToken, onChange }: { addr
           <Button type="button" variant="neutral" onClick={() => setRemoving(null)}>
             {t("cancel")}
           </Button>
-          <Button type="button" variant="danger" disabled={busy !== null} onClick={() => void remove(domain)} data-testid="own-domain-remove-confirm">
+          <Button type="button" variant="danger" busy={busy === `remove:${domain}`} disabled={busy !== null && busy !== `remove:${domain}`} onClick={() => void remove(domain)} data-testid="own-domain-remove-confirm">
             {t("domainRemoveConfirm")}
           </Button>
         </div>
@@ -133,7 +133,8 @@ export function OwnDomains({ addresses, cloudUrl, cloudToken, onChange }: { addr
                     <Button
                       type="button"
                       variant="accent"
-                      disabled={busy !== null}
+                      busy={busy === `again:${request.domain}`}
+                      disabled={busy !== null && busy !== `again:${request.domain}`}
                       onClick={() => void run(`again:${request.domain}`, () => addOwnDomain(cloudUrl, cloudToken, request.domain))}
                       data-testid="own-domain-again"
                     >
@@ -160,11 +161,13 @@ export function OwnDomains({ addresses, cloudUrl, cloudToken, onChange }: { addr
                       <Button
                         type="button"
                         variant="accent"
-                        disabled={busy !== null}
+                        busy={busy === `check:${request.domain}`}
+                        busyWords={t("domainCheckingNow")}
+                        disabled={busy !== null && busy !== `check:${request.domain}`}
                         onClick={() => void run(`check:${request.domain}`, () => checkOwnDomain(cloudUrl, cloudToken, request.domain))}
                         data-testid="own-domain-check"
                       >
-                        {busy === `check:${request.domain}` ? t("domainCheckingNow") : t("domainCheckNow")}
+                        {t("domainCheckNow")}
                       </Button>
                     ) : null}
                     {removeControl(request.domain, false)}
@@ -195,8 +198,8 @@ export function OwnDomains({ addresses, cloudUrl, cloudToken, onChange }: { addr
               disabled={busy !== null}
               data-testid="own-domain-input"
             />
-            <Button type="submit" variant="accent" disabled={busy !== null || !domainInput(text)} data-testid="own-domain-add-button">
-              {busy === "add" ? t("domainAdding") : t("domainAdd")}
+            <Button type="submit" variant="accent" busy={busy === "add"} busyWords={t("domainAdding")} disabled={busy !== null && busy !== "add"} why={!domainInput(text) && t("whyDomain")} data-testid="own-domain-add-button">
+              {t("domainAdd")}
             </Button>
           </>
         ) : (

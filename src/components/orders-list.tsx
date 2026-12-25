@@ -201,7 +201,7 @@ export function OrdersList() {
       {current && rows.length > 0 ? (
         <div className="mt-4">
           {current.next ? (
-            <Button variant="neutral" disabled={loadingMore} onClick={more} data-testid="list-more">
+            <Button variant="neutral" busy={loadingMore} onClick={more} data-testid="list-more">
               {t("listMore")}
             </Button>
           ) : (

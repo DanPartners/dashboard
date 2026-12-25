@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { addressNameFrom, checkAddress, getInvite, joinShop, linkToken } from "@/lib/cloud";
 import type { TermsText } from "@/lib/dan-terms";
 import { DanError, isDanError } from "@/lib/errors";
+import { useFormProblem, type Problem } from "@/lib/form-problem";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { afterSignInRoute } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
@@ -97,7 +98,7 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
   const [addressEdited, setAddressEdited] = useState(false);
   const [address, setAddress] = useState<{ name: string; available: boolean; address: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const problem = useFormProblem();
   // Dan's terms, read and accepted as the shop is made (DAN-73). With none published there is nothing to tick.
   const [agreed, setAgreed] = useState(false);
   // One question a page (RK, 30 Nov 2026, DAN-77): who you are, your shop, then Dan's terms when there are any.
@@ -132,27 +133,27 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
    * The fields carry no `required` of their own: one on a page that is not
    * showing would stop the browser sending the form, with nothing to point at.
    */
-  function missing(at: JoinStep): string | null {
-    if (at === "you") return !ownerName.trim() ? t("joinInvalid") : password.length < 10 ? t("errPasswordWeak") : null;
-    if (at === "shop") return !shopName.trim() || wanted.length < 3 ? t("joinInvalid") : null;
-    return terms && !agreed ? t("joinNeedTerms") : null;
+  function missing(at: JoinStep): Problem | null {
+    if (at === "you") return !ownerName.trim() ? { field: "join-owner-name", text: t("fieldEmpty") } : password.length < 10 ? { field: "join-password", text: t("errPasswordWeak") } : null;
+    if (at === "shop") return !shopName.trim() ? { field: "join-shop-name", text: t("fieldEmpty") } : wanted.length < 3 ? { field: "join-address-name", text: t("errAddressName") } : null;
+    return terms && !agreed ? { field: null, text: t("joinNeedTerms") } : null;
   }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     const wrong = missing(step);
-    if (wrong) return setError(wrong);
-    setError(null);
+    if (wrong) return problem.say(wrong.text, wrong.field);
+    problem.clear();
     // Not the last page yet: on to the next.
     if (after) return go(after);
     // The earliest page with something missing is where the person is taken.
-    const unfinished = steps.find((entry) => missing(entry));
-    if (unfinished) {
-      go(unfinished);
-      return setError(missing(unfinished));
+    for (const entry of steps) {
+      const needs = missing(entry);
+      if (!needs) continue;
+      go(entry);
+      return problem.say(needs.text, needs.field);
     }
     setBusy(true);
-    setError(null);
     try {
       const session = await joinShop({ invite: token, ownerName, password, shopName, addressName: wanted, ...(terms ? { termsVersion: terms.version } : {}) });
       await shop.adoptCloudSession(session);
@@ -165,7 +166,8 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
       // The page that can put it right: the password, the shop's address, or the terms.
       const at: JoinStep | null = code === "weak_password" || code === "owner_name" ? "you" : code?.startsWith("address") || code === "slug_taken" ? "shop" : null;
       if (at && at !== step) go(at);
-      setError(messageForError(code, t, caught instanceof Error ? caught.message : undefined));
+      const field = code === "weak_password" ? "join-password" : code === "owner_name" ? "join-owner-name" : at === "shop" ? "join-address-name" : null;
+      problem.say(messageForError(code, t, caught instanceof Error ? caught.message : undefined), field);
       setBusy(false);
     }
   }
@@ -192,7 +194,7 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
         </p>
       ) : null}
       <div className={step === "you" ? "mt-5 space-y-stack" : "hidden"}>
-        <TextField label={t("joinOwnerName")} id="join-owner-name" name="owner-name" autoComplete="name" value={ownerName} onChange={(event) => setOwnerName(event.target.value)} />
+        <TextField label={t("joinOwnerName")} id="join-owner-name" name="owner-name" autoComplete="name" value={ownerName} error={problem.at("join-owner-name")} errorTestId="join-error" onChange={(event) => setOwnerName(event.target.value)} />
         {/* The email goes with the password, for the browser's password manager. */}
         <input type="email" name="email" autoComplete="username" value={email} readOnly hidden />
         <TextField
@@ -201,6 +203,8 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
           type="password"
           autoComplete="new-password"
           value={password}
+          error={problem.at("join-password")}
+          errorTestId="join-error"
           onChange={(event) => setPassword(event.target.value)}
           hint={t("joinPasswordHint")}
         />
@@ -214,12 +218,15 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
         </div>
       </div>
       <div className={step === "shop" ? "mt-5 space-y-stack" : "hidden"}>
-        <TextField label={t("joinShopName")} id="join-shop-name" name="shop-name" autoComplete="organization" value={shopName} onChange={(event) => setShopName(event.target.value)} maxLength={80} />
+        <TextField label={t("joinShopName")} id="join-shop-name" name="shop-name" autoComplete="organization" value={shopName} error={problem.at("join-shop-name")} errorTestId="join-error" onChange={(event) => setShopName(event.target.value)} maxLength={80} />
         <div>
           <TextField
             label={t("joinAddress")}
             id="join-address-name" name="address-name"
             value={wanted}
+            error={problem.at("join-address-name")}
+            errorTestId="join-error"
+            aria-describedby="join-address-says"
             onChange={(event) => {
               setAddressEdited(true);
               setAddressName(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40));
@@ -228,7 +235,7 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
             autoCorrect="off"
             spellCheck={false}
           />
-          <p className="mt-2 type-hint text-ink-soft" role="status" data-testid="join-address" data-available={checked ? String(checked.available) : undefined}>
+          <p id="join-address-says" className="mt-2 type-hint text-ink-soft" role="status" data-testid="join-address" data-available={checked ? String(checked.available) : undefined}>
             {checked ? (
               <>
                 <span className="text-ink">{checked.address}</span> {t(checked.available ? "joinAddressFree" : "joinAddressTaken")}
@@ -253,13 +260,13 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
           </label>
         </section>
       ) : null}
-      {error ? (
+      {problem.rest ? (
         <p className="mt-4 notice-bad type-hint" role="alert" data-testid="join-error">
-          {error}
+          {problem.rest}
         </p>
       ) : null}
-      <Button type="submit" variant="accent" className="mt-5 w-full" disabled={busy || (step === "terms" && !agreed)} data-testid={after ? "step-next" : "join-submit"}>
-        {after ? t("stepContinue") : busy ? t("joinSubmitting") : t("joinSubmit")}
+      <Button type="submit" variant="accent" className="mt-5 w-full" busy={busy} busyWords={t("joinSubmitting")} why={step === "terms" && !agreed && t("joinNeedTerms")} data-testid={after ? "step-next" : "join-submit"}>
+        {t(after ? "stepContinue" : "joinSubmit")}
       </Button>
     </form>
   );

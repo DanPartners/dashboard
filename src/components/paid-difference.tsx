@@ -77,7 +77,7 @@ export function PaidDifference({
       </p>
       {/* A cloud from before Settled says nothing of the difference itself, and has no such call. */}
       {settle && order.differencePence !== undefined ? (
-        <Button type="button" variant="neutral" className="mt-2" disabled={busy} onClick={() => press(settle.onSettled, settle.guard)} data-testid="settle-difference">
+        <Button type="button" variant="neutral" className="mt-2" busy={busy} onClick={() => press(settle.onSettled, settle.guard)} data-testid="settle-difference">
           {t("settled")}
         </Button>
       ) : null}

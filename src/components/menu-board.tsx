@@ -9,6 +9,7 @@ import { isDanError } from "@/lib/errors";
 import { formatPence, parsePoundsToPence, primaryName, secondaryName } from "@/lib/format";
 import { carried, labels } from "@/lib/constraints";
 import { kindOf } from "@/lib/flows";
+import { useFormProblem } from "@/lib/form-problem";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { ADD_PARAM, menuAddAsked } from "@/lib/menu-add";
 import { showsTimedMenus, usesCatalogue } from "@/lib/shop-capabilities";
@@ -20,7 +21,7 @@ import { AddonsSection, CategoryExtras, ItemExtras } from "./addons-section";
 import { ConstraintPicker } from "./constraint-picker";
 import { DishPhoto } from "./dish-photo";
 import { fromOptionRows, OptionsEditor, toOptionRows, type GroupRow } from "./options-editor";
-import { Button, buttonClass, Dialog, IconButton, PageTitle, Pill, Segment, Segmented, Toggle } from "./ui";
+import { Button, buttonClass, Dialog, IconButton, PageTitle, Pill, Segment, Segmented, SelectField, TextField, Toggle } from "./ui";
 import { ImportedDraftReview } from "./imported-drafts";
 import { MenuImportDialog } from "./menu-import-dialog";
 import { MenuLanguagesDialog } from "./menu-languages-dialog";
@@ -471,7 +472,6 @@ export function nextFreeNumber(items: Pick<MenuItem, "number">[]): number {
 }
 
 const FIELD_LABEL = "type-label text-ink-soft";
-const FIELD_INPUT = "mt-1 field";
 
 /** Adds an item (`item` null) or edits one. The owner can also remove an item here. */
 /** The sections of an item's editor, one on the page at a time (DAN-77). */
@@ -515,7 +515,7 @@ function DishForm({
   const leftBefore = item ? leftOf(item, true) : null;
   const [remaining, setRemaining] = useState(leftBefore === null ? "" : String(leftBefore));
   const [optionRows, setOptionRows] = useState<GroupRow[]>(() => toOptionRows(item?.options ?? []));
-  const [error, setError] = useState<string | null>(null);
+  const trouble = useFormProblem();
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
   // One section of the item on the page at a time (RK, 30 Nov 2026, DAN-77). A set meal has no options; a new item no photo yet.
@@ -534,7 +534,7 @@ function DishForm({
 
   const fail = (caught: unknown) => {
     const code = isDanError(caught) ? caught.code : undefined;
-    setError(messageForError(code, t, caught instanceof Error ? caught.message : undefined));
+    trouble.say(messageForError(code, t, caught instanceof Error ? caught.message : undefined));
     setBusy(false);
   };
 
@@ -545,14 +545,15 @@ function DishForm({
     if ((!nameEn.trim() && !nameZh.trim()) || pricePence === null || !Number.isInteger(parsedNumber)) {
       // The page that can put it right.
       setSection("basics");
-      setError(t("menuInvalid"));
+      // The first field that is wrong, in the order they stand.
+      trouble.say(t("menuInvalid"), !Number.isInteger(parsedNumber) ? "dish-number" : pricePence === null ? "dish-price" : "dish-name");
       return;
     }
     // The options are checked here as the server will check them, so the owner is told at once what is wrong.
     const typed = fromOptionRows(optionRows);
     if (!typed) {
       setSection("options");
-      setError(t("optionsInvalid"));
+      trouble.say(t("optionsInvalid"));
       return;
     }
     let options;
@@ -561,19 +562,19 @@ function DishForm({
     } catch {
       const named = typed.every((group) => (group.nameEn.trim() || group.nameZh.trim()) && group.choices.length > 0 && group.choices.every((choice) => choice.nameEn.trim() || choice.nameZh.trim()));
       setSection("options");
-      setError(t(named ? "errBadOptions" : "optionsInvalid"));
+      trouble.say(t(named ? "errBadOptions" : "optionsInvalid"));
       return;
     }
     const wantedLeft = counting ? readRemaining(remaining) : null;
     if (wantedLeft === undefined) {
       setSection("basics");
-      setError(t("menuRemainingInvalid"));
+      trouble.say(t("menuRemainingInvalid"), "dish-remaining");
       return;
     }
     // An item that has no options, and had none, says nothing of them: the cloud has always understood that.
     const withOptions = options.length > 0 || (item?.options?.length ?? 0) > 0 ? { options } : {};
     setBusy(true);
-    setError(null);
+    trouble.clear();
     try {
       if (item) {
         await shop.updateItem(item.id, { number: parsedNumber, nameEn, nameZh, pricePence, categoryId, descriptionEn, constraints, soldOut, ...withOptions });
@@ -594,7 +595,7 @@ function DishForm({
   async function remove() {
     if (!item) return;
     setBusy(true);
-    setError(null);
+    trouble.clear();
     try {
       await shop.editMenu((client) => client.deleteMenuItem(item.id));
       onDone({ message: t("menuRemoved") });
@@ -624,38 +625,19 @@ function DishForm({
       <form onSubmit={save} className="space-y-stack" data-testid="dish-form" data-section={section}>
         <div className={section === "basics" ? "section-card space-y-stack" : "hidden"}>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block">
-            <span className={FIELD_LABEL}>{t("menuNumber")}</span>
-            <input name="dish-number" value={number} onChange={(event) => setNumber(event.target.value)} inputMode="numeric" className={FIELD_INPUT} />
-          </label>
-          <label className="block">
-            <span className={FIELD_LABEL}>{t("menuPrice")}</span>
-            <input name="dish-price" value={price} onChange={(event) => setPrice(event.target.value)} inputMode="decimal" placeholder="0.00" className={FIELD_INPUT} />
-          </label>
+          <TextField label={t("menuNumber")} name="dish-number" value={number} error={trouble.at("dish-number")} errorTestId="dish-error" onChange={(event) => setNumber(event.target.value)} inputMode="numeric" />
+          <TextField label={t("menuPrice")} name="dish-price" value={price} error={trouble.at("dish-price")} errorTestId="dish-error" onChange={(event) => setPrice(event.target.value)} inputMode="decimal" placeholder="0.00" />
         </div>
-        <label className="block">
-          <span className={FIELD_LABEL}>{t("menuNameEn")}</span>
-          <input name="dish-name" value={nameEn} onChange={(event) => setNameEn(event.target.value)} className={FIELD_INPUT} />
-        </label>
-        <label className="block">
-          <span className={FIELD_LABEL}>{t("menuNameZh")}</span>
-          <input name="dish-name-zh" value={nameZh} onChange={(event) => setNameZh(event.target.value)} className={`${FIELD_INPUT} font-zh`} />
-          <span className="mt-1 block type-hint text-ink-soft">{t("menuNameOne")}</span>
-        </label>
-        <label className="block">
-          <span className={FIELD_LABEL}>{t("menuCategory")}</span>
-          <select name="dish-category" value={categoryId} onChange={(event) => setCategoryId(event.target.value)} className={FIELD_INPUT}>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.nameZh && category.nameZh !== category.nameEn ? `${category.nameEn} ${category.nameZh}` : category.nameEn}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block">
-          <span className={FIELD_LABEL}>{t("menuNote")}</span>
-          <input value={descriptionEn} onChange={(event) => setDescriptionEn(event.target.value)} className={FIELD_INPUT} />
-        </label>
+        <TextField label={t("menuNameEn")} name="dish-name" value={nameEn} error={trouble.at("dish-name")} errorTestId="dish-error" onChange={(event) => setNameEn(event.target.value)} />
+        <TextField label={t("menuNameZh")} name="dish-name-zh" value={nameZh} hint={t("menuNameOne")} onChange={(event) => setNameZh(event.target.value)} className="font-zh" />
+        <SelectField label={t("menuCategory")} name="dish-category" value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
+          {categories.map((category) => (
+            <option key={category.id} value={category.id}>
+              {category.nameZh && category.nameZh !== category.nameEn ? `${category.nameEn} ${category.nameZh}` : category.nameEn}
+            </option>
+          ))}
+        </SelectField>
+        <TextField label={t("menuNote")} id="dish-note" value={descriptionEn} onChange={(event) => setDescriptionEn(event.target.value)} />
         {item ? (
           <label className="flex min-h-control items-center gap-2">
             <input type="checkbox" checked={soldOut} onChange={(event) => setSoldOut(event.target.checked)} />
@@ -664,11 +646,19 @@ function DishForm({
         ) : null}
         {item ? (
           counting ? (
-            <label className="block" data-testid="dish-remaining" data-state="open">
-              <span className={`block ${FIELD_LABEL}`}>{t("menuRemaining")}</span>
-              <input name="dish-remaining" value={remaining} onChange={(event) => setRemaining(event.target.value)} inputMode="numeric" placeholder="" className={`${FIELD_INPUT} max-w-32`} />
-              <span className="mt-1 block type-hint text-ink-soft">{t("menuRemainingHint")}</span>
-            </label>
+            <div data-testid="dish-remaining" data-state="open">
+              <TextField
+                label={t("menuRemaining")}
+                name="dish-remaining"
+                value={remaining}
+                hint={t("menuRemainingHint")}
+                error={trouble.at("dish-remaining")}
+                errorTestId="dish-error"
+                onChange={(event) => setRemaining(event.target.value)}
+                inputMode="numeric"
+                className="max-w-32"
+              />
+            </div>
           ) : (
             <div className="block" data-testid="dish-remaining" data-state="locked">
               <span className={`flex items-center gap-2 ${FIELD_LABEL}`}>
@@ -676,7 +666,7 @@ function DishForm({
                 {t("menuRemaining")}
                 <span className="sr-only">{t("proLocked")}</span>
               </span>
-              <input name="dish-remaining" value="" disabled aria-describedby="dish-remaining-pro" className={`${FIELD_INPUT} max-w-32 cursor-not-allowed opacity-60`} />
+              <input name="dish-remaining" value="" disabled aria-describedby="dish-remaining-pro" className={"mt-1 field max-w-32 cursor-not-allowed opacity-60"} />
               <span id="dish-remaining-pro" className="mt-1 block type-hint text-ink-soft">
                 {t("menuRemainingPro")}
               </span>
@@ -694,16 +684,16 @@ function DishForm({
             <OptionsEditor rows={optionRows} onChange={setOptionRows} groups={groups} />
           </div>
         )}
-        {error ? (
+        {trouble.rest ? (
           <p role="alert" className="notice-bad type-hint" data-testid="dish-error">
-            {error}
+            {trouble.rest}
           </p>
         ) : null}
         <div className="flex gap-2">
           <Button type="button" variant="neutral" className="flex-1" onClick={onClose}>
             {t("cancel")}
           </Button>
-          <Button type="submit" variant="accent" className="flex-1" disabled={busy}>
+          <Button type="submit" variant="accent" className="flex-1" busy={busy}>
             {item ? t("menuSave") : t("menuAdd")}
           </Button>
         </div>
@@ -715,7 +705,7 @@ function DishForm({
                 <Button type="button" variant="neutral" className="flex-1" onClick={() => setRemoving(false)}>
                   {t("cancel")}
                 </Button>
-                <Button type="button" variant="danger" className="flex-1" disabled={busy} onClick={() => void remove()} data-testid="dish-remove-confirm">
+                <Button type="button" variant="danger" className="flex-1" busy={busy} onClick={() => void remove()} data-testid="dish-remove-confirm">
                   {t("menuRemoveConfirm")}
                 </Button>
               </div>
@@ -740,17 +730,17 @@ function CategoriesDialog({ onClose }: { onClose: () => void }) {
   const [nameEn, setNameEn] = useState("");
   const [nameZh, setNameZh] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const trouble = useFormProblem();
 
   const run = (work: (client: DanClient) => Promise<unknown>, after?: () => void) => {
     setBusy(true);
-    setError(null);
+    trouble.clear();
     void shop
       .editMenu(work)
       .then(() => after?.())
       .catch((caught: unknown) => {
         const code = isDanError(caught) ? caught.code : undefined;
-        setError(messageForError(code, t, caught instanceof Error ? caught.message : undefined));
+        trouble.say(messageForError(code, t, caught instanceof Error ? caught.message : undefined));
       })
       .finally(() => setBusy(false));
   };
@@ -785,7 +775,7 @@ function CategoriesDialog({ onClose }: { onClose: () => void }) {
         data-testid="category-new"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!nameEn.trim() && !nameZh.trim()) return setError(t("menuCategoryNeedsName"));
+          if (!nameEn.trim() && !nameZh.trim()) return trouble.say(t("menuCategoryNeedsName"), "category-name");
           // The form empties as soon as the server has the category, not after the
           // menu has been read again: the next name may already be being typed.
           const sent = { nameEn, nameZh };
@@ -800,25 +790,19 @@ function CategoriesDialog({ onClose }: { onClose: () => void }) {
       >
         <p className="type-sub">{t("menuCategoryNew")}</p>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block">
-            <span className={FIELD_LABEL}>{t("menuCategoryName")}</span>
-            <input name="category-name" value={nameEn} onChange={(event) => setNameEn(event.target.value)} maxLength={60} className={FIELD_INPUT} />
-          </label>
-          <label className="block">
-            <span className={FIELD_LABEL}>{t("menuCategoryNameZh")}</span>
-            <input name="category-name-zh" value={nameZh} onChange={(event) => setNameZh(event.target.value)} maxLength={40} className={`${FIELD_INPUT} font-zh`} />
-          </label>
+          <TextField label={t("menuCategoryName")} name="category-name" value={nameEn} error={trouble.at("category-name")} errorTestId="category-error" onChange={(event) => setNameEn(event.target.value)} maxLength={60} />
+          <TextField label={t("menuCategoryNameZh")} name="category-name-zh" value={nameZh} onChange={(event) => setNameZh(event.target.value)} maxLength={40} className="font-zh" />
         </div>
-        {error ? (
+        {trouble.rest ? (
           <p role="alert" className="type-hint text-accent-ink" data-testid="category-error">
-            {error}
+            {trouble.rest}
           </p>
         ) : null}
         <div className="flex gap-2">
           <Button type="button" variant="neutral" className="flex-1" onClick={onClose}>
             {t("menuCategoriesDone")}
           </Button>
-          <Button type="submit" variant="accent" className="flex-1" disabled={busy}>
+          <Button type="submit" variant="accent" className="flex-1" busy={busy}>
             {t("menuAddCategory")}
           </Button>
         </div>
@@ -862,14 +846,14 @@ function CategoryRow({
         <input aria-label={`${t("menuCategoryNameZh")}: ${category.nameEn}`} value={nameZh} onChange={(event) => setNameZh(event.target.value)} maxLength={40} className="field font-zh" />
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <IconButton label={`${t("menuCategoryUp")}: ${category.nameEn}`} disabled={busy || first} onClick={() => onMove(-1)}>
+        <IconButton label={`${t("menuCategoryUp")}: ${category.nameEn}`} disabled={busy} why={first && t("whyFirst")} onClick={() => onMove(-1)}>
           <ArrowUp className="size-5" aria-hidden />
         </IconButton>
-        <IconButton label={`${t("menuCategoryDown")}: ${category.nameEn}`} disabled={busy || last} onClick={() => onMove(1)}>
+        <IconButton label={`${t("menuCategoryDown")}: ${category.nameEn}`} disabled={busy} why={last && t("whyLast")} onClick={() => onMove(1)}>
           <ArrowDown className="size-5" aria-hidden />
         </IconButton>
         {/* Only an empty category can go; its items are moved or removed first. */}
-        <Button type="button" variant="neutral" disabled={busy || dishes > 0} onClick={onRemove} title={dishes > 0 ? t("menuCategoryNotEmpty") : undefined}>
+        <Button type="button" variant="neutral" disabled={busy} why={dishes > 0 && t("menuCategoryNotEmpty")} onClick={onRemove}>
           {t("menuCategoryRemove")}
         </Button>
         <span className="type-hint text-ink-soft">{dishes}</span>
@@ -878,7 +862,7 @@ function CategoryRow({
           {extras > 0 ? ` (${extras})` : ""}
         </Toggle>
         {changed ? (
-          <Button type="button" className="ml-auto" disabled={busy || (!nameEn.trim() && !nameZh.trim())} onClick={() => onRename({ nameEn, nameZh })}>
+          <Button type="button" className="ml-auto" busy={busy} why={!nameEn.trim() && !nameZh.trim() && t("menuCategoryNeedsName")} onClick={() => onRename({ nameEn, nameZh })}>
             {t("menuSave")}
           </Button>
         ) : null}
@@ -942,7 +926,7 @@ function PhotoPicker({ itemId }: { itemId: string }) {
             }}
           />
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="neutral" disabled={Boolean(why) || state.busy} onClick={() => input.current?.click()}>
+            <Button type="button" variant="neutral" busy={state.busy} busyWords={t("menuPhotoSending")} why={why} onClick={() => input.current?.click()}>
               {item?.photo ? t("menuPhotoReplace") : t("menuPhotoAdd")}
             </Button>
             {item?.photo ? (

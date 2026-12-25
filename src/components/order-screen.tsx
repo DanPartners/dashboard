@@ -670,12 +670,13 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
       ) : null}
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Button variant="accent" disabled={busy || !dirty} onClick={save}>
+        <Button variant="accent" busy={busy} why={!dirty && t("whyNoChange")} onClick={save}>
           {t("editSave")}
         </Button>
         <Button
           variant="neutral"
-          disabled={busy || !dirty}
+          disabled={busy}
+          why={!dirty && t("whyNoChange")}
           onClick={() => {
             setDraft(draftOf(order));
             setMessage(null);
@@ -757,7 +758,7 @@ function MoveTicket({ order, onMoved }: { order: Order; onMoved: (order: Order) 
             ))}
           </select>
         </label>
-        <Button variant="neutral" disabled={busy || !to} onClick={move}>
+        <Button variant="neutral" busy={busy} why={!to && t("whyMoveTo")} onClick={move}>
           {t("moveGo")}
         </Button>
         {message ? (
@@ -812,7 +813,7 @@ function CancelOrder({ order, onCancelled }: { order: Order; onCancelled: (order
       <div className="mt-4 flex flex-wrap items-center gap-3">
         {asking ? (
           <>
-            <Button variant="danger" disabled={busy} onClick={cancel} data-testid="cancel-confirm">
+            <Button variant="danger" busy={busy} onClick={cancel} data-testid="cancel-confirm">
               {t("cancelYes")} {number}
               {plan.kind === "card" ? ` ${t("cancelAndRefund")} ${formatPence(plan.pence)}` : ""}
             </Button>

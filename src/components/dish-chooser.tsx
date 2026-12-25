@@ -167,7 +167,7 @@ export function DishChooser({
           <Button type="button" variant="neutral" className="flex-1" onClick={onClose}>
             {t("cancel")}
           </Button>
-          <Button type="submit" variant="accent" className="flex-1" disabled={total === null} data-testid="chooser-confirm">
+          <Button type="submit" variant="accent" className="flex-1" why={total === null && t("whyChoices")} data-testid="chooser-confirm">
             {confirmLabel}
             {total !== null ? <span className="ml-1 whitespace-nowrap">· {formatPence(total)}</span> : null}
           </Button>

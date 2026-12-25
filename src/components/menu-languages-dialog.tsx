@@ -388,11 +388,11 @@ function LanguageNames({
           ) : null}
           <div className="flex flex-wrap items-center gap-2" data-testid="menu-language-actions">
             {language === "zh_hans" ? (
-              <Button type="button" variant="neutral" disabled={locked || busy != null} onClick={onFill} data-testid="menu-language-fill">
-                {busy === "fill" ? t("langFilling") : t("langFillChinese")}
+              <Button type="button" variant="neutral" busy={busy === "fill"} busyWords={t("langFilling")} disabled={locked || (busy != null && busy !== "fill")} onClick={onFill} data-testid="menu-language-fill">
+                {t("langFillChinese")}
               </Button>
             ) : null}
-            <Button type="button" disabled={locked || busy != null || names.drafts === 0} onClick={onPublish} data-testid="menu-language-publish">
+            <Button type="button" busy={busy === "publish"} disabled={locked || (busy != null && busy !== "publish")} why={names.drafts === 0 && t("whyNoDrafts")} onClick={onPublish} data-testid="menu-language-publish">
               {names.drafts > 0 ? t("langPublishCount").replace("{n}", String(names.drafts)) : t("langPublish")}
             </Button>
             {names.drafts > 0 && !discarding ? (
@@ -404,7 +404,7 @@ function LanguageNames({
           {discarding ? (
             <div className="notice flex max-w-read flex-wrap items-center gap-3" data-testid="menu-language-discard-sure">
               <span className="type-hint">{t("langDiscardSure")}</span>
-              <Button type="button" variant="danger" disabled={busy != null} onClick={onDiscard} data-testid="menu-language-discard-yes">
+              <Button type="button" variant="danger" busy={busy === "discard"} disabled={busy != null && busy !== "discard"} onClick={onDiscard} data-testid="menu-language-discard-yes">
                 {t("langDiscardYes")}
               </Button>
               <Button type="button" variant="neutral" disabled={busy != null} onClick={() => onDiscarding(false)}>
@@ -482,7 +482,7 @@ function NameRow({
           onKeyDown={(event) => {
             if (event.key === "Enter") event.currentTarget.blur();
           }}
-          className="field outline-none"
+          className="field"
           data-testid="menu-name-input"
         />
         <span className="flex flex-wrap items-center gap-2">

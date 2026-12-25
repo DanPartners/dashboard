@@ -8,7 +8,7 @@ import { useShop } from "@/lib/shop-context";
 import { TAP_GUARD_MS } from "@/lib/tap-guard";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
 import { LateFood, useClosedByDan, useOpenSwitchShown } from "./open-switch";
-import { Button, buttonClass } from "./ui";
+import { Button } from "./ui";
 
 /** Open the shop, in one press: who may, whether it is on its way, and what went wrong. */
 function useOpenShop() {
@@ -53,7 +53,7 @@ export function ClosedShopLine({ open, orders, transfers }: { open: boolean; ord
               ) : null}
             </div>
             {canOpen ? (
-              <Button variant="neutral" disabled={busy} data-testid="closed-line-open" onClick={openShop}>
+              <Button variant="neutral" busy={busy} data-testid="closed-line-open" onClick={openShop}>
                 {t("openShop")}
               </Button>
             ) : null}
@@ -147,9 +147,9 @@ export function ClosedShopOverlay({ covered }: { covered: boolean }) {
             </p>
           ) : null}
           {canOpen ? (
-            <button type="button" className={`${buttonClass("accent")} mt-5`} disabled={busy || !settled} data-testid="closed-shop-open" onClick={openShop}>
+            <Button type="button" variant="accent" className="mt-5" busy={busy} disabled={!settled} data-testid="closed-shop-open" onClick={openShop}>
               {t("openShop")}
-            </button>
+            </Button>
           ) : null}
           {canOpen ? <LateFood className="mt-4 max-w-form" /> : null}
           {problem ? (

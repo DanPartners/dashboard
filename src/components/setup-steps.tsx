@@ -144,7 +144,7 @@ export function PaymentsStep({ flow }: { flow: SetupFlow }) {
   }
 
   return (
-    <StepFrame step="payments" title={t("setupPaymentsTitle")} lede={t("setupPaymentsLede")} flow={flow} onContinue={() => void flow.run(() => flow.leave("continue"))} canContinue={ready}>
+    <StepFrame step="payments" title={t("setupPaymentsTitle")} lede={t("setupPaymentsLede")} flow={flow} onContinue={() => void flow.run(() => flow.leave("continue"))} whyNot={!ready && t("whyCardReady")}>
       {body}
       {error ? (
         <p className="notice-bad type-hint" role="alert">
@@ -184,7 +184,7 @@ export function ItemsStep({ flow }: { flow: SetupFlow }) {
               {withCount(t(drafts === 1 ? "menuDraftsNoticeOne" : "menuDraftsNotice"), drafts)}
             </p>
           ) : null}
-          <Button type="button" variant="neutral" className="mt-4" disabled={flow.busy} onClick={() => void flow.finish("/shop/menu")} data-testid="setup-edit-menu">
+          <Button type="button" variant="neutral" className="mt-4" busy={flow.busy} onClick={() => void flow.finish("/shop/menu")} data-testid="setup-edit-menu">
             {t("setupItemsEdit")}
           </Button>
         </div>

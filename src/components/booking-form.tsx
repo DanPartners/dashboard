@@ -180,8 +180,8 @@ export function BookingForm({
             {error}
           </p>
         ) : null}
-        <Button type="submit" disabled={busy || !start} data-testid="booking-save">
-          {booking ? t(busy ? "bookingsSaving" : "bookingsSave") : t(busy ? "bookingsBooking" : "bookingsBook")}
+        <Button type="submit" busy={busy} busyWords={t(booking ? "bookingsSaving" : "bookingsBooking")} why={!start && t("fieldDay")} data-testid="booking-save">
+          {t(booking ? "bookingsSave" : "bookingsBook")}
         </Button>
       </form>
     </Dialog>

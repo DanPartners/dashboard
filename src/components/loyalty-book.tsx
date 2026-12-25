@@ -95,7 +95,7 @@ export function LoyaltyBook() {
             <span className="type-label text-ink-soft">{t("loyaltyName")}</span>
             <input value={name} onChange={(event) => setName(event.target.value)} className="mt-1 field" />
           </label>
-          <Button type="submit" variant="accent" className="mt-3" disabled={busy}>
+          <Button type="submit" variant="accent" className="mt-3" busy={busy}>
             {t("loyaltyOpen")}
           </Button>
         </form>
@@ -168,10 +168,10 @@ function Card({
       </div>
       <p className="mt-4 text-sm">{full ? t("loyaltyFull") : t("loyaltyReward")}</p>
       <div className="mt-4 flex gap-2">
-        <Button variant="accent" disabled={busy || full} onClick={onStamp}>
+        <Button variant="accent" disabled={busy} why={full && t("loyaltyFull")} onClick={onStamp}>
           {t("loyaltyAdd")}
         </Button>
-        <Button variant="neutral" disabled={busy || !full} onClick={onRedeem}>
+        <Button variant="neutral" disabled={busy} why={!full && t("whyNotFull")} onClick={onRedeem}>
           {t("loyaltyRedeem")}
         </Button>
       </div>

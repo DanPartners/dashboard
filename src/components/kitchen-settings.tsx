@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useFormProblem } from "@/lib/form-problem";
 import { cloudMessage, useI18n } from "@/lib/i18n";
 import {
   delayChoices,
@@ -150,7 +151,7 @@ export function KitchenSettings() {
         )}
         {locked ? null : (
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" variant="neutral" disabled={full} onClick={() => open(null)} data-testid="kitchen-station-add">
+            <Button type="button" variant="neutral" why={full && t("kitchenStationsFull")} onClick={() => open(null)} data-testid="kitchen-station-add">
               {t("kitchenStationAdd")}
             </Button>
             {full ? <Hint>{t("kitchenStationsFull")}</Hint> : null}
@@ -248,16 +249,16 @@ function StationEditor({
   const [draft, setDraft] = useState(start.draft);
   const [whole, setWhole] = useState(start.whole);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const trouble = useFormProblem();
   const name = (en: string, zh: string) => (locale === "zh-Hant" ? zh || en : en || zh);
 
   async function run(work: () => Promise<void>) {
     setBusy(true);
-    setError(null);
+    trouble.clear();
     try {
       await work();
     } catch (caught) {
-      setError(cloudMessage(caught, t));
+      trouble.say(cloudMessage(caught, t));
     } finally {
       setBusy(false);
     }
@@ -267,7 +268,7 @@ function StationEditor({
     event.preventDefault();
     const problem = stationProblem(draft, whole, stations);
     if (problem) {
-      setError(t(problem));
+      trouble.say(t(problem), problem === "kitchenStationNameNeeded" || problem === "errStationNameTaken" ? "kitchen-station-name" : null);
       return;
     }
     await run(async () => onSaved(await saveKitchenStation(cloud, { ...draft, categories: whole ? [] : draft.categories })));
@@ -281,6 +282,8 @@ function StationEditor({
           label={t("kitchenStationName")}
           name="kitchen-station-name"
           value={draft.name}
+          error={trouble.at("kitchen-station-name")}
+          errorTestId="kitchen-station-error"
           maxLength={MAX_STATION_NAME}
           placeholder={t("kitchenStationNameHint")}
           onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
@@ -318,14 +321,14 @@ function StationEditor({
             </div>
           )}
         </div>
-        {error ? (
+        {trouble.rest ? (
           <p className="notice-bad type-hint" role="alert" data-testid="kitchen-station-error">
-            {error}
+            {trouble.rest}
           </p>
         ) : null}
         <div className="flex flex-wrap gap-3">
-          <Button type="submit" disabled={busy} data-testid="kitchen-station-save">
-            {busy ? t("printerSaving") : t("printerSave")}
+          <Button type="submit" busy={busy} busyWords={t("printerSaving")} data-testid="kitchen-station-save">
+            {t("printerSave")}
           </Button>
           {id ? (
             <Button

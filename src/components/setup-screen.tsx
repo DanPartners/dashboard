@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { applyShopType, getShopType, homeRoute, kindOf, TYPE_CARDS, type ShopType } from "@/lib/flows";
 import type { NextStepId } from "@/lib/setup-next";
 import { shopAddressOf } from "@/lib/tables";
+import { useFormProblem } from "@/lib/form-problem";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { settingsRoute } from "@/lib/settings";
 import {
@@ -261,14 +262,14 @@ function TypeStep({ flow }: { flow: SetupFlow }) {
     });
 
   return (
-    <StepFrame step="type" title={t("setupTypeTitle")} lede={t("setupTypeLede")} flow={flow} onContinue={() => void next()} canContinue={selected !== null}>
+    <StepFrame step="type" title={t("setupTypeTitle")} lede={t("setupTypeLede")} flow={flow} onContinue={() => void next()} whyNot={selected === null && t("whyShopType")}>
       <div role="radiogroup" aria-label={t("setupTypeTitle")} className="grid gap-3 md:grid-cols-2">
         {TYPE_CARDS.map((option) => {
           const on = selected === option.type;
           return (
             <label
               key={option.type}
-              className={`flex cursor-pointer flex-col rounded-panel bg-paper-raised p-card transition-[background-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${on ? "ring-2 ring-ink" : "shadow-card hover:bg-paper-raised-tint"}`}
+              className={`flex cursor-pointer flex-col rounded-panel bg-paper-raised p-card transition-[background-color,box-shadow] duration-150 choice-card ${on ? "ring-2 ring-ink" : "shadow-card hover:bg-paper-raised-tint"}`}
               data-testid={`setup-type-${option.type}`}
             >
               <span className="flex items-center gap-3 type-sub leading-tight">
@@ -305,10 +306,11 @@ function DetailsStep({ flow }: { flow: SetupFlow }) {
   const [city, setCity] = useState(current?.city ?? "");
   const [phone, setPhone] = useState(current?.phone ?? "");
 
+  const problem = useFormProblem();
   const save = () =>
     flow.run(async () => {
       if (!name.trim()) {
-        flow.setError(t("errGeneric"));
+        problem.say(t("fieldEmpty"), "setup-name");
         return;
       }
       await shop.saveShop({ name, nameZh, address, city, phone });
@@ -318,7 +320,7 @@ function DetailsStep({ flow }: { flow: SetupFlow }) {
   return (
     <StepFrame step="details" title={t("setupDetailsTitle")} lede={t("setupDetailsLede")} flow={flow} onContinue={() => void save()} form>
       <div className="section-card grid gap-stack sm:grid-cols-2">
-        <TextField name="setup-name" label={t("shopDetailsName")} value={name} maxLength={80} onChange={(event) => setName(event.target.value)} required />
+        <TextField name="setup-name" label={t("shopDetailsName")} value={name} error={problem.at("setup-name")} maxLength={80} onChange={(event) => setName(event.target.value)} required />
         <TextField name="setup-name-zh" label={t("shopDetailsNameZh")} value={nameZh} maxLength={40} onChange={(event) => setNameZh(event.target.value)} />
         <TextField name="setup-address" label={t("shopDetailsAddress")} value={address} maxLength={200} autoComplete="street-address" onChange={(event) => setAddress(event.target.value)} />
         <TextField name="setup-city" label={t("shopDetailsCity")} value={city} maxLength={80} autoComplete="address-level2" onChange={(event) => setCity(event.target.value)} />
@@ -438,8 +440,8 @@ function DoneStep({ flow, skipped }: { flow: SetupFlow; skipped: SetupStep[] }) 
           {t("setupBack")}
         </Button>
         {/* Filled only when nothing is left: the next job has the filled button until then. */}
-        <Button type="button" variant={count > 0 ? "neutral" : "accent"} className="sm:min-w-48" disabled={flow.busy} onClick={() => void flow.finish()} data-testid="setup-finish">
-          {flow.busy ? t("setupFinishing") : t("setupDoneButton")}
+        <Button type="button" variant={count > 0 ? "neutral" : "accent"} className="sm:min-w-48" busy={flow.busy} busyWords={t("setupFinishing")} onClick={() => void flow.finish()} data-testid="setup-finish">
+          {t("setupDoneButton")}
         </Button>
       </div>
     </div>

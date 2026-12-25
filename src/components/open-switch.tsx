@@ -141,7 +141,7 @@ export function OpenSwitch({ place }: { place: "menu" | "phone" | "settings" }) 
         <Switch
           on={opening.open}
           aria-label={t("shopOpenLabel")}
-          disabled={busy}
+          busy={busy}
           data-testid="open-switch"
           onClick={flip}
         />
@@ -183,7 +183,7 @@ export function ClosedBand() {
             </p>
             <Button
               variant="accent"
-              disabled={busy}
+              busy={busy}
               data-testid="closed-band-open"
               onClick={() => {
                 setBusy(true);

@@ -355,7 +355,7 @@ function TicketCard({
       ) : null}
       {/* At the ticket's foot, however short the ticket: the Dones of a row are level. */}
       <div className="mt-auto pt-4">
-        <Button type="button" size="lg" className="w-full" disabled={busy} onClick={onDone} data-testid="kitchen-done">
+        <Button type="button" size="lg" className="w-full" busy={busy} onClick={onDone} data-testid="kitchen-done">
           {busy ? t("kitchenDoing") : t("kitchenDone")}
         </Button>
       </div>

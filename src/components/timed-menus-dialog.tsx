@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { primaryName, secondaryName } from "@/lib/format";
+import { useFormProblem } from "@/lib/form-problem";
 import { messageForError, useI18n } from "@/lib/i18n";
 import type { FeatureState } from "@/lib/plans";
 import { useShop } from "@/lib/shop-context";
@@ -32,10 +33,9 @@ import {
 } from "@/lib/timed-menus";
 import type { Category } from "@/lib/types";
 import { LockIcon } from "./pro-feature";
-import { Button, Dialog, Hint, Pill, SelectField, Toggle } from "./ui";
+import { Button, Dialog, Hint, Pill, SelectField, TextField, Toggle } from "./ui";
 
 const FIELD_LABEL = "type-label text-ink-soft";
-const FIELD_INPUT = "mt-1 field";
 
 /**
  * Menu, Menus by time of day (RK, 17 Dec 2026, DAN-166), on Dan Pro: the
@@ -157,7 +157,7 @@ export function TimedMenusDialog({
           <Hint>{t("timedAllDayNote")}</Hint>
           <div className="flex flex-wrap items-center gap-3">
             {locked || !cloud ? null : (
-              <Button type="button" variant="accent" disabled={full || menus === null} onClick={() => start(null)} data-testid="timed-menu-add">
+              <Button type="button" variant="accent" disabled={menus === null} why={full && t("timedFull")} onClick={() => start(null)} data-testid="timed-menu-add">
                 {t("timedAdd")}
               </Button>
             )}
@@ -191,23 +191,23 @@ function MenuEditor({
   const { t, locale } = useI18n();
   const [draft, setDraft] = useState<MenuDraft>(start);
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const trouble = useFormProblem();
   const [removing, setRemoving] = useState(false);
   const presets = draft.id ? [] : presetsLeft(menus);
   const change = (next: Partial<MenuDraft>) => {
-    setProblem(null);
+    trouble.clear();
     setDraft((current) => ({ ...current, ...next }));
   };
   const setPeriod = (index: number, next: Partial<MenuPeriod>) => change({ hours: draft.hours.map((period, at) => (at === index ? { ...period, ...next } : period)) });
 
   const run = (work: () => Promise<TimedMenus>, removed: boolean) => {
     setBusy(true);
-    setProblem(null);
+    trouble.clear();
     void work()
       .then((next) => onSaved(next, removed))
       .catch((caught: unknown) => {
         setRemoving(false);
-        setProblem(messageForError(isDanError(caught) ? caught.code : undefined, t, caught instanceof Error ? caught.message : undefined));
+        trouble.say(messageForError(isDanError(caught) ? caught.code : undefined, t, caught instanceof Error ? caught.message : undefined));
       })
       .finally(() => setBusy(false));
   };
@@ -219,7 +219,7 @@ function MenuEditor({
       onSubmit={(event) => {
         event.preventDefault();
         const wrong = draftProblem(draft, menus);
-        if (wrong) return setProblem(t(wrong));
+        if (wrong) return trouble.say(t(wrong), wrong === "timedNeedsName" || wrong === "timedNameTooLong" || wrong === "errMenuNameTaken" ? "timed-menu-name" : null);
         run(() => saveTimedMenu(cloud, draftInput(draft)), false);
       }}
     >
@@ -243,14 +243,16 @@ function MenuEditor({
         </div>
       ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block">
-          <span className={FIELD_LABEL}>{t("menuNameEn")}</span>
-          <input name="timed-menu-name" value={draft.nameEn} onChange={(event) => change({ nameEn: event.target.value })} maxLength={MAX_MENU_NAME} className={FIELD_INPUT} />
-        </label>
-        <label className="block">
-          <span className={FIELD_LABEL}>{t("menuNameZh")}</span>
-          <input name="timed-menu-name-zh" value={draft.nameZh} onChange={(event) => change({ nameZh: event.target.value })} maxLength={MAX_MENU_NAME} className={`${FIELD_INPUT} font-zh`} />
-        </label>
+        <TextField
+          label={t("menuNameEn")}
+          name="timed-menu-name"
+          value={draft.nameEn}
+          error={trouble.at("timed-menu-name")}
+          errorTestId="timed-menu-problem"
+          onChange={(event) => change({ nameEn: event.target.value })}
+          maxLength={MAX_MENU_NAME}
+        />
+        <TextField label={t("menuNameZh")} name="timed-menu-name-zh" value={draft.nameZh} onChange={(event) => change({ nameZh: event.target.value })} maxLength={MAX_MENU_NAME} className="font-zh" />
         <Hint className="sm:col-span-2">{t("menuNameOne")}</Hint>
       </div>
       <section aria-labelledby="timed-hours-title" className="space-y-3">
@@ -279,7 +281,7 @@ function MenuEditor({
                   <Button
                     type="button"
                     variant="neutral"
-                    disabled={busy || periods.length >= MAX_MENU_PERIODS}
+                    disabled={busy} why={periods.length >= MAX_MENU_PERIODS && t("whyMost").replace("{n}", String(MAX_MENU_PERIODS))}
                     onClick={() => change({ hours: [...draft.hours, newMenuPeriod(draft.hours, weekday)] })}
                     data-testid="timed-hours-add"
                   >
@@ -356,16 +358,16 @@ function MenuEditor({
           })}
         </div>
       </section>
-      {problem ? (
+      {trouble.rest ? (
         <p className="notice-bad type-hint" role="alert" data-testid="timed-menu-problem">
-          {problem}
+          {trouble.rest}
         </p>
       ) : null}
       <div className="flex gap-2">
         <Button type="button" variant="neutral" className="flex-1" disabled={busy} onClick={onBack}>
           {t("cancel")}
         </Button>
-        <Button type="submit" variant="accent" className="flex-1" disabled={busy} data-testid="timed-menu-save">
+        <Button type="submit" variant="accent" className="flex-1" busy={busy} data-testid="timed-menu-save">
           {t("menuSave")}
         </Button>
       </div>
@@ -379,7 +381,7 @@ function MenuEditor({
                 <Button type="button" variant="neutral" className="flex-1" disabled={busy} onClick={() => setRemoving(false)}>
                   {t("cancel")}
                 </Button>
-                <Button type="button" variant="danger" className="flex-1" disabled={busy} onClick={() => run(() => removeTimedMenu(cloud, draft.id ?? ""), true)} data-testid="timed-menu-remove-confirm">
+                <Button type="button" variant="danger" className="flex-1" busy={busy} onClick={() => run(() => removeTimedMenu(cloud, draft.id ?? ""), true)} data-testid="timed-menu-remove-confirm">
                   {t("menuRemoveConfirm")}
                 </Button>
               </div>

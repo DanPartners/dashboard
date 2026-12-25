@@ -20,6 +20,10 @@
  * has a shadow: only cards and what floats do. A control that is part of a
  * strip (the corner tools, a ticket's eye) may be flat, drawn by its strip.
  *
+ * One that cannot be pressed now answers no pointer (`live-hover`,
+ * `live-press`). `Button` makes one: `why` says the reason, `busy` is its own
+ * work under way (DAN-302).
+ *
  * Every size is a full 44px tap (DAN-78): `md` for words, `sm` for words in a
  * tight row, `lg` for the one big action of a screen seen from afar (the
  * kitchen's Done), `icon` for a circle holding only a picture.
@@ -28,11 +32,11 @@ export type ButtonTone = "accent" | "ink" | "neutral" | "danger" | "ok";
 export type ButtonSize = "md" | "sm" | "lg" | "icon";
 
 const BUTTON_TONES: Record<ButtonTone, string> = {
-  accent: "border-transparent bg-accent text-on-accent hover:bg-accent-deep active:bg-accent-deep",
-  ink: "border-transparent bg-ink text-paper hover:bg-ink-hover active:bg-ink-hover",
-  neutral: "border-edge bg-paper-raised text-ink hover:border-edge-strong hover:bg-paper-raised-tint active:bg-control",
-  danger: "border-transparent bg-bad text-on-status hover:bg-bad-deep active:bg-bad-deep",
-  ok: "border-transparent bg-ok text-on-status hover:bg-ok-deep active:bg-ok-deep",
+  accent: "border-transparent bg-accent text-on-accent live-hover:bg-accent-deep live-press:bg-accent-deep",
+  ink: "border-transparent bg-ink text-paper live-hover:bg-ink-hover live-press:bg-ink-hover",
+  neutral: "border-edge bg-paper-raised text-ink live-hover:border-edge-strong live-hover:bg-paper-raised-tint live-press:bg-control",
+  danger: "border-transparent bg-bad text-on-status live-hover:bg-bad-deep live-press:bg-bad-deep",
+  ok: "border-transparent bg-ok text-on-status live-hover:bg-ok-deep live-press:bg-ok-deep",
 };
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
@@ -43,7 +47,7 @@ const BUTTON_SIZES: Record<ButtonSize, string> = {
 };
 
 export function buttonClass(tone: ButtonTone = "neutral", size: ButtonSize = "md"): string {
-  return `inline-flex cursor-pointer items-center justify-center gap-2 border text-center leading-tight font-semibold transition-[background-color,border-color,transform] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 ${BUTTON_TONES[tone]} ${BUTTON_SIZES[size]}`;
+  return `inline-flex cursor-pointer items-center justify-center gap-2 border text-center leading-tight font-semibold transition-[background-color,border-color,transform] duration-150 live-press:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-not-allowed data-why:opacity-40 aria-busy:cursor-progress ${BUTTON_TONES[tone]} ${BUTTON_SIZES[size]}`;
 }
 
 /**

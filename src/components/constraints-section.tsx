@@ -145,7 +145,7 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
                 type="button"
                 variant="neutral"
                 className="mt-3"
-                disabled={draft.entries.length >= MAX_ENTRIES}
+                why={draft.entries.length >= MAX_ENTRIES && t("whyMost").replace("{n}", String(MAX_ENTRIES))}
                 onClick={() => change(at, { entries: [...draft.entries, { id: null, nameEn: "", nameZh: "" }] })}
                 data-testid="constraint-add-entry"
               >
@@ -186,7 +186,7 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
         <Button
           type="button"
           variant="neutral"
-          disabled={own >= MAX_GROUPS}
+          why={own >= MAX_GROUPS && t("whyMost").replace("{n}", String(MAX_GROUPS))}
           onClick={() => {
             setNote(null);
             setDrafts((current) => [...current, newDraft()]);
@@ -201,7 +201,7 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
           {t("constraintsSelfDeclared")}
         </p>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" variant="accent" disabled={busy} data-testid="constraints-save">
+          <Button type="submit" variant="accent" busy={busy} data-testid="constraints-save">
             {t("constraintsSave")}
           </Button>
           {note ? (

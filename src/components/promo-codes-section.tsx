@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { signedPence } from "@/lib/addons";
 import { dayAndClock, formatPence, orderLabel } from "@/lib/format";
 import { isDanError } from "@/lib/errors";
+import { useFormProblem } from "@/lib/form-problem";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { wayOn } from "@/lib/ordering";
 import { wayOf } from "@/lib/paying";
@@ -28,7 +29,7 @@ import {
 import { useShop } from "@/lib/shop-context";
 import { FULFILMENTS, type Fulfilment } from "@/lib/types";
 import { LockIcon, ProFeatureCard, usePlan } from "./pro-feature";
-import { Button, Dialog, Pill } from "./ui";
+import { Button, Dialog, Pill, SelectField, TextField } from "./ui";
 import { useVisitor } from "./visitor-view";
 
 /**
@@ -247,6 +248,17 @@ function PromoRow({
   );
 }
 
+/** The field each refusal is about (DAN-302). */
+const PROMO_FIELD: Partial<Record<string, string>> = {
+  promo_code_format: "promo-code",
+  promo_code_taken: "promo-code",
+  promo_percent: "promo-amount",
+  promo_fixed: "promo-amount",
+  promo_minimum: "promo-minimum",
+  promo_dates: "promo-ends",
+  promo_limit: "promo-max-uses",
+};
+
 /** Adding a code, or changing one. Checked here by the cloud's rules; the cloud checks again. */
 function PromoCodeForm({
   start,
@@ -262,9 +274,15 @@ function PromoCodeForm({
   const { t } = useI18n();
   const [form, setForm] = useState<PromoForm>(start);
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const trouble = useFormProblem();
+  /** The words at the field they are about. Of the two limits, the first is the one to blame unless it is fine. */
+  const say = (error: unknown) => {
+    const code = isDanError(error) ? error.code : undefined;
+    const field = code === "promo_limit" && /^\s*([1-9]\d*)?\s*$/.test(form.maxUses) ? "promo-max-per-customer" : code ? PROMO_FIELD[code] : undefined;
+    trouble.say(messageForError(code, t, error instanceof Error ? error.message : undefined), field ?? null);
+  };
   const set = (change: Partial<PromoForm>) => {
-    setProblem(null);
+    trouble.clear();
     setForm((current) => ({ ...current, ...change }));
   };
   const value = formValue(form);
@@ -273,19 +291,18 @@ function PromoCodeForm({
     try {
       input = fromForm(form);
     } catch (error) {
-      setProblem(messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined));
+      say(error);
       return;
     }
     setBusy(true);
-    setProblem(null);
+    trouble.clear();
     void onSave(input)
       .then(onSaved)
-      .catch((error: unknown) => setProblem(messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined)))
+      .catch(say)
       .finally(() => setBusy(false));
   };
-  const field = "mt-1 field disabled:opacity-70";
+  const wrong = (field: string) => ({ error: trouble.at(field), errorTestId: "promo-problem" });
   const label = "block type-label text-ink-soft";
-  const hint = "mt-1 block type-hint text-ink-soft";
   return (
     <Dialog open title={form.id ? t("promoChangeTitle") : t("promoAddTitle")} onClose={onClose}>
       <form
@@ -296,54 +313,41 @@ function PromoCodeForm({
           save();
         }}
       >
-        <label className="sm:col-span-2">
-          <span className={label}>{t("promoCode")}</span>
-          <input
+        <div className="sm:col-span-2">
+          <TextField
+            label={t("promoCode")}
+            name="promo-code"
             value={form.code}
+            hint={t("promoCodeHint")}
             maxLength={MAX_CODE + 4}
             autoCapitalize="characters"
             autoComplete="off"
             spellCheck={false}
-            className={`${field} font-display uppercase tracking-wide`}
-            name="promo-code"
+            className="font-display uppercase tracking-wide"
             onChange={(event) => set({ code: event.target.value })}
+            {...wrong("promo-code")}
           />
-          <span className={hint}>{t("promoCodeHint")}</span>
-        </label>
-        <label>
-          <span className={label}>{t("addonsKind")}</span>
-          <select value={form.kind} className={field} name="promo-kind" onChange={(event) => set({ kind: event.target.value === "fixed" ? "fixed" : "percent" })}>
-            <option value="percent">{t("addonsPercent")}</option>
-            <option value="fixed">{t("addonsFixed")}</option>
-          </select>
-        </label>
-        <label>
-          <span className={label}>
-            {t("promoAmountOff")} ({form.kind === "fixed" ? "£" : "%"})
-          </span>
-          <input value={form.amount} inputMode="decimal" placeholder={form.kind === "fixed" ? "2.00" : "10"} className={field} name="promo-amount" onChange={(event) => set({ amount: event.target.value })} />
-        </label>
-        <label className="sm:col-span-2">
-          <span className={label}>{t("promoMinimum")}</span>
-          <input value={form.minimum} inputMode="decimal" placeholder="0.00" className={field} name="promo-minimum" onChange={(event) => set({ minimum: event.target.value })} />
-          <span className={hint}>{t("promoMinimumHint")}</span>
-        </label>
-        <label>
-          <span className={label}>{t("promoStarts")}</span>
-          <input type="date" value={form.startsOn} className={field} name="promo-starts" onChange={(event) => set({ startsOn: event.target.value })} />
-        </label>
-        <label>
-          <span className={label}>{t("promoEnds")}</span>
-          <input type="date" value={form.endsOn} className={field} name="promo-ends" onChange={(event) => set({ endsOn: event.target.value })} />
-        </label>
-        <label>
-          <span className={label}>{t("promoMaxUses")}</span>
-          <input value={form.maxUses} inputMode="numeric" className={field} name="promo-max-uses" onChange={(event) => set({ maxUses: event.target.value })} />
-        </label>
-        <label>
-          <span className={label}>{t("promoMaxPerCustomer")}</span>
-          <input value={form.maxUsesPerCustomer} inputMode="numeric" className={field} name="promo-max-per-customer" onChange={(event) => set({ maxUsesPerCustomer: event.target.value })} />
-        </label>
+        </div>
+        <SelectField label={t("addonsKind")} name="promo-kind" value={form.kind} onChange={(event) => set({ kind: event.target.value === "fixed" ? "fixed" : "percent" })}>
+          <option value="percent">{t("addonsPercent")}</option>
+          <option value="fixed">{t("addonsFixed")}</option>
+        </SelectField>
+        <TextField
+          label={`${t("promoAmountOff")} (${form.kind === "fixed" ? "£" : "%"})`}
+          name="promo-amount"
+          value={form.amount}
+          inputMode="decimal"
+          placeholder={form.kind === "fixed" ? "2.00" : "10"}
+          onChange={(event) => set({ amount: event.target.value })}
+          {...wrong("promo-amount")}
+        />
+        <div className="sm:col-span-2">
+          <TextField label={t("promoMinimum")} name="promo-minimum" value={form.minimum} hint={t("promoMinimumHint")} inputMode="decimal" placeholder="0.00" onChange={(event) => set({ minimum: event.target.value })} {...wrong("promo-minimum")} />
+        </div>
+        <TextField label={t("promoStarts")} name="promo-starts" type="date" value={form.startsOn} onChange={(event) => set({ startsOn: event.target.value })} />
+        <TextField label={t("promoEnds")} name="promo-ends" type="date" value={form.endsOn} onChange={(event) => set({ endsOn: event.target.value })} {...wrong("promo-ends")} />
+        <TextField label={t("promoMaxUses")} name="promo-max-uses" value={form.maxUses} inputMode="numeric" onChange={(event) => set({ maxUses: event.target.value })} {...wrong("promo-max-uses")} />
+        <TextField label={t("promoMaxPerCustomer")} name="promo-max-per-customer" value={form.maxUsesPerCustomer} inputMode="numeric" onChange={(event) => set({ maxUsesPerCustomer: event.target.value })} />
         <p className="-mt-2 type-hint text-ink-soft sm:col-span-2">{t("promoPerCustomerHint")}</p>
         <fieldset className="sm:col-span-2">
           <legend className={label}>{t("promoWays")}</legend>
@@ -364,7 +368,7 @@ function PromoCodeForm({
         </fieldset>
         <p className="type-hint text-ink-soft sm:col-span-2">{t("promoKept")}</p>
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-          <Button type="submit" variant="accent" disabled={busy} data-testid="promo-save">
+          <Button type="submit" variant="accent" busy={busy} data-testid="promo-save">
             {t("promoSave")}
           </Button>
           <Button type="button" variant="neutral" disabled={busy} onClick={onClose}>
@@ -375,9 +379,9 @@ function PromoCodeForm({
             {value === null || value <= 0 ? "" : t("promoOff").replace("{amount}", offText({ kind: form.kind, value }))}
           </span>
         </div>
-        {problem ? (
+        {trouble.rest ? (
           <p className="notice-bad sm:col-span-2" role="alert" data-testid="promo-problem">
-            {problem}
+            {trouble.rest}
           </p>
         ) : null}
       </form>

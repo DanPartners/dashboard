@@ -132,8 +132,8 @@ export function TermsGateScreen({
               {message}
             </p>
           ) : null}
-          <Button type="submit" variant="accent" className="px-4" disabled={busy} data-testid="terms-accept">
-            {busy ? t("termsAccepting") : t("termsAccept")}
+          <Button type="submit" variant="accent" className="px-4" busy={busy} busyWords={t("termsAccepting")} data-testid="terms-accept">
+            {t("termsAccept")}
           </Button>
         </form>
       </main>

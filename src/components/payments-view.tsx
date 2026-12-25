@@ -200,7 +200,7 @@ export function StripeConnect({
   return (
     <div className="space-y-stack">
       <p className="max-w-form">{connected ? t("paymentsFinish") : t("paymentsIntro")}</p>
-      <Button variant="accent" disabled={busy} onClick={() => void connect()} data-testid="payments-connect">
+      <Button variant="accent" busy={busy} onClick={() => void connect()} data-testid="payments-connect">
         {connected ? t("paymentsFinishButton") : t("paymentsConnect")}
       </Button>
       <p className="max-w-form type-hint text-ink-soft">{t("paymentsHow")}</p>
@@ -555,7 +555,7 @@ export function DealSection({
             <input type="checkbox" className="mt-1 size-5" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} data-testid="deal-agree" />
             <span>{termsAccepted ? t("dealAloneAgree").replace("{version}", termsAccepted.termsVersion).replace("{date}", day(termsAccepted.acceptedAt, locale)) : t("dealAgree")}</span>
           </label>
-          <Button variant="accent" className="px-4" disabled={busy} onClick={accept} data-testid="deal-accept-button">
+          <Button variant="accent" className="px-4" busy={busy} onClick={accept} data-testid="deal-accept-button">
             {t("dealAccept")}
           </Button>
           {message ? (

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { getReset, resetPassword } from "@/lib/cloud";
 import { isDanError } from "@/lib/errors";
+import { useFormProblem } from "@/lib/form-problem";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { afterSignInRoute } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
@@ -24,14 +25,14 @@ function NewPasswordForm({ token, email }: { token: string; email: string }) {
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const problem = useFormProblem();
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (password.length < 10) return setError(t("errPasswordWeak"));
-    if (password !== again) return setError(t("newPasswordMismatch"));
+    if (password.length < 10) return problem.say(t("errPasswordWeak"), "reset-password");
+    if (password !== again) return problem.say(t("newPasswordMismatch"), "reset-password-again");
     setBusy(true);
-    setError(null);
+    problem.clear();
     try {
       // Signing in here replaces whoever was signed in on this device.
       const cloud = await resetPassword(token, password);
@@ -42,7 +43,7 @@ function NewPasswordForm({ token, email }: { token: string; email: string }) {
       router.push(await afterSignInRoute(cloud, "/shop/orders"));
     } catch (caught) {
       const code = isDanError(caught) ? caught.code : undefined;
-      setError(messageForError(code, t, caught instanceof Error ? caught.message : undefined));
+      problem.say(messageForError(code, t, caught instanceof Error ? caught.message : undefined), code === "weak_password" ? "reset-password" : null);
       setBusy(false);
     }
   }
@@ -63,6 +64,8 @@ function NewPasswordForm({ token, email }: { token: string; email: string }) {
           type="password"
           autoComplete="new-password"
           value={password}
+          error={problem.at("reset-password")}
+          errorTestId="new-password-error"
           onChange={(event) => setPassword(event.target.value)}
           hint={t("joinPasswordHint")}
           minLength={10}
@@ -75,17 +78,19 @@ function NewPasswordForm({ token, email }: { token: string; email: string }) {
           type="password"
           autoComplete="new-password"
           value={again}
+          error={problem.at("reset-password-again")}
+          errorTestId="new-password-error"
           onChange={(event) => setAgain(event.target.value)}
           required
         />
       </div>
-      {error ? (
+      {problem.rest ? (
         <p className="mt-4 notice-bad type-hint" role="alert" data-testid="new-password-error">
-          {error}
+          {problem.rest}
         </p>
       ) : null}
-      <Button type="submit" variant="accent" className="mt-5 w-full" disabled={busy}>
-        {busy ? t("loginSubmitting") : t("newPasswordSubmit")}
+      <Button type="submit" variant="accent" className="mt-5 w-full" busy={busy} busyWords={t("loginSubmitting")}>
+        {t("newPasswordSubmit")}
       </Button>
     </form>
   );

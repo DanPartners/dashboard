@@ -434,18 +434,18 @@ function OrdersBoard() {
               Move order is the button in hand when the popup opens: the carry was the ask. A popup puts its first
               button in hand unless one is marked `autofocus` in the page itself, which React's own autoFocus is not.
             */}
-            <button
+            <Button
               ref={(button) => {
                 button?.setAttribute("autofocus", "");
               }}
               type="button"
-              className={buttonClass("accent")}
-              disabled={moving}
+              variant="accent"
+              busy={moving}
               onClick={confirmMove}
               data-testid="move-yes"
             >
               {t("dragConfirm")}
-            </button>
+            </Button>
           </div>
         </Dialog>
       ) : null}
@@ -919,7 +919,7 @@ function RejectConfirm({ order, busy, onReject, onKeep }: { order: Order; busy: 
       {courierBooked(order) ? <p>{t("cancelCallsOffCourier")}</p> : null}
       <p className="text-ink-soft">{t("rejectTold")}</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button variant="danger" disabled={busy} onClick={onReject} data-testid="reject-yes">
+        <Button variant="danger" busy={busy} onClick={onReject} data-testid="reject-yes">
           {t("rejectYes")} {orderLabel(order.number, t("numberWaiting"))}
           {plan.kind === "card" ? ` ${t("cancelAndRefund")} ${formatPence(plan.pence)}` : ""}
         </Button>

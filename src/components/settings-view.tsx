@@ -287,7 +287,7 @@ export function IntegrationsList() {
           </p>
         ) : null}
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button variant="accent" disabled={busy} onClick={() => void confirmSwitch()} data-testid="pos-switch-confirm">
+          <Button variant="accent" busy={busy} onClick={() => void confirmSwitch()} data-testid="pos-switch-confirm">
             {t("integrationsSwitchConfirm")}
           </Button>
           <Button variant="neutral" disabled={busy} onClick={() => setPending(null)} data-testid="pos-switch-cancel">

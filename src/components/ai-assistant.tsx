@@ -439,11 +439,11 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
                         void send(draft);
                       }
                     }}
-                    className="field min-h-16 flex-1 py-2 outline-none placeholder:text-ink-soft"
+                    className="field min-h-16 flex-1 py-2 placeholder:text-ink-soft"
                     aria-describedby="ai-no-details"
                     data-testid="ai-compose"
                   />
-                  <Button type="submit" disabled={busy || (!draft.trim() && !file)} data-testid="ai-send">
+                  <Button type="submit" busy={busy} why={!draft.trim() && !file && t("whyMessage")} data-testid="ai-send">
                     {t("aiChatSend")}
                   </Button>
                 </div>
@@ -521,7 +521,7 @@ function ChangeCard({ action, view, onDecide }: { action: AiAction; view: Change
           ) : null}
           {open ? (
             <div className="mt-2.5 flex flex-wrap gap-2">
-              <Button type="button" disabled={state === "working"} onClick={() => onDecide(true)} data-testid="ai-confirm">
+              <Button type="button" busy={state === "working"} busyWords={t("aiChangeWorking")} onClick={() => onDecide(true)} data-testid="ai-confirm">
                 {t("aiChangeConfirm")}
               </Button>
               <Button type="button" variant="neutral" disabled={state === "working"} onClick={() => onDecide(false)} data-testid="ai-cancel">

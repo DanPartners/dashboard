@@ -221,8 +221,8 @@ export function MenuImportDialog({ open, onClose, onSaved }: { open: boolean; on
           </p>
         ) : null}
         <div className="flex flex-wrap gap-3">
-          <Button type="button" disabled={busy || locked} onClick={() => void submit()} data-testid="menu-import-go">
-            {busy ? t(ai ? "importReading" : "importMaking") : t(ai ? "importRead" : "importMakeDraft")}
+          <Button type="button" busy={busy} busyWords={t(ai ? "importReading" : "importMaking")} disabled={locked} onClick={() => void submit()} data-testid="menu-import-go">
+            {t(ai ? "importRead" : "importMakeDraft")}
           </Button>
           <Button type="button" variant="neutral" disabled={busy} onClick={close}>
             {t("aiClose")}

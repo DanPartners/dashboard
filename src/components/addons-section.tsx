@@ -430,7 +430,8 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <IconButton
                     label={`${t("menuCategoryUp")}: ${name}`}
-                    disabled={busy || index === 0}
+                    disabled={busy}
+                    why={index === 0 && t("whyFirst")}
                     onClick={() =>
                       edit((list) => {
                         [list[index - 1], list[index]] = [list[index], list[index - 1]];
@@ -442,7 +443,8 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
                   </IconButton>
                   <IconButton
                     label={`${t("menuCategoryDown")}: ${name}`}
-                    disabled={busy || index === rows.length - 1}
+                    disabled={busy}
+                    why={index === rows.length - 1 && t("whyLast")}
                     onClick={() =>
                       edit((list) => {
                         [list[index + 1], list[index]] = [list[index], list[index + 1]];
@@ -470,13 +472,14 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
         <Button
           type="button"
           variant="neutral"
-          disabled={busy || all.length - saved.length + rows.length >= MAX_ADDONS}
+          disabled={busy}
+          why={all.length - saved.length + rows.length >= MAX_ADDONS && t("whyMost").replace("{n}", String(MAX_ADDONS))}
           onClick={() => edit((list) => [...list, { id: null, nameEn: "", nameZh: "", kind: "fixed", minus: false, amount: "", auto: false, required: false, channels: "both", where: "this", targets: [] }])}
           data-testid="addons-add"
         >
           {t(copy.add)}
         </Button>
-        <Button type="button" variant="accent" disabled={busy || draft === null} onClick={save} data-testid="addons-save">
+        <Button type="button" variant="accent" busy={busy} why={draft === null && t("whyNoChange")} onClick={save} data-testid="addons-save">
           {t(copy.save)}
         </Button>
         {onCancel ? (

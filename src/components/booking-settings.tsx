@@ -171,7 +171,7 @@ export function BookingSettingsSection() {
             </p>
             <Hint>{t("bookingsOnlineHint")}</Hint>
           </div>
-          <Switch on={settings.online} aria-labelledby="bookings-online-label" disabled={off} onClick={() => void save({ ...settings, online: !settings.online })} data-testid="bookings-online" />
+          <Switch on={settings.online} aria-labelledby="bookings-online-label" busy={busy} disabled={locked || !tableOn} onClick={() => void save({ ...settings, online: !settings.online })} data-testid="bookings-online" />
         </div>
         {problems.map((problem) => (
           <p key={problem} className="notice-bad type-hint" role="note" data-testid="booking-settings-problem" data-problem={problem}>
@@ -200,7 +200,8 @@ export function BookingSettingsSection() {
                   <Button
                     type="button"
                     variant="neutral"
-                    disabled={off || periods.length >= MAX_PERIODS}
+                    disabled={off}
+                    why={periods.length >= MAX_PERIODS && t("whyMost").replace("{n}", String(MAX_PERIODS))}
                     onClick={() => void save({ ...settings, hours: [...settings.hours, newPeriod(settings.hours, weekday)] })}
                     data-testid="bookings-hours-add"
                   >
@@ -269,7 +270,7 @@ export function BookingSettingsSection() {
                 data-testid="bookings-closed-date"
               />
             </div>
-            <Button type="button" variant="neutral" disabled={off || !closedDay || closedDay < today} onClick={addClosed} data-testid="bookings-closed-add">
+            <Button type="button" variant="neutral" disabled={off} why={(!closedDay || closedDay < today) && t("whyDay")} onClick={addClosed} data-testid="bookings-closed-add">
               {t("bookingsClosedAdd")}
             </Button>
           </div>

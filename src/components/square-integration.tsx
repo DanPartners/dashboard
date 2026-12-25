@@ -127,7 +127,7 @@ export function SquarePanel({ payments, returnTo }: { payments: ReturnType<typeo
           >
             <p className="text-ink-soft">{t("squareDisconnectBody")}</p>
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button variant="accent" disabled={busy} onClick={() => void change(() => disconnectSquare(cloudUrl, cloudToken))} data-testid="square-disconnect-confirm">
+              <Button variant="accent" busy={busy} onClick={() => void change(() => disconnectSquare(cloudUrl, cloudToken))} data-testid="square-disconnect-confirm">
                 {t("squareDisconnect")}
               </Button>
               <Button variant="neutral" disabled={busy} onClick={() => setAsking(false)}>
@@ -204,7 +204,7 @@ function ConnectSquare({ payments, returnTo, again }: { payments: ReturnType<typ
           <p>{t("squareTestError")}</p>
         </div>
       ) : null}
-      <Button variant="accent" disabled={busy} onClick={() => void connect()} data-testid="square-connect">
+      <Button variant="accent" busy={busy} onClick={() => void connect()} data-testid="square-connect">
         {t(again ? "squareReconnect" : "squareConnect")}
         {sandbox ? <ArrowUpRight className="size-4" aria-hidden /> : null}
       </Button>
@@ -258,7 +258,7 @@ function SquareLocation({ status, busy, onPick }: { status: PaymentsStatus; busy
         </p>
       ) : null}
       {value && value !== current ? (
-        <Button variant="accent" disabled={busy} onClick={() => onPick(value)} data-testid="square-save-location">
+        <Button variant="accent" busy={busy} onClick={() => onPick(value)} data-testid="square-save-location">
           {t("squareSaveLocation")}
         </Button>
       ) : null}
@@ -351,7 +351,7 @@ function SquareMatching({
             </label>
             <Button
               variant="neutral"
-              disabled={busy || !item || !target}
+              busy={busy} why={(!item || !target) && t("whyBoth")}
               onClick={() =>
                 void onMatch(item, target).then(() => {
                   setItem("");

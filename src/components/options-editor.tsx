@@ -149,7 +149,7 @@ export function OptionsEditor({ rows, onChange, groups }: { rows: GroupRow[]; on
             <Button
               type="button"
               variant="neutral"
-              disabled={group.choices.length >= MAX_OPTION_CHOICES}
+              why={group.choices.length >= MAX_OPTION_CHOICES && t("whyMost").replace("{n}", String(MAX_OPTION_CHOICES))}
               onClick={() => setGroup(at, { choices: [...group.choices, { id: null, nameEn: "", nameZh: "", price: "", constraints: [] }] })}
               data-testid="option-add-choice"
             >
@@ -165,7 +165,7 @@ export function OptionsEditor({ rows, onChange, groups }: { rows: GroupRow[]; on
         type="button"
         variant="neutral"
         className="mt-3"
-        disabled={rows.length >= MAX_OPTION_GROUPS}
+        why={rows.length >= MAX_OPTION_GROUPS && t("whyMost").replace("{n}", String(MAX_OPTION_GROUPS))}
         onClick={() => onChange([...rows, { id: null, nameEn: "", nameZh: "", kind: "one", choices: [{ id: null, nameEn: "", nameZh: "", price: "", constraints: [] }] }])}
         data-testid="option-add-group"
       >

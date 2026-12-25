@@ -89,7 +89,9 @@ export function CreateOrder() {
   const [extraOpen, setExtraOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<{ id: string; number: number; totalPence: number; fulfilment: string; payment: OrderPayment | null } | null>(null);
-  const [busy, setBusy] = useState(false);
+  // Which of the two ways to pay is being sent: that button says it is at work.
+  const [paying, setPaying] = useState<StaffPay | null>(null);
+  const busy = paying !== null;
   const locked = shop.persisted.focus?.position === "till";
   const ordering = shop.snapshot?.ordering.settings ?? DEFAULT_ORDERING;
   // The kind of shop sets the kinds of order (DAN-143): Eat in or Takeaway for a cafe, a restaurant or table service, Collection otherwise.
@@ -215,7 +217,7 @@ export function CreateOrder() {
       setError(t("tillNeedLines"));
       return;
     }
-    setBusy(true);
+    setPaying(pay);
     setError(null);
     try {
       const wants: CreateOrderInput = {
@@ -249,7 +251,7 @@ export function CreateOrder() {
       // Which dish it is short of, and how many are left, in the owner's language (DAN-261).
       setError(refusalWords(caught, shop.snapshot?.items ?? [], t, locale));
     } finally {
-      setBusy(false);
+      setPaying(null);
     }
   }
 
@@ -459,11 +461,11 @@ export function CreateOrder() {
       <p className={`type-hint text-ink-soft ${wide ? "" : "mt-1"}`}>{t(later ? "newOrderPayLaterHint" : "newOrderPayFirst")}</p>
       {wide ? null : goesLine}
       <div className={`grid gap-2 ${wide ? "mt-2" : "mt-3 sm:grid-cols-2"}`}>
-        <Button variant="accent" disabled={busy || lines.length === 0} onClick={() => void send("paid")} data-testid="pay-paid">
+        <Button variant="accent" busy={paying === "paid"} disabled={busy && paying !== "paid"} why={lines.length === 0 && t("tillNeedLines")} onClick={() => void send("paid")} data-testid="pay-paid">
           {t("newOrderTakeNow")}
         </Button>
         {later ? (
-          <Button variant="neutral" disabled={busy || lines.length === 0} onClick={() => void send("later")} data-testid="pay-later">
+          <Button variant="neutral" busy={paying === "later"} disabled={busy && paying !== "later"} why={lines.length === 0 && t("tillNeedLines")} onClick={() => void send("later")} data-testid="pay-later">
             {t("newOrderLater")}
           </Button>
         ) : null}
@@ -602,7 +604,7 @@ export function CreateOrder() {
             className="fixed inset-x-0 bottom-0 z-20 bg-paper px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:sticky md:inset-x-auto md:bottom-3 md:z-10 md:mt-4 md:p-0"
             data-testid="order-bar"
           >
-            <Button className="w-full flex-wrap justify-between gap-x-3 gap-y-1" disabled={lines.length === 0} onClick={() => next && go(next)} data-testid="step-next">
+            <Button className="w-full flex-wrap justify-between gap-x-3 gap-y-1" why={lines.length === 0 && t("tillNeedLines")} onClick={() => next && go(next)} data-testid="step-next">
               <span className="whitespace-nowrap">
                 {t("newOrderBar")} · ×{count}
               </span>

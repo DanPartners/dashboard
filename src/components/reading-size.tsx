@@ -19,13 +19,28 @@ export function ReadingSizeButtons({ className = "" }: { className?: string }) {
   const shop = useShop();
   const size = shop.persisted.readingSize;
   const step = (by: -1 | 1) => writePersisted({ readingSize: stepReadingSize(size, by) });
-  const flat = `grid size-control shrink-0 cursor-pointer place-items-center rounded-control text-ink-soft transition-colors duration-150 hover:bg-tint-1 hover:text-ink active:bg-tint-2 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-ink-soft ${className}`;
+  // At its end of the steps a button stays under the finger and says why, instead of going dead (DAN-302).
+  const button = (by: -1 | 1) => {
+    const end = stepReadingSize(size, by) === size ? t(by < 0 ? "whySmallest" : "whyLargest") : undefined;
+    return {
+      type: "button" as const,
+      "aria-label": t(by < 0 ? "readingSmaller" : "readingLarger"),
+      title: end ? undefined : t(by < 0 ? "readingSmaller" : "readingLarger"),
+      "aria-disabled": end ? true : undefined,
+      "aria-description": end,
+      "data-why": end,
+      onClick: () => {
+        if (!end) step(by);
+      },
+      className: `grid size-control shrink-0 cursor-pointer place-items-center rounded-control text-ink-soft transition-colors duration-150 live-hover:bg-tint-1 live-hover:text-ink live-press:bg-tint-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-35 ${className}`,
+    };
+  };
   return (
     <>
-      <button type="button" aria-label={t("readingSmaller")} title={t("readingSmaller")} disabled={stepReadingSize(size, -1) === size} onClick={() => step(-1)} className={flat} data-testid="reading-smaller">
+      <button {...button(-1)} data-testid="reading-smaller">
         <AArrowDown className="size-5" strokeWidth={1.75} aria-hidden />
       </button>
-      <button type="button" aria-label={t("readingLarger")} title={t("readingLarger")} disabled={stepReadingSize(size, 1) === size} onClick={() => step(1)} className={flat} data-testid="reading-larger">
+      <button {...button(1)} data-testid="reading-larger">
         <AArrowUp className="size-5" strokeWidth={1.75} aria-hidden />
       </button>
     </>

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Bodoni_Moda, DM_Sans } from "next/font/google";
+import { Tips } from "@/components/tips";
 import { SkipLink } from "@/components/ui";
 import { ShopProvider } from "@/lib/shop-context";
 import "./globals.css";
@@ -43,6 +44,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-full">
         <SkipLink />
         <ShopProvider>{children}</ShopProvider>
+        <Tips />
       </body>
     </html>
   );

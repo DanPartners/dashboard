@@ -54,7 +54,7 @@ function Line({ item }: { item: MenuItem }) {
           .replace("{name}", () => `${item.number} ${primaryName(item.nameEn, item.nameZh, locale)}`)}
       </p>
       <span className="flex items-center gap-2">
-        <Button type="button" variant="neutral" size="sm" disabled={busy} onClick={markSoldOut} data-testid="back-on-sale-mark">
+        <Button type="button" variant="neutral" size="sm" busy={busy} onClick={markSoldOut} data-testid="back-on-sale-mark">
           {t("menuMarkSoldOut")}
         </Button>
         <IconButton label={t("printingDismiss")} onClick={() => shop.forgetGaveBack(item.id)}>

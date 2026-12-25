@@ -86,7 +86,7 @@ function KindOfShop() {
           return (
             <label
               key={option.type}
-              className={`flex cursor-pointer flex-col rounded-tile p-4 transition-[background-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-ink ${on ? "bg-paper-raised ring-2 ring-ink" : "bg-tint-1 hover:bg-tint-2"} ${busy ? "opacity-60" : ""}`}
+              className={`flex cursor-pointer flex-col rounded-tile p-4 transition-[background-color,box-shadow] duration-150 choice-card ${on ? "bg-paper-raised ring-2 ring-ink" : "bg-tint-1 hover:bg-tint-2"} ${busy ? "opacity-60" : ""}`}
               data-testid={`shop-type-${option.type}`}
             >
               <span className="flex items-center gap-3 type-sub leading-tight">
@@ -194,7 +194,7 @@ function WaitSwitch() {
         <Switch
           on={shown}
           aria-label={t("waitShow")}
-          disabled={busy}
+          busy={busy}
           data-testid="switch-show-wait"
           onClick={flip}
         />
@@ -257,7 +257,7 @@ function TableOpeningSwitch() {
           <p className="type-sub">{t("tableOpeningStaff")}</p>
           <p className="type-hint text-ink-soft">{t("tableOpeningStaffHint")}</p>
         </div>
-        <Switch on={by === "staff"} aria-label={t("tableOpeningStaff")} disabled={busy} data-testid="switch-staff-open" onClick={flip} />
+        <Switch on={by === "staff"} aria-label={t("tableOpeningStaff")} busy={busy} data-testid="switch-staff-open" onClick={flip} />
       </div>
       {failed ? (
         <p className="mt-2 notice-bad" role="alert">
@@ -301,7 +301,7 @@ function TablePaySwitch() {
           <p className="type-sub">{t("tablePayEnd")}</p>
           <p className="type-hint text-ink-soft">{t("tablePayEndHint")}</p>
         </div>
-        <Switch on={atEnd} aria-label={t("tablePayEnd")} disabled={busy} data-testid="switch-table-pays-at-end" onClick={flip} />
+        <Switch on={atEnd} aria-label={t("tablePayEnd")} busy={busy} data-testid="switch-table-pays-at-end" onClick={flip} />
       </div>
       {failed ? (
         <p className="mt-2 notice-bad" role="alert">
@@ -376,7 +376,7 @@ function TableCallsSection() {
               <p className="type-sub">{t("tableCallsOn")}</p>
               <p className="type-hint text-ink-soft">{t("tableCallsOnHint")}</p>
             </div>
-            <Switch on={saved.on} aria-label={t("tableCallsOn")} disabled={busy} data-testid="switch-table-calls" onClick={() => save(!saved.on, saved.kinds)} />
+            <Switch on={saved.on} aria-label={t("tableCallsOn")} busy={busy} data-testid="switch-table-calls" onClick={() => save(!saved.on, saved.kinds)} />
           </div>
           {saved.on ? (
             <div className="mt-5">
@@ -385,7 +385,7 @@ function TableCallsSection() {
                 {TABLE_CALL_KINDS.map((kind) => (
                   <li key={kind} className="flex items-center justify-between gap-4 py-3">
                     <p className="type-sub">{t(CALL_WORDS[kind])}</p>
-                    <Switch on={saved.kinds.includes(kind)} aria-label={t(CALL_WORDS[kind])} disabled={busy} data-testid={`switch-call-${kind}`} onClick={() => flipKind(kind)} />
+                    <Switch on={saved.kinds.includes(kind)} aria-label={t(CALL_WORDS[kind])} busy={busy} data-testid={`switch-call-${kind}`} onClick={() => flipKind(kind)} />
                   </li>
                 ))}
               </ul>
@@ -534,7 +534,7 @@ export function OrderingView() {
           {message.text}
         </p>
       ) : null}
-      <Button variant="accent" className="mt-2" disabled={busy} onClick={save}>
+      <Button variant="accent" className="mt-2" busy={busy} onClick={save}>
         {t("orderingSave")}
       </Button>
       {/* Dan Pro (DAN-109): customers ordering ahead, for a time they choose. Coming soon. */}

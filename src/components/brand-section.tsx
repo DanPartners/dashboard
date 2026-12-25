@@ -127,7 +127,7 @@ export function BrandSection() {
               <p className="mt-1 type-hint text-ink-soft">{t("brandColourHint")}</p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <Button variant="accent" disabled={brand === undefined || colourState.busy} onClick={() => saveColour(colour)} data-testid="brand-colour-save">
+              <Button variant="accent" busy={colourState.busy} disabled={brand === undefined} onClick={() => saveColour(colour)} data-testid="brand-colour-save">
                 {t("brandColourSave")}
               </Button>
               {brand?.colour ? (
@@ -175,7 +175,7 @@ export function BrandSection() {
                 )}
                 {/* Chosen with the button beside it, which is what a keyboard and a screen reader meet. */}
                 <input ref={file} type="file" accept="image/*" className="sr-only" id="brand-logo-file" tabIndex={-1} aria-hidden onChange={(event) => upload(event.target.files?.[0])} data-testid="brand-logo-file" />
-                <Button variant="neutral" disabled={brand === undefined || logoState.busy} onClick={() => file.current?.click()} data-testid="brand-logo-upload">
+                <Button variant="neutral" busy={logoState.busy} disabled={brand === undefined} onClick={() => file.current?.click()} data-testid="brand-logo-upload">
                   {t(brand?.logo ? "brandLogoReplace" : "brandLogoUpload")}
                 </Button>
                 {brand?.logo ? (
