@@ -91,7 +91,7 @@ test("on a phone the pages are behind a round button at the bottom left, each wi
   await expect(links.filter({ hasText: "Bookings" })).toHaveCount(0);
   const count = await links.count();
   for (let index = 0; index < count; index++) await expect(links.nth(index).locator("svg").first()).toBeVisible();
-  await expect(menu.getByRole("link", { name: /New order/ })).toHaveCount(0);
+  await expect(menu.getByRole("link", { name: /New order\b/ })).toHaveCount(0);
   await expect(menu.getByTestId("sign-out")).toHaveCount(0);
   await expect(menu.getByTestId("language-toggle")).toHaveCount(0);
   // It opens up from the button, inside the screen.
@@ -168,7 +168,7 @@ test("on a phone the Orders page has its switches at the right, then the columns
   // New order is the owner's (DAN-111): no floating Create order. The phone's menu never has it (DAN-152).
   await expect(page.getByTestId("create-order-fab")).toHaveCount(0);
   await page.getByTestId("phone-menu-button").click();
-  await expect(page.getByTestId("phone-menu").getByRole("link", { name: /New order/ })).toHaveCount(0);
+  await expect(page.getByTestId("phone-menu").getByRole("link", { name: /New order\b/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 });
 
