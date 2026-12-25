@@ -176,6 +176,19 @@
   .font-display {
     font-weight: var(--dan-display-weight);
   }
+
+  /* A title is never left with one word alone on its last line, nor a
+     paragraph, where the browser can help it (DAN-300). Titles in English
+     only: evened out, a short Chinese title would break inside a word. */
+  h1:lang(en),
+  h2:lang(en),
+  h3:lang(en) {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
 }
 
 /*

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { signedPence } from "@/lib/addons";
 import { dayAndClock, formatPence, orderLabel } from "@/lib/format";
 import { isDanError } from "@/lib/errors";
 import { messageForError, useI18n } from "@/lib/i18n";
@@ -429,7 +430,7 @@ function PromoCodeOrders({ code, load, onClose }: { code: PromoCode; load: () =>
                   ) : null}
                 </span>
                 <span className="shrink-0 tabular-nums">
-                  <span className="text-ink-soft">{formatPence(use.amountPence)}</span> · {formatPence(use.totalPence)}
+                  <span className="text-ink-soft">{signedPence(use.amountPence)}</span> · {formatPence(use.totalPence)}
                 </span>
               </li>
             ))}

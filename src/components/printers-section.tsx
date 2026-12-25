@@ -190,7 +190,7 @@ function PrinterRow({ printer, status, tested, onEdit, onTest }: { printer: Prin
           .map((category) => (locale === "zh-Hant" ? category.nameZh || category.nameEn : category.nameEn || category.nameZh))
           .join(", ");
   const words: Record<TicketLanguage, string> = { both: t("printerBoth"), english: t("printerEnglish"), chinese: t("printerChinese") };
-  const details = [printer.paper === "mm58" ? "58 mm" : "80 mm", takes, words[printer.language]];
+  const details = [printer.paper === "mm58" ? "58\u00a0mm" : "80\u00a0mm", takes, words[printer.language]];
   if (printer.copies > 1) details.push(t("printerCopiesShort").replace("{n}", String(printer.copies)));
   if (printer.drawer) details.push(t("printerDrawerShort"));
   const bad = printer.enabled && ["offline", "paper_out", "cover_open", "paper_jam", "error"].includes(state);
@@ -316,7 +316,7 @@ function PrinterEditor({
           <Segmented label={t("printerPaper")} className="mt-2">
             {(["mm80", "mm58"] as Paper[]).map((paper) => (
               <Segment key={paper} pressed={draft.paper === paper} onClick={() => change({ paper })} data-testid="printer-paper" data-paper={paper}>
-                {paper === "mm58" ? "58 mm" : "80 mm"}
+                {paper === "mm58" ? "58\u00a0mm" : "80\u00a0mm"}
               </Segment>
             ))}
           </Segmented>

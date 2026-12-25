@@ -148,7 +148,7 @@ test("on the Menu page a tap that did not get through is said in red under its d
   await expect(rice.getByRole("switch")).toHaveText("Mark as sold out");
   // Another dish's button that fails says it under that dish; the first stays.
   await beef.getByTestId("publish-toggle").click();
-  await expect(beef.getByTestId("menu-row-failed")).toHaveText("The Dan cloud could not be reached. Check this device's internet connection, then try again.");
+  await expect(beef.getByTestId("menu-row-failed")).toHaveText("The Dan cloud could not be reached. Check this device’s internet connection, then try again.");
   await expect(why).toBeVisible();
   await expect(page.getByTestId("menu-notice")).toHaveCount(0);
 

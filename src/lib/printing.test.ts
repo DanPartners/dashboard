@@ -65,7 +65,7 @@ describe("a printed ticket (DAN-107)", () => {
     const printed = printedOrder(order({ promo, totalPence: 1780 }));
     expect(printed.charges.map((charge) => [charge.nameEn, charge.amount])).toEqual([
       ["Service", "£1.80"],
-      ["Code LUNCH10", "-£2.00"],
+      ["Code LUNCH10", "−£2.00"],
     ]);
     expect(printedOrder(order({ promo, totalPence: 0, payment: { method: "at_shop", status: "paid", free: true } })).paid).toBe(true);
   });

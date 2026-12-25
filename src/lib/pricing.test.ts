@@ -203,11 +203,11 @@ describe("the owner's add-ons and a dish's options, checked as the server checks
   });
 
   it("writes amounts the way people read them", () => {
-    expect(signedPence(-200)).toBe("-£2.00");
+    expect(signedPence(-200)).toBe("−£2.00");
     expect(plusPence(150)).toBe("+£1.50");
     expect(plusPence(0)).toBe("");
     expect(percentText(1_250)).toBe("12.5%");
-    expect(amountLabel({ kind: "percent", value: -1_000 })).toBe("-10%");
+    expect(amountLabel({ kind: "percent", value: -1_000 })).toBe("−10%");
     expect(amountLabel({ kind: "fixed", value: 10 })).toBe("+£0.10");
   });
 
@@ -462,10 +462,10 @@ describe("a promo code on the bill (DAN-67)", () => {
     const addons = [{ id: "service", nameEn: "Service charge", nameZh: "服務費", kind: "percent" as const, value: 1000, amountPence: 78 }];
     expect(billLines({ addons, promo })).toEqual([
       { id: "service", nameEn: "Service charge", nameZh: "服務費", rate: "10%", amount: "£0.78" },
-      { id: "code:LUNCH10", nameEn: "Code LUNCH10", nameZh: "優惠碼 LUNCH10", rate: "10%", amount: "-£0.78" },
+      { id: "code:LUNCH10", nameEn: "Code LUNCH10", nameZh: "優惠碼 LUNCH10", rate: "10%", amount: "−£0.78" },
     ]);
     expect(billLines({ promo: { ...promo, kind: "fixed", value: 200, amountPence: -200 } })).toEqual([
-      { id: "code:LUNCH10", nameEn: "Code LUNCH10", nameZh: "優惠碼 LUNCH10", rate: "", amount: "-£2.00" },
+      { id: "code:LUNCH10", nameEn: "Code LUNCH10", nameZh: "優惠碼 LUNCH10", rate: "", amount: "−£2.00" },
     ]);
     expect(billLines({ addons, promo: null })).toHaveLength(1);
   });

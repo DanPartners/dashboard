@@ -307,7 +307,7 @@ function Row({
               {where}
             </span>
             <span className={`order-7 col-span-3 min-w-0 truncate text-sm @min-[30rem]:order-6 @min-[30rem]:col-span-1 @min-[30rem]:text-right @min-[60.5rem]:order-none @min-[60.5rem]:text-left ${paid ? "text-ink-soft" : "font-medium text-warn-ink"}`}>{payment}</span>
-            <span className="order-3 text-right font-display @min-[30rem]:order-2 @min-[60.5rem]:order-none" data-testid="list-total">
+            <span className="order-3 text-right font-display tabular-nums @min-[30rem]:order-2 @min-[60.5rem]:order-none" data-testid="list-total">
               {formatPence(order.totalPence)}
             </span>
           </button>

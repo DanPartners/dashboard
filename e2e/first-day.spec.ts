@@ -87,7 +87,7 @@ test("a new takeaway: the setup ends with what is left, and Orders leads with it
   const left = end.getByTestId("setup-left");
   await expect(left.getByTestId("first-day-count")).toHaveText("2 of 5 done");
   // It sells food and has no phone number: it does not open without one, and the end of the setup says so (DAN-273).
-  await expect(left.getByTestId("next-phone")).toContainText("Add your shop's phone number");
+  await expect(left.getByTestId("next-phone")).toContainText("Add your shop’s phone number");
   await expect(left.getByTestId("next-phone")).toContainText("Customers call this number when something goes wrong with an order.");
   await expect(left.getByTestId("next-details")).toHaveAttribute("data-state", "done");
   await expect(left.getByTestId("next-ordering")).toContainText("How customers order: Collection");
@@ -287,7 +287,7 @@ test("an open shop that loses its number stays open and is asked for it on Order
   await ask("mutation { setOpen(open: false) { open } }");
   await page.goto("/shop/menu");
   await page.getByTestId("closed-band-open").click();
-  await expect(page.getByTestId("closed-band-problem")).toHaveText("Add the shop's phone number in Settings before you open. Customers call it when something goes wrong with an order.");
+  await expect(page.getByTestId("closed-band-problem")).toHaveText("Add the shop’s phone number in Settings before you open. Customers call it when something goes wrong with an order.");
 });
 
 test("a shop customers can order from has no list, and the end of its setup would call it ready", async ({ page }) => {

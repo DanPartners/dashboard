@@ -105,3 +105,22 @@ describe("the closed shop overlay", () => {
     expect(copyFor("zh-Hant", "closedOverlayBodyLook")).toBe("暫時未運作。");
   });
 });
+
+describe("the marks of the text (DAN-300)", () => {
+  const entries = [...readFileSync(fileURLToPath(new URL("./i18n.ts", import.meta.url)), "utf8").matchAll(/^ {2}(\w+): (".*"),$/gm)].map(([, key, value]) => ({
+    key,
+    value: JSON.parse(value) as string,
+  }));
+  /** Dan's terms, the deal, the allergens and the company line wait for the legal review, to the letter. */
+  const legal = /^(terms|deal|joinTerms|joinNeedTerms|stripeAcceptTerms|setupPaymentsLede|setupPaymentsTerms|constraintsSelfDeclared|companyLine)/;
+
+  it("are a curly apostrophe and curly quotes, the legal words aside", () => {
+    expect(entries.length).toBeGreaterThan(1000);
+    expect(entries.filter(({ key, value }) => !legal.test(key) && /['"]/.test(value)).map(({ key }) => key)).toEqual([]);
+  });
+
+  it("keep a size and its unit on one line, and set Chinese apart from the figures beside it", () => {
+    expect(entries.filter(({ value }) => /\d (MB|KB|mm)\b/.test(value)).map(({ key }) => key)).toEqual([]);
+    expect(entries.filter(({ value }) => /[\u4e00-\u9fff][\d£]|[\d%][\u4e00-\u9fff]/.test(value)).map(({ key }) => key)).toEqual([]);
+  });
+});

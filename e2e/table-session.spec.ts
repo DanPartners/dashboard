@@ -91,7 +91,7 @@ test("a table's card opens the table, phones order there, the bill and Mark paid
   const menu = page.getByTestId("floor-menu");
   await menu.getByTestId("floor-details").click();
   await expect(menu.getByTestId("floor-menu-session")).toHaveAttribute("data-status", "open");
-  await expect(menu.getByTestId("floor-menu-session")).toContainText(/Open to phones since \d{2}:\d{2} · 2 phones · opened by a guest's scan/);
+  await expect(menu.getByTestId("floor-menu-session")).toContainText(/Open to phones since \d{2}:\d{2} · 2 phones · opened by a guest’s scan/);
   await menu.getByTestId("floor-details-back").click();
   await expect(menu.getByTestId("floor-open-table")).toHaveCount(0);
   await picture(page, "3-table-menu");
@@ -128,7 +128,7 @@ test("a table's card opens the table, phones order there, the bill and Mark paid
   await expect(menu.getByTestId("floor-key-entry")).toHaveCount(1);
   await expect(menu.getByTestId("floor-key-entry")).toHaveAttribute("data-current", "true");
   await menu.getByTestId("floor-key-yes").click();
-  await expect(menu.getByTestId("floor-menu-note")).toHaveText("Table 1's card has a new key.");
+  await expect(menu.getByTestId("floor-menu-note")).toHaveText("Table 1’s card has a new key.");
   await menu.getByTestId("floor-new-key").click();
   await expect(menu.getByTestId("floor-key-entry")).toHaveCount(2);
   // Newest first: key 2 is the card's now.
@@ -186,10 +186,10 @@ test("a table's card opens the table, phones order there, the bill and Mark paid
   for (const words of [
     "Opened a table · 2",
     "Closed a table · 1",
-    "Gave a table's card a new key · 1",
+    "Gave a table’s card a new key · 1",
     "Set who opens a table · Staff open each table",
     "Put a table on paying · 1",
-    "Let a table's phones order again · 1",
+    "Let a table’s phones order again · 1",
   ]) {
     await expect(what.filter({ hasText: words })).toHaveCount(1, { timeout: 15_000 });
   }

@@ -31,7 +31,7 @@ test("the owner rejects a new card order from its ticket: refunded in full, logg
   await docket.getByTestId("docket-reject").click();
   const confirm = docket.getByTestId("reject-confirm");
   await expect(confirm).toHaveAttribute("data-refund", "card");
-  await expect(confirm).toContainText("£7.80 will be refunded to the customer's card, in full.");
+  await expect(confirm).toContainText("£7.80 will be refunded to the customer’s card, in full.");
   await expect(confirm).toContainText("The customer is told the shop could not take it.");
   await expect(confirm.getByTestId("reject-yes")).toHaveText(`Reject order ${number} and refund £7.80`);
   // Keep: nothing changes.

@@ -81,7 +81,7 @@ test("the owner switches methods on and off, with the cloud's rules, kept by the
   await expect(page.getByTestId("bank-details")).toHaveCount(0);
   await pay(page, "delivery", "bankTransfer").check();
   await expect(page.getByTestId("bank-details")).toBeVisible();
-  await expect(await save(page)).toContainText("Enter the shop's bank details");
+  await expect(await save(page)).toContainText("Enter the shop’s bank details");
   await page.getByLabel("Account name").fill("Golden Dragon Ltd");
   await page.getByLabel("Sort code").fill("12-34");
   await page.getByLabel("Account number").fill("12345678");

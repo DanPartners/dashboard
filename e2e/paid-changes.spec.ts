@@ -228,7 +228,7 @@ test("a part given back and settled, then called off: the card gets the rest, an
     await settle(page, shop, id, -390);
     await openOrder(page, shop, id);
     await screen(page).getByTestId("order-open-cancel").click();
-    await expect(screen(page).getByTestId("cancel-plan")).toContainText("£3.90 will be refunded to the customer's card.");
+    await expect(screen(page).getByTestId("cancel-plan")).toContainText("£3.90 will be refunded to the customer’s card.");
     await screen(page).getByTestId("cancel-start").click();
     await expect(screen(page).getByTestId("cancel-confirm")).toHaveText(/and refund £3\.90$/);
     await screen(page).getByTestId("cancel-confirm").click();

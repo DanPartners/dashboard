@@ -126,7 +126,7 @@ test("the owner lays out the tables; each shows how it is doing live, with its o
   );
   await tile(page, "2").click();
   await menu.getByTestId("floor-print-bill").click();
-  await expect(menu.getByTestId("floor-print-where")).toContainText("Print table 2's bill on:");
+  await expect(menu.getByTestId("floor-print-where")).toContainText("Print table 2’s bill on:");
   await menu.getByTestId("floor-print-here").click();
   await expect.poll(() => printed(page)).toEqual([`bill 2 · 2 orders · To pay${pounds(due.totalPence)}`]);
 

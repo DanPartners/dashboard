@@ -567,7 +567,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
                   <Plus className="size-5" aria-hidden />
                 </IconButton>
               </span>
-              <span className="w-16 text-right font-display" data-testid="edit-line-total">
+              <span className="w-16 text-right font-display tabular-nums" data-testid="edit-line-total">
                 {priced ? formatPence(lineTotal(priced)) : null}
               </span>
               <Button type="button" variant="neutral" size="sm" onClick={() => edit({ lines: draft.lines.filter((entry) => entry.key !== line.key) })}>
@@ -600,7 +600,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
                   {primaryName(item.nameEn, item.nameZh, locale)}
                   <OtherName>{secondaryName(item.nameEn, item.nameZh, locale)}</OtherName>
                 </span>
-                <span className="shrink-0 font-display">{soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
+                <span className="shrink-0 font-display tabular-nums">{soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
               </button>
             </li>
             );
@@ -632,7 +632,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
                       {addon.sold ? ` · ${t("editAsSold")}` : ""}
                     </span>
                   </span>
-                  <span className="min-w-14 text-right font-display" data-testid="edit-addon-amount">
+                  <span className="min-w-14 text-right font-display tabular-nums" data-testid="edit-addon-amount">
                     {ticked && applied ? signedPence(applied.amountPence) : ""}
                   </span>
                 </label>
@@ -650,7 +650,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
             {t("promoCode")} {promoNow.code}
             <span className="ml-2 text-sm text-ink-soft">{t("editPromoNote")}</span>
           </span>
-          <span className="w-20 shrink-0 text-right font-display">{signedPence(promoNow.amountPence)}</span>
+          <span className="w-20 shrink-0 text-right font-display tabular-nums">{signedPence(promoNow.amountPence)}</span>
         </p>
       ) : null}
 

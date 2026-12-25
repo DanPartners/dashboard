@@ -310,7 +310,7 @@ test("an order whose answer is lost is placed once, however often it is pressed;
   // Lost on its way back: the page cannot know, says so, and keeps the slip. The shop has the order.
   next = "lost";
   await order.getByTestId("pay-later").click();
-  await expect(page.getByTestId("create-error")).toHaveText("The Dan cloud could not be reached. Check this device's internet connection, then try again.");
+  await expect(page.getByTestId("create-error")).toHaveText("The Dan cloud could not be reached. Check this device’s internet connection, then try again.");
   await expect(order.getByTestId("slip-line")).toHaveCount(1);
   const [first] = await placed();
   expect(await placed()).toEqual([first]);
@@ -683,7 +683,7 @@ test("the owner cancels any order from its page: the refund is said first, a car
   await open("cancel");
   const cancel = screen.getByTestId("order-cancel");
   await expect(cancel.getByTestId("cancel-plan")).toHaveAttribute("data-refund", "card");
-  await expect(cancel.getByTestId("cancel-plan")).toContainText(`${taken} will be refunded to the customer's card, in full.`);
+  await expect(cancel.getByTestId("cancel-plan")).toContainText(`${taken} will be refunded to the customer’s card, in full.`);
   // Still new: cancelling it turns it down, and the customer hears so (DAN-131).
   await expect(cancel.getByTestId("cancel-rejects")).toHaveText("It is still new, so this turns it down: the customer is told the shop could not take it.");
   await expect(cancel.getByTestId("cancel-confirm")).toHaveCount(0);

@@ -15,8 +15,8 @@ describe("cloudMessage (DAN-51)", () => {
     expect(cloudMessage(new DanError("payments_unavailable", "Card payments are not set up on the Dan cloud yet."), t)).toBe(
       "Card payments are not set up on the Dan cloud yet.",
     );
-    expect(cloudMessage(new DanError("bad_stripe_link", "Stripe's link was not as expected. Try again."), t)).toBe(
-      "Stripe's link was not as expected. Try again.",
+    expect(cloudMessage(new DanError("bad_stripe_link", "Stripe’s link was not as expected. Try again."), t)).toBe(
+      "Stripe’s link was not as expected. Try again.",
     );
   });
 

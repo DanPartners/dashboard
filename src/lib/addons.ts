@@ -189,14 +189,14 @@ export function newId(name: string, taken: string[], fallback: string): string {
   return `${base}-${Date.now().toString(36)}`;
 }
 
-/** An amount that may take off: "£1.20", "-£2.00". */
+/** An amount that may take off: "£1.20", "−£2.00", with a true minus, as wide as the plus (DAN-300). */
 export function signedPence(pence: number): string {
-  return pence < 0 ? `-${formatPence(-pence)}` : formatPence(pence);
+  return pence < 0 ? `−${formatPence(-pence)}` : formatPence(pence);
 }
 
-/** A price change as a menu shows it: "+£1.50", "-£0.50", and nothing for no change. */
+/** A price change as a menu shows it: "+£1.50", "−£0.50", and nothing for no change. */
 export function plusPence(pence: number): string {
-  return pence === 0 ? "" : pence < 0 ? `-${formatPence(-pence)}` : `+${formatPence(pence)}`;
+  return pence === 0 ? "" : pence < 0 ? `−${formatPence(-pence)}` : `+${formatPence(pence)}`;
 }
 
 /** A percentage in hundredths, as people write it: 1000 is "10%", 1250 is "12.5%". */
@@ -220,8 +220,8 @@ export function addonNotes(addon: Pick<Addon, "required" | "auto" | "channels">)
   return notes;
 }
 
-/** An add-on's own amount, before it is applied: "+10%", "-£1.00", "+£0.10". */
+/** An add-on's own amount, before it is applied: "+10%", "−£1.00", "+£0.10". */
 export function amountLabel(addon: Pick<Addon | AppliedAddon, "kind" | "value">): string {
-  const sign = addon.value < 0 ? "-" : "+";
+  const sign = addon.value < 0 ? "−" : "+";
   return addon.kind === "percent" ? `${sign}${percentText(addon.value)}` : `${sign}${formatPence(Math.abs(addon.value))}`;
 }

@@ -391,7 +391,7 @@ function mockCsvRows(csv: string): ImportRow[] {
       });
     });
   if (!names.includes("name_en") || rows.length === 0) {
-    throw new DanError("bad_csv", "Fix the file and try again: it needs the menu's columns and at least one item.");
+    throw new DanError("bad_csv", "Fix the file and try again: it needs the menu’s columns and at least one item.");
   }
   return rows;
 }

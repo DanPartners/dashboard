@@ -82,7 +82,7 @@ test("a page whose code does not arrive says so after 12 seconds, and Reload ope
   await expect(words).toBeHidden();
   await expect(words).toBeVisible({ timeout: 8_000 });
   // The page cannot know the language this device is set to, so it says it in both.
-  await expect(words).toContainText("This is taking longer than usual. Check this device's internet connection, then reload the page.");
+  await expect(words).toContainText("This is taking longer than usual. Check this device’s internet connection, then reload the page.");
   await expect(words.locator("[lang='zh-Hant']").first()).toHaveText("載入比平時久。請檢查這部裝置的網絡，然後重新載入。");
   for (const [width, height] of [[1280, 800], [768, 1024], [390, 844], [320, 568]] as const) {
     await page.setViewportSize({ width, height });

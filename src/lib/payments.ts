@@ -160,7 +160,7 @@ export async function getPayments(cloudUrl: string, token: string): Promise<Paym
 
 /** A page of Stripe's, which only ever starts https://. */
 function stripeLink(url: string | null | undefined): string {
-  if (!url || !/^https:\/\//.test(url)) throw new DanError("bad_stripe_link", "Stripe's link was not as expected. Try again.");
+  if (!url || !/^https:\/\//.test(url)) throw new DanError("bad_stripe_link", "Stripe’s link was not as expected. Try again.");
   return url;
 }
 
@@ -177,7 +177,7 @@ export async function setTill(cloudUrl: string, token: string, till: "square" | 
 
 export async function connectSquare(cloudUrl: string, token: string, returnTo: string): Promise<string> {
   const data = await ask<{ connectSquare: string }>(cloudUrl, token, "mutation($returnTo: String!) { connectSquare(returnTo: $returnTo) }", { returnTo });
-  if (!data.connectSquare || !/^https:\/\//.test(data.connectSquare)) throw new DanError("bad_square_link", "Square's link was not as expected. Try again.");
+  if (!data.connectSquare || !/^https:\/\//.test(data.connectSquare)) throw new DanError("bad_square_link", "Square’s link was not as expected. Try again.");
   return data.connectSquare;
 }
 

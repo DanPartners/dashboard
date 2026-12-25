@@ -25,9 +25,9 @@ describe("tables as an owner writes them", () => {
         return messageForError(code, (key: CopyKey) => copyFor(locale, key), message);
       }
     };
-    expect(said("5-2", "en")).toBe('"5-2" runs backwards. Put the smaller number first, such as 1-12.');
+    expect(said("5-2", "en")).toBe('“5-2” runs backwards. Put the smaller number first, such as 1-12.');
     expect(said("5-2", "zh-Hant")).toBe("「5-2」是由大至小。請先寫較小的數字，例如 1-12。");
-    expect(said("table#1", "en")).toBe('"table#1" is not a table. Use numbers, ranges like 1-12, or short names like A1.');
+    expect(said("table#1", "en")).toBe('“table#1” is not a table. Use numbers, ranges like 1-12, or short names like A1.');
     expect(said("table#1", "zh-Hant")).toBe("「table#1」不是枱號。請用數字、範圍（例如 1-12）或短名稱（例如 A1）。");
     expect(said(`1-${MAX_TABLES + 1}`, "en")).toBe(`Up to ${MAX_TABLES} tables. Add fewer.`);
     expect(said(`1-${MAX_TABLES + 1}`, "zh-Hant")).toBe(`最多 ${MAX_TABLES} 張枱。請加少一些。`);

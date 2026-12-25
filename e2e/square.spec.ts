@@ -175,7 +175,7 @@ test("a location that cannot take cards is shown but cannot be chosen, and the o
   // Square stops cards at the one in use: said here, and on Integrations.
   await cardsOff("High Street");
   await tab.reload();
-  await expect(seen(tab, "square-cards-off")).toContainText("customers' cards will be refused", { timeout: 15_000 });
+  await expect(seen(tab, "square-cards-off")).toContainText("customers’ cards will be refused", { timeout: 15_000 });
   await expect(seen(tab, "square-on")).toHaveCount(0);
   await openSettings(tab, "integrations");
   await expect(tab.locator('[data-integration="square"]').filter({ visible: true })).toHaveAttribute("data-state", "attention", { timeout: 15_000 });

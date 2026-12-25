@@ -170,7 +170,7 @@ function TableCard({ shopInfo, table, link }: { shopInfo: Shop; table: string | 
       </p>
       <p className="mt-1 font-display text-sm tracking-[0.18em] uppercase">{table === null ? SKIP_QUEUE : TABLE}</p>
       {table === null ? (
-        <p className="font-display text-2xl leading-tight">{ORDER_AND_PAY}</p>
+        <p className="font-display text-2xl leading-tight text-balance">{ORDER_AND_PAY}</p>
       ) : (
         <p className="qr-table font-display leading-none" style={{ "--letters": lettersOf(table) } as React.CSSProperties}>
           {table}

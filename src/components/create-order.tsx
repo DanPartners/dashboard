@@ -362,7 +362,7 @@ export function CreateOrder() {
                   <Plus className="size-5" aria-hidden />
                 </IconButton>
               </span>
-              <span className="w-16 text-right font-display" data-testid="slip-line-total">
+              <span className="w-16 text-right font-display tabular-nums" data-testid="slip-line-total">
                 {line ? formatPence(lineTotal(line)) : null}
               </span>
               {/* How the item is taken can be changed where it has options, or where the shop has add-ons for an item. */}
@@ -403,7 +403,7 @@ export function CreateOrder() {
                       {addon.required ? ` · ${t("chooseRequired")}` : ""}
                     </span>
                   </span>
-                  <span className="min-w-14 text-right font-display" data-testid="slip-addon-amount">
+                  <span className="min-w-14 text-right font-display tabular-nums" data-testid="slip-addon-amount">
                     {applied && lines.length > 0 ? signedPence(applied.amountPence) : ""}
                   </span>
                 </label>
@@ -417,7 +417,7 @@ export function CreateOrder() {
     // The total goes beneath its label where there is no room beside it, and is never wider than a phone's slip (DAN-190).
     <div className={`flex flex-wrap items-baseline gap-x-3 ${wide ? "" : "mt-4"}`}>
       <span className="type-label text-ink-soft">{t("tillTotal")}</span>
-      <span className={`ml-auto font-display ${wide ? "text-4xl" : "text-[min(3rem,15vw)] leading-none"}`} data-testid="slip-total">
+      <span className={`ml-auto font-display tabular-nums ${wide ? "text-4xl" : "text-[min(3rem,15vw)] leading-none"}`} data-testid="slip-total">
         {formatPence(total)}
       </span>
     </div>
@@ -750,7 +750,7 @@ function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { 
                       ×{inSlip}
                     </span>
                   ) : null}
-                  <span className="text-right font-display @min-[18rem]:w-16">{soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
+                  <span className="text-right font-display tabular-nums @min-[18rem]:w-16">{soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
                 </span>
               </button>
             </li>

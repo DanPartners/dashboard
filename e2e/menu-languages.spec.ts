@@ -123,7 +123,7 @@ test("Dan translates the Japanese names as drafts, the owner changes one and pub
   }).toPass({ timeout: 90_000, intervals: [5_000] });
   // Who translates: Dan, once, when the shop sends its menu; after that the owner types new names. Nothing to set up.
   await expect(page.getByTestId("menu-languages-from-dan")).toHaveText(
-    "Dan translates your menu's names once, when you send Dan your menu. They arrive here as drafts for you to check, change and publish. After that, type the names of anything you add or change on the menu here, in each language.",
+    "Dan translates your menu’s names once, when you send Dan your menu. They arrive here as drafts for you to check, change and publish. After that, type the names of anything you add or change on the menu here, in each language.",
   );
   await expect(language(page, "ja")).toHaveAttribute("data-on", "false");
   await page.keyboard.press("Escape");

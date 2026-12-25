@@ -43,7 +43,7 @@ test("the owner cancels a card order: the cloud refunds the card through Stripe,
   // What will be refunded is said first; the second tap names it.
   await open("cancel");
   const cancel = screen.getByTestId("order-cancel");
-  await expect(cancel.getByTestId("cancel-plan")).toContainText("£7.80 will be refunded to the customer's card, in full.");
+  await expect(cancel.getByTestId("cancel-plan")).toContainText("£7.80 will be refunded to the customer’s card, in full.");
   await cancel.getByTestId("cancel-start").click();
   await expect(cancel.getByTestId("cancel-confirm")).toHaveText(/and refund £7\.80$/);
   expect((await stripeAsked()).refunds.filter((refund) => refund.paymentIntent === paid.intent)).toHaveLength(0);

@@ -134,7 +134,7 @@ test("the owner makes promo codes on Dan Pro; an order shows its code, the code 
   const screen = page.getByTestId("order-screen").filter({ visible: true });
   const promoLine = screen.getByTestId("docket-promo");
   await expect(promoLine).toContainText("Code LUNCH10 10%");
-  await expect(promoLine).toContainText("-£0.78");
+  await expect(promoLine).toContainText("−£0.78");
   await expect(screen.getByTestId("docket-total")).toContainText("£7.02");
   await picture(page, "4-order-with-code");
 
@@ -146,7 +146,7 @@ test("the owner makes promo codes on Dan Pro; an order shows its code, the code 
   const uses = page.getByTestId("promo-code-orders");
   await expect(uses.getByTestId("promo-code-order")).toHaveCount(1);
   await expect(uses.getByTestId("promo-code-order").first()).toContainText(`Coded ${stamp}`);
-  await expect(uses.getByTestId("promo-code-order").first()).toContainText("-£0.78 · £7.02");
+  await expect(uses.getByTestId("promo-code-order").first()).toContainText("−£0.78 · £7.02");
   // The day before the month, on a device set to American English too (DAN-190).
   await expect(uses.getByTestId("promo-code-order").first()).toContainText(/· \d{1,2} [A-Z][a-z]{2,3} \d{2}:\d{2} ·/);
   await picture(page, "5-promo-code-orders");
@@ -167,7 +167,7 @@ test("the owner makes promo codes on Dan Pro; an order shows its code, the code 
   await expect(ticket.getByTestId("docket-payment")).toHaveText("Paid", { timeout: 20_000 });
   await picture(page, "6-free-order-on-the-board");
   await page.goto(`/shop/orders/${freeId}`);
-  await expect(screen.getByTestId("docket-promo")).toContainText("-£3.90");
+  await expect(screen.getByTestId("docket-promo")).toContainText("−£3.90");
   await expect(screen.getByTestId("docket-total")).toContainText("£0.00");
   await expect(screen.getByTestId("order-paid-in-person")).toHaveCount(0);
   await expect(screen.getByTestId("order-to-pay")).toHaveCount(0);

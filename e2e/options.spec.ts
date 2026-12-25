@@ -104,13 +104,13 @@ async function setAddons(page: Page) {
   await addAddon(section, { name: "Carrier bag", amount: "0.10" });
   await addAddon(section, { name: "Web offer", kind: "percent", minus: true, amount: "5", auto: true, channels: "online" });
   // The amounts as an order will show them, before anything is saved.
-  await expect(section.getByTestId("addon-amount-shown")).toHaveText(["+10%", "+£0.10", "-5%"]);
+  await expect(section.getByTestId("addon-amount-shown")).toHaveText(["+10%", "+£0.10", "−5%"]);
   // Required is ticked by default too.
   await expect(section.getByTestId("addon-row").first().locator('input[name="addon-auto"]')).toBeChecked();
   await section.getByTestId("addons-save").click();
   await expect(section.getByTestId("addons-status")).toHaveText("Saved.");
   // Saved, the card is back to showing them, each with how it is used.
-  await expect(section.getByTestId("addon-line-amount")).toHaveText(["+10%", "+£0.10", "-5%"]);
+  await expect(section.getByTestId("addon-line-amount")).toHaveText(["+10%", "+£0.10", "−5%"]);
   await expect(section.getByTestId("addon-line-notes")).toHaveText(["Required", "Ticked by default · Online orders only"]);
   await section.scrollIntoViewIfNeeded();
   await shot(page, "addons");
