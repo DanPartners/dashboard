@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { changeAnswers, cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, customerOrder, customerTransfer, makeCloudShop, moveTo, openAsOwner, takesTransfers } from "./cloud-shop";
+import { boxOf, changeAnswers, cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, customerOrder, customerTransfer, makeCloudShop, moveTo, openAsOwner, takesTransfers } from "./cloud-shop";
 import { unreadable } from "./words";
 
 /**
@@ -119,7 +119,7 @@ test("on a phone, transfers that wait are one line that opens at a tap, late one
   await expect(lateFold).toHaveText("1 筆逾時銀行轉賬 · £11.70");
   for (const line of [fold, lateFold]) {
     await expect(line).toHaveAttribute("aria-expanded", "false");
-    expect((await line.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect((await boxOf(line)).height).toBeGreaterThanOrEqual(44);
   }
   await fold.click();
   await expect(fold).toHaveAttribute("aria-expanded", "true");
@@ -129,9 +129,9 @@ test("on a phone, transfers that wait are one line that opens at a tap, late one
   // The dishes in the screen's language, and the buttons under the words.
   await expect(carol).toContainText("2× 蛋炒飯");
   await expect(carol).not.toContainText("Egg fried rice");
-  const words = (await carol.getByTestId("awaiting-words").boundingBox())!;
+  const words = await boxOf(carol.getByTestId("awaiting-words"));
   const paid = carol.getByRole("button", { name: "已付款", exact: true });
-  const button = (await paid.boundingBox())!;
+  const button = await boxOf(paid);
   expect(button.y).toBeGreaterThanOrEqual(words.y + words.height);
   expect(button.height).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);

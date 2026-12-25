@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { changeAnswers, cloudGraphql, cloudShopOn, cloudShopSkip, customerOrder, customerTransfer, fakeStripe, makeCloudShop, openAsOwner, paidCardOrder, takesTransfers, type CloudShop } from "./cloud-shop";
+import { boxOf, changeAnswers, cloudGraphql, cloudShopOn, cloudShopSkip, customerOrder, customerTransfer, fakeStripe, makeCloudShop, openAsOwner, paidCardOrder, takesTransfers, type CloudShop } from "./cloud-shop";
 
 /**
  * The money of a paid order that is changed or called off (DAN-273), on shops
@@ -60,9 +60,9 @@ test("Settled takes the difference away on every device, and the record keeps wh
   await screen(page).getByTestId("order-back").click();
   await screen(page).getByTestId("order-open-items").click();
   await expect(screen(page).getByTestId("edit-paid-ask")).toHaveText(ask);
-  const said = (await screen(page).getByTestId("edit-paid-ask").boundingBox())!;
+  const said = await boxOf(screen(page).getByTestId("edit-paid-ask"));
   const save = screen(page).getByRole("button", { name: "Save changes" });
-  expect(said.y + said.height).toBeLessThanOrEqual((await save.boundingBox())!.y);
+  expect(said.y + said.height).toBeLessThanOrEqual((await boxOf(save)).y);
   await screen(page).locator('[data-testid="edit-line"][data-number="81"]').getByRole("button", { name: "−" }).click();
   await expect(difference(page)).toContainText("£3.90 to refund");
   // Nothing to settle before it is saved.

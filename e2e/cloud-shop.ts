@@ -727,3 +727,14 @@ export async function checkoutToPay(customer: Page, name: string, payWith?: "car
     await customer.getByLabel("Phone").fill(phone);
   }
 }
+
+/** Where something is on the screen, once it is there to be measured: on a slow machine it can be between two drawings, with no box (DAN-211, text 65). */
+export async function boxOf(one: Locator) {
+  let box: Awaited<ReturnType<Locator["boundingBox"]>> = null;
+  await expect(async () => {
+    await expect(one).toBeVisible();
+    box = await one.boundingBox();
+    expect(box).not.toBeNull();
+  }).toPass({ timeout: 20_000 });
+  return box!;
+}

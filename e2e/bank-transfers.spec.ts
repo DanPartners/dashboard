@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { changeAnswers, cloudGraphql, cloudShopOn, cloudShopSkip, customerOrder, customerTransfer, makeCloudShop, openAsOwner, takesTransfers, type CloudShop } from "./cloud-shop";
+import { boxOf, changeAnswers, cloudGraphql, cloudShopOn, cloudShopSkip, customerOrder, customerTransfer, makeCloudShop, openAsOwner, takesTransfers, type CloudShop } from "./cloud-shop";
 
 /**
  * Bank transfers that wait for the money, and the late ones (DAN-272), on a
@@ -159,7 +159,7 @@ test("one whose time ran out can still be marked Paid, whatever the switch says;
     await expect(page.getByTestId("late-transfers").getByRole("heading")).toHaveText("已過時限。款項是否遲了到賬？", { timeout: 20_000 });
     await expect(lapsed.getByTestId("late-when")).toHaveText("堂食 · 枱號 2 · 12月1日 19:25 落單");
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-    expect((await lapsed.getByRole("button").boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect((await boxOf(lapsed.getByRole("button"))).height).toBeGreaterThanOrEqual(44);
   }
   await lapsed.getByRole("button", { name: "已付款", exact: true }).click();
   await expect(card(page)).toHaveCount(0);
