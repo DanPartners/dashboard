@@ -175,10 +175,10 @@ test("refused with the new sum not to be read, Settled does not call the old one
 test("a card payment that has gone back in full already: calling the order off does not say that nothing was paid online", async ({ page }) => {
   const shop = await makeCloudShop(page.request, "allback");
   await paidCardOrder(page.request, shop, "Carol");
-  const { orders } = await cloudGraphql<{ orders: { id: string; paidPence: number }[] }>(page.request, "{ orders { id paidPence } }", {}, shop.token);
+  const { orders } = await cloudGraphql<{ orders: { id: string; totalPence: number }[] }>(page.request, "{ orders { id totalPence } }", {}, shop.token);
   await openAsOwner(page, shop);
   // As the cloud answers once the whole sum has gone back and is settled.
-  await changeAnswers(page, (text) => text.replace(/"giveBack":\{[^}]*\}/g, '"giveBack":null').replace(/"settledPence":null/g, `"settledPence":${-orders[0].paidPence}`));
+  await changeAnswers(page, (text) => text.replace(/"giveBack":\{[^}]*\}/g, '"giveBack":null').replace(/"settledPence":null/g, `"settledPence":${-orders[0].totalPence}`));
   await page.goto(`/shop/orders/${orders[0].id}`);
   await screen(page).getByTestId("order-open-cancel").click();
   await expect(screen(page).getByTestId("cancel-plan")).toContainText("The payment has already gone back in full, so there is nothing to refund.");
