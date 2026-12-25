@@ -58,7 +58,7 @@ describe("why a dish was not marked (DAN-211, text 39)", () => {
   const offline = new DanError("unreachable", "The Dan cloud could not be reached. Check the internet connection.");
 
   it("says that it is not marked, and when to press again, while the internet is away", () => {
-    const said = ["Not marked as sold out. Press again when the internet is back.", "未能標示為售罄。網絡恢復後請再按一次。"];
+    const said = ["Not marked as sold out. Press again when the internet is back.", "未能標記為售罄。網絡恢復後請再按一次。"];
     expect(words(offline, { soldOut: true })).toEqual(said);
     expect(words(new DanError("timeout", "x"), { soldOut: true })).toEqual(said);
   });
@@ -74,7 +74,7 @@ it("the words of the ticket, in both languages", () => {
   const say = (locale: "en" | "zh-Hant", name: string) => copyFor(locale, "menuBackOnSale").replace("{name}", name).replace("{count}", "1");
   expect(say("en", "53 Roast duck")).toBe("53 Roast duck is on sale again: 1 left.");
   expect(say("zh-Hant", "53 燒鴨")).toBe("53 燒鴨重新供應：剩 1 份。");
-  expect([copyFor("en", "menuMarkSoldOut"), copyFor("zh-Hant", "menuMarkSoldOut")]).toEqual(["Mark as sold out", "標示為售罄"]);
+  expect([copyFor("en", "menuMarkSoldOut"), copyFor("zh-Hant", "menuMarkSoldOut")]).toEqual(["Mark as sold out", "標記為售罄"]);
   expect([copyFor("en", "actSoldOutOff"), copyFor("zh-Hant", "actSoldOutOff")]).toEqual(["Back on the menu", "重新供應"]);
   expect([copyFor("en", "actAvailableAgain"), copyFor("zh-Hant", "actAvailableAgain")]).toEqual(["Available again", "重新供應"]);
 });

@@ -80,7 +80,7 @@ describe("why the cloud refused an order, in the owner's language (DAN-261)", ()
   });
 
   it("says what it said before when a refusal has no numbers, or one that is on no menu here", async () => {
-    expect(both(await refused({ code: "sold_out" }, "Only 2 left of 81 Egg fried rice."))).toEqual(["Only 2 left of 81 Egg fried rice.", "81 Egg fried rice 只剩 2 個。"]);
+    expect(both(await refused({ code: "sold_out" }, "Only 2 left of 81 Egg fried rice."))).toEqual(["Only 2 left of 81 Egg fried rice.", "81 Egg fried rice只剩 2 份。"]);
     expect(both(await refused({ code: "sold_out" }))[0]).toBe("That item is sold out.");
     expect(both(await refused({ code: "sold_out", item: "81", short: null, left: 0 }))[0]).toBe("That item is sold out.");
     expect(both(await refused({ code: "unknown_item", item: 999, short: 999, left: 0 }))[0]).toBe("No item with that number.");

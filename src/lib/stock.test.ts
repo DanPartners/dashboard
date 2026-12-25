@@ -52,7 +52,7 @@ describe("stock counts (DAN-138)", () => {
     const en = (key: Parameters<typeof copyFor>[1]) => copyFor("en", key);
     const zh = (key: Parameters<typeof copyFor>[1]) => copyFor("zh-Hant", key);
     expect(messageForError("sold_out", en, "Only 2 left of 81 Egg fried rice.")).toBe("Only 2 left of 81 Egg fried rice.");
-    expect(messageForError("sold_out", zh, "Only 2 left of 81 Egg fried rice.")).toBe("81 Egg fried rice 只剩 2 個。");
+    expect(messageForError("sold_out", zh, "Only 2 left of 81 Egg fried rice.")).toBe("81 Egg fried rice只剩 2 份。");
     expect(messageForError("sold_out", en, "81 Egg fried rice is sold out.")).toBe("That item is sold out.");
   });
 });

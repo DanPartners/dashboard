@@ -118,11 +118,11 @@ test("a cancelled order says it on its own page and on the board, in Chinese, an
   await expect(lines(page).locator("p")).toHaveText("42 乾炒脆牛重新供應：剩 1 份。");
 
   await offline(page, true);
-  await lines(page).getByRole("button", { name: "標示為售罄" }).click();
-  await expect(lines(page).getByRole("alert")).toHaveText("未能標示為售罄。網絡恢復後請再按一次。");
+  await lines(page).getByRole("button", { name: "標記為售罄" }).click();
+  await expect(lines(page).getByRole("alert")).toHaveText("未能標記為售罄。網絡恢復後請再按一次。");
   expect(await soldOut(page, shop)).toEqual([]);
   await offline(page, false);
-  await lines(page).getByRole("button", { name: "標示為售罄" }).click();
+  await lines(page).getByRole("button", { name: "標記為售罄" }).click();
   await expect(lines(page)).toHaveCount(0);
   expect(await soldOut(page, shop)).toEqual([42]);
 });

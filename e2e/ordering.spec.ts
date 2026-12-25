@@ -321,7 +321,7 @@ test("an e-commerce shop's items are Available, not on a menu, on its Catalogue 
   await page.getByRole("link", { name: /^目錄/ }).first().click();
   await expect(rice).toHaveText("重新供應");
   await rice.click();
-  await expect(rice).toHaveText("標示為售罄");
+  await expect(rice).toHaveText("標記為售罄");
   await expect(rail).toContainText("可減免項目金額");
 });
 
