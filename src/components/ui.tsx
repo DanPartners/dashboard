@@ -382,14 +382,18 @@ export function Dialog({
   onClose,
   children,
   full = false,
+  top = null,
   "data-testid": testId,
 }: {
   open: boolean;
   title: string;
-  onClose: () => void;
+  /** Left out, the person cannot close it: it goes when `open` does (DAN-270). */
+  onClose?: () => void;
   children: React.ReactNode;
   /** The whole page, for a flow shown one section at a time (DAN-77). */
   full?: boolean;
+  /** A row above the title: a way back, say. */
+  top?: React.ReactNode;
   "data-testid"?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -420,18 +424,24 @@ export function Dialog({
       className={full ? "sheet sheet-full" : "sheet"}
       aria-labelledby={titleId}
       data-testid={testId}
+      onCancel={(event) => {
+        if (!onClose) event.preventDefault();
+      }}
       onClose={() => {
         if (closingQuietly.current) {
           closingQuietly.current = false;
           return;
         }
-        onClose();
+        if (onClose) onClose();
+        // A second Escape closes a dialog whatever the page says: one that stays comes straight back.
+        else ref.current?.showModal();
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) onClose?.();
       }}
     >
       <div className="sheet-bar">
+        {top ? <div className={`px-5 pt-3 sm:px-6 ${full ? "mx-auto w-full max-w-read" : ""}`}>{top}</div> : null}
         <h2 id={titleId} className={`px-5 pt-6 pb-2 type-section sm:px-6 ${full ? "mx-auto w-full max-w-read" : ""}`}>
           {title}
         </h2>

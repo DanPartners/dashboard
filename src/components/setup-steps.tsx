@@ -92,7 +92,7 @@ export function PaymentsStep({ flow }: { flow: SetupFlow }) {
   const { t } = useI18n();
   // Square sends the owner back here too (DAN-243).
   const payments = usePaymentsStatus(true);
-  const { status, setStatus, error, setError, why, cloudUrl, cloudToken } = payments;
+  const { status, setStatus, error, setError, why, cloudUrl, cloudToken, reload } = payments;
   const ready = status ? cardStepReady(status) : false;
 
   let body: React.ReactNode;
@@ -119,7 +119,7 @@ export function PaymentsStep({ flow }: { flow: SetupFlow }) {
         <p className="notice-strong" data-testid="setup-terms-state">
           {status.needsAcceptance ? t("setupPaymentsTermsFirst") : t("setupPaymentsTermsDone")}
         </p>
-        {cloudUrl && cloudToken ? <DealSection status={status} onAccepted={setStatus} cloudUrl={cloudUrl} cloudToken={cloudToken} /> : null}
+        {cloudUrl && cloudToken ? <DealSection status={status} onAccepted={setStatus} onChanged={reload} cloudUrl={cloudUrl} cloudToken={cloudToken} /> : null}
         {status.needsAcceptance ? null : status.till === "square" ? (
           status.squareReady ? (
             <p className="notice-ok" data-testid="setup-square-ready">

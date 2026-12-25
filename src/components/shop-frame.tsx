@@ -19,14 +19,13 @@ import { SETUP_ROUTE } from "@/lib/setup";
 import { writePersisted } from "@/lib/storage";
 import { orderingSiteLabel, orderingSiteLink } from "@/lib/tables";
 import { useSetupGate } from "@/lib/use-setup";
-import { useTermsGate } from "@/lib/use-terms-gate";
 import { useKitchen } from "@/lib/use-kitchen";
 import { useTablet } from "@/lib/use-wide";
 import { isVisitor } from "@/lib/visitor";
 import { AiAssistant } from "./ai-assistant";
 import { PrintingStrip } from "./printing-strip";
 import { SupportBanner } from "./support-banner";
-import { TermsGateScreen } from "./terms-gate";
+import { TermsBand, useTerms } from "./terms-provider";
 import { CornerTools } from "./corner-tools";
 import { watchCorner, watchTopBand } from "@/lib/top-band";
 import { FocusDialog } from "./focus-dialog";
@@ -36,6 +35,7 @@ import { DanGlyph } from "./mark";
 import { LockIcon, usePlan } from "./pro-feature";
 import { ClosedBand, OpenSwitch, useClosedBandShown, useLeaveWarning, useOpenSwitchShown } from "./open-switch";
 import { NoShopYet } from "./no-shop-yet";
+import { SignOutButton } from "./sign-out";
 import { DEFAULT_BOARD, newOrders } from "@/lib/board";
 import { useTransfers } from "./transfers-provider";
 import { WithReference } from "./with-reference";
@@ -44,7 +44,7 @@ import { NavCount, PhoneMenu, ProTag } from "./phone-menu";
 import { ReadingSizeButtons } from "./reading-size";
 import { QrCode } from "./qr-code";
 import { LanguageToggle } from "./language-toggle";
-import { Button, buttonClass, Splash } from "./ui";
+import { buttonClass, Splash } from "./ui";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
 
 /** The page's picture in the phone's menu (RK, 12 Dec 2026, DAN-152). */
@@ -161,8 +161,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   // Whether the menu's foot has the Open switch: not for a demo's visitor.
   const openSwitch = useOpenSwitchShown();
   const closedBand = useClosedBandShown();
-  // The owner accepts Dan's terms before anything else (RK, 30 Nov 2026, DAN-73).
-  const terms = useTermsGate();
+  // Dan's terms, still to accept (RK, 30 Nov 2026, DAN-73): a band here, or the whole page, which TermsProvider lays over this one (DAN-270).
+  const { shown: newTerms } = useTerms();
   // Nothing but the guided setup until it is finished (RK, 29 Nov 2026).
   const gate = useSetupGate();
   const toSetup = gate === "pending" && pathname !== SETUP_ROUTE;
@@ -191,23 +191,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (terms.state === "needed") {
-    return (
-      <>
-        <TermsGateScreen
-          status={terms.status}
-          cloudUrl={terms.cloudUrl}
-          cloudToken={terms.cloudToken}
-          shopName={shop.snapshot?.shop.name ?? session.shop.name}
-          onAccepted={terms.accepted}
-          onSignOut={() => shop.logout()}
-          languageToggle={<LanguageToggle />}
-        />
-        <div hidden>{children}</div>
-      </>
-    );
-  }
-  if (terms.state === "checking" || gate === "checking" || toSetup || offLimits) {
+  if (newTerms === "checking" || gate === "checking" || toSetup || offLimits) {
     return (
       <>
         <Splash />
@@ -229,11 +213,10 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <LanguageToggle />
-            <Button variant="neutral" onClick={() => shop.logout()} data-testid="sign-out">
-              {t("signOut")}
-            </Button>
+            <SignOutButton>{t("signOut")}</SignOutButton>
           </div>
         </header>
+        <TermsBand pad="px-4 sm:px-6" />
         <main className="mx-auto w-full max-w-list px-4 py-8 sm:px-6 sm:py-12">{children}</main>
         <AiAssistant />
       </div>
@@ -515,13 +498,16 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        {/* While the shop is closed, every screen says so (DAN-88). */}
-        <ClosedBand />
+        <TermsBand />
+        {/* While the shop is closed, every screen says so (DAN-88). Under the band for new terms, the corner tools are over that one. */}
+        <div className={newTerms === "band" ? "[--corner:0px]" : undefined}>
+          <ClosedBand />
+        </div>
 
         {/* A drop is the corner light's to tell (RK, 14 Dec 2026, DAN-154): no notice across the top. */}
 
-        {/* Under the closed band the corner tools are over the band, so the page's first row keeps no room for them (DAN-190). */}
-        <main id="main" className={`px-3 pt-2.5 pb-[calc(var(--float-top)+1rem)] ${closedBand ? "[--corner:0px]" : ""} ${whole ? "md:px-4 md:pt-3 md:pb-4" : "md:px-8 md:pt-5 md:pb-10"}`}>
+        {/* Under a band the corner tools are over the band, so the page's first row keeps no room for them (DAN-190). */}
+        <main id="main" className={`px-3 pt-2.5 pb-[calc(var(--float-top)+1rem)] ${closedBand || newTerms === "band" ? "[--corner:0px]" : ""} ${whole ? "md:px-4 md:pt-3 md:pb-4" : "md:px-8 md:pt-5 md:pb-10"}`}>
           {/* A page change crossfades the body, the new page rising 8px (DAN-113); the frame around it simply changes. */}
           <ViewTransition key={pathname} enter="dan-page" exit="dan-page" default="none">
             {shop.snapshot ? children : <NoShopYet />}

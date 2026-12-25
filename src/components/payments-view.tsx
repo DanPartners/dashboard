@@ -11,6 +11,7 @@ import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
 import { SquareLink } from "./square-integration";
 import { TermsBox, TermsCopy } from "./terms-gate";
+import { useTerms } from "./terms-provider";
 import { Button, buttonClass } from "./ui";
 import { PlanSection } from "./pro-feature";
 import { isVisitor } from "@/lib/visitor";
@@ -107,8 +108,8 @@ export function usePaymentsStatus(fromSquare = false) {
   }, [cloudUrl, cloudToken, fromSquare]);
 
   /** Asks again, quietly: what is shown stays if the cloud cannot be reached. */
-  const reload = useCallback(() => {
-    if (cloudUrl && cloudToken) void getPayments(cloudUrl, cloudToken).then(setStatus, () => undefined);
+  const reload = useCallback(async () => {
+    if (cloudUrl && cloudToken) await getPayments(cloudUrl, cloudToken).then(setStatus, () => undefined);
   }, [cloudUrl, cloudToken]);
 
   const why: CopyKey | null = !cloudUrl || !cloudToken ? "paymentsNeedCloud" : null;
@@ -122,7 +123,7 @@ export function usePaymentsStatus(fromSquare = false) {
  * owner carries on; here it is only on record. Nothing is shown when the
  * server cannot say (an older Dan cloud).
  */
-function TermsSection({ cloudUrl, cloudToken, sub = false }: { cloudUrl: string; cloudToken: string; sub?: boolean }) {
+function TermsSection({ status, cloudUrl, cloudToken, sub = false }: { /** Asked again whenever this changes: a yes on this page counts for the terms too. */ status: PaymentsStatus; cloudUrl: string; cloudToken: string; sub?: boolean }) {
   const { t, locale } = useI18n();
   const [found, setFound] = useState<DanTerms | null>(null);
   useEffect(() => {
@@ -135,7 +136,7 @@ function TermsSection({ cloudUrl, cloudToken, sub = false }: { cloudUrl: string;
     return () => {
       cancelled = true;
     };
-  }, [cloudUrl, cloudToken]);
+  }, [cloudUrl, cloudToken, status]);
   if (!found) return null;
   const { terms, accepted } = found;
   return (
@@ -300,7 +301,7 @@ export function StripeIntegration() {
  */
 export function SubscriptionView() {
   const { t } = useI18n();
-  const { status, setStatus, error, why, cloudUrl, cloudToken } = usePaymentsStatus();
+  const { status, setStatus, error, why, cloudUrl, cloudToken, reload } = usePaymentsStatus();
   return (
     <div className="divide-y divide-rule-faint *:py-5 *:first:pt-0 *:last:pb-0" data-testid="subscription">
       <PlanSection />
@@ -317,8 +318,8 @@ export function SubscriptionView() {
               </p>
             </div>
           ) : null}
-          {cloudUrl && cloudToken ? <DealSection sub status={status} onAccepted={setStatus} cloudUrl={cloudUrl} cloudToken={cloudToken} /> : null}
-          {cloudUrl && cloudToken ? <TermsSection sub cloudUrl={cloudUrl} cloudToken={cloudToken} /> : null}
+          {cloudUrl && cloudToken ? <DealSection sub status={status} onAccepted={setStatus} onChanged={reload} cloudUrl={cloudUrl} cloudToken={cloudToken} /> : null}
+          {cloudUrl && cloudToken ? <TermsSection sub status={status} cloudUrl={cloudUrl} cloudToken={cloudToken} /> : null}
         </>
       )}
       <p className="type-sub" data-testid="nothing-else">
@@ -432,12 +433,15 @@ function useTermsInForce(wanted: string | null, cloudUrl: string, cloudToken: st
 export function DealSection({
   status,
   onAccepted,
+  onChanged,
   cloudUrl,
   cloudToken,
   sub = false,
 }: {
   status: PaymentsStatus;
   onAccepted: (next: PaymentsStatus) => void;
+  /** The terms or the deal on the screen are no longer the ones in force: asks for them again. */
+  onChanged: () => Promise<void>;
   cloudUrl: string;
   cloudToken: string;
   /** Inside a card that has its own title (Settings, Account): a smaller heading, one level down. */
@@ -448,6 +452,13 @@ export function DealSection({
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // The terms or the deal changed under the owner's eyes: said above the new ones, which are to be read first (DAN-270).
+  const [changed, setChanged] = useState(false);
+  // It takes the focus as it appears, with the box, once it is known whether the new terms are accepted already.
+  const toRead = useCallback((note: HTMLParagraphElement | null) => {
+    note?.focus();
+  }, []);
+  const { check } = useTerms();
   const deal = status.deal;
   const termsAccepted = useTermsInForce(status.needsAcceptance && status.terms ? status.terms.version : null, cloudUrl, cloudToken);
   if (!deal || !status.terms) {
@@ -476,13 +487,21 @@ export function DealSection({
     }
     setBusy(true);
     setMessage(null);
+    setChanged(false);
     acceptTerms(cloudUrl, cloudToken, terms.version, deal, name)
       .then((next) => {
         onAccepted(next);
         setName("");
         setAgreed(false);
+        // The yes was to the terms too: no band asks for it any more.
+        void check();
       })
-      .catch((error: unknown) => setMessage(isDanError(error) && error.code === "agreement_changed" ? t("dealChanged") : cloudMessage(error, t)))
+      .catch(async (error: unknown) => {
+        if (!isDanError(error) || error.code !== "agreement_changed") return setMessage(cloudMessage(error, t));
+        await onChanged();
+        setAgreed(false);
+        setChanged(true);
+      })
       .finally(() => setBusy(false));
   };
 
@@ -518,6 +537,11 @@ export function DealSection({
       ) : null}
       {status.needsAcceptance && termsAccepted !== undefined ? (
         <div className="space-y-stack notice-strong" data-testid="deal-accept">
+          {changed ? (
+            <p ref={toRead} tabIndex={-1} className="read-out notice-bad type-hint" role="alert" data-testid="deal-changed">
+              {t("dealChanged")}
+            </p>
+          ) : null}
           <p className="font-display">
             {t(
               termsAccepted

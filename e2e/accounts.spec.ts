@@ -51,10 +51,11 @@ async function ready(page: Page) {
   await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
 }
 
-/** Sign out is under Settings, Account (RK, 17 Dec 2026, DAN-161). */
+/** Sign out is under Settings, Account (RK, 17 Dec 2026, DAN-161). An open shop asks first (DAN-270): here it stays open. */
 async function signOut(page: Page) {
   await openSettings(page, "account");
   await page.getByTestId("sign-out").filter({ visible: true }).click();
+  await page.getByTestId("sign-out-only").click();
   await expect(page.getByTestId("sign-in")).toBeVisible();
 }
 

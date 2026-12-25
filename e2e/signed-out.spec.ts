@@ -86,6 +86,9 @@ test("a new password on a phone: the counter tablet says it was signed out, and 
   await expect(async () => expect(await ours(page)).toEqual([before, missed, next].sort())).toPass({ timeout: 10_000 });
   await openSettings(page, "account");
   await page.getByTestId("sign-out").filter({ visible: true }).click();
+  // The shop is open, so it asks first (DAN-270): the phone goes on with it.
+  await expect(page.getByTestId("sign-out-question")).toContainText("3 orders are not finished.");
+  await page.getByTestId("sign-out-only").click();
   await expect(page.getByTestId("sign-in")).toBeVisible();
   await expect(page.getByTestId("signed-out")).toHaveCount(0);
   await phone.context().close();
