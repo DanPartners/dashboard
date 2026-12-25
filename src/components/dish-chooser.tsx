@@ -9,6 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { asApplied, lineFromMenu, lineTotal, optionsFor, withAddons } from "@/lib/pricing";
 import type { Addon, MenuItem } from "@/lib/types";
+import { Roll } from "@/stageshow/kit/motion/Roll";
 import { Button, Dialog, IconButton, OtherName } from "./ui";
 
 /** What was chosen for an item: the ids of its option choices and of the add-ons on it, and how many. */
@@ -153,8 +154,8 @@ export function DishChooser({
             <IconButton label="−" onClick={() => setQty(Math.max(1, qty - 1))}>
               <Minus className="size-5" aria-hidden />
             </IconButton>
-            <span className="w-8 text-center font-display text-xl" data-testid="chooser-qty">
-              {qty}
+            <span className="w-8 text-center font-display text-xl tabular-nums" data-testid="chooser-qty">
+              <Roll>{String(qty)}</Roll>
             </span>
             <IconButton label="+" onClick={() => setQty(Math.min(99, qty + 1))}>
               <Plus className="size-5" aria-hidden />
@@ -169,7 +170,7 @@ export function DishChooser({
           </Button>
           <Button type="submit" variant="accent" className="flex-1" why={total === null && t("whyChoices")} data-testid="chooser-confirm">
             {confirmLabel}
-            {total !== null ? <span className="ml-1 whitespace-nowrap">· {formatPence(total)}</span> : null}
+            {total !== null ? <span className="ml-1 whitespace-nowrap tabular-nums">· <Roll>{formatPence(total)}</Roll></span> : null}
           </Button>
         </div>
       </form>

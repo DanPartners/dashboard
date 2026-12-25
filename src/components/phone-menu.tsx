@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Menu, X, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useI18n, type CopyKey } from "@/lib/i18n";
+import { Roll } from "@/stageshow/kit/motion/Roll";
 import { LockIcon } from "./pro-feature";
 
 /** A page in the phone's menu: its name, the name in the other language, its icon, and a count beside it with the words it is read out in. */
@@ -14,7 +15,9 @@ export function NavCount({ count, said }: { count: number; said: CopyKey }) {
   const { t } = useI18n();
   return (
     <span className="ml-1.5 inline-block min-w-[1.25rem] rounded-full bg-accent px-1.5 py-0.5 text-center align-[1px] text-[11px] leading-none font-semibold text-on-accent tabular-nums" data-testid="nav-count">
-      <span aria-hidden>{count}</span>
+      <span aria-hidden>
+        <Roll>{String(count)}</Roll>
+      </span>
       <span className="sr-only">{t(said).replace("{n}", String(count))}</span>
     </span>
   );

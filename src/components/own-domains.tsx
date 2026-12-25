@@ -4,6 +4,8 @@ import { useState } from "react";
 import { addOwnDomain, canAddDomain, checkOwnDomain, domainInput, foundWords, removeOwnDomain, type DomainRequest, type ShopAddresses } from "@/lib/domain";
 import { formatClock } from "@/lib/format";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
+import { Roll } from "@/stageshow/kit/motion/Roll";
+import { announce } from "@/lib/announce";
 import { Button, Pill, TextField } from "./ui";
 
 const STATUS: Record<string, CopyKey> = {
@@ -63,6 +65,7 @@ export function OwnDomains({ addresses, cloudUrl, cloudToken, onChange }: { addr
     try {
       await navigator.clipboard.writeText(value);
       setCopied(value);
+      announce(t("domainCopied"));
       setTimeout(() => setCopied((current) => (current === value ? null : current)), 3000);
     } catch {
       setCopied(null);
@@ -245,7 +248,7 @@ function RecordTable({ request, copied, onCopy }: { request: DomainRequest; copi
             </dd>
             {row.label === "domainRecordType" ? null : (
               <Button type="button" variant="neutral" className="shrink-0" onClick={() => onCopy(row.value)} aria-label={`${t("domainCopy")} ${row.value}`}>
-                {copied === row.value ? t("domainCopied") : t("domainCopy")}
+                <Roll variant="fade">{copied === row.value ? t("domainCopied") : t("domainCopy")}</Roll>
               </Button>
             )}
           </div>

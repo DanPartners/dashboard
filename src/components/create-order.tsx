@@ -25,6 +25,7 @@ import { defaultChoice, DishChooser, type DishChoice } from "./dish-chooser";
 import { sellable } from "@/lib/drafts";
 import { featureState } from "@/lib/plans";
 import { leftOf, shortOf } from "@/lib/stock";
+import { Roll } from "@/stageshow/kit/motion/Roll";
 import { usePlan } from "./pro-feature";
 import { DishPhoto } from "./dish-photo";
 import { LineDetails } from "./line-details";
@@ -357,15 +358,15 @@ export function CreateOrder() {
                 <IconButton label="−" onClick={() => changeQty(key, -1)}>
                   <Minus className="size-5" aria-hidden />
                 </IconButton>
-                <span className="w-6 text-center font-display" data-testid="slip-qty">
-                  {draft.qty}
+                <span className="w-6 text-center font-display tabular-nums" data-testid="slip-qty">
+                  <Roll>{String(draft.qty)}</Roll>
                 </span>
                 <IconButton label="+" onClick={() => changeQty(key, 1)}>
                   <Plus className="size-5" aria-hidden />
                 </IconButton>
               </span>
               <span className="w-16 text-right font-display tabular-nums" data-testid="slip-line-total">
-                {line ? formatPence(lineTotal(line)) : null}
+                {line ? <Roll>{formatPence(lineTotal(line))}</Roll> : null}
               </span>
               {/* How the item is taken can be changed where it has options, or where the shop has add-ons for an item. */}
               {item && !wrong && ((item.options?.length ?? 0) > 0 || extrasFor(item).length > 0) ? (
@@ -420,7 +421,7 @@ export function CreateOrder() {
     <div className={`flex flex-wrap items-baseline gap-x-3 ${wide ? "" : "mt-4"}`}>
       <span className="type-label text-ink-soft">{t("tillTotal")}</span>
       <span className={`ml-auto font-display tabular-nums ${wide ? "text-4xl" : "text-[min(3rem,15vw)] leading-none"}`} data-testid="slip-total">
-        {formatPence(total)}
+        <Roll>{formatPence(total)}</Roll>
       </span>
     </div>
   );
@@ -606,10 +607,10 @@ export function CreateOrder() {
           >
             <Button className="w-full flex-wrap justify-between gap-x-3 gap-y-1" why={lines.length === 0 && t("tillNeedLines")} onClick={() => next && go(next)} data-testid="step-next">
               <span className="whitespace-nowrap">
-                {t("newOrderBar")} · ×{count}
+                {t("newOrderBar")} · ×<Roll>{String(count)}</Roll>
               </span>
               <span className="tabular-nums" data-testid="order-bar-total">
-                {formatPence(total)}
+                <Roll>{formatPence(total)}</Roll>
               </span>
               <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
                 {t("newOrderToBill")}
@@ -748,8 +749,8 @@ function MenuPicker({ items, lines, onPick, grid = false, counting = false }: { 
                 {/* How many are on the order, before the price; over it on the narrowest phone with the largest words. */}
                 <span className="flex shrink-0 items-center gap-2 @max-[15rem]:flex-col @max-[15rem]:items-end @max-[15rem]:gap-0.5 @min-[18rem]:gap-3">
                   {inSlip > 0 ? (
-                    <span className="rounded-[0.375rem] bg-ink px-2 py-0.5 font-display text-sm text-paper" aria-label={`${t("createInSlip")} ${inSlip}`}>
-                      ×{inSlip}
+                    <span className="rounded-[0.375rem] bg-ink px-2 py-0.5 font-display text-sm text-paper tabular-nums" aria-label={`${t("createInSlip")} ${inSlip}`}>
+                      ×<Roll>{String(inSlip)}</Roll>
                     </span>
                   ) : null}
                   <span className="text-right font-display tabular-nums @min-[18rem]:w-16">{soldOut ? t("menuSoldOut") : formatPence(item.pricePence)}</span>
@@ -804,8 +805,8 @@ function DishTile({ item, inSlip, onPick, left, notNow = false, soldOut }: { ite
           </span>
         ) : null}
         {inSlip > 0 ? (
-          <span className="rounded-[0.375rem] bg-ink px-2 py-1 font-display text-sm leading-none text-paper" aria-label={`${t("createInSlip")} ${inSlip}`} data-testid="tile-count">
-            ×{inSlip}
+          <span className="rounded-[0.375rem] bg-ink px-2 py-1 font-display text-sm leading-none text-paper tabular-nums" aria-label={`${t("createInSlip")} ${inSlip}`} data-testid="tile-count">
+            ×<Roll>{String(inSlip)}</Roll>
           </span>
         ) : null}
       </span>

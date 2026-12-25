@@ -195,6 +195,20 @@
     font-weight: var(--dan-display-weight);
   }
 
+  /* A line that comes to say how it went ("Saved.", what is wrong with a field) fades in where it stands (DAN-302). */
+  p[role="status"],
+  p[role="alert"] {
+    transition: opacity 0.15s ease-out;
+
+    @starting-style {
+      opacity: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+
   /* A title is never left with one word alone on its last line, nor a
      paragraph, where the browser can help it (DAN-300). Titles in English
      only: evened out, a short Chinese title would break inside a word. */

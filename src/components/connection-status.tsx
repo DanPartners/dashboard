@@ -5,6 +5,7 @@ import type { Link } from "@/lib/cloud-light";
 import { useShop } from "@/lib/shop-context";
 import type { Session } from "@/lib/types";
 import { isVisitor } from "@/lib/visitor";
+import { Roll } from "@/stageshow/kit/motion/Roll";
 import { buttonClass } from "./ui";
 
 const LINK_WORDS: Record<Link, CopyKey> = {
@@ -46,7 +47,7 @@ export function ConnectionStatus({ session, compact = false, mini = false }: { s
   const light = <span aria-hidden className={`inline-block size-2.5 shrink-0 rounded-full ${LIGHT[cloud]}`} />;
   const shown = (
     <span aria-hidden className={mini && connected ? "hidden md:inline" : "whitespace-nowrap"}>
-      {word}
+      <Roll variant="fade">{word}</Roll>
     </span>
   );
   const heard = <span className="sr-only">{`${t("statusCloudHome")}: ${t(LINK_WORDS[cloud])}`}</span>;

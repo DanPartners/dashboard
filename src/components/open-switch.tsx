@@ -14,6 +14,7 @@ import { useShop } from "@/lib/shop-context";
 import { useFirstDay } from "@/lib/use-first-day";
 import { isVisitor } from "@/lib/visitor";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
+import { Roll } from "@/stageshow/kit/motion/Roll";
 import { Button, CornerSpace, Switch } from "./ui";
 
 /**
@@ -128,7 +129,9 @@ export function OpenSwitch({ place }: { place: "menu" | "phone" | "settings" }) 
     <div className={place === "phone" ? "mt-3" : ""} data-testid={`open-switch-${place}`} data-open={opening.open ? "true" : "false"}>
       <div className={`flex items-center justify-between ${place === "settings" ? "gap-3" : "gap-2"}`}>
         <span className="min-w-0">
-          <span className={`block type-sub leading-tight ${opening.open ? "" : "text-accent-ink"}`}>{t(opening.open ? "shopOpen" : "shopClosed")}</span>
+          <span className={`block type-sub leading-tight ${opening.open ? "" : "text-accent-ink"}`}>
+            <Roll variant="fade">{t(opening.open ? "shopOpen" : "shopClosed")}</Roll>
+          </span>
           {place === "settings" ? (
             <span className="block type-hint text-ink-soft">{t("shopOpenHint")}</span>
           ) : (

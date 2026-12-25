@@ -27,6 +27,7 @@ import {
   type TicketLanguage,
 } from "@/lib/printers";
 import { useShop } from "@/lib/shop-context";
+import { Roll } from "@/stageshow/kit/motion/Roll";
 import { Button, Dialog, Hint, Label, Pill, Segment, Segmented, Switch, TextField, Toggle } from "./ui";
 
 /**
@@ -205,7 +206,7 @@ function PrinterRow({ printer, status, tested, onEdit, onTest }: { printer: Prin
           </span>
           {printer.enabled ? (
             <Pill tone={bad ? "accent" : state === "online" ? "ok" : "quiet"} data-testid="printer-state">
-              {t(STATE_WORDS[state])}
+              <Roll variant="fade">{t(STATE_WORDS[state])}</Roll>
             </Pill>
           ) : (
             <Pill data-testid="printer-state">{t("printerOffShort")}</Pill>

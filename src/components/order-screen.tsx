@@ -25,6 +25,7 @@ import { useTapGuard } from "@/lib/tap-guard";
 import { useBoardColour } from "@/lib/use-board-colour";
 import type { Addon, MenuItem, Order } from "@/lib/types";
 import { isVisitor } from "@/lib/visitor";
+import { Roll } from "@/stageshow/kit/motion/Roll";
 import { BackOnSale } from "./back-on-sale";
 import { DishChooser, type DishChoice } from "./dish-chooser";
 import { LineDetails } from "./line-details";
@@ -560,15 +561,15 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
                 <IconButton label={`${t("editDishes")} ${line.number} −`} onClick={() => setQty(line.key, -1)}>
                   <Minus className="size-5" aria-hidden />
                 </IconButton>
-                <span className="w-6 text-center font-display" data-testid="edit-qty">
-                  {line.qty}
+                <span className="w-6 text-center font-display tabular-nums" data-testid="edit-qty">
+                  <Roll>{String(line.qty)}</Roll>
                 </span>
                 <IconButton label={`${t("editDishes")} ${line.number} +`} onClick={() => setQty(line.key, 1)}>
                   <Plus className="size-5" aria-hidden />
                 </IconButton>
               </span>
               <span className="w-16 text-right font-display tabular-nums" data-testid="edit-line-total">
-                {priced ? formatPence(lineTotal(priced)) : null}
+                {priced ? <Roll>{formatPence(lineTotal(priced))}</Roll> : null}
               </span>
               <Button type="button" variant="neutral" size="sm" onClick={() => edit({ lines: draft.lines.filter((entry) => entry.key !== line.key) })}>
                 {t("tillRemove")}
@@ -658,7 +659,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
         <span className="type-label text-ink-soft">{t("editBill")}</span>
         <span className="type-number" data-testid="edit-total">
           {total !== order.totalPence ? <span className="mr-3 type-amount text-ink-soft line-through">{formatPence(order.totalPence)}</span> : null}
-          {formatPence(total)}
+          <Roll>{formatPence(total)}</Roll>
         </span>
       </div>
       {difference && preview.applied ? <PaidDifference order={preview.applied.order} className="mt-2" /> : null}

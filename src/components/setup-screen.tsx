@@ -25,6 +25,8 @@ import {
 import { useShop } from "@/lib/shop-context";
 import { useFirstDay } from "@/lib/use-first-day";
 import { markSetupFinished, useSetupAccess } from "@/lib/use-setup";
+import { Roll } from "@/stageshow/kit/motion/Roll";
+import { announce } from "@/lib/announce";
 import { forCount, StepButton, StepRow, StepsToOpen } from "./first-day";
 import { ItemsStep, OrderingStep, PaymentsStep } from "./setup-steps";
 import { StepFrame, type SetupFlow } from "./setup-frame";
@@ -359,6 +361,7 @@ function DoneStep({ flow, skipped }: { flow: SetupFlow; skipped: SetupStep[] }) 
       ?.writeText(address)
       .then(() => {
         setCopied(true);
+        announce(t("nextCopied"));
         window.setTimeout(() => setCopied(false), 2000);
       })
       .catch(() => undefined);
@@ -408,7 +411,7 @@ function DoneStep({ flow, skipped }: { flow: SetupFlow; skipped: SetupStep[] }) 
                       {t("nextOpen")}
                     </a>
                     <Button type="button" variant="neutral" onClick={copy} data-testid="next-link-copy">
-                      {t(copied ? "nextCopied" : "nextCopy")}
+                      <Roll variant="fade">{t(copied ? "nextCopied" : "nextCopy")}</Roll>
                     </Button>
                   </div>
                 ) : (

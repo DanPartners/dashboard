@@ -46,6 +46,7 @@ import { QrCode } from "./qr-code";
 import { LanguageToggle } from "./language-toggle";
 import { Button, buttonClass, Splash } from "./ui";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
+import { Roll } from "@/stageshow/kit/motion/Roll";
 
 /** The page's picture in the phone's menu (RK, 12 Dec 2026, DAN-152). */
 const ICONS: Record<string, LucideIcon> = {
@@ -335,7 +336,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                     <Icon className="size-5" strokeWidth={1.75} aria-hidden />
                     {link.count ? (
                       <span aria-hidden className="absolute top-0.5 right-0.5 min-w-[1.125rem] rounded-full bg-accent px-1 py-0.5 text-center text-[10px] leading-none font-semibold text-on-accent tabular-nums">
-                        {link.count}
+                        <Roll>{String(link.count)}</Roll>
                       </span>
                     ) : null}
                     {/* The page's name, shown beside the icon on a hover or a focus, and read out as the link's name. */}

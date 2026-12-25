@@ -28,6 +28,7 @@ import {
 } from "@/lib/promo-codes";
 import { useShop } from "@/lib/shop-context";
 import { FULFILMENTS, type Fulfilment } from "@/lib/types";
+import { Roll } from "@/stageshow/kit/motion/Roll";
 import { LockIcon, ProFeatureCard, usePlan } from "./pro-feature";
 import { Button, Dialog, Pill, SelectField, TextField } from "./ui";
 import { useVisitor } from "./visitor-view";
@@ -217,7 +218,7 @@ function PromoRow({
           {code.code}
         </span>
         <Pill tone={live ? "ok" : "quiet"} data-testid="promo-code-state">
-          {stateText(code, t, locale)}
+          <Roll variant="fade">{stateText(code, t, locale)}</Roll>
         </Pill>
       </div>
       <p className="mt-1" data-testid="promo-code-off">

@@ -22,6 +22,8 @@ import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { featureState } from "@/lib/plans";
 import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
+import { Roll } from "@/stageshow/kit/motion/Roll";
+import { announce } from "@/lib/announce";
 import Link from "next/link";
 import { usePlan } from "./pro-feature";
 import { Button, buttonClass, Hint, Notice, SelectField, TextField } from "./ui";
@@ -88,6 +90,7 @@ export function AiSettings() {
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      announce(t("domainCopied"));
     } catch {
       setCopied(false);
       setNote({ tone: "problem", text: t("domainCopyFailed") });
@@ -278,7 +281,7 @@ export function AiSettings() {
               {url}
             </code>
             <Button type="button" variant="neutral" onClick={() => void copy()} data-testid="ai-mcp-copy">
-              {copied ? t("domainCopied") : t("domainCopy")}
+              <Roll variant="fade">{copied ? t("domainCopied") : t("domainCopy")}</Roll>
             </Button>
           </div>
         </div>
