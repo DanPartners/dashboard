@@ -324,7 +324,7 @@ type Line = { number: number; qty: number };
 export async function customerOrder(
   request: APIRequestContext,
   address: string,
-  order: { name: string; phone?: string; lines?: Line[]; notes?: string; fulfilment?: "collection" | "delivery"; street?: string; postcode?: string; tableToken?: string },
+  order: { name: string; phone?: string; lines?: Line[]; notes?: string; fulfilment?: "collection" | "delivery"; street?: string; postcode?: string; tableToken?: string; confirmed?: string[] },
 ): Promise<number> {
   const placed = await request.post(`${cloud}/graphql?shop=${address}`, {
     headers: { origin: customerSite || "http://localhost:3001", "do-connecting-ip": caller() },
@@ -342,6 +342,7 @@ export async function customerOrder(
           ...(order.fulfilment ? { fulfilment: order.fulfilment } : {}),
           ...(order.street ? { address: order.street, postcode: order.postcode ?? "" } : {}),
           ...(order.tableToken ? { tableToken: order.tableToken } : {}),
+          ...(order.confirmed ? { confirmed: order.confirmed } : {}),
         },
       },
     },
@@ -453,6 +454,12 @@ export async function setItemAllergens(request: APIRequestContext, shop: CloudSh
   const { catalog } = await cloudGraphql<{ catalog: { items: { id: string; number: number }[] } }>(request, "{ catalog { items { id number } } }", {}, shop.token);
   const { id } = catalog.items.find((item) => item.number === number)!;
   await cloudGraphql(request, "mutation($id: ID!, $p: ItemPatch!) { updateItem(id: $id, patch: $p) { id } }", { id, p: { allergens } }, shop.token);
+}
+
+/** An item that only people aged 18 or over may buy (DAN-296): the owner ticks Dan's own age limit on it. By the item's number. */
+export async function adultsOnly(request: APIRequestContext, shop: CloudShop, number: number) {
+  const id = await itemId(request, shop, number);
+  await cloudGraphql(request, "mutation($id: ID!, $p: ItemPatch!) { updateItem(id: $id, patch: $p) { id } }", { id, p: { constraints: ["age/18"] } }, shop.token);
 }
 
 /** An item's id, by its number. */

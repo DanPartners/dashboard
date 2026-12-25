@@ -69,6 +69,8 @@ export type KitchenTicket = {
   notes: string;
   /** The owner changed the order after it was placed. */
   changed: boolean;
+  /** Something on the order is only for people aged 18 or over (DAN-296): whoever hands it over checks their ID. */
+  ageCheck: boolean;
   lines: KitchenLine[];
   stations: KitchenPart[];
 };
@@ -84,7 +86,7 @@ const STATION = "id name categories";
 const KITCHEN = `stations { ${STATION} } delayMinutes on`;
 const PART = "stationId name done";
 const LINE = "qty number nameEn nameZh options { groupId choiceId groupEn groupZh nameEn nameZh pricePence } addons { id nameEn nameZh kind value amountPence } components { number nameEn nameZh qty }";
-const TICKET = `orderId number stationId since source fulfilment table notes changed lines { ${LINE} } stations { ${PART} }`;
+const TICKET = `orderId number stationId since source fulfilment table notes changed ageCheck lines { ${LINE} } stations { ${PART} }`;
 
 export async function getKitchen(cloud: Cloud): Promise<Kitchen> {
   return (await graphql<{ kitchen: Kitchen }>(cloud.url, `query { kitchen { ${KITCHEN} } }`, {}, { token: cloud.token })).kitchen;

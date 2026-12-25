@@ -351,6 +351,8 @@ export type Order = {
   bankReference?: string | null;
   /** Turned down while it was still new (DAN-131): the customer hears the shop could not take it. */
   rejected?: boolean | null;
+  /** Something on it is only for people aged 18 or over (DAN-296): whoever hands it over checks their ID. Missing from an older cloud. */
+  ageCheck?: boolean;
   /** The board column it sits in. Empty: the first column for its status. */
   column?: string | null;
   /** When it entered that column. */

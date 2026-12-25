@@ -544,7 +544,7 @@ export function DealSection({
               <div className="max-h-80 overflow-y-auto rounded-field bg-paper-raised p-4 type-hint whitespace-pre-line" tabIndex={0} data-testid="terms-text" aria-label={t("dealTermsTitle")}>
                 {terms.text}
               </div>
-              <TermsCopy terms={terms} />
+              <TermsCopy terms={terms} accepting />
             </>
           )}
           <label className="block">

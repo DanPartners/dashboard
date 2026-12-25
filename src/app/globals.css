@@ -1195,6 +1195,15 @@ dialog.sheet:not([open])::backdrop {
   text-transform: uppercase;
 }
 
+/* An order with something for people aged 18 or over: whoever hands it over checks their ID. */
+.ticket-age {
+  margin: 1.5mm 0;
+  border: 0.5mm solid #000;
+  padding: 1mm 2mm;
+  text-align: center;
+  font-weight: 800;
+}
+
 /* A cancelled order's ticket says so before anything else, larger than the order's number. */
 .ticket-cancelled {
   margin-bottom: 2mm;

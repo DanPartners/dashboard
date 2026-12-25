@@ -128,6 +128,8 @@ test("Not received asks once, and Paid still takes it; the reference stays with 
   await page.goto("/shop/settings/activity");
   await expect(page.locator('[data-testid="activity-entry"][data-action="bank_transfer_paid"]')).toContainText(`${reference}, £3.90`, { timeout: 20_000 });
   await expect(page.getByTestId("activity-entry").filter({ hasText: "Turned down a bank transfer" })).toContainText(`${reference}, £3.90`);
+  // And the account customers pay into, by how its number ends (DAN-294).
+  await expect(page.locator('[data-testid="activity-entry"][data-action="bank_changed"]').getByTestId("activity-what")).toHaveText("Changed the bank details for transfers · added the account ending 5678");
 });
 
 test("one whose time ran out can still be marked Paid, whatever the switch says; the words in Chinese", async ({ page }) => {

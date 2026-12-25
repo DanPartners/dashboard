@@ -34,6 +34,8 @@ export type ConstraintGroup = {
 export type GroupDraft = Omit<ConstraintGroup, "id" | "entries"> & { id: string | null; entries: (Omit<ConstraintEntry, "id"> & { id: string | null })[] };
 
 export const ALLERGENS_GROUP = "allergens";
+/** Dan's own group for what is sold only to people aged 18 or over (DAN-296). */
+export const AGE_GROUP = "age";
 export const MAX_GROUPS = 10;
 export const MAX_ENTRIES = 30;
 export const MAX_NAME = 40;

@@ -23,6 +23,18 @@ describe("detailWords", () => {
     expect(["£3.90 given back", "£3.90 collected"].map((what) => detailWords("difference_settled", what, zh))).toEqual(["已退回 £3.90", "已收取 £3.90"]);
   });
 
+  it("says what became of the account customers pay into, by how its number ends (DAN-294)", () => {
+    const details = ["none to 1234", "5678 to 1234", "5678 to none", "1234 to 1234"];
+    expect(details.map((detail) => detailWords("bank_changed", detail, en))).toEqual([
+      "added the account ending 1234",
+      "from the account ending 5678 to the one ending 1234",
+      "removed the account ending 5678",
+      "name or sort code of the account ending 1234",
+    ]);
+    expect(details.map((detail) => detailWords("bank_changed", detail, zh))).toEqual(["新增尾號 1234 的戶口", "由尾號 5678 的戶口改為尾號 1234 的戶口", "移除尾號 5678 的戶口", "尾號 1234 的戶口名稱或分行編號"]);
+    expect(detailWords("bank_changed", "something else", en)).toBe("something else");
+  });
+
   it("says the minutes before a kitchen ticket is late (DAN-133)", () => {
     expect(detailWords("kitchen_delay", "20", en)).toBe("20 minutes");
     expect(detailWords("kitchen_delay", "20", zh)).toBe("20 分鐘");

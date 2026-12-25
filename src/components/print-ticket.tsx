@@ -188,6 +188,12 @@ function TicketSlip({ order }: { order: Order }) {
           {fulfilmentLabel(order, t)}
         </span>
       </p>
+      {/* Something on it is only for people aged 18 or over (DAN-296): both languages, for whoever hands it over. */}
+      {order.ageCheck && !printed.cancelled ? (
+        <p className="ticket-age" data-testid="ticket-age">
+          {copyFor("en", "ageCheck")} · {copyFor("zh-Hant", "ageCheck")}
+        </p>
+      ) : null}
       <p className="ticket-row">
         <span>{formatStamp(new Date(order.createdAt))}</span>
         <span className="ticket-end">{t(order.source === "online" ? "sourceOnline" : order.source === "phone" ? "sourcePhone" : "sourceCounter")}</span>

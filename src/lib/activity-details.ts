@@ -37,6 +37,7 @@ export function detailWords(action: string, detail: string, t: (key: CopyKey) =>
     return found ? t("bookingsWordSeatsChange").replace("{table}", found[1]).replace("{was}", seats(found[2])).replace("{now}", seats(found[3])) : detail;
   }
   if (action.startsWith("booking_")) return bookingWords(action, detail, t);
+  if (action === "bank_changed") return bankWords(detail, t);
   // The difference on a changed, paid order (DAN-273): "£3.90 given back", "£3.90 collected".
   if (action === "difference_settled") {
     const found = /^(\S+) (given back|collected)$/.exec(detail);
@@ -47,6 +48,15 @@ export function detailWords(action: string, detail: string, t: (key: CopyKey) =>
   if (words[detail]) return t(words[detail]);
   const parts = detail.split(",");
   return parts.every((part) => words[part]) ? parts.map((part) => t(words[part])).join(", ") : detail;
+}
+
+/** The account customers pay into by bank transfer (DAN-294), by how its number ends: "none to 1234", "5678 to 1234", "1234 to none". The same twice: only its name or sort code changed. */
+function bankWords(detail: string, t: (key: CopyKey) => string): string {
+  const found = /^(\d{4}|none) to (\d{4}|none)$/.exec(detail);
+  if (!found) return detail;
+  const [, was, now] = found;
+  const words: CopyKey = was === "none" ? "bankWordAdded" : now === "none" ? "bankWordRemoved" : was === now ? "bankWordSame" : "bankWordChanged";
+  return t(words).replace("{was}", was).replace("{now}", now);
 }
 
 /** A settled sum, as the record of changes and Activity say it: "£3.90 given back". */

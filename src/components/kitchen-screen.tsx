@@ -316,6 +316,14 @@ function TicketCard({
       <p className="mt-2 type-label text-ink-soft">
         {t(ticket.source === "online" ? "sourceOnline" : ticket.source === "phone" ? "sourcePhone" : "sourceCounter")} · {fulfilmentLabel(ticket, t)}
       </p>
+      {/* On every station's ticket, as any of them may hand the order over (DAN-296). */}
+      {ticket.ageCheck ? (
+        <p className="mt-2">
+          <Pill tone="strong" wrap data-testid="kitchen-age">
+            {t("ageCheck")}
+          </Pill>
+        </p>
+      ) : null}
       <ul className="mt-3 space-y-2" data-testid="kitchen-lines">
         {ticket.lines.map((line, index) => (
           <li key={`${line.number}-${index}`} className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-2 text-lg leading-snug" data-testid="kitchen-line">

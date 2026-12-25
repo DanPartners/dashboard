@@ -126,6 +126,8 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   // Dan's terms: which language applies, and a copy to keep, before they are accepted (DAN-288).
   await page.getByTestId("step-next").click();
   await expect(page.getByTestId("terms-english")).toContainText("These terms are in English, and the English version applies.");
+  // Accepting them emails a copy too (DAN-292).
+  await expect(page.getByTestId("terms-english")).toContainText("We will also email them to you.");
   const version = await page.getByTestId("terms-version").innerText();
   const [copy] = await Promise.all([page.waitForEvent("download"), page.getByTestId("terms-download").click()]);
   expect(copy.suggestedFilename()).toBe(`dan-terms-${version}.txt`);
