@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cloudCommand, cloudShopOn, cloudShopSkip, makeCloudShop, ownerShop, signInOwner, tableService } from "./cloud-shop";
+import { VERCEL, cloudCommand, cloudShopOn, cloudShopSkip, dns, makeCloudShop, ownerShop, signInOwner, tableService } from "./cloud-shop";
 import { openSettings } from "./settings";
 
 /**
@@ -104,6 +104,7 @@ test("on Dan Basic, every Pro feature is locked where it will live, and its own 
 });
 
 test("Dan moves a shop to Dan Pro: its features unlock, its own address can be switched on, and back to Basic locks them again", async ({ page, request }) => {
+  test.skip(!process.env.DAN_E2E_DNS, "A shop's own address also needs DAN_E2E_DNS (README).");
   test.setTimeout(240_000);
   const shop = await makeCloudShop(request, "plans", { acceptDeal: false });
   // Table service on, so Bookings is in the menu (DAN-162).
@@ -123,7 +124,8 @@ test("Dan moves a shop to Dan Pro: its features unlock, its own address can be s
   await card(page, "FEE_DISCOUNT").getByRole("button").click();
   await expect(card(page, "FEE_DISCOUNT").getByTestId("pro-note")).toHaveText("Included in your plan. Coming soon.");
 
-  // On Pro, the owner switches on the shop's own address and makes it the main one (DAN-121).
+  // On Pro, the owner switches on the shop's own address and makes it the main one (DAN-121). The cloud looks it up and opens it first (DAN-258): it leads to the ordering site.
+  await dns(request, `${shop.address}.dan.partners`, "CNAME", `${VERCEL}.`);
   await openSettings(page, "domain");
   const domain = page.getByTestId("domain-settings").filter({ visible: true });
   await expect(domain).toHaveAttribute("data-unlocked", "true");

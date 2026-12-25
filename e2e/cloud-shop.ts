@@ -738,3 +738,12 @@ export async function boxOf(one: Locator) {
   }).toPass({ timeout: 20_000 });
   return box!;
 }
+
+/** Where a domain connected to the ordering site leads: the local cloud is started with DAN_OWN_DOMAIN_CNAME at it. */
+export const VERCEL = "b9873fdfead3f38d.vercel-dns-017.com";
+
+/** Sets what the stand-in DNS answers for a name and type. */
+export async function dns(request: APIRequestContext, name: string, type: string, data: string | null) {
+  const answer = await request.post(`${process.env.DAN_E2E_DNS}/records`, { data: { name, type, answer: data === null ? null : [{ name, type, data }] } });
+  expect(answer.ok()).toBeTruthy();
+}

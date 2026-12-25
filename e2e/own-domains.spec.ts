@@ -1,5 +1,5 @@
-import { expect, test, type APIRequestContext } from "@playwright/test";
-import { cloudCommand, cloudShopOn, cloudShopSkip, customerSite, makeCloudShop, signInOwner } from "./cloud-shop";
+import { expect, test } from "@playwright/test";
+import { VERCEL, cloudCommand, cloudShopOn, cloudShopSkip, customerSite, dns, makeCloudShop, signInOwner } from "./cloud-shop";
 import { openSettings } from "./settings";
 
 /**
@@ -12,14 +12,6 @@ import { openSettings } from "./settings";
  * address before it can be the main one (DAN-258), and this one is nowhere.
  */
 test.skip(!cloudShopOn || !customerSite || !process.env.DAN_E2E_DNS, `${cloudShopSkip} Own domains also need DAN_E2E_DNS (README).`);
-
-const VERCEL = "b9873fdfead3f38d.vercel-dns-017.com";
-
-/** Sets what the stand-in DNS answers for a name and type. */
-async function dns(request: APIRequestContext, name: string, type: string, data: string | null) {
-  const answer = await request.post(`${process.env.DAN_E2E_DNS}/records`, { data: { name, type, answer: data === null ? null : [{ name, type, data }] } });
-  expect(answer.ok()).toBeTruthy();
-}
 
 test("on Dan Pro the owner adds their own domain, adds the record shown, and Dan connects it; Settings says what Dan Pro adds", async ({ page, request }) => {
   test.setTimeout(240_000);
