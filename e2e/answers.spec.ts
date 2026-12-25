@@ -138,6 +138,11 @@ test("a wrong price and a missing name are said at their own fields, and nothing
   await form.locator("[type=submit]").click();
   await marked(form.locator('[name="dish-price"]'), "Check the number, names and price.");
   await picture(page, "answers-item-price");
+  // What is typed next is kept, from its first letter, and the field is no longer marked.
+  await page.keyboard.press("End");
+  await page.keyboard.type("y");
+  await expect(form.locator('[name="dish-price"]')).toHaveValue("eighty");
+  await expect(form.locator('[name="dish-price"]')).not.toHaveAttribute("aria-invalid");
   await page.keyboard.press("Escape");
   await expect(form).toHaveCount(0);
 
@@ -218,6 +223,9 @@ test.describe("on a phone", () => {
     await openAsOwner(page, shop);
     await page.getByTestId("create-order-fab").filter({ visible: true }).tap();
     const next = page.getByTestId("step-next").filter({ visible: true });
+    // The page has come in: until then its foot is not where it will be.
+    await expect(next).toBeVisible();
+    await page.waitForTimeout(400);
     await next.tap({ force: true });
     await expect(page.getByTestId("tip")).toHaveText("Add an item before sending.");
     await expect(page.getByTestId("tip")).toBeVisible();

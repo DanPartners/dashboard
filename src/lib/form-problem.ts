@@ -27,9 +27,15 @@ export function useFormProblem(): FormProblem {
     const field = problem?.field ? document.getElementById(problem.field) : null;
     if (!field) return;
     field.focus();
-    const typed = () => setProblem(null);
-    field.addEventListener("input", typed, { once: true });
-    return () => field.removeEventListener("input", typed);
+    // Heard on the window, after React has kept what was typed. On the field itself it came first, and the page
+    // was drawn again with the old words in the field: the first letter typed after a problem was lost.
+    const typed = (event: Event) => {
+      if (event.target === field) setProblem(null);
+    };
+    window.addEventListener("input", typed);
+    return () => {
+      window.removeEventListener("input", typed);
+    };
   }, [problem]);
   const say = useCallback((text: string, field: string | null = null) => setProblem({ field, text }), []);
   const clear = useCallback(() => setProblem(null), []);
