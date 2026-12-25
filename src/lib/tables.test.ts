@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DanError } from "./errors";
 import { copyFor, messageForError, type CopyKey } from "./i18n";
 import { MAX_TABLES, normalizeOrderingAddress, orderingSiteLabel, orderingSiteLink, parseTables, tableCardLink } from "./tables";
 
@@ -40,6 +41,16 @@ describe("the ordering address", () => {
     expect(normalizeOrderingAddress("https://order.goldendragon.co.uk/")).toBe("https://order.goldendragon.co.uk");
     expect(normalizeOrderingAddress("http://goldendragon.localhost:3001")).toBe("http://goldendragon.localhost:3001");
     expect(() => normalizeOrderingAddress("http://order.example")).toThrow("https://");
+    // Each said in the owner's language (DAN-300).
+    const said = (typed: string) => {
+      try {
+        return normalizeOrderingAddress(typed);
+      } catch (error) {
+        return messageForError((error as DanError).code, (key) => copyFor("zh-Hant", key));
+      }
+    };
+    expect(said("http://order.example")).toBe("點餐網址以 https:// 開頭。");
+    expect(said("https://me:secret@order.example")).toBe("網址內請不要有用戶名稱和密碼。");
     expect(() => normalizeOrderingAddress("javascript:alert(1)")).toThrow();
   });
 

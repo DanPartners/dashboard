@@ -6,7 +6,7 @@ import { sameAddress } from "@/lib/domain";
 import { isDanError } from "@/lib/errors";
 import { FLOOR_ROUTE, cardsOf, getFloorPlan, getTableCodes, onFloorPlan, type FloorPlan, type TableCode } from "@/lib/floor";
 import { tableFeatures } from "@/lib/flows";
-import { useI18n } from "@/lib/i18n";
+import { messageForError, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { writePersisted } from "@/lib/storage";
 import { normalizeOrderingAddress, shopAddressOf, tableCardLink } from "@/lib/tables";
@@ -79,9 +79,9 @@ function TableQrCodes() {
   if (address.trim()) {
     try {
       origin = normalizeOrderingAddress(address);
-    } catch {
-      // Whatever is wrong with it, the way to put it right is the same: an address like the example, in the owner's language (DAN-300).
-      addressError = t("qrAddressMissing");
+    } catch (error) {
+      // In the owner's language (DAN-300): what is wrong with it, or an address to go by.
+      addressError = isDanError(error) && error.code !== "invalid_url" ? messageForError(error.code, t) : t("qrAddressMissing");
     }
   }
   const cards = tableService && tables ? cardsOf(tables.plan, tables.codes) : [];

@@ -510,6 +510,8 @@ const en = {
   qrAddress: "Ordering address",
   qrAddressHint: "The shop’s ordering site. Filled in from the Dan cloud; change it if the shop has its own domain.",
   qrAddressMissing: "Enter the shop’s ordering address, such as https://yourshop.dan.partners.",
+  errAddressHttps: "The ordering address starts with https://",
+  errAddressSignIn: "Leave any username and password out of the address.",
   qrTables: "Tables",
   qrPrint: "Print · A4, 6 a page",
   qrDownload: "PNG",
@@ -2577,6 +2579,8 @@ const zhHant: { [K in CopyKey]: string } = {
   qrAddress: "點餐網址",
   qrAddressHint: "店舖的點餐網站。由 Dan 雲端自動填上；如店舖有自己的網域，可在此更改。",
   qrAddressMissing: "請輸入店舖的點餐網址，例如 https://yourshop.dan.partners。",
+  errAddressHttps: "點餐網址以 https:// 開頭。",
+  errAddressSignIn: "網址內請不要有用戶名稱和密碼。",
   qrTables: "枱號",
   qrPrint: "打印 · A4，每頁 6 張",
   qrDownload: "PNG",
@@ -4141,6 +4145,8 @@ export function messageForError(code: string | undefined, t: (key: CopyKey) => s
   if (part) return t(code === "table_range" ? "errTableRange" : "errTableName").replace("{part}", () => part[1]);
   const map: Partial<Record<string, CopyKey>> = {
     too_many_tables: "errTooManyTables",
+    address_https: "errAddressHttps",
+    address_sign_in: "errAddressSignIn",
     photo_unreadable: "errPhotoUnreadable",
     photo_not_prepared: "errPhotoNotPrepared",
     unreachable: "errUnreachable",

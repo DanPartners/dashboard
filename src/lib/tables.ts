@@ -86,8 +86,8 @@ export function normalizeOrderingAddress(input: string): string {
     throw new DanError("invalid_url", "That does not look like a web address.");
   }
   const local = url.protocol === "http:" && /^(([a-z0-9-]+\.)*localhost|127\.0\.0\.1)$/i.test(url.hostname);
-  if (url.protocol !== "https:" && !local) throw new DanError("invalid_url", "The ordering address starts with https://");
-  if (url.username || url.password) throw new DanError("invalid_url", "Leave any username and password out of the address.");
+  if (url.protocol !== "https:" && !local) throw new DanError("address_https", "The ordering address starts with https://");
+  if (url.username || url.password) throw new DanError("address_sign_in", "Leave any username and password out of the address.");
   return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
 }
 
