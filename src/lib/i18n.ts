@@ -2469,7 +2469,7 @@ const zhHant: { [K in CopyKey]: string } = {
   errUberAccount: "Uber 不接受這些資料，請在 Uber Direct 管理頁檢查。",
   errUberUnavailable: "Uber Direct 暫時未能使用，請 1 分鐘後再試。",
   errUberShopDetails: "Uber 需要店舖的街道地址和英國電話號碼，請先在店舖資料中加上。",
-  errPostcode: "請輸入英國郵政編碼，例如 WD17 1AB。",
+  errPostcode: "請輸入英國郵編，例如 WD17 1AB。",
   accept: "接單",
   markReady: "可取",
   collected: "已取",
