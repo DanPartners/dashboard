@@ -15,6 +15,7 @@ const ticket = (over: Partial<KitchenTicket> = {}): KitchenTicket => ({
   table: null,
   notes: "",
   changed: false,
+  ageCheck: false,
   lines: [],
   stations: [
     { stationId: "s1", name: "Wok", done: false },

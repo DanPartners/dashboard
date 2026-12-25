@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import crypto from "node:crypto";
-import { boardOrders, cloudShopOn, cloudShopSkip, deliveryToo, makeCloudShop, openAsOwner, paidCardOrder, type CloudShop } from "./cloud-shop";
+import { adultsOnly, boardOrders, cloudShopOn, cloudShopSkip, customerOrder, deliveryToo, makeCloudShop, openAsOwner, paidCardOrder, type CloudShop } from "./cloud-shop";
 import { addDish, backToOrders, openTill, placeOrder } from "./create-order";
 import { orderLabel } from "../src/lib/format";
 
@@ -28,6 +28,8 @@ type Printed = {
   paid: string | null;
   /** The mark at the top of a cancelled order's ticket; nothing on any other. */
   cancelled: string | null;
+  /** Whose ID to check (DAN-296); nothing on an order that anyone may have. */
+  age: string | null;
 };
 
 function recordPrints() {
@@ -49,6 +51,7 @@ function recordPrints() {
       total: text("ticket-total"),
       paid: text("ticket-paid"),
       cancelled: text("ticket-cancelled"),
+      age: text("ticket-age"),
     });
   };
 }
@@ -113,6 +116,7 @@ test("Print on an order prints its ticket alone, with prices, and a phone number
       total: "£3.90",
       paid: "Paid by card",
       cancelled: null,
+      age: null,
     },
   ]);
   // Never on screen; out of the page with the next tap.
@@ -135,6 +139,38 @@ test("Print on an order prints its ticket alone, with prices, and a phone number
     total: "£6.40",
     paid: "Paid by card",
   });
+});
+
+test("an order with an item for people aged 18 or over says to check their ID: on the board, on its own page and on paper, and only that order", async ({ context }) => {
+  test.setTimeout(120_000);
+  const orders = await context.newPage();
+  const shop = await openOrders(orders, "agecheck");
+  await adultsOnly(orders.request, shop, 2);
+  await customerOrder(orders.request, shop.address, { name: "Ivy", lines: [{ number: 81, qty: 1 }, { number: 2, qty: 1 }], confirmed: ["allergens", "age"] });
+  await customerOrder(orders.request, shop.address, { name: "Joe" });
+  const placed = await boardOrders(orders.request, shop);
+  const [ivy, joe] = ["Ivy", "Joe"].map((name) => placed.find((order) => order.customerName === name)!.id);
+  await expect(docket(orders, ivy).getByTestId("docket-age")).toHaveText("18+ CHECK ID");
+  await expect(docket(orders, joe)).toBeVisible();
+  await expect(docket(orders, joe).getByTestId("docket-age")).toHaveCount(0);
+
+  await docket(orders, ivy).getByTestId("docket-number").click();
+  const own = orders.getByTestId("order-screen").filter({ visible: true });
+  await expect(own.getByTestId("docket-age")).toHaveText("18+ CHECK ID");
+  await own.getByTestId("order-print").click();
+  // Both languages on paper: whoever hands it over may read either.
+  expect((await printed(orders))[0]).toMatchObject({ order: ivy, age: "18+ CHECK ID · 18+ 必須查核身份證明文件", cancelled: null });
+
+  // The words fit the narrowest phone, in Chinese too.
+  await orders.setViewportSize({ width: 320, height: 720 });
+  await orders.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem("dan.v1") ?? "{}") as object;
+    localStorage.setItem("dan.v1", JSON.stringify({ ...saved, locale: "zh-Hant" }));
+  });
+  await orders.reload();
+  const mark = own.getByTestId("docket-age");
+  await expect(mark).toHaveText("18+ 必須查核身份證明文件", { timeout: 20_000 });
+  expect(await orders.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
 test("a cancelled order still prints, for the shop's records: its ticket says Cancelled before anything else, in both languages", async ({ context }) => {

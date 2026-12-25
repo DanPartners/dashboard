@@ -74,6 +74,8 @@ const ACTIONS: Record<string, CopyKey> = {
   changed_to_collection: "actToCollection",
   delivery_by_set: "actDeliveryBy",
   bank_transfer_paid: "actBankPaid",
+  // Where customers pay into by bank transfer (DAN-294).
+  bank_changed: "actBankChanged",
   order_paid: "actOrderPaid",
   order_unpaid: "actOrderUnpaid",
   difference_settled: "actDifferenceSettled",

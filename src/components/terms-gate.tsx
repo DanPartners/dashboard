@@ -17,15 +17,22 @@ export function TermsBox({ text, label }: { text: string; label: string }) {
   );
 }
 
-/** Under Dan's terms wherever they are read (DAN-288): the language that applies, and a copy to keep. */
-export function TermsCopy({ terms }: { terms: TermsText }) {
+/**
+ * Under Dan's terms wherever they are read (DAN-288): the language that
+ * applies, and a copy to keep. `accepting`: where the owner is about to accept
+ * them, which emails them a copy too (DAN-292).
+ */
+export function TermsCopy({ terms, accepting = false }: { terms: TermsText; accepting?: boolean }) {
   const { t } = useI18n();
   return (
     <div className="type-hint text-ink-soft" data-testid="terms-english">
       <p>{t("termsEnglish")}</p>
-      <button type="button" className="min-h-control font-medium text-ink underline underline-offset-4" onClick={() => downloadTerms(terms)} data-testid="terms-download">
-        {t("termsDownload")}
-      </button>
+      <div className="flex flex-wrap items-center gap-x-3">
+        <button type="button" className="min-h-control font-medium text-ink underline underline-offset-4" onClick={() => downloadTerms(terms)} data-testid="terms-download">
+          {t("termsDownload")}
+        </button>
+        {accepting ? <p>{t("termsEmailed")}</p> : null}
+      </div>
     </div>
   );
 }
@@ -112,7 +119,7 @@ export function TermsGateScreen({
             {t("dealTermsVersion")} <span data-testid="terms-version">{terms.version}</span>
           </p>
           <TermsBox text={terms.text} label={t("dealTermsTitle")} />
-          <TermsCopy terms={terms} />
+          <TermsCopy terms={terms} accepting />
           <div className="max-w-sm">
             <TextField label={t("dealYourName")} id="terms-name" name="name" autoComplete="name" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
           </div>

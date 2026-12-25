@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { draftOf, isFixed, isOwn, MAX_ENTRIES, MAX_GROUPS, MAX_NAME, MAX_SENTENCE, nameOf, newDraft, problemOf, type AskWhen, type ConstraintGroup, type GroupDraft, type GroupProblem } from "@/lib/constraints";
+import { AGE_GROUP, draftOf, isFixed, isOwn, MAX_ENTRIES, MAX_GROUPS, MAX_NAME, MAX_SENTENCE, nameOf, newDraft, problemOf, type AskWhen, type ConstraintGroup, type GroupDraft, type GroupProblem } from "@/lib/constraints";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { Button, Switch, TextField } from "./ui";
@@ -94,6 +94,7 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
               {/* Floated, so the tile starts above its name and not half way down it, as a legend's box does. */}
               <legend className="float-left w-full type-sub">{nameOf(draft, locale)}</legend>
               <p className="clear-both pt-1 type-hint text-ink-soft">{t(isFixed(draft) ? "constraintsFixed" : "constraintsLocked")}</p>
+              {draft.id === AGE_GROUP ? <p className="mt-2 type-hint text-ink-soft">{t("constraintsAgeCheck")}</p> : null}
               <p className="mt-2 type-hint">{draft.entries.map((entry) => nameOf(entry, locale)).join(" · ")}</p>
               {isFixed(draft) ? null : (
                 <>

@@ -141,16 +141,19 @@ const SQUARE_FIRST = "squareShowsFirst";
 /** The reference a bank transfer was paid with (DAN-272), and what a changed or cancelled order still owes either way (DAN-273): one cloud brought both. */
 const TRANSFER_REFERENCE = "bankReference";
 const MONEY_DUE = "settledPence differencePence giveBack { paymentPence counterPence }";
+/** Whether something on it is only for people aged 18 or over (DAN-296). */
+const AGE_CHECK = "ageCheck";
 /**
- * What the server knows: 11 with a bank transfer's reference (DAN-272) and what is due after a change (DAN-273), 10 with whether Square still shows the first items (DAN-253), 9 with which way an order was paid online (DAN-244), 8 with card payments on Square (DAN-243), 7 with promo codes (DAN-67), 6 with who took it (DAN-44), 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31),
+ * What the server knows: 12 with the age check (DAN-296), 11 with a bank transfer's reference (DAN-272) and what is due after a change (DAN-273), 10 with whether Square still shows the first items (DAN-253), 9 with which way an order was paid online (DAN-244), 8 with card payments on Square (DAN-243), 7 with promo codes (DAN-67), 6 with who took it (DAN-44), 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31),
  * 3 with board columns (DAN-25), 2 with couriers (DAN-23), 1 with delivery fees, 0 before them. How an order was paid in person
  * (`paidWith`, DAN-75) is no longer asked: an order is Paid or Not paid yet (DAN-91).
  */
-let orderLevel = 11;
+let orderLevel = 12;
 /** The order fields the dashboard uses, for queries and the live channel alike. */
 export function orderFields(): string {
   const taken = `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence takenBy { id name } ${REJECTED}`;
-  if (orderLevel >= 11) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY} ${SQUARE_FIRST} ${TRANSFER_REFERENCE} ${MONEY_DUE}`;
+  if (orderLevel >= 12) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY} ${SQUARE_FIRST} ${TRANSFER_REFERENCE} ${MONEY_DUE} ${AGE_CHECK}`;
+  if (orderLevel === 11) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY} ${SQUARE_FIRST} ${TRANSFER_REFERENCE} ${MONEY_DUE}`;
   if (orderLevel === 10) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY} ${SQUARE_FIRST}`;
   if (orderLevel === 9) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY}`;
   if (orderLevel === 8) return `${taken} ${PROMO} ${ON_SQUARE}`;

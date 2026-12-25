@@ -679,6 +679,14 @@ function Slip({
             {fulfilmentLabel(order, t)}
           </p>
         ) : null}
+        {/* Something on it is only for people aged 18 or over (DAN-296): said to whoever hands it over, as on its printed tickets. */}
+        {order.ageCheck && order.status !== "cancelled" ? (
+          <p className="mt-2">
+            <Pill tone="strong" wrap data-testid="docket-age">
+              {t("ageCheck")}
+            </Pill>
+          </p>
+        ) : null}
         {/* Each item: its number, its name, how many. The quantity takes no more than its digits, so the name has the rest; on the
             narrowest ticket, a tablet held upright, the number does the same, so a word like mushrooms stays whole (DAN-190). */}
         <ul className="mt-3.5 space-y-2 snug:mt-2.5 snug:space-y-1.5">

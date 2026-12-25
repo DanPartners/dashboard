@@ -246,7 +246,7 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
             {t("dealTermsVersion")} <span data-testid="terms-version">{terms.version}</span>
           </p>
           <TermsBox text={terms.text} label={t("dealTermsTitle")} />
-          <TermsCopy terms={terms} />
+          <TermsCopy terms={terms} accepting />
           <label className="flex min-h-control cursor-pointer items-start gap-3">
             <input type="checkbox" className="mt-1 size-5" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} data-testid="join-agree" />
             <span>{t("termsAgree")}</span>

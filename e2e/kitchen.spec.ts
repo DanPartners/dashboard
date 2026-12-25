@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { caller, cloud, cloudCommand, cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, customerSite, makeCloudShop, openAsOwner, orderingSite, type CloudShop } from "./cloud-shop";
+import { adultsOnly, caller, cloud, cloudCommand, cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, customerSite, makeCloudShop, openAsOwner, orderingSite, type CloudShop } from "./cloud-shop";
 import { orderLabel } from "../src/lib/format";
 import { unreadable } from "./words";
 
@@ -74,7 +74,7 @@ async function placeOrder(page: Page, shop: CloudShop, lines: { number: number; 
     headers: { origin: customerSite, "do-connecting-ip": caller() },
     data: {
       query: "mutation($i: PlaceOrderInput!) { placeOrder(input: $i) { token order { number } } }",
-      variables: { i: { customerName: "Kai", phone: `07700 9${String(Date.now()).slice(-5)}`, lines, payWith: "at_shop", allergensConfirmed: true } },
+      variables: { i: { customerName: "Kai", phone: `07700 9${String(Date.now()).slice(-5)}`, lines, payWith: "at_shop", allergensConfirmed: true, confirmed: ["allergens", "age"] } },
     },
   });
   const answer = (await placed.json()) as { data?: { placeOrder: { token: string; order: { number: number } } }; errors?: { message: string }[] };
@@ -157,7 +157,8 @@ test("each kitchen station sees its own items of an accepted order, late tickets
   for (const screen of [wok, fryer]) await screen.getByRole("heading", { level: 1 }).first().click();
   await picture(fryer, "3-kitchen-empty");
 
-  // A customer orders egg fried rice and two spring rolls: nothing in the kitchen until the shop accepts it.
+  // A customer orders egg fried rice and two spring rolls, which only adults may buy here: nothing in the kitchen until the shop accepts it.
+  await adultsOnly(page.request, shop, 2);
   const order = await placeOrder(page, shop, [
     { number: 81, qty: 1 },
     { number: 2, qty: 2 },
@@ -180,6 +181,8 @@ test("each kitchen station sees its own items of an accepted order, late tickets
   await expect(ticket(fryer).getByTestId("kitchen-line")).toContainText("Mini vegetable spring rolls");
   await expect(ticket(fryer).getByTestId("kitchen-qty")).toHaveText("2×");
   await expect(ticket(wok).getByTestId("kitchen-other")).toHaveText(["Fryer"]);
+  // Every station's ticket says to check the customer's ID, as any of them may hand the order over (DAN-296).
+  for (const screen of [wok, fryer]) await expect(ticket(screen).getByTestId("kitchen-age")).toHaveText("18+ CHECK ID");
   await expect(ticket(wok)).toHaveAttribute("data-late", "false");
   await expect.poll(() => chimes(wok)).toBe(1);
   await expect.poll(() => chimes(fryer)).toBe(1);
