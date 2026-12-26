@@ -36,14 +36,13 @@ test("every shop gets a skip-the-queue QR card, and a shop with table service a 
   await expect(page.getByLabel("Tables")).toHaveCount(0);
   await expect(page.getByTestId("qr-card")).toHaveCount(0);
 
-  // The shop's own ordering page is filled in; a shop's own domain can replace it, and is kept.
-  // An address is tidied to https, and its path is kept: a shop on Dan's address is a path (order.dan.partners/<shop>).
-  const address = page.getByLabel("Ordering address");
-  await expect(address).toHaveValue(new RegExp(`/${shop.address}$`));
-  await address.fill("order.dan.partners/goldendragon/");
-  await address.blur();
-  await expect(address).toHaveValue("https://order.dan.partners/goldendragon");
-  await expect(shopCard.locator("svg")).toHaveAttribute("data-qr", "https://order.dan.partners/goldendragon");
+  // The card carries the shop's own main address, shown as text with a link to Settings, Domain: nobody types one (DAN-258).
+  await expect(page.getByLabel("Ordering address")).toHaveCount(0);
+  const address = page.getByTestId("qr-address");
+  await expect(address).toContainText(new RegExp(`/${shop.address}`));
+  await expect(address.getByRole("link")).toHaveAttribute("href", "/shop/settings/domain");
+  const main = (await shopCard.locator("svg").getAttribute("data-qr")) ?? "";
+  expect(main).toMatch(new RegExp(`/${shop.address}$`));
 
   // A shop with table service gets a card for each table on the floor plan as well (DAN-130), each with the table's own code. No table names are typed here.
   await changeShopType(page, "restaurant");
@@ -68,7 +67,8 @@ test("every shop gets a skip-the-queue QR card, and a shop with table service a 
   await expect(page.getByTestId("qr-count")).toHaveText("6 cards");
   await expect(cards.nth(3)).toContainText("A1");
   const codeOf = async (index: number) => (await cards.nth(index).locator("svg").getAttribute("data-qr")) ?? "";
-  expect(await codeOf(0)).toMatch(/^https:\/\/order\.dan\.partners\/goldendragon\/t\/[a-z0-9]{8}$/);
+  expect(await codeOf(0)).toMatch(/\/t\/[a-z0-9]{8}$/);
+  expect(await codeOf(0)).toContain(`${main}/t/`);
   const codes = await Promise.all([0, 1, 2, 3].map(codeOf));
   expect(new Set(codes).size).toBe(4);
   expect(codes.join(" ")).not.toContain("table=");
@@ -86,20 +86,10 @@ test("every shop gets a skip-the-queue QR card, and a shop with table service a 
     await page.emulateMedia({ media: null });
   }
 
-  // A shop's own domain: the same codes, on its address.
-  await address.fill("order.goldendragon.co.uk");
-  await address.blur();
-  await expect(address).toHaveValue("https://order.goldendragon.co.uk");
-  await expect(shopCard.locator("svg")).toHaveAttribute("data-qr", "https://order.goldendragon.co.uk");
-  await expect(cards.nth(3).locator("svg")).toHaveAttribute("data-qr", codes[3].replace("https://order.dan.partners/goldendragon", "https://order.goldendragon.co.uk"));
-
-  // Mistakes are said plainly, and nothing prints.
-  await address.fill("http://order.example");
-  await expect(page.getByText("The ordering address starts with https://")).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Print/ })).toBeDisabled();
-
+  // An address somebody typed before, left on the device, is ignored and cleared (DAN-258).
+  await page.evaluate(() => localStorage.setItem("dan.v1", JSON.stringify({ ...JSON.parse(localStorage.getItem("dan.v1") ?? "{}"), orderingAddress: "https://order.goldendragon.co.uk" })));
   await page.reload();
-  await expect(page.getByLabel("Ordering address")).toHaveValue("https://order.goldendragon.co.uk");
+  await expect(shopCard.locator("svg")).toHaveAttribute("data-qr", main);
 
   // A card speaks to the guest in both languages, whichever the dashboard is in.
   await expect(cards.first()).toContainText("Table · 枱號");

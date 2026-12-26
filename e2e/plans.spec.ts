@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { VERCEL, cloudCommand, cloudShopOn, cloudShopSkip, dns, makeCloudShop, ownerShop, signInOwner, tableService } from "./cloud-shop";
+import { VERCEL, cloudCommand, cloudGraphql, cloudShopOn, cloudShopSkip, dns, makeCloudShop, ownerShop, signInOwner, tableService } from "./cloud-shop";
 import { openSettings } from "./settings";
 
 /**
@@ -129,7 +129,11 @@ test("Dan moves a shop to Dan Pro: its features unlock, its own address can be s
   await openSettings(page, "domain");
   const domain = page.getByTestId("domain-settings").filter({ visible: true });
   await expect(domain).toHaveAttribute("data-unlocked", "true");
-  await domain.getByTestId("domain-subdomain").click();
+  // The switch is hidden until such addresses open for every shop (DAN-258). A shop that has the address on, as one from before, sees it.
+  await expect(domain.getByTestId("domain-subdomain")).toHaveCount(0);
+  await cloudGraphql(request, `mutation { setAddresses(subdomain: true, main: "order") { subdomain } }`, {}, shop.token);
+  await page.reload();
+  await expect(domain.getByTestId("domain-subdomain")).toBeVisible();
   await domain.getByTestId("domain-main-subdomain").check();
   await domain.getByTestId("domain-save").click();
   await expect(domain.getByTestId("domain-saved")).toContainText(`${shop.address}.`);

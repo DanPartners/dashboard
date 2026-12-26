@@ -58,6 +58,7 @@ import { tellKitchen } from "./kitchen";
 import { tellPrinting } from "./printers";
 import { reloadFor, type ShopEventKind } from "./shop-events";
 import { tellTransfers } from "./transfers";
+import { followMainAddress, getAddresses } from "./domain";
 
 /** The banner across the top: a new online order, or a bank transfer that has started to wait (DAN-272), worded where it is shown. */
 export type Notice = { id: string; href?: string } & ({ title: string; detail: string; transfer?: undefined } | { transfer: Pick<AwaitingPayment, "reference" | "totalPence" | "expiresAt"> });
@@ -379,12 +380,32 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         .getConstraintGroups()
         .then((constraints) => setRemote((current) => (current ? { ...current, constraints } : current)))
         .catch(() => undefined);
+    /**
+     * The shop's main address, from the cloud (DAN-258): the one kept with the
+     * sign-in is only a copy, and the cards, the side menu's code and the links
+     * on every open device follow it. Owners only: a demo's visitor and staff
+     * keep the address they signed in with.
+     */
+    const followAddresses = () => {
+      const now = getSnapshot().session;
+      if (!now?.cloudUrl || !now.cloudToken || isVisitor(now)) return;
+      void getAddresses(now.cloudUrl, now.cloudToken)
+        .then((addresses) => {
+          const kept = getSnapshot();
+          // Another shop signed in meanwhile: its address is not this one's.
+          if (kept.session?.cloudToken !== now.cloudToken) return;
+          const patch = followMainAddress(kept, addresses);
+          if (patch) writePersisted(patch);
+        })
+        .catch(() => undefined);
+    };
     const stop = live<{ shopEvents: ShopEvent }>({
       base: serverUrl,
       payload: { token },
       query: shopEvents(),
       endless: true,
       onOpen: () => {
+        followAddresses();
         // The floor plan and the kitchen's stations may have changed while the channel was closed (DAN-81, DAN-133).
         tellFloorPlan();
         tellKitchen();
@@ -445,6 +466,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         } else if (what === "settings") {
           // The kitchen's stations or its delay (DAN-133): every kitchen screen and the board's progress load again.
           tellKitchen();
+          // The addresses, the plan or an own domain changed, or an own main address stopped or came back (DAN-258).
+          followAddresses();
           void client
             .getOrderingSettings()
             .then((ordering) => setRemote((current) => (current ? { ...current, ordering } : current)))

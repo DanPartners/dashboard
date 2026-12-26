@@ -43,7 +43,7 @@ describe("a support session is this tab's own (DAN-62)", () => {
     expect(storage.getSnapshot().session?.shop.name).toBe("theirs");
     expect(storage.getSnapshot().session?.support?.endsAt).toBe("2026-11-30T12:30:00Z");
     // What the tab saves stays in the tab: the theme it adopts, the language, the shop's details.
-    storage.writePersisted({ locale: "en", orderingAddress: "https://theirs.example", session: { ...session("theirs"), token: "token-again" } });
+    storage.writePersisted({ locale: "en", session: { ...session("theirs"), token: "token-again" } });
     expect(storage.getSnapshot().locale).toBe("en");
     expect(storage.getSnapshot().session?.token).toBe("token-again");
     expect(storage.getSnapshot().session?.support?.endsAt).toBe("2026-11-30T12:30:00Z");

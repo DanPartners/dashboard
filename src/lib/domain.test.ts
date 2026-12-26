@@ -4,6 +4,7 @@ import {
   bareDomain,
   canAddDomain,
   checkOwnDomain,
+  chosenMain,
   domainInput,
   followMainAddress,
   foundWords,
@@ -72,21 +73,23 @@ describe("the session follows the main address", () => {
     expect(sameAddress("https://order.dan.partners/a", "https://order.dan.partners/b")).toBe(false);
   });
 
-  it("puts the main address in the session and moves an address the owner never typed", () => {
-    const patch = followMainAddress({ session: session(), orderingAddress: "https://goldendragon.dan.partners" }, main);
-    expect(patch?.session?.shopAddress).toBe("https://order.dan.partners/goldendragon");
-    expect(patch?.orderingAddress).toBe("https://order.dan.partners/goldendragon");
-  });
-
-  it("leaves an address the owner typed themselves", () => {
-    const patch = followMainAddress({ session: session(), orderingAddress: "https://tables.example" }, main);
+  it("puts the main address in the session, and no typed address beside it (DAN-258)", () => {
+    const patch = followMainAddress({ session: session() }, main);
     expect(patch?.session?.shopAddress).toBe("https://order.dan.partners/goldendragon");
     expect(patch).not.toHaveProperty("orderingAddress");
   });
 
+  it("keeps the owner's choice while the chosen address does not open (DAN-258)", () => {
+    const stopped = { ...main, main: "order", subdomainAddress: "https://goldendragon.dan.partners" };
+    expect(chosenMain({ ...stopped, mainStopped: null })).toBe("order");
+    expect(chosenMain({ ...stopped, mainStopped: "https://goldendragon.dan.partners" })).toBe("subdomain");
+    expect(chosenMain({ ...stopped, mainStopped: "https://Order.GoldenDragon.co.uk/" })).toBe("Order.GoldenDragon.co.uk");
+    expect(chosenMain({ ...stopped, main: "subdomain" })).toBe("subdomain");
+  });
+
   it("has nothing to do when it is already the main address, or signed out", () => {
-    expect(followMainAddress({ session: session({ shopAddress: "https://order.dan.partners/goldendragon/" }), orderingAddress: null }, main)).toBeNull();
-    expect(followMainAddress({ session: null, orderingAddress: null }, main)).toBeNull();
+    expect(followMainAddress({ session: session({ shopAddress: "https://order.dan.partners/goldendragon/" }) }, main)).toBeNull();
+    expect(followMainAddress({ session: null }, main)).toBeNull();
   });
 });
 

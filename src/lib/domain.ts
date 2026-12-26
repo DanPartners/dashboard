@@ -29,6 +29,12 @@ export type ShopAddresses = {
   main: string;
   /** The main address in full. */
   mainAddress: string;
+  /**
+   * The address the owner chose as the main one, in full, while it does not
+   * open (DAN-258). `main` and `mainAddress` then say the address that always
+   * works, and the choice is kept. Null as a rule, and on Dan Basic.
+   */
+  mainStopped?: string | null;
 };
 
 /**
@@ -59,7 +65,7 @@ export type DomainRequest = {
 };
 
 const REQUEST = "domain status recordType recordName recordValue provider nameserver found foundValue checkedAt requestedAt reason";
-const ADDRESSES = `pathAddress subdomainAddress subdomain unlocked domains main mainAddress requests { ${REQUEST} } maxDomains`;
+const ADDRESSES = `pathAddress subdomainAddress subdomain unlocked domains main mainAddress mainStopped requests { ${REQUEST} } maxDomains`;
 
 /** Whether the shop's own addresses work: Dan Pro, or a demo (DAN-121). A cloud from before plans said nothing, and allowed them. */
 export function ownAddressUnlocked(addresses: Pick<ShopAddresses, "unlocked">): boolean {
@@ -170,6 +176,18 @@ export function mainAfterSubdomain(main: string, subdomain: boolean, choices: Ma
   return isValidMain(main, choices) ? main : "order";
 }
 
+/**
+ * The main address the owner chose, as the cloud takes it in `main` (DAN-258).
+ * While the chosen address does not open, the cloud says the address that
+ * always works in `main` and keeps the choice in `mainStopped`: the page shows
+ * and sends that one, so a Save of something else does not lose it.
+ */
+export function chosenMain(addresses: Pick<ShopAddresses, "main" | "mainStopped" | "subdomainAddress">): string {
+  const stopped = addresses.mainStopped?.trim();
+  if (!stopped) return addresses.main;
+  return sameAddress(stopped, addresses.subdomainAddress) ? "subdomain" : bareDomain(stopped);
+}
+
 /** An address for comparing: no trailing slash, no capitals. */
 export function sameAddress(a: string | null | undefined, b: string | null | undefined): boolean {
   const clean = (value: string | null | undefined) => (value ?? "").trim().replace(/\/+$/, "").toLowerCase();
@@ -178,22 +196,17 @@ export function sameAddress(a: string | null | undefined, b: string | null | und
 
 /**
  * What to save so the whole dashboard follows the shop's main address: the
- * session's `shopAddress` (where table QR codes start) and, when the Tables
- * page last used an address that was one of the shop's own (not one the owner
- * typed), that too. Null when there is nothing to change (no session, or
- * already the main address).
+ * session's `shopAddress`, which the QR cards, the code in the side menu and
+ * the links all carry (DAN-258: nobody types an address any more). Null when
+ * there is nothing to change (no session, or already the main address).
  */
 export function followMainAddress(
-  persisted: Pick<Persisted, "session" | "orderingAddress">,
-  addresses: Pick<ShopAddresses, "pathAddress" | "subdomainAddress" | "mainAddress">,
+  persisted: Pick<Persisted, "session">,
+  addresses: Pick<ShopAddresses, "mainAddress">,
 ): Partial<Persisted> | null {
   const session = persisted.session;
   const main = addresses.mainAddress.trim();
   if (!session || !main) return null;
   if (sameAddress(session.shopAddress, main)) return null;
-  const patch: Partial<Persisted> = { session: { ...session, shopAddress: main } };
-  const stored = persisted.orderingAddress;
-  const own = [session.shopAddress, addresses.pathAddress, addresses.subdomainAddress];
-  if (stored && own.some((address) => address && sameAddress(stored, address))) patch.orderingAddress = main;
-  return patch;
+  return { session: { ...session, shopAddress: main } };
 }
