@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_ORDERING, normalised, type OrderingSettings, type WaysReady } from "./ordering";
-import { firstDay, notYetWords, type ShopNow } from "./setup-next";
+import { firstDay, notYetWords, stripeTrouble, type ShopNow } from "./setup-next";
 
 const after = { inPerson: true, card: false, bankTransfer: false };
 const card = { inPerson: false, card: true, bankTransfer: false };
@@ -185,6 +185,19 @@ describe("a new shop while Dan has no terms, and a restaurant with no table (DAN
     expect(firstDay({ ...diner, tables: 1 }).canOrder).toBe(true);
     expect(firstDay({ ...diner, tables: null }).canOrder).toBe(true);
     expect(step({ ...diner, tables: 1 }, "add_tables")).toBeUndefined();
+  });
+
+  it("tells cards that Stripe stopped from cards never connected, and payouts on hold (DAN-271)", () => {
+    expect(stripeTrouble({ cardsState: "stopped", payoutsHeld: null })).toBe("stopped");
+    expect(stripeTrouble({ cardsState: "ready", payoutsHeld: true })).toBe("payouts");
+    // Never connected, not finished, or Stripe's first check: today's line, not this one.
+    expect(stripeTrouble({ cardsState: "never", payoutsHeld: null })).toBeNull();
+    expect(stripeTrouble({ cardsState: "unfinished", payoutsHeld: true })).toBeNull();
+    expect(stripeTrouble({ cardsState: "ready", payoutsHeld: false })).toBeNull();
+    // Dan does not know for a moment, cards switched off, Square, an older cloud: nothing is said.
+    expect(stripeTrouble({ cardsState: null, payoutsHeld: true })).toBeNull();
+    expect(stripeTrouble({})).toBeNull();
+    expect(stripeTrouble(undefined)).toBeNull();
   });
 
   it("leaves the tables as something left when collection works", () => {

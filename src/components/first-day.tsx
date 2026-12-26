@@ -3,7 +3,8 @@
 import { Check } from "lucide-react";
 import Link from "next/link";
 import { useI18n } from "@/lib/i18n";
-import { inSentence, stepWords, type FirstDay, type NextStep } from "@/lib/setup-next";
+import { inSentence, stepWords, STRIPE_ROUTE, stripeTrouble, type FirstDay, type NextStep } from "@/lib/setup-next";
+import { isVisitor } from "@/lib/visitor";
 import { useShop } from "@/lib/shop-context";
 import { writePersisted } from "@/lib/storage";
 import { useFirstDay } from "@/lib/use-first-day";
@@ -113,12 +114,28 @@ export function FirstDayOnOrders() {
   const { t } = useI18n();
   const shop = useShop();
   const day = useFirstDay();
-  const next = day?.canOrder ? day.left[0] : undefined;
+  // Stripe stopped cards that worked, or holds the payouts (DAN-271): said first, with no "Hide", until Stripe is satisfied.
+  const session = shop.persisted.session;
+  const trouble = session && !isVisitor(session) ? stripeTrouble(shop.snapshot?.ordering.waysReady) : null;
+  // The line about connecting cards is for a shop that never did: it is not said beside this one.
+  const next = day?.canOrder ? day.left.find((step) => !(trouble === "stopped" && step.id === "connect_card")) : undefined;
   const nextKey = next ? `${shop.persisted.session?.shop.id}:${next.id}` : null;
   const left = shop.persisted.leftHidden === nextKey ? undefined : next;
   const count = day?.missing.length ?? 0;
   return (
     <>
+      <Collapse open={Boolean(trouble)}>
+        {trouble ? (
+          <div className="pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 notice-bad" role="alert" data-testid="stripe-trouble" data-trouble={trouble}>
+              <p className="min-w-0 flex-1 basis-60">{t(trouble === "stopped" ? "stripeStoppedCards" : "stripeHoldsPayouts")}</p>
+              <Link href={STRIPE_ROUTE} className={`${buttonClass(trouble === "stopped" ? "accent" : "neutral")} shrink-0`} data-testid="stripe-trouble-go">
+                {t(trouble === "stopped" ? "paymentsFinishButton" : "stripeOpen")}
+              </Link>
+            </div>
+          </div>
+        ) : null}
+      </Collapse>
       <Collapse open={Boolean(day && !day.canOrder)}>
         {day && !day.canOrder ? (
           <div className="pb-5">

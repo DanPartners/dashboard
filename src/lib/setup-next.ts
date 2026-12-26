@@ -72,6 +72,22 @@ const suggestion = (id: NextStepId, title: CopyKey, body: CopyKey, action: CopyK
 /** The shop's phone number, in Settings, Shop: the page goes to the field and puts the cursor in it (DAN-273). */
 export const PHONE_FIELD = `${settingsRoute("shop")}#shop-details-phone`;
 
+/**
+ * What Stripe has done to a shop whose card payments worked (DAN-271): stopped
+ * them, or put the payouts on hold. Said on Orders without "Hide", until
+ * Stripe is satisfied. A shop that never connected, or has not finished, is
+ * not this: it keeps the line about connecting. Nothing where the cloud does
+ * not say.
+ */
+export function stripeTrouble(ways: Pick<WaysReady, "cardsState" | "payoutsHeld"> | null | undefined): "stopped" | "payouts" | null {
+  if (ways?.cardsState === "stopped") return "stopped";
+  if (ways?.cardsState === "ready" && ways.payoutsHeld === true) return "payouts";
+  return null;
+}
+
+/** Where both are put right: the Stripe page in Settings. */
+export const STRIPE_ROUTE = `${settingsRoute("integrations")}/stripe`;
+
 export function firstDay(now: ShopNow): FirstDay {
   const payments = byWay(now.settings);
   const on = WAYS.filter((way) => wayOn(now.settings, way));

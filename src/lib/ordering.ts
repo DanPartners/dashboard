@@ -106,6 +106,13 @@ export type WaysReady = Record<Way, boolean> & {
   cards: boolean;
   /** The shop sells food and has no phone number: closed, it cannot be opened until it has one (DAN-273). Missing from an older cloud. */
   phoneNeeded?: boolean;
+  /**
+   * Where the shop's card payments stand with Stripe (DAN-271): never connected, not finished yet, ready, or stopped after
+   * they had worked. Null or missing (an older cloud, Square, a moment the cloud does not know): nothing is said.
+   */
+  cardsState?: "never" | "unfinished" | "ready" | "stopped" | null;
+  /** Cards work and Stripe holds the payouts (DAN-271). Null or missing: nothing is said. */
+  payoutsHeld?: boolean | null;
 };
 
 export type OrderingSetup = {
