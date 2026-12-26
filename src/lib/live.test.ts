@@ -121,6 +121,14 @@ describe("live channel", () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());
 
+    /** A minute passes, with the cloud's sign of life every 20 seconds: a silent connection is another matter (DAN-266). */
+    function hold() {
+      for (let pings = 0; pings < 3; pings += 1) {
+        vi.advanceTimersByTime(20_000);
+        FakeSocket.all.at(-1)?.server({ type: "ping" });
+      }
+    }
+
     /** The shop's channel, open. */
     function shop() {
       const statuses: string[] = [];
@@ -135,7 +143,7 @@ describe("live channel", () => {
 
     it("is opened again at once when the cloud ends it without a reason, and loads the shop again", () => {
       const { events, socket, accept, statuses } = shop();
-      vi.advanceTimersByTime(60_000);
+      hold();
       const first = socket();
       first.server({ type: "complete", id: "1" });
       expect(FakeSocket.all).toHaveLength(2);
@@ -149,27 +157,27 @@ describe("live channel", () => {
       first.server({ type: "next", id: "1", payload: { data: { x: "late" } } });
       first.server({ type: "complete", id: "1" });
       first.onclose?.({ code: 1006 });
-      vi.advanceTimersByTime(60_000);
+      hold();
       expect(FakeSocket.all).toHaveLength(2);
       expect(events.data).toEqual([]);
     });
 
     it("leads to the refusal when the sign-in has ended: said on the channel, or as it is opened again", () => {
       const told = shop();
-      vi.advanceTimersByTime(60_000);
+      hold();
       told.socket().server({ type: "next", id: "1", payload: { data: null, errors: [{ message: "Sign in again.", extensions: { code: "unauthorized" } }] } });
       told.socket().server({ type: "complete", id: "1" });
-      vi.advanceTimersByTime(60_000);
+      hold();
       expect(told.events.refused).toEqual(["unauthorized"]);
       expect(FakeSocket.all).toHaveLength(1);
 
       // A cloud that only ends it: the next one is refused.
       const ended = shop();
-      vi.advanceTimersByTime(60_000);
+      hold();
       ended.socket().server({ type: "complete", id: "1" });
       ended.socket().onopen?.();
       ended.socket().onclose?.({ code: 1002 });
-      vi.advanceTimersByTime(60_000);
+      hold();
       expect(ended.events.refused).toEqual(["unauthorized"]);
       expect(FakeSocket.all).toHaveLength(2);
     });
@@ -198,7 +206,7 @@ describe("live channel", () => {
       expect(waits[4]).toBeGreaterThan(waits[0] * 4);
       expect(Math.max(...waits)).toBeLessThan(20_000);
       // Once one has held, the next end is a first one again.
-      vi.advanceTimersByTime(60_000);
+      hold();
       const before = FakeSocket.all.length;
       socket().server({ type: "complete", id: "1" });
       expect(FakeSocket.all).toHaveLength(before + 1);
@@ -207,7 +215,7 @@ describe("live channel", () => {
 
     it("is opened again when the cloud refuses it for anything but the sign-in", () => {
       const { events, socket } = shop();
-      vi.advanceTimersByTime(60_000);
+      hold();
       socket().server({ type: "error", id: "1", payload: [{ message: "Something went wrong.", extensions: { code: "internal" } }] });
       expect(FakeSocket.all).toHaveLength(2);
       expect(events.refused).toEqual([]);
@@ -225,6 +233,76 @@ describe("live channel", () => {
     expect(FakeSocket.all).toHaveLength(1);
     expect(events.refused).toEqual(["unreachable"]);
     vi.useRealTimers();
+  });
+
+  describe("a connection that goes silent (DAN-266)", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it("is dropped after 45 seconds with nothing, opened again at once, and its late words are ignored", () => {
+      const statuses: string[] = [];
+      const { events } = start({ endless: true, onStatus: (status) => statuses.push(status) });
+      const first = FakeSocket.all[0];
+      first.onopen?.();
+      first.server({ type: "connection_ack" });
+      first.server({ type: "next", id: "1", payload: { data: { x: 1 } } });
+      vi.advanceTimersByTime(44_999);
+      expect(FakeSocket.all).toHaveLength(1);
+      vi.advanceTimersByTime(1);
+      expect(FakeSocket.all).toHaveLength(2);
+      expect(statuses.at(-1)).toBe("connecting");
+      // The old connection answers once more after the new one is open.
+      const second = FakeSocket.all[1];
+      second.onopen?.();
+      second.server({ type: "connection_ack" });
+      first.server({ type: "next", id: "1", payload: { data: { x: 2 } } });
+      first.onclose?.({ code: 1006 });
+      expect(events.data).toEqual([{ x: 1 }]);
+      expect(events.opened).toBe(2);
+      expect(FakeSocket.all).toHaveLength(2);
+      expect(statuses.at(-1)).toBe("live");
+    });
+
+    it("is not cut while anything comes, the cloud's sign of life too", () => {
+      start({ endless: true });
+      const first = FakeSocket.all[0];
+      first.onopen?.();
+      first.server({ type: "connection_ack" });
+      for (let i = 0; i < 10; i += 1) {
+        vi.advanceTimersByTime(20_000);
+        first.server({ type: "ping" });
+      }
+      expect(FakeSocket.all).toHaveLength(1);
+    });
+
+    it("is tried again when it never opens: a network that lets nothing live through", () => {
+      start({ endless: true });
+      vi.advanceTimersByTime(45_000);
+      expect(FakeSocket.all).toHaveLength(2);
+    });
+
+    it("is noticed when the page comes back into view after sleep", () => {
+      const { stop } = start({ endless: true });
+      const first = FakeSocket.all[0];
+      first.onopen?.();
+      first.server({ type: "connection_ack" });
+      stop.check();
+      expect(FakeSocket.all).toHaveLength(1);
+      // The tablet slept: its timers did not run, the clock did.
+      vi.setSystemTime(Date.now() + 5 * 60_000);
+      stop.check();
+      expect(FakeSocket.all).toHaveLength(2);
+    });
+
+    it("ends a one-off stream as a drop does, and does not start it again", () => {
+      const { events } = start({ once: true });
+      FakeSocket.all[0].onopen?.();
+      FakeSocket.all[0].server({ type: "connection_ack" });
+      vi.advanceTimersByTime(45_000);
+      expect(events.refused).toEqual(["unreachable"]);
+      vi.advanceTimersByTime(60_000);
+      expect(FakeSocket.all).toHaveLength(1);
+    });
   });
 
   it("turns an http address into a ws one", () => {

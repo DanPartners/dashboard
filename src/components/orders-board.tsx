@@ -150,6 +150,12 @@ export function OrdersScreen() {
           {t("ordersVisitorNote")}
         </p>
       ) : null}
+      {/* Ordinary calls work and the live connection does not: said above the board, and gone by itself once it is live (DAN-266). */}
+      {shop.liveBlocked ? (
+        <p className="mb-4 max-w-form notice-bad text-sm" role="status" data-testid="live-blocked">
+          {t("ordersLiveBlocked")}
+        </p>
+      ) : null}
       <NewOrderSoundNotice sound={sound} />
       <ClosedShopLine open={lined} orders={toFinish} transfers={typeof transfers === "number" ? transfers : 0} />
       <AwaitingTransfers />

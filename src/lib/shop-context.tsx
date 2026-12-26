@@ -69,6 +69,8 @@ type ShopContextValue = {
   snapshot: ShopSnapshot | null;
   /** The shop's last load failed, with why. The light in the corner counts it as not connected. */
   remoteError: string | null;
+  /** Ordinary calls work but the live connection has not been open for 30 seconds: this network blocks live updates (DAN-266). */
+  liveBlocked: boolean;
   /** The Dan cloud light (DAN-94, DAN-154): connected, or for how long it has not been. */
   cloud: Link;
   notice: Notice | null;
@@ -204,6 +206,9 @@ function endpointFor(session: Session | null | undefined): { url: string; token:
   if (session?.mode !== "remote" || !session.serverUrl || !session.token) return null;
   return { url: session.serverUrl, token: session.token };
 }
+
+/** How long ordinary calls may work without the live channel before the board says that the network blocks it (DAN-266). */
+const LIVE_BLOCKED_AFTER_MS = 30_000;
 
 /** What the Dan cloud's live channel sends about the shop. */
 type ShopEvent = { kind: ShopEventKind; order: Order | null };
@@ -485,12 +490,41 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     };
   }, [ready, liveMode, liveServer, liveToken, refreshRemote]);
 
-  // A load that failed while the cloud is otherwise there is tried again every few seconds.
+  // The shop loads once at the start without waiting for the live channel: a network that blocks live connections still shows the board (DAN-266).
   useEffect(() => {
-    if (!remoteError || !liveOpen) return;
+    if (!ready || !signInKey) return;
+    const timer = window.setTimeout(() => void refreshRemote().catch(() => undefined), 0);
+    return () => window.clearTimeout(timer);
+  }, [ready, signInKey, refreshRemote]);
+
+  // Back in view after sleep: a live connection that went silent meanwhile is dropped and opened again (DAN-266).
+  useEffect(() => {
+    const seen = () => {
+      if (document.visibilityState === "visible") liveChannel.current?.check();
+    };
+    document.addEventListener("visibilitychange", seen);
+    return () => document.removeEventListener("visibilitychange", seen);
+  }, []);
+
+  // The cloud answers ordinary calls and the live channel is not open: once that has lasted 30 seconds, the board says so (DAN-266).
+  const blockedNow = signInKey !== null && ping === true && !liveOpen;
+  const [blockedFor, setBlockedFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!blockedNow) return;
+    const timer = window.setTimeout(() => setBlockedFor(signInKey), LIVE_BLOCKED_AFTER_MS);
+    return () => {
+      window.clearTimeout(timer);
+      setBlockedFor(null);
+    };
+  }, [blockedNow, signInKey]);
+  const liveBlocked = blockedNow && blockedFor === signInKey;
+
+  // A load that failed while the cloud is otherwise there is tried again every few seconds: while the live channel is open, or the ordinary ping answers (DAN-266).
+  useEffect(() => {
+    if (!remoteError || !(liveOpen || ping === true)) return;
     const timer = window.setInterval(() => void refreshRemote().catch(() => undefined), CHECK_SOON_MS);
     return () => window.clearInterval(timer);
-  }, [remoteError, liveOpen, refreshRemote]);
+  }, [remoteError, liveOpen, ping, refreshRemote]);
 
   useEffect(() => {
     if (!notice) return;
@@ -569,6 +603,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       persisted,
       snapshot,
       remoteError,
+      liveBlocked,
       cloud,
       notice,
       tellNotice: setNotice,
@@ -921,7 +956,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return refreshRemote();
       },
     };
-  }, [cloud, dropShop, gaveBack, notice, openCloudSession, persisted, ready, refreshRemote, remoteError, snapshot]);
+  }, [cloud, dropShop, gaveBack, liveBlocked, notice, openCloudSession, persisted, ready, refreshRemote, remoteError, snapshot]);
 
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;
 }
