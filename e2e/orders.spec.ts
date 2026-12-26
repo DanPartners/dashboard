@@ -214,6 +214,8 @@ test("new order: picked from the menu, paid now or later, and To pay finds what 
   await expect(order.getByTestId("order-pay").getByRole("button")).toHaveText(["Take payment now", "Pay later"]);
   await expect(order.getByTestId("pay-paid")).toHaveClass(/(^| )bg-accent( |$)/);
   await expect(order.getByTestId("pay-later")).not.toHaveClass(/(^| )bg-accent( |$)/);
+  // The total rolls to its new figure: it is read once it has landed (DAN-302).
+  await expect(order.getByTestId("slip-total")).toHaveText("£13.40");
   const total = (await order.getByTestId("slip-total").textContent())!.trim();
   await placeOrder(page, "paid");
   const sent = order.getByTestId("order-sent");

@@ -167,7 +167,8 @@ test("on the Menu page a tap that did not get through is said in red under its d
   await offline(page, true);
   await rice.getByRole("switch").click();
   await expect(why).toBeVisible();
-  expect(await strength(why)).toBe(1);
+  // The line fades in: read its strength once it has arrived (DAN-302).
+  await expect.poll(() => strength(why)).toBe(1);
   expect(await strength(rice.getByRole("switch"))).toBe(1);
   expect(await strength(rice.getByText("Boiled rice"))).toBeLessThan(1);
   expect(await strength(rice.getByText("£3.10"))).toBeLessThan(1);
