@@ -40,6 +40,7 @@ import { DEFAULT_BOARD, newOrders } from "@/lib/board";
 import { useTransfers } from "./transfers-provider";
 import { WithReference } from "./with-reference";
 import { useBookingsUnseen } from "./bookings-unseen";
+import { useTableCalls } from "./table-calls";
 import { NavCount, PhoneMenu, ProTag } from "./phone-menu";
 import { ReadingSizeButtons } from "./reading-size";
 import { QrCode } from "./qr-code";
@@ -144,6 +145,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const plan = usePlan();
   // Online bookings not seen yet (DAN-157): a count beside Bookings, and the 叮 when it goes up.
   const unseen = useBookingsUnseen();
+  // Calls from tables that nobody has marked as seen (DAN-211, text 54): a count beside Floor plan, and the two notes on every page.
+  const calls = useTableCalls();
   // What waits on Orders, beside it in the menu: the orders in New (DAN-267), and the bank transfers to check (DAN-272).
   const { waiting: transfers } = useTransfers();
   const inNew = newOrders(shop.snapshot?.board ?? DEFAULT_BOARD, shop.snapshot?.orders ?? []);
@@ -252,9 +255,9 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
     locked: link.pro ? featureState(plan, link.pro) === "locked" : false,
     // The Pro tag on every plan; the lock too on Dan Basic (DAN-162).
     pro: navTag(link) === "pro",
-    count: navCount(link, { bookings: unseen, orders: inNew + (typeof transfers === "number" ? transfers : 0) }),
+    count: navCount(link, { bookings: unseen, orders: inNew + (typeof transfers === "number" ? transfers : 0), calls }),
     // Orders counts waiting transfers with the orders in New, so "new" alone would not say it (DAN-272).
-    said: link.count === "orders" ? "navOrdersCount" : "navUnseen",
+    said: link.count === "orders" ? "navOrdersCount" : link.count === "calls" ? "navCallsCount" : "navUnseen",
   }));
   const lock = (link: Shown) => (link.locked ? <LockIcon className="ml-1.5 align-[-1px]" /> : null);
   // Who is signed in: the owner, Dan support by name, or a demo's visitor.
