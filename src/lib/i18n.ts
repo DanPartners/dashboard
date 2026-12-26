@@ -242,6 +242,7 @@ const en = {
   newOrderPayLaterHint: "Either one places the order. With Pay later, it says To pay until you mark it paid.",
   newOrderTakeNow: "Take payment now",
   newOrderLater: "Pay later",
+  newOrderNoAnswer: "We could not hear back. The order may have arrived. Press the same button again to check, before you change anything.",
   // On the printed ticket: how the order stands, not what a button does.
   newOrderNotPaid: "Not paid yet",
   newOrderDone: "Order {number}",
@@ -2382,6 +2383,7 @@ const zhHant: { [K in CopyKey]: string } = {
   newOrderPayLaterHint: "按其中一個就會落單。選「稍後付款」，訂單會顯示「未付款」，直至你標記為已付款。",
   newOrderTakeNow: "現在收款",
   newOrderLater: "稍後付款",
+  newOrderNoAnswer: "收不到回覆，訂單可能已送出。更改之前，請再按同一個按鈕確認。",
   newOrderNotPaid: "未付款",
   newOrderDone: "訂單 {number}",
   newOrderAnother: "新訂單",

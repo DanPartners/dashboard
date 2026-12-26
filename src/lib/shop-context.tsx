@@ -36,6 +36,7 @@ import type {
   CreateOrderInput,
   Customer,
   DanClient,
+  MenuItem,
   MenuItemPatch,
   Order,
   OrderStatus,
@@ -528,15 +529,37 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   }, [remote, session?.mode, visitorSamples]);
 
   const value = useMemo<ShopContextValue>(() => {
+    /*
+     * Once the cloud has answered a change, the change has worked (DAN-211, text 66). The shop is read again, but a read that
+     * fails just then is not the change failing: nothing is said in that place, the light in the corner shows the line, and the
+     * page reads again by itself every few seconds until it can.
+     */
+    const reread = () => refreshRemote().catch(() => undefined);
+    /** The order as the cloud answered a change with, on the board at once: right even before the next read works. */
+    const showOrder = (order: Order) => {
+      tellOrder(liveOrders, order);
+      setRemote((current) => (current ? { ...current, orders: [order, ...current.orders.filter((entry) => entry.id !== order.id)] } : current));
+      return order;
+    };
+    /** The same for a stamp card. */
+    const showCustomer = (customer: Customer) => {
+      setRemote((current) => (current ? { ...current, customers: [customer, ...current.customers.filter((entry) => entry.id !== customer.id)] } : current));
+      return customer;
+    };
+    /** And for an item of the menu. */
+    const showItem = (item: MenuItem) => {
+      setRemote((current) => (current ? { ...current, items: current.items.map((entry) => (entry.id === item.id ? { ...entry, ...item } : entry)) } : current));
+      return item;
+    };
     /** Turns an order down, and notes what was sold out before that: the cloud puts its portions back. */
     const turnDown = async (work: (client: GraphQLDanClient) => Promise<Order>) => {
       const end = endpointFor(getSnapshot().session);
       if (!end) throw new Error("Sign in first.");
       const before = snapshot?.items ?? [];
-      const order = await work(new GraphQLDanClient(end.url, end.token));
+      const order = showOrder(await work(new GraphQLDanClient(end.url, end.token)));
       const ids = soldOutOn(order, before);
       if (ids.length > 0) setGaveBack((current) => [...current.filter((entry) => !ids.includes(entry.id)), ...ids.map((id) => ({ id, known: false }))]);
-      await refreshRemote();
+      await reread();
       // The menu has been read since: what is sold out now stayed so.
       if (ids.length > 0) setGaveBack((current) => current.map((entry) => (ids.includes(entry.id) ? { ...entry, known: true } : entry)));
       return order;
@@ -565,7 +588,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const result = await work(new GraphQLDanClient(end.url, end.token));
-        await refreshRemote();
+        await reread();
         return result;
       },
       async loadActivity(query) {
@@ -626,13 +649,13 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const saved = await new GraphQLDanClient(end.url, end.token).updateMenuItem(id, patch);
         setRemote((current) => (current ? { ...current, items: current.items.map((item) => (item.id === id ? { ...item, ...saved } : item)) } : current));
         // It is saved: a menu that could not be read again just now does not undo it, and the light in the corner says so (DAN-211, text 39).
-        await refreshRemote().catch(() => undefined);
+        await reread();
       },
       async setItemRemaining(id, remaining) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        await new GraphQLDanClient(end.url, end.token).setItemRemaining(id, remaining);
-        await refreshRemote();
+        showItem(await new GraphQLDanClient(end.url, end.token).setItemRemaining(id, remaining));
+        await reread();
       },
       async saveOrdering(settings, bank) {
         const end = endpointFor(getSnapshot().session);
@@ -731,15 +754,15 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       async removeItemPhoto(id) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        await new GraphQLDanClient(end.url, end.token).removeMenuItemPhoto(id);
-        await refreshRemote();
+        showItem(await new GraphQLDanClient(end.url, end.token).removeMenuItemPhoto(id));
+        await reread();
       },
       async placeOrder(input) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const order = await new GraphQLDanClient(end.url, end.token).createOrder(input);
+        const order = showOrder(await new GraphQLDanClient(end.url, end.token).createOrder(input));
         // The order is placed: a board that could not be read again just now does not undo it, and the light in the corner says so (DAN-257).
-        await refreshRemote().catch(() => undefined);
+        await reread();
         return order;
       },
       async loadOrder(id) {
@@ -756,8 +779,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       async editOrder(id, input) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const edited = await new GraphQLDanClient(end.url, end.token).editOrder(id, input);
-        await refreshRemote();
+        const edited = showOrder(await new GraphQLDanClient(end.url, end.token).editOrder(id, input));
+        await reread();
         return edited;
       },
       async settleDifference(id, differencePence) {
@@ -767,7 +790,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           return await new GraphQLDanClient(end.url, end.token).settleDifference(id, differencePence);
         } finally {
           // Settled, or refused because the order is another by now: either way the page shows it as it stands. A board that cannot be read just now does not undo it.
-          await refreshRemote().catch(() => undefined);
+          await reread();
         }
       },
       async moveOrderTo(order, column) {
@@ -775,8 +798,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         expectMine(order.id, column);
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const moved = await new GraphQLDanClient(end.url, end.token).moveOrderTo(order.id, column);
-        await refreshRemote();
+        const moved = showOrder(await new GraphQLDanClient(end.url, end.token).moveOrderTo(order.id, column));
+        await reread();
         return moved;
       },
       async cancelOrder(id) {
@@ -795,15 +818,15 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         }
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const paid = await new GraphQLDanClient(end.url, end.token).markOrderPaid(id);
-        await refreshRemote();
+        const paid = showOrder(await new GraphQLDanClient(end.url, end.token).markOrderPaid(id));
+        await reread();
         return paid;
       },
       async markOrderUnpaid(id) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const due = await new GraphQLDanClient(end.url, end.token).markOrderUnpaid(id);
-        await refreshRemote();
+        const due = showOrder(await new GraphQLDanClient(end.url, end.token).markOrderUnpaid(id));
+        await reread();
         return due;
       },
       async loadOrderEdits(orderId) {
@@ -831,8 +854,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       async setOrderStatus(id, status) {
         const end = endpointFor(getSnapshot().session);
         if (!end) return;
-        await new GraphQLDanClient(end.url, end.token).updateOrder(id, { status });
-        await refreshRemote();
+        showOrder(await new GraphQLDanClient(end.url, end.token).updateOrder(id, { status }));
+        await reread();
       },
       async advanceOrder(order) {
         const board = snapshot?.board ?? DEFAULT_BOARD;
@@ -848,8 +871,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         }
         const end = endpointFor(getSnapshot().session);
         if (!end) return;
-        await new GraphQLDanClient(end.url, end.token).moveOrder(order.id, next.id, status);
-        await refreshRemote();
+        showOrder(await new GraphQLDanClient(end.url, end.token).moveOrder(order.id, next.id, status));
+        await reread();
       },
       async sendBack(order) {
         const board = snapshot?.board ?? DEFAULT_BOARD;
@@ -862,34 +885,34 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         }
         const end = endpointFor(getSnapshot().session);
         if (!end) return;
-        await new GraphQLDanClient(end.url, end.token).moveOrder(order.id, back.id, order.status);
-        await refreshRemote();
+        showOrder(await new GraphQLDanClient(end.url, end.token).moveOrder(order.id, back.id, order.status));
+        await reread();
       },
       async courierAction(action, id) {
         const end = endpointFor(getSnapshot().session);
         if (!end) return;
-        await new GraphQLDanClient(end.url, end.token).courierAction(action, id);
-        await refreshRemote();
+        showOrder(await new GraphQLDanClient(end.url, end.token).courierAction(action, id));
+        await reread();
       },
       async createCustomer(input) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const customer = await new GraphQLDanClient(end.url, end.token).createCustomer(input);
-        await refreshRemote();
+        const customer = showCustomer(await new GraphQLDanClient(end.url, end.token).createCustomer(input));
+        await reread();
         return customer;
       },
       async addStamp(phone) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const customer = await new GraphQLDanClient(end.url, end.token).addStamp(phone);
-        await refreshRemote();
+        const customer = showCustomer(await new GraphQLDanClient(end.url, end.token).addStamp(phone));
+        await reread();
         return customer;
       },
       async redeemReward(phone) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const customer = await new GraphQLDanClient(end.url, end.token).redeemReward(phone);
-        await refreshRemote();
+        const customer = showCustomer(await new GraphQLDanClient(end.url, end.token).redeemReward(phone));
+        await reread();
         return customer;
       },
       retryRemote() {
