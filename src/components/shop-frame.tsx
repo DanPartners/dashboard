@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, BookOpen, CalendarDays, ChartColumn, ChefHat, Gift, LayoutGrid, PanelLeftClose, PanelLeftOpen, ReceiptText, Settings, Stamp, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, BookOpen, CalendarDays, ChartColumn, ChefHat, Gift, LayoutGrid, LogOut, PanelLeftClose, PanelLeftOpen, ReceiptText, Settings, Stamp, type LucideIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, ViewTransition } from "react";
 import { FEATURES } from "@/lib/features";
@@ -424,7 +424,16 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
-        {/* The language is at the top of Settings, and Sign out (Leave the demo) under Settings, Account (RK, 17 Dec 2026, DAN-161). */}
+        {/* In a demo the menu itself says how to leave (DAN-230): nothing in the demo points to Settings, Account, where it stays too. */}
+        {visitor ? (
+          <div className="px-2 pb-4">
+            <button type="button" onClick={() => shop.logout()} className="flex min-h-control w-full items-center gap-2 rounded-row px-3 text-left text-base font-medium text-ink-soft hover:bg-tint-1 hover:text-ink" data-testid="menu-leave-demo">
+              <LogOut className="size-4 shrink-0" aria-hidden />
+              {t("leaveDemo")}
+            </button>
+          </div>
+        ) : null}
+        {/* The language is at the top of Settings, and Sign out under Settings, Account (RK, 17 Dec 2026, DAN-161). */}
         {/*
           The menu's foot, one card. Open or closed first (RK, 20 Dec 2026, DAN-174; under the shop's
           name before, DAN-88), saying what it means for a customer. Then the shop's ordering site
@@ -558,12 +567,20 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         }
         // Reading size (DAN-184): in the corner next to the clock from a tablet up, here on a phone.
         bottom={() => (
-          <div className="flex items-center justify-between gap-3" data-testid="reading-size">
-            <span className="type-hint text-ink-soft">{t("readingSize")}</span>
-            <span className="flex overflow-hidden rounded-control bg-tint-2">
-              <ReadingSizeButtons />
-            </span>
-          </div>
+          <>
+            {visitor ? (
+              <button type="button" onClick={() => shop.logout()} className="mb-3 flex min-h-control w-full items-center gap-2 rounded-row px-3 text-left text-base font-medium text-ink-soft hover:bg-tint-1 hover:text-ink" data-testid="phone-leave-demo">
+                <LogOut className="size-4 shrink-0" aria-hidden />
+                {t("leaveDemo")}
+              </button>
+            ) : null}
+            <div className="flex items-center justify-between gap-3" data-testid="reading-size">
+              <span className="type-hint text-ink-soft">{t("readingSize")}</span>
+              <span className="flex overflow-hidden rounded-control bg-tint-2">
+                <ReadingSizeButtons />
+              </span>
+            </div>
+          </>
         )}
       />
 

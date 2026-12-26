@@ -2,6 +2,7 @@
 
 import { ArrowLeft, ArrowUpRight, ChevronRight } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { cloudLogin, demoLogoUrl, listDemos, type DemoShop } from "@/lib/cloud";
 import { isDanError } from "@/lib/errors";
@@ -11,6 +12,7 @@ import { afterSignInRoute } from "@/lib/setup";
 import { useSessionRedirect, useShop } from "@/lib/shop-context";
 import { unlockAudio } from "@/lib/sounds";
 import { useSteps } from "@/lib/steps";
+import { isVisitor } from "@/lib/visitor";
 import { SignedOutPage } from "./brand-header";
 import { Button, buttonClass, Kicker, Splash, TextField } from "./ui";
 
@@ -50,7 +52,9 @@ export function SignInScreen() {
   const [busy, setBusy] = useState(false);
   const problem = useFormProblem();
 
-  if (ready && session) return <Splash />;
+  // A demo's visitor who presses "Log in" finds the sign-in page, with the way back to the demo (DAN-230).
+  const visiting = ready && isVisitor(session);
+  if (ready && session && !visiting) return <Splash />;
 
   const fail = (caught: unknown, wrong: "errSignIn" | "errUnauthorized") => {
     const code = isDanError(caught) ? caught.code : undefined;
@@ -115,6 +119,14 @@ export function SignInScreen() {
       ) : (
         <p className="mt-4 type-lede text-ink-soft">{t("signInLede")}</p>
       )}
+      {visiting ? (
+        <p className="mt-4">
+          <Link href="/shop/orders" className={buttonClass("neutral")} data-testid="back-to-demo">
+            <ArrowLeft className="size-4 shrink-0" aria-hidden />
+            {t("backToDemo")}
+          </Link>
+        </p>
+      ) : null}
 
       {/* This form is in the page before the page's code is. Until that runs, the browser would send the form itself, and
           put the password in the address: so the button waits for it, and whatever is sent goes in the post (DAN-190).

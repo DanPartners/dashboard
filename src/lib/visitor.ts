@@ -32,6 +32,18 @@ export function demoInLink(search: string): string | null {
 }
 
 /**
+ * The page's address without its demo mark (DAN-230): the mark goes once the
+ * demo is open, as an invite's does, so a demo link opens its demo once. A
+ * tab left on it no longer opens the demo again after somebody has left.
+ */
+export function withoutDemo(pathname: string, search: string, hash: string = ""): string {
+  const rest = new URLSearchParams(search);
+  rest.delete("demo");
+  const kept = rest.toString();
+  return `${pathname}${kept ? `?${kept}` : ""}${hash}`;
+}
+
+/**
  * The settings a visitor may look at, without changing them. The others
  * (the shop's web addresses, the activity log, Stripe, Dan's terms and the
  * plan) are the owner's: the cloud does not show them to a visitor. Account

@@ -50,7 +50,7 @@ import type {
 import type { ConstraintGroup, GroupDraft } from "./constraints";
 import { afterFetch, newLiveOrders, tellOrder } from "./live-orders";
 import { demoSignIn, type CloudSession } from "./cloud";
-import { demoInLink, isVisitor } from "./visitor";
+import { withoutDemo, demoInLink, isVisitor } from "./visitor";
 import { ensureSamples, getSamples, getServerSamples, isSample, moveSample, paySample, subscribeSamples, updateSample, writeSamples } from "./samples";
 import { tellBookings, tellBookingSettings } from "./bookings";
 import { tellTimedMenus } from "./timed-menus";
@@ -1142,8 +1142,12 @@ export function useSessionRedirect(destination: "home" | "shop") {
         });
       return;
     }
+    // The demo is open, or a shop's owner stays in their own shop: the mark goes out of the address (DAN-230), so that
+    // this tab does not open the demo again by itself once somebody has left it, here or in another tab.
+    if (wanted && session) window.history.replaceState(window.history.state, "", withoutDemo(window.location.pathname, window.location.search, window.location.hash));
     if (destination === "home" && !session && !openingDemo) router.replace(demoGone ? "/?demo-failed=1" : "/");
-    if (destination === "shop" && session) router.replace("/shop/orders");
+    // "Log in" shows a demo's visitor the sign-in page (DAN-230): only a shop's own sign-in goes on to its board.
+    if (destination === "shop" && session && !isVisitor(session)) router.replace("/shop/orders");
   }, [destination, ready, router, session, openDemo]);
   return { ready, session };
 }
