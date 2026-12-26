@@ -1243,6 +1243,8 @@ const en = {
   lateFood: "Selling hot food or hot drink between 11pm and 5am may need a licence, for delivery too. In Scotland this covers any food. Ask your council.",
   closedBand: "Customers cannot order online or at a table.",
   closedByDan: "Dan closed the shop at {time}: no dashboard was open for 5 minutes.",
+  // Closed on another day than today: the day stands before the time (DAN-211, text 48).
+  closedByDanOn: "Dan closed the shop on {day} at {time}: no dashboard was open for 5 minutes.",
   // Above the Orders board, closed, with something left to finish (DAN-264).
   closedLine: "Closed to new orders.",
   closedOrderLeft: "1 order still to finish.",
@@ -3525,6 +3527,7 @@ const zhHant: { [K in CopyKey]: string } = {
   lateFood: "晚上 11 時至清晨 5 時售賣熱食或熱飲（包括外送），可能需要領有牌照。在蘇格蘭，任何食物均受此規管。請向當地議會查詢。",
   closedBand: "顧客不能網上或在枱上落單。",
   closedByDan: "由於 5 分鐘內沒有打開任何管理介面，Dan 於 {time} 暫停了接單。",
+  closedByDanOn: "由於 5 分鐘內沒有打開任何管理介面，Dan 於 {day} {time} 暫停了接單。",
   closedLine: "已停止接單。",
   closedOrderLeft: "還有 1 張單未完成。",
   closedOrdersLeft: "還有 {count} 張單未完成。",

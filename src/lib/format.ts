@@ -299,6 +299,18 @@ export function placedAt(iso: string, now: number, locale: string): string {
   return dayKey(placed) === dayKey(new Date(now)) ? formatClock(placed) : dayAndClock(iso, locale);
 }
 
+/**
+ * Why and when Dan closed the shop by itself (DAN-211, text 48): the time
+ * alone for today, and the day before it otherwise, so an owner who comes
+ * back on Saturday reads that the shop has been shut since Thursday.
+ */
+export function closedByDanWords(since: string | null, now: number, t: (key: "closedByDan" | "closedByDanOn") => string, locale: string): string {
+  if (!since) return t("closedByDan").replace("{time}", "");
+  const at = new Date(since);
+  if (dayKey(at) === dayKey(new Date(now))) return t("closedByDan").replace("{time}", formatClock(at));
+  return t("closedByDanOn").replace("{day}", formatDay(at, locale, new Date(now))).replace("{time}", formatClock(at));
+}
+
 /** How long ago, short: "just now", "4m", "2h", "1d" (or 分 / 小時 / 日). */
 export function ago(iso: string, now: number, locale: string, justNow: string) {
   const mins = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));

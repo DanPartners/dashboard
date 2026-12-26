@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { getTablesNow, tablesAtClosing } from "@/lib/floor";
 import { kindOf } from "@/lib/flows";
-import { formatClock, formatPence } from "@/lib/format";
+import { closedByDanWords, formatPence } from "@/lib/format";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { isLateInTheUk } from "@/lib/late-food";
 import { notYetWords } from "@/lib/setup-next";
@@ -53,12 +53,14 @@ export function useShopClosed(): boolean {
   return Boolean(opening && !opening.open) && day?.canOrder !== false;
 }
 
-/** "Dan closed the shop at 20:14: no dashboard was open for 5 minutes.", when the cloud closed it by itself; else null. */
+/** "Dan closed the shop at 20:14: no dashboard was open for 5 minutes.", when the cloud closed it by itself, with the day when that was not today; else null. */
 export function useClosedByDan(): string | null {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const opening = useOpening();
+  // The day it is, as this screen came up: a closing of another day is said with its day (DAN-211, text 48).
+  const [now] = useState(() => Date.now());
   if (!opening || opening.open || opening.reason !== "no_dashboard") return null;
-  return t("closedByDan").replace("{time}", opening.since ? formatClock(new Date(opening.since)) : "");
+  return closedByDanWords(opening.since ?? null, now, t, locale);
 }
 
 /** Whether the closed band is over this page. Not on Orders, which has its own line or cover (DAN-264): the band would repeat the same Open the shop. */

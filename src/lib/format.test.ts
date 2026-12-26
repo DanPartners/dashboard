@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dayAndClock, formatChange, formatClock, formatCount, formatDay, formatDayRange, formatHour, formatPence, formatPercent, formatPercentChange, NO_VALUE, orderLabel, placedAt } from "./format";
+import { closedByDanWords, dayAndClock, formatChange, formatClock, formatCount, formatDay, formatDayRange, formatHour, formatPence, formatPercent, formatPercentChange, NO_VALUE, orderLabel, placedAt } from "./format";
+import { copyFor, english } from "./i18n";
 
 describe("orderLabel", () => {
   it("shows at least four digits (DAN-149)", () => {
@@ -139,5 +140,18 @@ describe("a price as a person types it (DAN-211, text 36)", () => {
     const { parsePoundsToPence } = await import("./format");
     for (const typed of ["1,000", "7元", "7.", ".5", "2.505", "-1", "1000.01", "2.50 pounds", "10p", ""]) expect(parsePoundsToPence(typed), typed).toBeNull();
     expect(parsePoundsToPence("1000")).toBe(100_000);
+  });
+});
+
+describe("when Dan closed the shop (DAN-211, text 48)", () => {
+  const en = (key: "closedByDan" | "closedByDanOn") => english(key);
+  const zh = (key: "closedByDan" | "closedByDanOn") => copyFor("zh-Hant", key);
+  it("says the time alone for today, and the day before it otherwise", () => {
+    const since = "2026-12-24T00:24:00Z";
+    expect(closedByDanWords(since, Date.parse("2026-12-24T09:00:00Z"), en, "en")).toBe("Dan closed the shop at 00:24: no dashboard was open for 5 minutes.");
+    expect(closedByDanWords(since, Date.parse("2026-12-26T21:30:00Z"), en, "en")).toBe("Dan closed the shop on 24\u00a0Dec at 00:24: no dashboard was open for 5 minutes.");
+    expect(closedByDanWords(since, Date.parse("2026-12-26T21:30:00Z"), zh, "zh-Hant")).toContain("Dan \u65BC 12\u670824\u65E5 00:24");
+    // Closed just before midnight, read just after: the day is shown.
+    expect(closedByDanWords("2026-12-23T23:58:00Z", Date.parse("2026-12-24T00:01:00Z"), en, "en")).toContain("on 23\u00a0Dec at 23:58");
   });
 });
