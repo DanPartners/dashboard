@@ -809,6 +809,7 @@ const en = {
   signInLede: "Sign in to your shop: orders, menu and sales in one place.",
   // In the lede's place when this device's sign-in ended without anyone here signing out (DAN-256).
   signedOutNotice: "You were signed out. Sign in again to keep taking orders.",
+  signedOutCloses: "The shop closes by itself after 5 minutes with no dashboard open.",
   signInForgot: "Forgot your password? Email hello@dan.partners for a reset link.",
   signInEmailInvalid: "Enter your email.",
   companyLine: "Dan Partners is a trading name of Slashie Ltd, registered in England and Wales, company no. 17276315. Registered office: 66 Paul Street, London, EC2A 4NA.",
@@ -3116,6 +3117,7 @@ const zhHant: { [K in CopyKey]: string } = {
   signInTitle: "登入",
   signInLede: "登入你的店舖：訂單、餐牌、銷售，一處管理。",
   signedOutNotice: "你已登出。請重新登入，才可繼續接單。",
+  signedOutCloses: "若 5 分鐘內沒有打開管理介面，店舖會自動暫停接單。",
   signInForgot: "忘記密碼？請電郵至 hello@dan.partners 索取重設連結。",
   signInEmailInvalid: "請輸入電郵。",
   companyLine: "Dan Partners 是 Slashie Ltd 的商號，於英格蘭及威爾斯註冊，公司編號 17276315。註冊辦事處：66 Paul Street, London, EC2A 4NA。",

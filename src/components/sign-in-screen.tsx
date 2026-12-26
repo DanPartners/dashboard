@@ -110,9 +110,15 @@ export function SignInScreen() {
   return (
     <SignedOutPage>
       {signedOut ? (
-        <p className="mt-4 notice-bad" role="alert" data-testid="signed-out">
-          {t("signedOutNotice")}
-        </p>
+        <>
+          <p className="mt-4 notice-bad" role="alert" data-testid="signed-out">
+            {t("signedOutNotice")}
+          </p>
+          {/* What follows if nobody signs in (DAN-211, text 73). */}
+          <p className="mt-2 type-hint text-ink-soft" data-testid="signed-out-closes">
+            {t("signedOutCloses")}
+          </p>
+        </>
       ) : (
         <p className="mt-4 type-lede text-ink-soft">{t("signInLede")}</p>
       )}

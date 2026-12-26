@@ -32,6 +32,18 @@ export function demoInLink(search: string): string | null {
 }
 
 /**
+ * The same address without its `demo`: a demo link counts once, when it is
+ * opened (DAN-211, text 73). Left in the address, it opened the demo in every
+ * tab of a shop whose sign-in had just ended.
+ */
+export function withoutDemo(search: string): string {
+  const params = new URLSearchParams(search);
+  params.delete("demo");
+  const rest = params.toString();
+  return rest ? `?${rest}` : "";
+}
+
+/**
  * The settings a visitor may look at, without changing them. The others
  * (the shop's web addresses, the activity log, Stripe, Dan's terms and the
  * plan) are the owner's: the cloud does not show them to a visitor. Account

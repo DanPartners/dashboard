@@ -50,7 +50,8 @@ import type {
 import type { ConstraintGroup, GroupDraft } from "./constraints";
 import { afterFetch, newLiveOrders, tellOrder } from "./live-orders";
 import { demoSignIn, type CloudSession } from "./cloud";
-import { demoInLink, isVisitor } from "./visitor";
+import { demoInLink, isVisitor, withoutDemo } from "./visitor";
+import { queueSound } from "./sound-queue";
 import { ensureSamples, getSamples, getServerSamples, isSample, moveSample, paySample, subscribeSamples, updateSample, writeSamples } from "./samples";
 import { tellBookings } from "./bookings";
 import { tellTimedMenus } from "./timed-menus";
@@ -345,6 +346,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         }
         writePersisted({ session: null, signedOut: ended.shop.id });
         dropShop();
+        // Heard as it leaves (DAN-211, text 73): everybody is cooking, and the shop closes by itself five minutes on. Once for the device, and not where the sound is muted or not allowed yet.
+        if (!getSnapshot().soundMuted) queueSound(`signed-out ${token}`);
       }),
     [dropShop, openCloudSession, router],
   );
@@ -1108,6 +1111,11 @@ export function useSessionRedirect(destination: "home" | "shop") {
     // there, as its visitor; a visitor to another demo moves to it. Someone
     // signed in to a real shop stays signed in.
     const wanted = destination === "home" ? demoWanted() : null;
+    // A demo link counts once, when it is opened (DAN-211, text 73): the page shows a shop, that demo or the shop's own, so the
+    // link leaves the address. Otherwise a sign-in that ends here would open the demo in every tab, in place of the sign-in page.
+    if (wanted && session && !(isVisitor(session) && session.addressName !== wanted)) {
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${withoutDemo(window.location.search)}${window.location.hash}`);
+    }
     if (wanted && (!session || (isVisitor(session) && session.addressName !== wanted))) {
       if (openingDemo === wanted) return;
       openingDemo = wanted;
