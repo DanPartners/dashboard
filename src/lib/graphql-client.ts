@@ -397,8 +397,8 @@ export class GraphQLDanClient implements DanClient {
     } catch (error) {
       if (!(error instanceof NotKnownError)) throw error;
     }
-    // A cloud from before it said which sets cannot be made.
-    return menu(await this.withPhotos<{ catalog: MenuPayload }>(ask));
+    // A cloud from before it said which sets cannot be made: it is older than "none of the 14", so that level is not asked twice (DAN-211, text 55).
+    return menu(await this.withPhotos<{ catalog: MenuPayload }>(ask, {}, 1));
   }
 
   /** Owner only. Takes an item's photo off (any server). */

@@ -22,9 +22,11 @@ describe("a shop server from before dish photos", () => {
     );
     const menu = await new GraphQLDanClient("http://shop.test", "token").getMenu();
     expect(menu.items[0].id).toBe("item-81");
-    // Asked with the sets that cannot be made (DAN-261), then stock counts (DAN-138), then constraints, then drafts, then options, then photos, then none of them.
-    expect(asked).toHaveLength(7);
+    // Asked with "none of the 14" (DAN-211, text 55) and the sets that cannot be made (DAN-261), then with those sets alone, then stock counts (DAN-138), then constraints, then drafts, then options, then photos, then none of them.
+    expect(asked).toHaveLength(8);
+    expect(asked.shift()).toContain("noAllergens");
     expect(asked.shift()).toContain("shortSets");
+    expect(asked.some((query) => query.includes("noAllergens"))).toBe(false);
     expect(asked[0]).not.toContain("shortSets");
     expect(asked[0]).toContain("remaining");
     expect(asked[0]).toContain("constraints");
@@ -613,12 +615,13 @@ describe("a shop server from before constraints", () => {
       constraints: ["allergens/soya", "g-legal/e-18"],
       options: [{ id: "size", nameEn: "Size", nameZh: "Size", kind: "one", choices: [{ id: "large", nameEn: "Large", nameZh: "Large", pricePence: 100, allergens: [], constraints: ["allergens/eggs"] }] }],
     });
-    expect(sent).toHaveLength(3);
-    // First as it is now (with counts, then without): everything in the one field, each choice with its allergens in step.
+    expect(sent).toHaveLength(4);
+    // First as it is now (with "none of the 14", then with counts, then without): everything in the one field, each choice with its allergens in step.
     expect(sent[0].patch.constraints).toEqual(["allergens/soya", "g-legal/e-18"]);
     expect(sent[1].patch.constraints).toEqual(["allergens/soya", "g-legal/e-18"]);
+    expect(sent[2].patch.constraints).toEqual(["allergens/soya", "g-legal/e-18"]);
     // Then as a server from before takes it: allergens only, on the item and on each choice.
-    expect(sent[2].patch).toEqual({
+    expect(sent[3].patch).toEqual({
       allergens: ["soya"],
       options: [{ id: "size", nameEn: "Size", nameZh: "Size", kind: "one", choices: [{ id: "large", nameEn: "Large", nameZh: "Large", pricePence: 100, allergens: ["eggs"] }] }],
     });
