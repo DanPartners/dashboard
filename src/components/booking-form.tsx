@@ -16,6 +16,7 @@ import {
 } from "@/lib/bookings";
 import type { FloorTable } from "@/lib/floor";
 import { cloudMessage, useI18n } from "@/lib/i18n";
+import { sendKeyForMark, type SentKeys } from "@/lib/send-key";
 import { Button, Dialog, Hint, SelectField, TextField } from "./ui";
 
 type Cloud = { url: string; token: string };
@@ -86,6 +87,8 @@ export function BookingForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const asked = useRef(0);
+  // One press, one booking (DAN-211, text 57): the same details go with the same key, for as long as this form is open.
+  const sentKeys = useRef<SentKeys>(new Map());
   const tRef = useRef(t);
   useEffect(() => {
     tRef.current = t;
@@ -122,7 +125,7 @@ export function BookingForm({
     setError(null);
     const input = { name: name.trim(), phone: phone.trim(), email: email.trim() || null, party, start, minutes: length, tableId: chosen || null, note: note.trim() || null };
     try {
-      onSaved(booking ? await changeBooking(cloud, booking.id, input) : await makeBooking(cloud, input));
+      onSaved(booking ? await changeBooking(cloud, booking.id, input) : await makeBooking(cloud, input, sendKeyForMark(JSON.stringify(input), sentKeys.current)));
     } catch (caught) {
       setError(cloudMessage(caught, t));
       setBusy(false);

@@ -27,6 +27,7 @@ import { kindOf, tableFeatures } from "@/lib/flows";
 import { capabilitiesOf } from "@/lib/shop-capabilities";
 import { getFloorPlan, onFloorPlan, type FloorTable } from "@/lib/floor";
 import { cloudMessage, useI18n } from "@/lib/i18n";
+import { sendKeyForMark, type SentKeys } from "@/lib/send-key";
 import { featureState, type ShopPlan } from "@/lib/plans";
 import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
@@ -313,6 +314,7 @@ function WalkInForm({ cloud, minutes, tables, onSaved, onClose }: { cloud: Cloud
   const [error, setError] = useState<string | null>(null);
   // Now, to the minute, when the form opened.
   const [now] = useState(() => new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString());
+  const sentKeys = useRef<SentKeys>(new Map());
   useEffect(() => {
     let cancelled = false;
     void getBookingPick(cloud, party, now, minutes)
@@ -334,7 +336,9 @@ function WalkInForm({ cloud, minutes, tables, onSaved, onClose }: { cloud: Cloud
     setBusy(true);
     setError(null);
     try {
-      await walkIn(cloud, party, name.trim() || null, chosen || null);
+      // One press, one party seated (DAN-211, text 57): the same details go with the same key, for as long as this form is open.
+      const details = [party, name.trim(), chosen];
+      await walkIn(cloud, party, name.trim() || null, chosen || null, sendKeyForMark(JSON.stringify(details), sentKeys.current));
       onSaved();
     } catch (caught) {
       setError(cloudMessage(caught, t));

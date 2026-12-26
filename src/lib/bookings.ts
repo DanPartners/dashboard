@@ -139,13 +139,19 @@ async function act(cloud: Cloud, field: string, args: string, params: string, va
   return data[field];
 }
 
-export function makeBooking(cloud: Cloud, input: BookingInput): Promise<Booking> {
-  return act(cloud, "makeBooking", "input: $input", "$input: BookingInput!", { input });
+/** `sendKey` (DAN-211, text 57): the press's own key. The same key again answers with the booking it made, and sends no second email. */
+export function makeBooking(cloud: Cloud, input: BookingInput, sendKey?: string): Promise<Booking> {
+  return act(cloud, "makeBooking", "input: $input, sendKey: $sendKey", "$input: BookingInput!, $sendKey: String", { input, sendKey: sendKey ?? null });
 }
 
-/** Seated now at a free table (Dan's pick, or `tableId`), which opens. */
-export function walkIn(cloud: Cloud, party: number, name?: string | null, tableId?: string | null): Promise<Booking> {
-  return act(cloud, "walkIn", "party: $party, name: $name, tableId: $tableId", "$party: Int!, $name: String, $tableId: ID", { party, name: name ?? null, tableId: tableId ?? null });
+/** Seated now at a free table (Dan's pick, or `tableId`), which opens. With `sendKey`, pressed twice seats one party. */
+export function walkIn(cloud: Cloud, party: number, name?: string | null, tableId?: string | null, sendKey?: string): Promise<Booking> {
+  return act(cloud, "walkIn", "party: $party, name: $name, tableId: $tableId, sendKey: $sendKey", "$party: Int!, $name: String, $tableId: ID, $sendKey: String", {
+    party,
+    name: name ?? null,
+    tableId: tableId ?? null,
+    sendKey: sendKey ?? null,
+  });
 }
 
 export function changeBooking(cloud: Cloud, id: string, input: BookingInput): Promise<Booking> {
