@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { forgetLink, keepTyped, linkToUse, typedFor } from "./kept-link";
+import { forgetLink, joinedAs, keepTyped, linkToUse, noteJoined, typedFor } from "./kept-link";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
@@ -55,5 +55,17 @@ describe("a link kept for the tab (DAN-269)", () => {
     const store = tab();
     store.setItem("dan.link.join", JSON.stringify({ token: "shop" }));
     expect(linkToUse("join", null, store)).toBeNull();
+  });
+});
+
+describe("the sign-in that joining made (DAN-211, text 74)", () => {
+  it("counts only that very sign-in, not a demo's or another shop's", () => {
+    const store = tab();
+    expect(joinedAs("new-shop-token", store)).toBe(false);
+    noteJoined("new-shop-token", store);
+    expect(joinedAs("new-shop-token", store)).toBe(true);
+    expect(joinedAs("demo-token", store)).toBe(false);
+    expect(joinedAs(null, store)).toBe(false);
+    expect(joinedAs("", store)).toBe(false);
   });
 });

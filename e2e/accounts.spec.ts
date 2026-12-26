@@ -111,13 +111,13 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   // Sent by a password manager, past the page's own code, a password goes in the post and not in the address (DAN-190).
   await expect(page.getByTestId("join")).toHaveAttribute("method", "post");
   await page.getByLabel("Shop name").fill(shopName);
-  await expect(page.getByLabel("Address name")).toHaveValue(address);
+  await expect(page.getByLabel("Web address")).toHaveValue(address);
   await expect(page.getByTestId("join-address")).toHaveAttribute("data-available", "true");
   await expect(page.getByTestId("join-address")).toContainText("is free.");
   // A name Dan keeps is not available. (One another shop has is tried further down, once this shop has its name.)
-  await page.getByLabel("Address name").fill("support");
+  await page.getByLabel("Web address").fill("support");
   await expect(page.getByTestId("join-address")).toHaveAttribute("data-available", "false");
-  await page.getByLabel("Address name").fill(address);
+  await page.getByLabel("Web address").fill(address);
   await expect(page.getByTestId("join-address")).toHaveAttribute("data-available", "true");
   // Back keeps what was typed.
   await page.getByTestId("step-back").click();
@@ -277,7 +277,7 @@ test("a business joins from the waiting list, builds its menu, takes an order an
   await second.getByLabel("Choose a password").fill(password);
   await second.getByTestId("step-next").click();
   await second.getByLabel("Shop name").fill("Another Bakery");
-  await second.getByLabel("Address name").fill(address);
+  await second.getByLabel("Web address").fill(address);
   await expect(second.getByTestId("join-address")).toHaveAttribute("data-available", "false");
   await second.close();
   await stranger.goto("/join");

@@ -94,8 +94,8 @@ export function TermsLayer({
     acceptDanTerms(cloudUrl, cloudToken, terms.version, name)
       .then(onAccepted)
       .catch(async (error: unknown) => {
-        if (isDanError(error) && error.code === "terms_changed") {
-          // Dan published a newer version while this page was open: show it, and ask again.
+        if (isDanError(error) && (error.code === "terms_changed" || error.code === "terms_missing")) {
+          // Dan published a newer version while this page was open, or took its terms back (DAN-211, text 74): show what there is now, or let the owner in when none are left.
           const next = await getDanTerms(cloudUrl, cloudToken).catch(() => null);
           if (next && !next.needsAcceptance) return onAccepted(next);
           if (next?.terms) setShown(next);

@@ -12,6 +12,7 @@ import { useSessionRedirect, useShop } from "@/lib/shop-context";
 import { unlockAudio } from "@/lib/sounds";
 import { useSteps } from "@/lib/steps";
 import { SignedOutPage } from "./brand-header";
+import { ShowPassword } from "./join-screen";
 import { MailDan } from "./mail-dan";
 import { Button, buttonClass, Kicker, Splash, TextField } from "./ui";
 
@@ -48,6 +49,8 @@ export function SignInScreen() {
   );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // The password can be looked at while it is typed (DAN-211, text 74).
+  const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const problem = useFormProblem();
 
@@ -145,7 +148,7 @@ export function SignInScreen() {
             label={t("loginPassword")}
             id="signin-password"
             name="password"
-            type="password"
+            type={shown ? "text" : "password"}
             autoComplete="current-password"
             defaultValue={password}
             error={problem.at("signin-password")}
@@ -153,6 +156,7 @@ export function SignInScreen() {
             hint={<MailDan words={t("signInForgot")} subject={t("mailSubjectReset")} />}
             required
           />
+          <ShowPassword shown={shown} onChange={setShown} />
         </div>
         {problem.rest ? (
           <p className="mt-4 notice-bad type-hint" role="alert" data-testid="sign-in-error">

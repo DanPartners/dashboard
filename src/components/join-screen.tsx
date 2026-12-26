@@ -10,7 +10,7 @@ import type { TermsText } from "@/lib/dan-terms";
 import { DanError, isDanError } from "@/lib/errors";
 import { useFormProblem, type Problem } from "@/lib/form-problem";
 import { messageForError, useI18n } from "@/lib/i18n";
-import { forgetLink, keepTyped, linkToUse, typedFor, type LinkKind } from "@/lib/kept-link";
+import { forgetLink, joinedAs, keepTyped, leavingForSetup, linkToUse, noteJoined, setLeavingForSetup, typedFor, type LinkKind } from "@/lib/kept-link";
 import { afterSignInRoute } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
 import { stepAfter, stepBefore, stepPlace, useSteps } from "@/lib/steps";
@@ -84,6 +84,18 @@ export function LinkMaybeUsed({ words, testId }: { words: string; testId: string
   );
 }
 
+/** "Show", then "Hide", for a password box (DAN-211, text 74): typed once as dots, a slip showed only at the next sign-in. */
+export function ShowPassword({ shown, onChange }: { shown: boolean; onChange: (next: boolean) => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="-mt-2 flex justify-end">
+      <Button type="button" variant="neutral" size="sm" aria-pressed={shown} onClick={() => onChange(!shown)} data-testid="password-show">
+        {t(shown ? "passwordHide" : "passwordShow")}
+      </Button>
+    </div>
+  );
+}
+
 /** What a link that cannot be used shows, and while it is being checked. */
 export function LinkNotReady({ state, kind }: { state: Exclude<LinkState, { name: "ready" }>; kind: LinkKind }) {
   const { t } = useI18n();
@@ -121,6 +133,26 @@ export function LinkNotReady({ state, kind }: { state: Exclude<LinkState, { name
 export function JoinScreen() {
   const { t } = useI18n();
   const link = useLinkToken("join", getInvite);
+  /*
+   * Shown again after its shop was made (the phone's Back from the set-up, a second tab of the same invite): straight on to
+   * the set-up (DAN-211, text 74). Only the sign-in that joining made counts, so somebody in a demo or in another shop who
+   * opens an invite sees the invite. No ref guards it: the page is kept while it is left, and this runs each time it is shown.
+   */
+  const shop = useShop();
+  const router = useRouter();
+  const session = shop.ready ? shop.persisted.session : null;
+  const sessionToken = session?.token ?? null;
+  const cloudUrl = session?.cloudUrl ?? null;
+  useEffect(() => {
+    if (!sessionToken || !cloudUrl || leavingForSetup() || !joinedAs(sessionToken)) return;
+    let gone = false;
+    void afterSignInRoute({ cloudUrl, token: sessionToken }, "/shop/menu").then((route) => {
+      if (!gone) router.replace(route);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [sessionToken, cloudUrl, router]);
   return (
     <SignedOutPage>
       {link.name === "ready" ? <JoinForm token={link.token} email={link.email} terms={link.terms} /> : <LinkNotReady state={link} kind="join" />}
@@ -135,8 +167,11 @@ const OWNER_NOTICE = "https://www.dan.partners/privacy/#owner";
 const JOIN_STEPS = ["you", "shop", "terms"] as const;
 type JoinStep = (typeof JOIN_STEPS)[number];
 
-function JoinForm({ token, email, terms }: { token: string; email: string; terms: TermsText | null }) {
+function JoinForm({ token, email, terms: firstTerms }: { token: string; email: string; terms: TermsText | null }) {
   const { t } = useI18n();
+  // The terms on the page: read again when Dan changes them while it is open (DAN-211, text 74).
+  const [terms, setTerms] = useState(firstTerms);
+  const [shown, setShown] = useState(false);
   const shop = useShop();
   const router = useRouter();
   // The names typed before a refresh are there again (DAN-269). The password never is.
@@ -209,17 +244,45 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
       return problem.say(needs.text, needs.field);
     }
     setBusy(true);
+    await send(terms);
+  }
+
+  /** Makes the shop, with the terms that are on the page. Sent again by itself only when Dan has taken its terms back meanwhile. */
+  async function send(accepting: TermsText | null) {
     try {
-      const session = await joinShop({ invite: token, ownerName, password, shopName, addressName: wanted, ...(terms ? { termsVersion: terms.version } : {}) });
-      // The link is used: it is not kept any longer.
+      const session = await joinShop({ invite: token, ownerName, password, shopName, addressName: wanted, ...(accepting ? { termsVersion: accepting.version } : {}) });
+      // The link is used: it is not kept any longer. The sign-in it made is remembered, for a joining page that is shown again.
       forgetLink("join");
-      await shop.adoptCloudSession(session);
-      // The page can stay in memory after it is left: the password does not stay with it.
-      setPassword("");
-      // A new shop starts with the guided setup (the business type is chosen there).
-      router.push(await afterSignInRoute(session, "/shop/menu"));
+      noteJoined(session.token);
+      setLeavingForSetup(true);
+      try {
+        await shop.adoptCloudSession(session);
+        // The page can stay in memory after it is left: the password does not stay with it.
+        setPassword("");
+        // A new shop starts with the guided setup (the business type is chosen there).
+        router.push(await afterSignInRoute(session, "/shop/menu"));
+      } finally {
+        setLeavingForSetup(false);
+      }
     } catch (caught) {
       const code = isDanError(caught) ? caught.code : undefined;
+      if (code === "terms_changed" || code === "terms_missing") {
+        // The cloud refuses before it takes the invite, so the invite can be read again: the new text, the tick off, everything typed kept.
+        const fresh = await getInvite(token).catch(() => null);
+        if (fresh && !fresh.terms && accepting) {
+          // No terms are left: the join goes on without them.
+          setTerms(null);
+          return send(null);
+        }
+        if (fresh?.terms) {
+          setTerms(fresh.terms);
+          setAgreed(false);
+          go("terms");
+        }
+        problem.say(t("termsChanged"));
+        setBusy(false);
+        return;
+      }
       if (code === "link_invalid") {
         // Used or too old, and the cloud says the same for both: an earlier press may have made the shop (DAN-269).
         forgetLink("join");
@@ -229,10 +292,14 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
         return;
       }
       // The page that can put it right: the password, the shop's address, or the terms.
-      const at: JoinStep | null = code === "weak_password" || code === "owner_name" ? "you" : code?.startsWith("address") || code === "slug_taken" ? "shop" : null;
+      // The cloud's code for a password it will not take is `password` (DAN-211, text 74); `weak_password` was never sent.
+      const weak = code === "password" || code === "weak_password";
+      const at: JoinStep | null = weak || code === "owner_name" ? "you" : code?.startsWith("address") || code === "slug_taken" ? "shop" : null;
       if (at && at !== step) go(at);
-      const field = code === "weak_password" ? "join-password" : code === "owner_name" ? "join-owner-name" : at === "shop" ? "join-address-name" : null;
-      problem.say(messageForError(code, t, caught instanceof Error ? caught.message : undefined), field);
+      const field = weak ? "join-password" : code === "owner_name" ? "join-owner-name" : at === "shop" ? "join-address-name" : null;
+      const words = caught instanceof Error ? caught.message : undefined;
+      // The cloud's sentence about the three names says "address name": the box is called "Web address" now.
+      problem.say(words && /^Check your name, the shop.s name and its address name\.$/.test(words) ? t("joinCheckNames") : messageForError(code, t, words), field);
       setBusy(false);
     }
   }
@@ -265,7 +332,7 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
         <TextField
           label={t("joinPassword")}
           id="join-password" name="new-password"
-          type="password"
+          type={shown ? "text" : "password"}
           autoComplete="new-password"
           value={password}
           error={problem.at("join-password")}
@@ -273,6 +340,7 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
           onChange={(event) => setPassword(event.target.value)}
           hint={t("joinPasswordHint")}
         />
+        <ShowPassword shown={shown} onChange={setShown} />
         {/* Who uses the name and the email, said where they are given (DAN-288). */}
         <div className="type-hint text-ink-soft" data-testid="join-privacy">
           <p>{t("joinPrivacy")}</p>
@@ -305,9 +373,11 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
               <>
                 <span className="text-ink">{checked.address}</span> {t(checked.available ? "joinAddressFree" : "joinAddressTaken")}
               </>
-            ) : (
-              t("joinAddressHint")
-            )}
+            ) : null}
+          </p>
+          {/* Said at all times (DAN-211, text 74): the address is for good, and nothing in Settings changes it. */}
+          <p className="mt-1 type-hint text-ink-soft" data-testid="join-address-keep">
+            {t("joinAddressKeep")}
           </p>
         </div>
       </div>
