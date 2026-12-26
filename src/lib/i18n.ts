@@ -1234,6 +1234,7 @@ const en = {
   settingsKitchenHint: "Stations, what each makes, and when a ticket is late",
   printersLede: "A Star printer with CloudPRNT (mC-Print2, mC-Print3, TSP100IV) prints each order when it is accepted or made here, with no device left open. Each printer prints the whole order or chosen categories. Print on this device stays too, on every order.",
   printersNone: "No printers yet.",
+  printersNonePrints: "No printer prints: {names}.",
   printersNeedCloud: "Printers are set up through the Dan cloud.",
   printersChecking: "Checking the printers…",
   printersAdd: "Add a printer",
@@ -1318,6 +1319,12 @@ const en = {
   kitchenRecall: "Recall",
   kitchenRecallAt: "Recall {station}",
   kitchenRecalled: "{number} is back on {station}.",
+  errRecallCompleted: "{number} is already completed.",
+  kitchenNoStationMakes: "No station makes: {names}. These items do not show in the kitchen.",
+  kitchenNew: "New",
+  kitchenLineMade: "made",
+  kitchenGoneCancelled: "{number} was cancelled. Stop making it.",
+  kitchenGoneNothingLeft: "{number} was changed. Nothing left to make here.",
   kitchenLede: "Name the kitchen’s stations and choose what each makes. A tablet on the Kitchen page shows the stations chosen on it: each sees its own items of every order the shop accepts, and the order moves to Ready when every station has pressed Done.",
   kitchenProLocked: "Kitchen screens are part of Dan Pro. The stations are kept here, and work again on Dan Pro.",
   kitchenStations: "Stations",
@@ -3415,6 +3422,7 @@ const zhHant: { [K in CopyKey]: string } = {
   settingsKitchenHint: "工作站、各自負責的項目，以及單據何時逾時",
   printersLede: "支援 CloudPRNT 的 Star 打印機（mC-Print2、mC-Print3、TSP100IV）會在訂單被接受或在此開單時自動打印，毋須開著任何裝置。每部打印機可打印整張單或指定分類。本機打印功能保留，每張單照樣可用。",
   printersNone: "尚未有打印機。",
+  printersNonePrints: "沒有打印機打印：{names}。",
   printersNeedCloud: "打印機經 Dan 雲端設定。",
   printersChecking: "正在檢查打印機…",
   printersAdd: "新增打印機",
@@ -3499,6 +3507,12 @@ const zhHant: { [K in CopyKey]: string } = {
   kitchenRecall: "取回",
   kitchenRecallAt: "取回{station}",
   kitchenRecalled: "{number} 已回到{station}。",
+  errRecallCompleted: "{number} 已完成。",
+  kitchenNoStationMakes: "沒有工作站負責：{names}。這些項目不會在廚房螢幕顯示。",
+  kitchenNew: "新加",
+  kitchenLineMade: "已製作",
+  kitchenGoneCancelled: "{number} 已取消，請停止製作。",
+  kitchenGoneNothingLeft: "{number} 已更改，這裡已沒有要製作的項目。",
   kitchenLede: "為廚房的工作站命名，並選擇各自負責的項目。在「廚房」頁的平板顯示它選定的工作站：各自只看到已接訂單中自己負責的項目，所有工作站按「完成」後，訂單便會移到「可取」。",
   kitchenProLocked: "廚房螢幕屬於 Dan Pro。工作站會保留在這裡，轉回 Dan Pro 後再次使用。",
   kitchenStations: "工作站",
@@ -4382,6 +4396,9 @@ export function messageForError(code: string | undefined, t: (key: CopyKey) => s
   // Tables typed for the floor plan (DAN-300): what was typed is named, in the owner's language.
   const part = code === "table_range" || code === "table_name" ? /^"(.+)" (?:runs|is not)/.exec(fallback ?? "") : null;
   if (part) return t(code === "table_range" ? "errTableRange" : "errTableName").replace("{part}", () => part[1]);
+  // Recall of an order that is Completed by now (DAN-211, text 37): the cloud's message starts with the order's number.
+  const completed = code === "recall_completed" ? /^(#\d+)/.exec(fallback ?? "") : null;
+  if (completed) return t("errRecallCompleted").replace("{number}", completed[1]);
   const map: Partial<Record<string, CopyKey>> = {
     too_many_tables: "errTooManyTables",
     address_https: "errAddressHttps",

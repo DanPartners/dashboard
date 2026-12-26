@@ -26,6 +26,7 @@ import {
   type Printing,
   type TicketLanguage,
 } from "@/lib/printers";
+import { untaken } from "@/lib/kitchen";
 import { useShop } from "@/lib/shop-context";
 import { Roll } from "@/stageshow/kit/motion/Roll";
 import { Button, Dialog, Hint, Label, Pill, Segment, Segmented, Switch, TextField, Toggle } from "./ui";
@@ -38,7 +39,7 @@ import { Button, Dialog, Hint, Label, Pill, Segment, Segmented, Switch, TextFiel
  * a demo's visitor is told it is the owner's (the cloud refuses anyway).
  */
 export function PrintersSettings() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const shop = useShop();
   const session = shop.persisted.session;
   const cloudUrl = session?.cloudUrl ?? null;
@@ -108,6 +109,8 @@ export function PrintersSettings() {
   }
 
   const statusOf = (id: string) => printing?.printers.find((status) => status.printerId === id) ?? null;
+  // A part of the menu that prints nowhere (DAN-211, text 37). A printer that is switched off counts for nothing.
+  const nobody = untaken(printers.filter((printer) => printer.enabled), shop.snapshot?.categories ?? [], shop.snapshot?.items ?? []);
   const open = (printer: Printer | null) => {
     setTested(null);
     const opened = (editing?.opened ?? 0) + 1;
@@ -157,6 +160,11 @@ export function PrintersSettings() {
           ))}
         </ul>
       )}
+      {nobody.length > 0 ? (
+        <p className="notice type-hint" data-testid="printers-untaken">
+          {t("printersNonePrints").replace("{names}", nobody.map((category) => (locale === "zh-Hant" ? category.nameZh || category.nameEn : category.nameEn || category.nameZh)).join(locale === "zh-Hant" ? "、" : ", "))}
+        </p>
+      ) : null}
       <Button type="button" variant="neutral" onClick={() => open(null)} data-testid="printer-add">
         {t("printersAdd")}
       </Button>
