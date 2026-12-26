@@ -75,7 +75,23 @@ export type AiAttachment = {
  * What a tool call did, said by the cloud in its own words. With `pendingId`,
  * nothing has changed yet: the summary says what Confirm would do.
  */
-export type AiAction = { tool: string; ok: boolean; summary: string; pendingId: string | null };
+export type AiAction = {
+  tool: string;
+  ok: boolean;
+  summary: string;
+  pendingId: string | null;
+  /** The same sentence in Traditional Chinese, when the cloud has one (DAN-211, text 90). */
+  summaryZh?: string | null;
+  /** Why a change was not made, as a code: its words come from the dashboard's list when there is no Chinese sentence. */
+  code?: string | null;
+};
+
+/** What an action says, in the language on the screen (DAN-211, text 90). An older card without the Chinese sentence shows the English one. */
+export function actionWords(action: AiAction, locale: string, refusal: (code: string, fallback: string) => string): string {
+  if (locale !== "zh-Hant") return action.summary;
+  if (action.summaryZh) return action.summaryZh;
+  return !action.ok && action.code ? refusal(action.code, action.summary) : action.summary;
+}
 
 /** The tool that saves a menu import draft. Its action links to the review. */
 export const IMPORT_TOOL = "import_menu_draft";
@@ -103,7 +119,7 @@ const TEST_KEY = `mutation TestAiKey($provider: AiProvider, $apiKey: String, $mo
 }`;
 const CONNECTIONS_QUERY = "query McpConnections { mcpConnections { id clientName createdAt lastUsedAt } }";
 const REVOKE = "mutation RevokeMcp($id: ID!) { revokeMcpConnection(id: $id) }";
-const ACTION_FIELDS = "tool ok summary pendingId";
+const ACTION_FIELDS = "tool ok summary summaryZh code pendingId";
 const CONFIRM_CHANGE = `mutation ConfirmAiChange($id: ID!) { confirmAiChange(id: $id) { ${ACTION_FIELDS} } }`;
 const CANCEL_CHANGE = "mutation CancelAiChange($id: ID!) { cancelAiChange(id: $id) }";
 const CHAT = `subscription AiChat($conversationId: String, $message: String!, $attachments: [AiAttachmentInput!]!) {
@@ -457,13 +473,16 @@ function heldChange(id: string): HeldChange {
 
 /**
  * Makes a change the chat is holding, once. A change that no longer fits the
- * menu comes back with `ok` false and nothing changed. `AI_CHANGE_CLOSED`
- * once made or cancelled, `AI_CHANGE_EXPIRED` after 15 minutes.
+ * menu comes back with `ok` false and nothing changed. Asked again, a change
+ * that was made or tried gives its first answer (DAN-211, text 90).
+ * `AI_CHANGE_CLOSED` once cancelled, `AI_CHANGE_BUSY` while it is being
+ * made, `AI_CHANGE_EXPIRED` after 15 minutes.
  */
 export async function confirmAiChange(base: string, token: string, id: string, fetchImpl: typeof fetch = fetch): Promise<AiAction> {
   if (aiMockOn()) {
     const held = heldChange(id);
-    if (held.status !== "waiting") throw new DanError("AI_CHANGE_CLOSED", "That change was already made or cancelled.");
+    // A second Confirm gets the first answer again; only a cancelled change is closed (DAN-211, text 90).
+    if (held.status === "cancelled") throw new DanError("AI_CHANGE_CLOSED", "That change was cancelled.");
     held.status = "done";
     return { ...held.confirmed };
   }
@@ -473,11 +492,11 @@ export async function confirmAiChange(base: string, token: string, id: string, f
   return action;
 }
 
-/** Drops a change the chat is holding. Nothing on the menu changes. */
+/** Drops a change the chat is holding. Nothing on the menu changes. `AI_CHANGE_DONE` when it was already made. */
 export async function cancelAiChange(base: string, token: string, id: string, fetchImpl: typeof fetch = fetch): Promise<void> {
   if (aiMockOn()) {
     const held = heldChange(id);
-    if (held.status === "done") throw new DanError("AI_CHANGE_CLOSED", "That change was already made.");
+    if (held.status === "done") throw new DanError("AI_CHANGE_DONE", "That change was already made.");
     held.status = "cancelled";
     return;
   }
@@ -505,7 +524,8 @@ function readActions(raw: unknown): AiAction[] {
     const action = entry as Partial<Record<keyof AiAction, unknown>>;
     if (typeof action.tool !== "string" || typeof action.summary !== "string") return [];
     const pendingId = typeof action.pendingId === "string" && action.pendingId ? action.pendingId : null;
-    return [{ tool: action.tool, ok: action.ok === true, summary: action.summary, pendingId }];
+    const text = (value: unknown) => (typeof value === "string" && value ? value : null);
+    return [{ tool: action.tool, ok: action.ok === true, summary: action.summary, pendingId, summaryZh: text(action.summaryZh), code: text(action.code) }];
   });
 }
 

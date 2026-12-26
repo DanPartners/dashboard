@@ -26,8 +26,7 @@ import {
   SAMPLE_IMPORT,
   streamChat,
   testAiKey,
-  type AiAction,
-} from "./ai";
+  type AiAction, actionWords } from "./ai";
 import { DanError } from "./errors";
 
 afterEach(() => {
@@ -211,8 +210,8 @@ describe("a change the chat holds", () => {
       confirmAiChange: { tool: "set_sold_out", ok: true, summary: "Marked 81 Egg fried rice sold out.", pendingId: null },
     });
     const done = await confirmAiChange("https://cloud.test", "token", "chg-1", cloud.fetchImpl);
-    expect(done).toEqual({ tool: "set_sold_out", ok: true, summary: "Marked 81 Egg fried rice sold out.", pendingId: null });
-    expect(cloud.sent[0]?.query).toContain("confirmAiChange(id: $id) { tool ok summary pendingId }");
+    expect(done).toEqual({ tool: "set_sold_out", ok: true, summary: "Marked 81 Egg fried rice sold out.", pendingId: null, summaryZh: null, code: null });
+    expect(cloud.sent[0]?.query).toContain("confirmAiChange(id: $id) { tool ok summary summaryZh code pendingId }");
     expect(cloud.sent[0]?.variables).toEqual({ id: "chg-1" });
   });
 
@@ -256,8 +255,9 @@ describe("a change the chat holds", () => {
       expect(actions[0]?.pendingId).toBe("change-1");
       const done = await confirmAiChange("https://cloud.test", "token", "change-1");
       expect(done.summary).toBe("Marked 12 Salt and pepper chicken wings sold out.");
-      await expect(confirmAiChange("https://cloud.test", "token", "change-1")).rejects.toMatchObject({ code: "AI_CHANGE_CLOSED" });
-      await expect(cancelAiChange("https://cloud.test", "token", "change-1")).rejects.toMatchObject({ code: "AI_CHANGE_CLOSED" });
+      // Asked again, it says what was done, and cancelling a change that was made is refused as made (DAN-211, text 90).
+      expect((await confirmAiChange("https://cloud.test", "token", "change-1")).summary).toBe(done.summary);
+      await expect(cancelAiChange("https://cloud.test", "token", "change-1")).rejects.toMatchObject({ code: "AI_CHANGE_DONE" });
       await expect(confirmAiChange("https://cloud.test", "token", "change-9")).rejects.toMatchObject({ code: "not_found" });
     } finally {
       vi.useRealTimers();
@@ -295,5 +295,19 @@ describe("a cloud without the assistant", () => {
       ),
     );
     expect(await probeAi("https://cloud.test", "token")).toBe("live");
+  });
+});
+
+describe("what a card of the assistant says, in the language on the screen (DAN-211, text 90)", () => {
+  const refusal = (code: string) => `[${code}]`;
+  const action = { tool: "set_sold_out", ok: true, summary: "Mark 81 Egg fried rice sold out.", pendingId: "c1" };
+  it("shows the Chinese sentence on a Chinese page, and the English one where there is none", () => {
+    expect(actionWords({ ...action, summaryZh: "\u5C07 81 \u86CB\u7092\u98EF\u6A19\u70BA\u552E\u7F44\u3002" }, "zh-Hant", refusal)).toBe("\u5C07 81 \u86CB\u7092\u98EF\u6A19\u70BA\u552E\u7F44\u3002");
+    expect(actionWords({ ...action, summaryZh: "\u5C07" }, "en", refusal)).toBe(action.summary);
+    expect(actionWords(action, "zh-Hant", refusal)).toBe(action.summary);
+  });
+  it("says a refusal without a Chinese sentence by its code", () => {
+    expect(actionWords({ ...action, ok: false, summary: "Item 25 has no price.", code: "bad_item" }, "zh-Hant", refusal)).toBe("[bad_item]");
+    expect(actionWords({ ...action, ok: false, summary: "Item 25 has no price.", code: "bad_item" }, "en", refusal)).toBe("Item 25 has no price.");
   });
 });

@@ -21,12 +21,14 @@ import {
   type AiAttachment,
   type AiMode,
   type AiSettings,
+  actionWords,
 } from "@/lib/ai";
 import { DanError } from "@/lib/errors";
 import { FEATURES } from "@/lib/features";
 import { CREATE_ORDER_ROUTE } from "@/lib/focus";
 import { useSurface } from "@/lib/surface";
-import { messageForError, useI18n } from "@/lib/i18n";
+import { unanswered } from "@/lib/graphql-client";
+import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { featureState } from "@/lib/plans";
 import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
@@ -43,10 +45,16 @@ type Turn = {
 
 /** Where a change the chat holds has got to. Not in the list yet: waiting. */
 type ChangeView = {
-  state: "waiting" | "working" | "done" | "failed" | "cancelled" | "expired" | "closed";
-  /** What the cloud answered, or why it could not be done. */
-  note: string;
+  /** `unsure`: the answer to Confirm was lost. `busy`: the cloud is still making it. `made`: Cancel came after it was made (DAN-211, text 90). */
+  state: "waiting" | "working" | "unsure" | "busy" | "done" | "made" | "failed" | "cancelled" | "expired" | "closed";
+  /** What the cloud answered, or why it could not be done: kept as the answer, the words' key or the code, so the card follows the language. */
+  note: { action: AiAction } | { key: CopyKey } | { code: string } | null;
+  /** When the cloud first said that the change is still being made. */
+  busySince?: number;
 };
+
+/** How long a change may be "still being made" before the card says to look at the Menu page. */
+const BUSY_TOO_LONG_MS = 60_000;
 
 /**
  * Whether this sign-in should show the assistant. Hidden for a demo's
@@ -257,21 +265,32 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
 
   // A held change runs only when the owner taps Confirm (RK, 7 Dec 2026).
   const decide = async (id: string, confirm: boolean) => {
-    if (changes[id]?.state === "working") return;
+    const before = changes[id];
+    if (before?.state === "working") return;
     const settle = (view: ChangeView) => setChanges((current) => ({ ...current, [id]: view }));
-    settle({ state: "working", note: "" });
+    settle({ state: "working", note: null });
     try {
       if (confirm) {
+        // Asked again after a lost answer, the cloud says what happened the first time, and never makes the change twice (DAN-211, text 90).
         const done = await confirmAiChange(cloudUrl, token, id);
-        settle({ state: done.ok ? "done" : "failed", note: done.summary });
+        settle({ state: done.ok ? "done" : "failed", note: { action: done } });
       } else {
         await cancelAiChange(cloudUrl, token, id);
-        settle({ state: "cancelled", note: t("aiChangeCancelled") });
+        settle({ state: "cancelled", note: { key: "aiChangeCancelled" } });
       }
     } catch (error) {
       const code = error instanceof DanError ? error.code : "invalid";
-      const state = code === "AI_CHANGE_EXPIRED" ? "expired" : code === "AI_CHANGE_CLOSED" ? "closed" : "waiting";
-      settle({ state, note: messageForError(code, t) });
+      // No answer: it may have been made. The card says so, and Confirm asks again.
+      if (unanswered(error)) settle({ state: "unsure", note: null });
+      else if (code === "AI_CHANGE_EXPIRED") settle({ state: "expired", note: { key: "aiChangeExpired" } });
+      // Closed only ever means that nothing was changed.
+      else if (code === "AI_CHANGE_CLOSED") settle({ state: "cancelled", note: { key: "aiChangeCancelled" } });
+      else if (code === "AI_CHANGE_DONE") settle({ state: "made", note: { key: "aiChangeAlreadyMade" } });
+      else if (code === "AI_CHANGE_BUSY") {
+        const at = new Date().getTime();
+        const busySince = before?.busySince ?? at;
+        settle({ state: "busy", busySince, note: { key: at - busySince >= BUSY_TOO_LONG_MS ? "aiChangeBusyLong" : "aiChangeBusy" } });
+      } else settle({ state: "waiting", note: { code } });
     }
   };
 
@@ -357,7 +376,7 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
                               data-tool={action.tool}
                               data-ok={action.ok ? "true" : "false"}
                             >
-                              {action.summary}
+                              {actionWords(action, locale, (code, fallback) => messageForError(code, t, fallback))}
                             </Pill>
                           );
                           return <li key={`${action.tool}-${index}`}>{toMenu ? <Link href="/shop/menu">{chip}</Link> : chip}</li>;
@@ -497,10 +516,16 @@ function Gate({
 
 /** A change the chat holds: what it would do, with Confirm and Cancel. */
 function ChangeCard({ action, view, onDecide }: { action: AiAction; view: ChangeView | undefined; onDecide: (confirm: boolean) => void }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const state = view?.state ?? "waiting";
-  const note = view?.note ?? "";
-  const open = state === "waiting" || state === "working";
+  // In the language on the screen now: the cards follow the switch (DAN-211, text 90).
+  const words = (said: AiAction) => actionWords(said, locale, (code, fallback) => messageForError(code, t, fallback));
+  const kept = view?.note ?? null;
+  const note = !kept ? "" : "action" in kept ? words(kept.action) : "key" in kept ? t(kept.key) : messageForError(kept.code, t);
+  const open = state === "waiting" || state === "working" || state === "unsure" || state === "busy";
+  // A change that was made, or that may have been, is not crossed out.
+  const whole = open || state === "failed" || state === "made";
+  const quiet = state === "cancelled" || state === "made";
   return (
     <div className="tile px-4 py-3.5" data-testid="ai-change" data-tool={action.tool} data-state={state}>
       {state === "done" ? (
@@ -510,18 +535,16 @@ function ChangeCard({ action, view, onDecide }: { action: AiAction; view: Change
         </p>
       ) : (
         <>
-          <p className={open || state === "failed" ? "font-medium" : "text-ink-soft line-through"} data-testid="ai-change-summary">
-            {action.summary}
+          <p className={whole ? "font-medium" : "text-ink-soft line-through"} data-testid="ai-change-summary">
+            {words(action)}
           </p>
-          {open ? (
-            <p className="mt-1 type-hint text-ink-soft">{state === "working" ? t("aiChangeWorking") : t("aiChangeWaiting")}</p>
+          {open && state !== "busy" ? (
+            <p className="mt-1 type-hint text-ink-soft" role={state === "unsure" ? "status" : undefined} data-testid={state === "unsure" ? "ai-change-unsure" : undefined}>
+              {state === "working" ? t("aiChangeWorking") : state === "unsure" ? t("aiChangeUnsure") : t("aiChangeWaiting")}
+            </p>
           ) : null}
           {note && state !== "working" ? (
-            <p
-              className={`mt-1 type-hint ${state === "cancelled" ? "text-ink-soft" : "text-accent-ink"}`}
-              data-testid="ai-change-note"
-              role={state === "cancelled" ? "status" : "alert"}
-            >
+            <p className={`mt-1 type-hint ${quiet ? "text-ink-soft" : "text-accent-ink"}`} data-testid="ai-change-note" role={quiet ? "status" : "alert"}>
               {note}
             </p>
           ) : null}
