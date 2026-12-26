@@ -4,11 +4,13 @@ import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { lostCall } from "@/lib/ask-again";
 import { addressNameFrom, checkAddress, getInvite, joinShop, linkToken } from "@/lib/cloud";
 import type { TermsText } from "@/lib/dan-terms";
 import { DanError, isDanError } from "@/lib/errors";
 import { useFormProblem, type Problem } from "@/lib/form-problem";
 import { messageForError, useI18n } from "@/lib/i18n";
+import { forgetLink, keepTyped, linkToUse, typedFor, type LinkKind } from "@/lib/kept-link";
 import { afterSignInRoute } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
 import { stepAfter, stepBefore, stepPlace, useSteps } from "@/lib/steps";
@@ -17,31 +19,68 @@ import { TermsBox, TermsCopy } from "./terms-gate";
 import { Button, buttonClass, Kicker, TextField } from "./ui";
 
 /** A link that can be used carries whose it is, and for an invite, Dan's terms to accept on joining (DAN-73). */
-type LinkState = { name: "checking" } | { name: "invalid"; message: string } | { name: "ready"; token: string; email: string; terms: TermsText | null };
+type LinkState =
+  | { name: "checking" }
+  /** `again` when the cloud did not answer: the same link is checked once more (DAN-269). */
+  | { name: "invalid"; message: string; again?: () => void }
+  | { name: "ready"; token: string; email: string; terms: TermsText | null };
 
 /**
  * Reads the token a link carries after its # and takes it out of the address
- * bar, so it is not left in the page's address or history.
+ * bar, so it is not left in the page's address or history. It is kept for
+ * this tab until the link is used (DAN-269, kept-link.ts): after a refresh the
+ * address has no token, or the name of a page of the form, and the page goes
+ * on with the one that is kept.
  */
-export function useLinkToken(check: (token: string) => Promise<{ email: string; terms?: TermsText | null }>): LinkState {
+export function useLinkToken(kind: LinkKind, check: (token: string) => Promise<{ email: string; terms?: TermsText | null }>): LinkState {
   const { t } = useI18n();
   const [state, setState] = useState<LinkState>({ name: "checking" });
-  const started = useRef(false);
+  const [turn, setTurn] = useState(0);
+  const started = useRef(-1);
+  const token = useRef<string | null>(null);
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    const token = linkToken(window.location.hash);
-    window.history.replaceState(null, "", window.location.pathname);
+    if (started.current === turn) return;
+    if (started.current === -1) {
+      token.current = linkToUse(kind, linkToken(window.location.hash));
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    started.current = turn;
+    const link = token.current;
     // A link with no token is answered the same way as one the cloud refuses.
-    const asked = token ? check(token).then(({ email, terms }) => ({ token, email, terms: terms ?? null })) : Promise.reject(new DanError("link_invalid", t("linkInvalid")));
+    const asked = link ? check(link).then(({ email, terms }) => ({ token: link, email, terms: terms ?? null })) : Promise.reject(new DanError("link_invalid", t("linkInvalid")));
     asked
       .then((found) => setState({ name: "ready", ...found }))
       .catch((caught: unknown) => {
         const code = isDanError(caught) ? caught.code : undefined;
-        setState({ name: "invalid", message: messageForError(code, t, caught instanceof Error ? caught.message : undefined) });
+        // Used or too old: it is forgotten. No answer: the page keeps its words and can check the same link again.
+        if (code === "link_invalid") forgetLink(kind);
+        const again = link && lostCall(caught) ? () => (setState({ name: "checking" }), setTurn((current) => current + 1)) : undefined;
+        setState({ name: "invalid", message: messageForError(code, t, caught instanceof Error ? caught.message : undefined), again });
       });
-  }, [check, t]);
+  }, [kind, check, t, turn]);
   return state;
+}
+
+/**
+ * What a form says when its last button is refused because the link was used
+ * or is too old (DAN-269): the first press may have done it and lost its
+ * answer, so the words say to sign in, with the way there.
+ */
+export function LinkMaybeUsed({ words, testId }: { words: string; testId: string }) {
+  const { t } = useI18n();
+  return (
+    <div className="mt-4" data-testid={testId}>
+      <p className="notice-bad type-hint" role="alert">
+        {words}
+      </p>
+      <p className="mt-3">
+        <Link href="/" className={buttonClass("neutral")}>
+          <ArrowLeft className="size-4 shrink-0" aria-hidden />
+          {t("backToSignIn")}
+        </Link>
+      </p>
+    </div>
+  );
 }
 
 /** What a link that cannot be used shows, and while it is being checked. */
@@ -56,6 +95,13 @@ export function LinkNotReady({ state }: { state: Exclude<LinkState, { name: "rea
           <p className="notice-bad" role="alert" data-testid="link-invalid">
             {state.message}
           </p>
+          {state.again ? (
+            <p className="mt-4">
+              <Button variant="accent" onClick={state.again} data-testid="link-try-again">
+                {t("retry")}
+              </Button>
+            </p>
+          ) : null}
           <p className="mt-6">
             {/* A way back reads as one, in sentence case and the page's ink (DAN-113). */}
             <Link href="/" className={buttonClass("neutral")}>
@@ -72,7 +118,7 @@ export function LinkNotReady({ state }: { state: Exclude<LinkState, { name: "rea
 /** Opened from an invite link: the invited person makes their shop. */
 export function JoinScreen() {
   const { t } = useI18n();
-  const link = useLinkToken(getInvite);
+  const link = useLinkToken("join", getInvite);
   return (
     <SignedOutPage>
       {link.name === "ready" ? <JoinForm token={link.token} email={link.email} terms={link.terms} /> : <LinkNotReady state={link} />}
@@ -91,11 +137,18 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
   const { t } = useI18n();
   const shop = useShop();
   const router = useRouter();
-  const [ownerName, setOwnerName] = useState("");
+  // The names typed before a refresh are there again (DAN-269). The password never is.
+  const [typed] = useState(() => typedFor("join", token));
+  const [ownerName, setOwnerName] = useState(typed?.ownerName ?? "");
   const [password, setPassword] = useState("");
-  const [shopName, setShopName] = useState("");
-  const [addressName, setAddressName] = useState("");
-  const [addressEdited, setAddressEdited] = useState(false);
+  const [shopName, setShopName] = useState(typed?.shopName ?? "");
+  const [addressName, setAddressName] = useState(typed?.addressName ?? "");
+  const [addressEdited, setAddressEdited] = useState(typed?.addressName != null);
+  // The link was refused as used or too old after a press: the shop may be there already.
+  const [maybeMade, setMaybeMade] = useState(false);
+  useEffect(() => {
+    if (!maybeMade) keepTyped("join", token, { ownerName, shopName, addressName: addressEdited ? addressName : null });
+  }, [token, ownerName, shopName, addressName, addressEdited, maybeMade]);
   const [address, setAddress] = useState<{ name: string; available: boolean; address: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const problem = useFormProblem();
@@ -156,6 +209,8 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
     setBusy(true);
     try {
       const session = await joinShop({ invite: token, ownerName, password, shopName, addressName: wanted, ...(terms ? { termsVersion: terms.version } : {}) });
+      // The link is used: it is not kept any longer.
+      forgetLink("join");
       await shop.adoptCloudSession(session);
       // The page can stay in memory after it is left: the password does not stay with it.
       setPassword("");
@@ -163,6 +218,14 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
       router.push(await afterSignInRoute(session, "/shop/menu"));
     } catch (caught) {
       const code = isDanError(caught) ? caught.code : undefined;
+      if (code === "link_invalid") {
+        // Used or too old, and the cloud says the same for both: an earlier press may have made the shop (DAN-269).
+        forgetLink("join");
+        problem.clear();
+        setMaybeMade(true);
+        setBusy(false);
+        return;
+      }
       // The page that can put it right: the password, the shop's address, or the terms.
       const at: JoinStep | null = code === "weak_password" || code === "owner_name" ? "you" : code?.startsWith("address") || code === "slug_taken" ? "shop" : null;
       if (at && at !== step) go(at);
@@ -260,6 +323,7 @@ function JoinForm({ token, email, terms }: { token: string; email: string; terms
           </label>
         </section>
       ) : null}
+      {maybeMade ? <LinkMaybeUsed words={t("joinMaybeMade")} testId="join-maybe-made" /> : null}
       {problem.rest ? (
         <p className="mt-4 notice-bad type-hint" role="alert" data-testid="join-error">
           {problem.rest}
