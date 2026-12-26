@@ -165,7 +165,7 @@ export function CreateOrder() {
       return;
     }
     const taken = choice ?? defaultChoice(item, extrasFor(item));
-    const draft = { number: item.number, qty, options: taken.options, addons: taken.addons };
+    const draft = { number: item.number, itemId: item.id, qty, options: taken.options, addons: taken.addons };
     if (tooMany(mergeDraft(lines, draft))) return;
     setLines((current) => mergeDraft(current, draft));
     setSent(null);
@@ -201,8 +201,8 @@ export function CreateOrder() {
     setChoosing(null);
     if (editing === null) return add(item, choice.qty, choice);
     // A line changed on the slip: taken off as it was, put back as it is now.
-    if (tooMany(mergeDraft(lines.filter((line) => draftKey(line) !== editing), { number: item.number, qty: choice.qty, options: choice.options, addons: choice.addons }))) return;
-    setLines((current) => mergeDraft(current.filter((line) => draftKey(line) !== editing), { number: item.number, qty: choice.qty, options: choice.options, addons: choice.addons }));
+    if (tooMany(mergeDraft(lines.filter((line) => draftKey(line) !== editing), { number: item.number, itemId: item.id, qty: choice.qty, options: choice.options, addons: choice.addons }))) return;
+    setLines((current) => mergeDraft(current.filter((line) => draftKey(line) !== editing), { number: item.number, itemId: item.id, qty: choice.qty, options: choice.options, addons: choice.addons }));
   }
 
   // The slip priced by the cloud's own rule, so the bill shows before it is sent. The cloud still decides.

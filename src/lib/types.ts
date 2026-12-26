@@ -402,6 +402,8 @@ export type OrderPayment = {
 
 export type CreateOrderLine = {
   number: number;
+  /** The dish's own id, sent beside its number (DAN-211, text 81): when the two no longer belong together the cloud refuses with `menu_changed`. */
+  itemId?: string;
   qty: number;
   /** The ids of the option choices taken. A "choose one" group with none named takes its first choice. */
   options?: string[];
