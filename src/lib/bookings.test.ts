@@ -222,3 +222,15 @@ describe("what the Bookings page shows (DAN-162)", () => {
     expect(bookingsScreen({ open: false, tableOn: true, ahead: 0 })).toBe("locked");
   });
 });
+
+describe("Send the email again (DAN-211, text 53)", () => {
+  it("stands beside Email not sent, not for a party that is seated or missed, and not without an address", async () => {
+    const { canSendEmailAgain } = await import("./bookings");
+    expect(canSendEmailAgain({ state: "booked", emailFailed: true, email: "a@example.com" })).toBe(true);
+    expect(canSendEmailAgain({ state: "cancelled", emailFailed: true, email: "a@example.com" })).toBe(true);
+    expect(canSendEmailAgain({ state: "seated", emailFailed: true, email: "a@example.com" })).toBe(false);
+    expect(canSendEmailAgain({ state: "no_show", emailFailed: true, email: "a@example.com" })).toBe(false);
+    expect(canSendEmailAgain({ state: "booked", emailFailed: false, email: "a@example.com" })).toBe(false);
+    expect(canSendEmailAgain({ state: "booked", emailFailed: true, email: null })).toBe(false);
+  });
+});

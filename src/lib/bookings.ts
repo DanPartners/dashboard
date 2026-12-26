@@ -170,6 +170,21 @@ export function cancelBooking(cloud: Cloud, id: string, reason: string): Promise
   return act(cloud, "cancelBooking", "id: $id, reason: $reason", "$id: ID!, $reason: String!", { id, reason });
 }
 
+/**
+ * Sends the email that fits the booking as it stands, once more (DAN-211,
+ * text 53). Answers the booking: `emailFailed` still true means that it did
+ * not go this time either. Refused for a booking without an address, and for
+ * a party that is seated or missed.
+ */
+export function sendBookingEmail(cloud: Cloud, id: string): Promise<Booking> {
+  return act(cloud, "sendBookingEmail", "id: $id", "$id: ID!", { id });
+}
+
+/** "Send the email again" stands beside "Email not sent", not for a party that is seated or missed. */
+export function canSendEmailAgain(booking: Pick<Booking, "state" | "emailFailed" | "email">): boolean {
+  return booking.emailFailed && Boolean(booking.email) && booking.state !== "seated" && booking.state !== "no_show";
+}
+
 export function noShowBooking(cloud: Cloud, id: string): Promise<Booking> {
   return act(cloud, "noShowBooking", "id: $id", "$id: ID!", { id });
 }
