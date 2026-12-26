@@ -211,6 +211,15 @@ export function bankIsEmpty(bank: BankDetails | null): boolean {
 /** Bank details with nothing in them: what a shop without a bank account saves. */
 export const EMPTY_BANK: BankDetails = { accountName: "", sortCode: "", accountNumber: "", referencePrefix: "" };
 
+/**
+ * The bank details a save goes by (DAN-211, text 46): what is typed counts
+ * only while the boxes are on the page. When they are not, a half-filled box
+ * is not checked, and the details the shop had saved stand as they were.
+ */
+export function bankOnPage(shown: boolean, typed: BankDetails, saved: BankDetails | null): BankDetails {
+  return shown ? typed : (saved ?? EMPTY_BANK);
+}
+
 /** Pence as pounds for a field ("2.50"); empty when not set. */
 export function poundsText(pence: number | null): string {
   return pence === null ? "" : (pence / 100).toFixed(2);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byWay, checkedBank, checkOrdering, DEFAULT_ORDERING, normalised, normalizeSetup, sortCodeDisplay, takesAny, usableNow, wayOn, type OrderingSettings } from "./ordering";
+import { bankOnPage, byWay, checkedBank, checkOrdering, composeOrdering, DEFAULT_ORDERING, normalised, normalizeSetup, sortCodeDisplay, takesAny, usableNow, wayOn, type OrderingSettings } from "./ordering";
 
 const on = (patch: Partial<OrderingSettings>) => ({ ...DEFAULT_ORDERING, ...patch });
 const bank = { accountName: " Golden  Dragon Ltd ", sortCode: "12-34-56", accountNumber: "1234 5678", referencePrefix: "gd" };
@@ -107,5 +107,21 @@ describe("each way of ordering has its own payments (DAN-63)", () => {
     expect(saved.settings.payments).toEqual({ table: after, collection: card, delivery: card });
     const broken = normalizeSetup({ settings: { ...DEFAULT_ORDERING, payments: { table: after } }, bank: null });
     expect(broken.settings.payments?.collection).toEqual({ inPerson: true, card: true, bankTransfer: false });
+  });
+});
+
+describe("bank boxes that are not on the page (DAN-211, text 46)", () => {
+  const half = { accountName: "Golden Dragon", sortCode: "12-3", accountNumber: "", referencePrefix: "" };
+  const saved = { accountName: "Golden Dragon Ltd", sortCode: "123456", accountNumber: "12345678", referencePrefix: "GD" };
+
+  it("a half-filled box blocks a save only while it is shown", () => {
+    const settings = normalised({ ...DEFAULT_ORDERING, bankTransfer: false });
+    expect(() => composeOrdering(settings, "", "", bankOnPage(true, half, null), false)).toThrow();
+    expect(composeOrdering(settings, "", "", bankOnPage(false, half, null), false).bank).toBeNull();
+  });
+
+  it("keeps what the shop had saved when the boxes are hidden", () => {
+    expect(bankOnPage(false, half, saved)).toEqual(saved);
+    expect(bankOnPage(true, half, saved)).toEqual(half);
   });
 });

@@ -6,7 +6,7 @@ import { isDanError } from "@/lib/errors";
 import { CALL_WORDS, getTableCalls, getTableOpening, setTableCalls, setTableOpening, TABLE_CALL_KINDS, type TableCallKind, type TableCallSettings, type TableOpener } from "@/lib/floor";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { kindOf, TYPE_CARDS } from "@/lib/flows";
-import { bankIsEmpty, byWay, checkOrdering, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings, type OrderingSetup, type ShopType } from "@/lib/ordering";
+import { bankIsEmpty, bankOnPage, byWay, checkOrdering, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings, type OrderingSetup, type ShopType } from "@/lib/ordering";
 import { onTop, same } from "@/lib/own-changes";
 import { allergensComeBackOn, shopTypeSwitchNeedsConfirm, shownOrderWays } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
@@ -458,10 +458,11 @@ export function OrderingView() {
     setMessage(null);
     setLeft(null);
     try {
-      const { settings: typed, bank: bankNext } = composeOrdering(settings, fee, minimum, bank, setup.uberReady);
+      // Bank boxes that are not on the page are not checked, and change nothing (DAN-211, text 46).
+      const { settings: typed, bank: bankNext } = composeOrdering(settings, fee, minimum, bankOnPage(showBank, bank, setup.bank), setup.uberReady);
       // Only what was changed here goes on top of the shop as it is now; the bank details go only when they were changed here.
       const next = normalised(onTop(normalised(setup.settings), normalised({ ...opened.settings, uberDirect: false }), typed));
-      const bankChanged = !same(bank, opened.bank);
+      const bankChanged = showBank && !same(bank, opened.bank);
       checkOrdering(next, bankChanged ? bankNext : setup.bank, setup.uberReady);
       const tableOff = setup.settings.table && !next.table;
       setBusy(true);
