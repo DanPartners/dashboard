@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MockDanServer } from "./testing/mock-server";
 import { DEFAULT_ORDERING, type OrderingSettings } from "./ordering";
 import { choiceFilter } from "./history";
-import { isPaidInPerson, isToPay, mayPayLater, staffPayment, wayOf } from "./paying";
+import { isPaidInPerson, isToPay, mayPayLater, owesAtCollected, staffPayment, wayOf } from "./paying";
 import { paidOnlineBy, paymentBadge, paymentLabel, paymentWords } from "./format";
 import { copyFor, english, type CopyKey } from "./i18n";
 import { summarizeSales } from "./sales";
@@ -149,5 +149,19 @@ describe("paying in person, in the demo (DAN-75)", () => {
     // An order marked cash or card machine before reads as paid in person too.
     const old = { ...mine.find((order) => order.id === one.id)!, payment: { method: "at_shop", status: "paid", paidWith: "cash" } as Order["payment"] };
     expect(summarizeSales([old], "today", new Date(old.createdAt)).paidInPersonPence).toBe(one.totalPence);
+  });
+});
+
+describe("the money is asked about before an order to collect goes to Completed (DAN-211, text 71)", () => {
+  const due = { method: "at_shop", status: "due" } as const;
+  it("asks for an order to collect that is still to pay in person, and for no other", () => {
+    expect(owesAtCollected({ status: "ready", fulfilment: "collection", payment: due })).toBe(true);
+    // Paid, or paid online: nothing to ask.
+    expect(owesAtCollected({ status: "ready", fulfilment: "collection", payment: { method: "at_shop", status: "paid" } })).toBe(false);
+    expect(owesAtCollected({ status: "ready", fulfilment: "collection", payment: { method: "card", status: "paid" } })).toBe(false);
+    // A table that pays at the end is served before it is paid: the question belongs to its bill and to Close table.
+    expect(owesAtCollected({ status: "ready", fulfilment: "eat_in", payment: due })).toBe(false);
+    expect(owesAtCollected({ status: "ready", fulfilment: "delivery", payment: due })).toBe(false);
+    expect(owesAtCollected({ status: "cancelled", fulfilment: "collection", payment: due })).toBe(false);
   });
 });

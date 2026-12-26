@@ -22,6 +22,7 @@ import {
   guestName,
   liveNow,
   markTablePaid,
+  partyNow,
   minutesSince,
   moveTable,
   moveTargets,
@@ -737,7 +738,7 @@ function keyDate(iso: string): string {
 type Step =
   | { kind: "options" }
   | { kind: "details" }
-  | { kind: "pay" }
+  | { kind: "pay"; before?: boolean }
   | { kind: "move" }
   | { kind: "print"; printers: PrinterStatus[] | null }
   | { kind: "close" }
@@ -794,13 +795,19 @@ function TableMenu({
   const minutes = minutesSince(table.since, clock);
   const tableId = tile.table?.id ?? null;
   const hasOrders = table.orderIds.length > 0;
+  // The party that sits here now, apart from what an earlier one still owes (DAN-211, text 71).
+  const party = partyNow(table);
+  const partyOrders = open.filter((order) => party.orderIds.includes(order.id));
+  // With an earlier party's orders at the table the cloud's total counts both: the party's own is added up here.
+  const partyTotal = party.part ? partyOrders.reduce((sum, order) => sum + order.totalPence, 0) : table.totalPence;
+  const paying = step.kind === "pay" && step.before ? { pence: party.beforePence, part: "BEFORE" as const } : { pence: party.toPayPence, part: party.part };
   const transfers = atTable(useTransfers().waits, table.name);
   const area = tile.table?.areaId ? plan.areas.find((entry) => entry.id === tile.table?.areaId)?.name : null;
   const seated = minutesSince(table.session?.openedAt ?? table.since, clock);
   const brief = tableBrief([
     table.session ? phonesLabel(table.session.phones, t) : null,
     seated !== null && (table.session || table.since) ? sinceLabel(seated, locale) : null,
-    hasOrders ? formatPence(table.totalPence) : null,
+    hasOrders ? formatPence(partyTotal) : null,
   ]);
   const heading = area ? t("floorHere").replace("{area}", area).replace("{table}", table.name) : `${t("table")} ${table.name}`;
 
@@ -990,7 +997,7 @@ function TableMenu({
           <>
             <p className="mt-1 flex flex-wrap items-baseline gap-x-3">
               <span className="type-sub">{t("floorBusy")}</span>
-              <span className="text-ink-soft">{table.orderIds.length === 1 ? t("floorOneOrder") : t("floorOrders").replace("{n}", String(table.orderIds.length))}</span>
+              <span className="text-ink-soft">{party.orderIds.length === 1 ? t("floorOneOrder") : t("floorOrders").replace("{n}", String(party.orderIds.length))}</span>
               {table.since && minutes !== null ? (
                 <span className="text-ink-soft" data-testid="floor-menu-since">
                   {t("floorFirstOrder").replace("{time}", formatClock(new Date(table.since)))} · {sinceLabel(minutes, locale)}
@@ -998,7 +1005,7 @@ function TableMenu({
               ) : null}
             </p>
             <ul className="mt-2 divide-y divide-rule-faint">
-              {table.orderIds.map((id) => {
+              {party.orderIds.map((id) => {
                 const order = open.find((entry) => entry.id === id);
                 const column = order ? columnOf(board, order) : null;
                 return (
@@ -1022,12 +1029,21 @@ function TableMenu({
             </ul>
             <p className="mt-2 flex justify-between border-t border-rule-faint pt-2 type-sub tabular-nums">
               <span>{t("tillTotal")}</span>
-              <span data-testid="floor-menu-total">{formatPence(table.totalPence)}</span>
+              <span data-testid="floor-menu-total">{formatPence(partyTotal)}</span>
             </p>
-            {table.toPayPence > 0 ? (
+            {party.toPayPence > 0 ? (
               <p className="flex justify-between font-medium text-warn-ink tabular-nums">
                 <span>{t("floorToPay")}</span>
-                <span data-testid="floor-menu-to-pay">{formatPence(table.toPayPence)}</span>
+                <span data-testid="floor-menu-to-pay">{formatPence(party.toPayPence)}</span>
+              </p>
+            ) : null}
+            {/* What an earlier party still owes stands apart, with its own Mark paid (DAN-211, text 71). */}
+            {party.beforePence > 0 ? (
+              <p className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-rule-faint pt-2 font-medium text-warn-ink tabular-nums" data-testid="floor-menu-before">
+                <span>{t("floorBefore").replace("{total}", formatPence(party.beforePence))}</span>
+                <Button variant="ok" size="sm" disabled={busy} onClick={() => setStep({ kind: "pay", before: true })} data-testid="floor-before-paid">
+                  {t("floorMarkPaid")}
+                </Button>
               </p>
             ) : null}
           </>
@@ -1074,12 +1090,20 @@ function TableMenu({
                 {t("floorNewOrder")}
               </Link>
             ) : null}
-            {table.toPayPence > 0 ? (
+            {party.toPayPence > 0 ? (
               <button type="button" disabled={busy} onClick={() => setStep({ kind: "pay" })} className={row} data-testid="floor-mark-paid">
                 <span className="grid size-4 place-items-center text-sm" aria-hidden>
                   £
                 </span>
-                {t("floorMarkPaid")} · {formatPence(table.toPayPence)}
+                {t("floorMarkPaid")} · {formatPence(party.toPayPence)}
+              </button>
+            ) : null}
+            {party.beforePence > 0 ? (
+              <button type="button" disabled={busy} onClick={() => setStep({ kind: "pay", before: true })} className={row} data-testid="floor-mark-before-paid">
+                <span className="grid size-4 place-items-center text-sm" aria-hidden>
+                  £
+                </span>
+                {t("floorBefore").replace("{total}", formatPence(party.beforePence))} · {t("floorMarkPaid")}
               </button>
             ) : null}
             {!visitor && hasOrders ? (
@@ -1149,20 +1173,21 @@ function TableMenu({
 
         {step.kind === "pay" ? (
           <div className="mt-2" data-testid="floor-pay-confirm">
-            <p>{t("floorMarkPaidConfirm").replace("{table}", table.name).replace("{total}", formatPence(table.toPayPence))}</p>
+            {step.before ? <p className="font-medium">{t("floorBefore").replace("{total}", formatPence(paying.pence))}</p> : null}
+            <p>{t("floorMarkPaidConfirm").replace("{table}", table.name).replace("{total}", formatPence(paying.pence))}</p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button
                 variant="ok"
                 disabled={busy}
                 onClick={() =>
                   void act(async () => {
-                    await markTablePaid(cloud, table.name, table.toPayPence);
+                    await markTablePaid(cloud, table.name, paying.pence, paying.part);
                     return t("floorMarkedPaid").replace("{table}", table.name);
                   })
                 }
                 data-testid="floor-pay-yes"
               >
-                {t("floorMarkPaidYes").replace("{total}", formatPence(table.toPayPence))}
+                {t("floorMarkPaidYes").replace("{total}", formatPence(paying.pence))}
               </Button>
               <Button variant="neutral" disabled={busy} onClick={() => setStep({ kind: "options" })}>
                 {t("cancel")}
@@ -1190,9 +1215,9 @@ function TableMenu({
             <div className="mt-2 flex flex-wrap gap-2">
               <Button
                 variant="neutral"
-                disabled={busy} why={open.length === 0 && t("whyNothingToPrint")}
+                disabled={busy} why={partyOrders.length === 0 && t("whyNothingToPrint")}
                 onClick={() => {
-                  printBill({ table: table.name, orders: open });
+                  printBill({ table: table.name, orders: partyOrders });
                   setStep({ kind: "options" });
                   // The bill is out: the table's phones order nothing new until staff let them (DAN-130).
                   if (tableId && table.session?.status === "open") {
@@ -1213,7 +1238,7 @@ function TableMenu({
                   disabled={busy}
                   onClick={() =>
                     void act(async () => {
-                      await printTableBill(cloud, table.name, printer.printerId);
+                      await printTableBill(cloud, table.name, printer.printerId, party.part);
                       return t("floorPrintSent").replace("{printer}", printer.name);
                     })
                   }
@@ -1233,7 +1258,10 @@ function TableMenu({
 
         {step.kind === "close" && tableId ? (
           <div className="mt-2" data-testid="floor-close-confirm">
-            <p>{t("floorCloseConfirm").replace("{table}", table.name)}</p>
+            {/* A table that owes is not closed without a word about the money (DAN-211, text 71): everything due there, an earlier party's too. */}
+            <p data-testid={table.toPayPence > 0 ? "floor-close-owes" : undefined}>
+              {table.toPayPence > 0 ? t("floorCloseOwes").replace("{table}", table.name).replace("{total}", formatPence(table.toPayPence)) : t("floorCloseConfirm").replace("{table}", table.name)}
+            </p>
             {/* Closing ends the payment under the guest's hands (DAN-274): said before it is closed. */}
             {table.session?.cardPayment ? (
               <p className="mt-1 font-medium" data-testid="floor-close-card">
@@ -1246,17 +1274,40 @@ function TableMenu({
               </p>
             ))}
             <div className="mt-3 flex flex-wrap gap-2">
+              {table.toPayPence > 0 ? (
+                <Button
+                  variant="ok"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(async () => {
+                      // Everything due at the table, then closed. Mark paid closes the table itself at the end of the meal: closing one that is closed is no error here.
+                      await markTablePaid(cloud, table.name, table.toPayPence);
+                      await closeTable(cloud, tableId).catch((caught: unknown) => {
+                        if (!isDanError(caught) || caught.code !== "table_not_open") throw caught;
+                      });
+                      return t("floorClosed").replace("{table}", table.name);
+                    })
+                  }
+                  data-testid="floor-close-paid"
+                >
+                  {t("floorCloseMarkPaid")}
+                </Button>
+              ) : null}
               <Button
+                variant={table.toPayPence > 0 ? "neutral" : undefined}
                 disabled={busy}
                 onClick={() =>
                   void act(async () => {
-                    await closeTable(cloud, tableId);
+                    // Closed on another tablet meanwhile: one question answered is enough.
+                    await closeTable(cloud, tableId).catch((caught: unknown) => {
+                      if (!isDanError(caught) || caught.code !== "table_not_open") throw caught;
+                    });
                     return t("floorClosed").replace("{table}", table.name);
                   })
                 }
                 data-testid="floor-close-yes"
               >
-                {t("floorCloseTable")}
+                {table.toPayPence > 0 ? t("floorCloseUnpaid") : t("floorCloseTable")}
               </Button>
               <Button variant="neutral" disabled={busy} onClick={() => setStep({ kind: "options" })}>
                 {t("cancel")}
