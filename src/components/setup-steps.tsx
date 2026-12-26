@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { countDrafts, withCount } from "@/lib/drafts";
 import { kindOf } from "@/lib/flows";
-import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings } from "@/lib/ordering";
+import { bankOnPage, bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings } from "@/lib/ordering";
 import { shownOrderWays } from "@/lib/shop-capabilities";
 import { ADD_BY_HAND, ADD_BY_IMPORT } from "@/lib/menu-add";
 import { cardStepReady, SETUP_ROUTE } from "@/lib/setup";
@@ -42,8 +42,9 @@ export function OrderingStep({ flow }: { flow: SetupFlow }) {
 
   const save = () =>
     flow.run(async () => {
-      const { settings: next, bank: bankNext } = composeOrdering(settings, fee, minimum, bank, setup.uberReady);
-      await shop.saveOrdering(next, bankNext ?? EMPTY_BANK);
+      // The bank boxes show only while bank transfer is ticked: off the page they are not checked, and the saved details stay (DAN-211, text 46).
+      const { settings: next, bank: bankNext } = composeOrdering(settings, fee, minimum, bankOnPage(takesBank, bank, setup.bank), setup.uberReady);
+      await shop.saveOrdering(next, takesBank ? (bankNext ?? EMPTY_BANK) : undefined);
       await flow.leave("continue", next.stripe);
     });
 

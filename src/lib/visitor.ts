@@ -32,15 +32,15 @@ export function demoInLink(search: string): string | null {
 }
 
 /**
- * The same address without its `demo`: a demo link counts once, when it is
- * opened (DAN-211, text 73). Left in the address, it opened the demo in every
- * tab of a shop whose sign-in had just ended.
+ * The page's address without its demo mark (DAN-230): the mark goes once the
+ * demo is open, as an invite's does, so a demo link opens its demo once. A
+ * tab left on it no longer opens the demo again after somebody has left.
  */
-export function withoutDemo(search: string): string {
-  const params = new URLSearchParams(search);
-  params.delete("demo");
-  const rest = params.toString();
-  return rest ? `?${rest}` : "";
+export function withoutDemo(pathname: string, search: string, hash: string = ""): string {
+  const rest = new URLSearchParams(search);
+  rest.delete("demo");
+  const kept = rest.toString();
+  return `${pathname}${kept ? `?${kept}` : ""}${hash}`;
 }
 
 /**

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, BookOpen, CalendarDays, ChartColumn, ChefHat, Gift, LayoutGrid, PanelLeftClose, PanelLeftOpen, ReceiptText, Settings, Stamp, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, BookOpen, CalendarDays, ChartColumn, ChefHat, Gift, LayoutGrid, LogOut, PanelLeftClose, PanelLeftOpen, ReceiptText, Settings, Stamp, X, type LucideIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, ViewTransition } from "react";
 import { FEATURES } from "@/lib/features";
@@ -13,7 +13,7 @@ import { featureState } from "@/lib/plans";
 import { formatClock, formatPence, formatStamp } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { CREATE_ORDER_ROUTE, KITCHEN_ROUTE, type Focus } from "@/lib/focus";
-import { useSessionRedirect, useShop } from "@/lib/shop-context";
+import { useDemoPassedOver, useSessionRedirect, useShop } from "@/lib/shop-context";
 import { SETTINGS_ROUTE } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
 import { writePersisted } from "@/lib/storage";
@@ -22,6 +22,7 @@ import { useSetupGate } from "@/lib/use-setup";
 import { useKitchen } from "@/lib/use-kitchen";
 import { useTablet } from "@/lib/use-wide";
 import { isVisitor } from "@/lib/visitor";
+import { LeaveGuard } from "./leave-guard";
 import { AiAssistant } from "./ai-assistant";
 import { PrintingStrip } from "./printing-strip";
 import { SupportBanner } from "./support-banner";
@@ -39,7 +40,8 @@ import { SignOutButton } from "./sign-out";
 import { DEFAULT_BOARD, newOrders } from "@/lib/board";
 import { useTransfers } from "./transfers-provider";
 import { WithReference } from "./with-reference";
-import { useBookingsUnseen } from "./bookings-unseen";
+import { BOOKINGS_ROUTE, tellBookingsPressed } from "@/lib/bookings";
+import { useBookingsAhead, useBookingsUnseen } from "./bookings-unseen";
 import { useTableCalls } from "./table-calls";
 import { NavCount, PhoneMenu, ProTag } from "./phone-menu";
 import { ReadingSizeButtons } from "./reading-size";
@@ -145,6 +147,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const plan = usePlan();
   // Online bookings not seen yet (DAN-157): a count beside Bookings, and the 叮 when it goes up.
   const unseen = useBookingsUnseen();
+  // With table service off, Bookings stays in the menu while one is still to come (DAN-211, text 43).
+  const bookingsAhead = useBookingsAhead(!tableFeatures(shop.snapshot?.ordering?.settings ?? { table: false }));
   // Calls from tables that nobody has marked as seen (DAN-211, text 54): a count beside Floor plan, and the two notes on every page.
   const calls = useTableCalls();
   // What waits on Orders, beside it in the menu: the orders in New (DAN-267), and the bank transfers to check (DAN-272).
@@ -176,6 +180,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   }, [toSetup, router]);
   // A demo's visitor works the board: the till and the stamp cards are the owner's (DAN-111).
   const visitor = isVisitor(session);
+  const [demoPassed, closeDemoPassed] = useDemoPassedOver();
   const offLimits = visitor && NOT_FOR_VISITORS.some((route) => pathname === route || pathname.startsWith(`${route}/`));
   useEffect(() => {
     if (offLimits) router.replace("/shop/orders");
@@ -246,7 +251,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const tables = tableFeatures(shop.snapshot?.ordering?.settings ?? { table: false });
   const kind = kindOf(shop.snapshot?.ordering?.shopType, shop.snapshot?.ordering?.settings ?? { table: false });
   const catalogue = usesCatalogue(kind);
-  const links: Shown[] = visibleNav(NAV_ITEMS, { tables, kitchen: Boolean(kitchen?.on), loyalty: showsLoyalty(kind), visitor }, NOT_FOR_VISITORS).map((link) => ({
+  const links: Shown[] = visibleNav(NAV_ITEMS, { tables, kitchen: Boolean(kitchen?.on), loyalty: showsLoyalty(kind), visitor, bookingsAhead }, NOT_FOR_VISITORS).map((link) => ({
     href: link.href,
     name: catalogue && link.href === "/shop/menu" ? t("navCatalogue") : t(link.label),
     gloss: catalogue && link.href === "/shop/menu" ? t("navCatalogueZh") : t(link.gloss),
@@ -315,6 +320,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                     key={link.href}
                     href={link.href}
                     aria-current={link.active ? "page" : undefined}
+                    onClick={link.href === BOOKINGS_ROUTE ? tellBookingsPressed : undefined}
                     className={`group relative grid size-11 place-items-center rounded-row transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-offset-0 ${link.active ? "bg-paper-raised text-ink shadow-knob" : "text-ink-soft hover:bg-tint-1 hover:text-ink"}`}
                     data-tip={link.name}
                     data-tip-side="right"
@@ -405,6 +411,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                 key={link.href}
                 href={link.href}
                 aria-current={active ? "page" : undefined}
+                onClick={link.href === BOOKINGS_ROUTE ? tellBookingsPressed : undefined}
                 className={`flex min-h-control items-center justify-between gap-3 rounded-row px-3 transition-[background-color,color,box-shadow] duration-150 ${active ? "bg-paper-raised text-ink shadow-knob" : "text-ink-soft hover:bg-tint-1 hover:text-ink"}`}
               >
                 <span className="text-base leading-none font-medium" data-locked={link.locked ? "true" : undefined}>
@@ -418,7 +425,16 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
-        {/* The language is at the top of Settings, and Sign out (Leave the demo) under Settings, Account (RK, 17 Dec 2026, DAN-161). */}
+        {/* In a demo the menu itself says how to leave (DAN-230): nothing in the demo points to Settings, Account, where it stays too. */}
+        {visitor ? (
+          <div className="px-2 pb-4">
+            <button type="button" onClick={() => shop.logout()} className="flex min-h-control w-full items-center gap-2 rounded-row px-3 text-left text-base font-medium text-ink-soft hover:bg-tint-1 hover:text-ink" data-testid="menu-leave-demo">
+              <LogOut className="size-4 shrink-0" aria-hidden />
+              {t("leaveDemo")}
+            </button>
+          </div>
+        ) : null}
+        {/* The language is at the top of Settings, and Sign out under Settings, Account (RK, 17 Dec 2026, DAN-161). */}
         {/*
           The menu's foot, one card. Open or closed first (RK, 20 Dec 2026, DAN-174; under the shop's
           name before, DAN-88), saying what it means for a customer. Then the shop's ordering site
@@ -519,6 +535,17 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         </div>
 
         {/* A drop is the corner light's to tell (RK, 14 Dec 2026, DAN-154): no notice across the top. */}
+        {/* A demo link opened by a shop's own owner (DAN-230): they stay in their shop, and are told why and how to see the demo. Never to sign out: on the shop's only tablet that stops the orders (DAN-270). */}
+        {demoPassed && !visitor ? (
+          <div className="mx-3 mt-2.5 flex items-start justify-between gap-3 notice md:mx-8" role="status" data-testid="demo-not-opened">
+            <p>{t("demoNotOpened")}</p>
+            <button type="button" onClick={closeDemoPassed} className="-my-2 -mr-2 grid size-control shrink-0 place-items-center rounded-control hover:bg-tint-2" aria-label={t("commonClose")} data-testid="demo-not-opened-close">
+              <X className="size-5" aria-hidden />
+            </button>
+          </div>
+        ) : null}
+        {/* Whoever leaves something unsaved is asked first, here for every page (DAN-211, text 25). */}
+        <LeaveGuard />
 
         {/* Under a band the corner tools are over the band, so the page's first row keeps no room for them (DAN-190). */}
         <main id="main" className={`px-3 pt-2.5 pb-[calc(var(--float-top)+1rem)] ${closedBand || newTerms === "band" ? "[--corner:0px]" : ""} ${whole ? "md:px-4 md:pt-3 md:pb-4" : "md:px-8 md:pt-5 md:pb-10"}`}>
@@ -550,12 +577,20 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         }
         // Reading size (DAN-184): in the corner next to the clock from a tablet up, here on a phone.
         bottom={() => (
-          <div className="flex items-center justify-between gap-3" data-testid="reading-size">
-            <span className="type-hint text-ink-soft">{t("readingSize")}</span>
-            <span className="flex overflow-hidden rounded-control bg-tint-2">
-              <ReadingSizeButtons />
-            </span>
-          </div>
+          <>
+            {visitor ? (
+              <button type="button" onClick={() => shop.logout()} className="mb-3 flex min-h-control w-full items-center gap-2 rounded-row px-3 text-left text-base font-medium text-ink-soft hover:bg-tint-1 hover:text-ink" data-testid="phone-leave-demo">
+                <LogOut className="size-4 shrink-0" aria-hidden />
+                {t("leaveDemo")}
+              </button>
+            ) : null}
+            <div className="flex items-center justify-between gap-3" data-testid="reading-size">
+              <span className="type-hint text-ink-soft">{t("readingSize")}</span>
+              <span className="flex overflow-hidden rounded-control bg-tint-2">
+                <ReadingSizeButtons />
+              </span>
+            </div>
+          </>
         )}
       />
 

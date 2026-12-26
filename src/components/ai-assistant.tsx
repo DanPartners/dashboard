@@ -309,6 +309,7 @@ function AiChat({ cloudUrl, token }: { cloudUrl: string; token: string }) {
           onClick={() => setOpenOn(pathname)}
           aria-expanded={false}
           aria-controls="ai-panel"
+          data-float
           data-testid="ai-open"
         >
           <MessageCircle className="size-6" aria-hidden />

@@ -397,6 +397,22 @@ export function patchOf(row: ImportRow, edit: ImportEdit): ImportPatch | null {
   return Object.keys(patch).length ? patch : null;
 }
 
+/**
+ * The boxes of a line as they stand once one is left (DAN-211, text 25): an
+ * emptied price is not saved, as the cloud keeps the old one when none is
+ * sent, so the last saved price goes back into its box. The page then always
+ * shows the price that will be published.
+ */
+export function pricesBack(row: ImportRow, edit: ImportEdit): ImportEdit {
+  const saved = editOf(row);
+  return {
+    ...edit,
+    price: edit.price.trim() ? edit.price : saved.price,
+    sizes: edit.sizes.map((size, index) => (size.trim() ? size : (saved.sizes[index] ?? ""))),
+    extras: edit.extras.map((extra, index) => (extra.trim() ? extra : (saved.extras[index] ?? ""))),
+  };
+}
+
 /** The first extra of a line that still has no price, as typed on screen. */
 export function blankExtra(row: ImportRow, edit: ImportEdit): ImportChoice | null {
   if (edit.leaveOut) return null;

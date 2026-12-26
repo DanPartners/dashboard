@@ -3,8 +3,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
+  bookingsOn,
+  getBookings,
   getBookingSettings,
   londonDay,
+  onBookingSettings,
   MAX_CLOSED,
   MAX_PARTY,
   MAX_PERIODS,
@@ -13,6 +16,7 @@ import {
   setBookingSettings,
   settingsInput,
   snapPeriods,
+  stillToCome,
   timeChoices,
   type BookingPeriod,
   type BookingSettings as Settings,
@@ -20,6 +24,7 @@ import {
 import { biggestTable, FLOOR_ROUTE, getFloorPlan, onFloorPlan } from "@/lib/floor";
 import { tableFeatures } from "@/lib/flows";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
+import { entriesOnTop, onTop } from "@/lib/own-changes";
 import { featureState } from "@/lib/plans";
 import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
@@ -41,7 +46,10 @@ const withCurrent = (choices: number[], current: number) => (choices.includes(cu
  * start, closed dates, how long a booking holds its table and the limits on
  * online bookings. Staff bookings ignore all but the length. Each change
  * saves at once. Owner only: a demo's visitor is told it is the owner's.
- * On Basic the setting is kept, locked, and online booking stops.
+ * On Basic the setting is kept, locked, and online booking stops. The page
+ * follows the shop: it reads the settings again when any device changes them,
+ * and once more just before a save, and puts only its own change on top, so
+ * a closed date added on another device stays closed (DAN-211, text 35).
  */
 export function BookingSettingsSection() {
   const { t } = useI18n();
@@ -56,23 +64,31 @@ export function BookingSettingsSection() {
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [closedDay, setClosedDay] = useState("");
+  // Bookings still to come on the day just closed (DAN-211, text 43).
+  const [left, setLeft] = useState<{ day: string; count: number } | null>(null);
   const tRef = useRef(t);
   useEffect(() => {
     tRef.current = t;
   }, [t]);
 
+  // A save is on its way: what a notice brings meanwhile would be older than it.
+  const saving = useRef(false);
   useEffect(() => {
     if (!cloudUrl || !cloudToken) return;
     let cancelled = false;
-    void getBookingSettings({ url: cloudUrl, token: cloudToken })
-      .then((next) => {
-        if (!cancelled) setSettings(next);
-      })
-      .catch((caught: unknown) => {
-        if (!cancelled) setError(cloudMessage(caught, tRef.current));
-      });
+    const read = (first: boolean) =>
+      void getBookingSettings({ url: cloudUrl, token: cloudToken })
+        .then((next) => {
+          if (!cancelled && !saving.current) setSettings(next);
+        })
+        .catch((caught: unknown) => {
+          if (!cancelled && first) setError(cloudMessage(caught, tRef.current));
+        });
+    read(true);
+    const stop = onBookingSettings(() => read(false));
     return () => {
       cancelled = true;
+      stop();
     };
   }, [cloudUrl, cloudToken]);
 
@@ -121,32 +137,49 @@ export function BookingSettingsSection() {
   const off = locked || !tableOn || busy;
   const today = londonDay(new Date());
 
-  /** Shows the change and saves it; a period with a problem holds the save until it is fixed. */
+  /**
+   * Shows the change and saves it; a period with a problem holds the save
+   * until it is fixed. The cloud takes the whole set, so the settings are
+   * read again first and only what this change touched goes on top: the
+   * closed dates by their entries, every other field as one.
+   */
   const save = async (next: Settings) => {
     const before = settings;
     setSettings(next);
     setNote(null);
+    setLeft(null);
     if (next.hours.some((period) => periodProblem(period.from, period.to, next.every))) {
       setError(t("bookingsFixHours"));
       return;
     }
     setBusy(true);
     setError(null);
+    saving.current = true;
     try {
-      setSettings(await setBookingSettings(cloud, settingsInput(next)));
+      const live = await getBookingSettings(cloud);
+      const merged = { ...onTop(live, before, next), closed: entriesOnTop(live.closed, before.closed, next.closed).sort() };
+      setSettings(await setBookingSettings(cloud, settingsInput(merged)));
       setNote(t("bookingsSaved"));
+      return true;
     } catch (caught) {
       setSettings(before);
       setError(cloudMessage(caught, t));
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   };
   const setPeriod = (index: number, change: Partial<BookingPeriod>) => void save({ ...settings, hours: settings.hours.map((period, at) => (at === index ? { ...period, ...change } : period)) });
   const addClosed = () => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(closedDay) || closedDay < today || settings.closed.includes(closedDay)) return;
+    const day = closedDay;
     setClosedDay("");
-    void save({ ...settings, closed: [...settings.closed, closedDay].sort() });
+    // A closed day stops new online bookings only: the owner is told who is booked already, to call or cancel.
+    void save({ ...settings, closed: [...settings.closed, day].sort() }).then(async (saved) => {
+      if (!saved) return;
+      const count = stillToCome(await getBookings(cloud, day).catch(() => []), new Date());
+      if (count > 0) setLeft({ day, count });
+    });
   };
   const problems = settings.online ? settings.problems.filter((problem) => problem === "no_hours" || problem === "no_seats") : [];
   const minutes = (n: number) => t("bookingsMinutes").replace("{n}", String(n));
@@ -183,6 +216,7 @@ export function BookingSettingsSection() {
           {note}
         </p>
       ) : null}
+      {left ? <BookingsLeft count={left.count} day={left.day} one="bookingsClosedOne" many="bookingsClosedMany" /> : null}
       <section className="space-y-3 section-card">
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0">
@@ -449,5 +483,18 @@ function PeriodRow({
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** Guests are still booked (DAN-211, text 43): how many, and the way to them, after a day is closed or table service is switched off. */
+export function BookingsLeft({ count, day, one, many }: { count: number; day: string; one: CopyKey; many: CopyKey }) {
+  const { t } = useI18n();
+  return (
+    <p className="notice-bad type-hint" role="alert" data-testid="bookings-left" data-count={count} data-day={day}>
+      {count === 1 ? t(one) : t(many).replace("{n}", String(count))}{" "}
+      <Link href={bookingsOn(day)} className="underline underline-offset-4">
+        {t("bookingsSee")}
+      </Link>
+    </p>
   );
 }

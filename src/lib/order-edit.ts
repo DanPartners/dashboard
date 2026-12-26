@@ -12,6 +12,12 @@ import type { Addon, AppliedAddon, CreateOrderLine, MenuItem, Order, OrderLine, 
 
 /** What the owner wants changed. Anything left out stays as it is. */
 export type OrderEditInput = {
+  /**
+   * The order's `editCount` when the change was begun (DAN-211, text 87): the
+   * cloud refuses (`edit_conflict`) when the same thing was changed since.
+   * Null: an order nobody had changed. Left out: nothing is compared.
+   */
+  editCount?: number | null;
   customerName?: string;
   phone?: string;
   /** Locked while a courier is booked. */

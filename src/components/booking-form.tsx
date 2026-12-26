@@ -58,6 +58,7 @@ export function BookingForm({
   cloud,
   booking,
   day,
+  time: firstTime = "19:00",
   minutes,
   tables,
   onSaved,
@@ -68,6 +69,8 @@ export function BookingForm({
   booking: Booking | null;
   /** The day the list shows, for a new booking. */
   day: string;
+  /** Where a new booking starts: 19:00, or the next half hour once that has gone today (DAN-211, text 43). */
+  time?: string;
   /** The shop's booking length, for a new booking. */
   minutes: number;
   tables: FloorTable[];
@@ -80,7 +83,7 @@ export function BookingForm({
   const [email, setEmail] = useState(booking?.email ?? "");
   const [party, setParty] = useState(booking?.party ?? 2);
   const [date, setDate] = useState(booking ? londonDay(new Date(booking.start)) : day);
-  const [time, setTime] = useState(booking ? londonTime(booking.start) : "19:00");
+  const [time, setTime] = useState(booking ? londonTime(booking.start) : firstTime);
   const [length, setLength] = useState(booking?.minutes ?? minutes);
   // "" is Dan's pick (or, on a change, the booking's table while it still fits).
   const [tableId, setTableId] = useState("");
@@ -101,6 +104,9 @@ export function BookingForm({
 
   const start = /^\d{4}-\d{2}-\d{2}$/.test(date) ? londonStart(date, time) : null;
   const bookingId = booking?.id;
+  // A time that has passed is said before Book; staff can still book it, for guests at the door (DAN-211, text 43).
+  const [opened] = useState(() => Date.now());
+  const passed = !booking && start !== null && new Date(start).getTime() < opened;
   const key = `${party} ${start} ${length}`;
   const pickLost = pickFailed?.key === key && answer?.key !== key ? pickFailed : null;
   const asking = useAskAgain(pickLost?.lost ?? null);
@@ -205,6 +211,11 @@ export function BookingForm({
         {error ? (
           <p className="notice-bad type-hint" role="alert" data-testid="booking-error">
             {error}
+          </p>
+        ) : null}
+        {passed ? (
+          <p className="notice type-hint" role="note" data-testid="booking-time-passed">
+            {t("bookingsTimePassed")}
           </p>
         ) : null}
         <Button type="submit" busy={busy} busyWords={t(booking ? "bookingsSaving" : "bookingsBooking")} why={!start && t("fieldDay")} data-testid="booking-save">

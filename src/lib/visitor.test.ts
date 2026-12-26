@@ -26,12 +26,10 @@ describe("a demo shop's visitor (DAN-111)", () => {
   });
 });
 
-describe("a demo link counts once (DAN-211, text 73)", () => {
-  it("takes the demo out of the address and keeps the rest", () => {
-    expect(withoutDemo("?demo=pearl-party")).toBe("");
-    expect(withoutDemo("?demo=1&tab=open")).toBe("?tab=open");
-    expect(withoutDemo("?tab=open")).toBe("?tab=open");
-    expect(withoutDemo("")).toBe("");
-    expect(demoInLink(withoutDemo("?demo=pearl-party"))).toBeNull();
+describe("a demo link opens its demo once (DAN-230)", () => {
+  it("takes the demo mark out of the address and keeps the rest", () => {
+    expect(withoutDemo("/shop/orders", "?demo=1")).toBe("/shop/orders");
+    expect(withoutDemo("/shop/orders", "?demo=pearl-party&day=2026-12-26", "#list")).toBe("/shop/orders?day=2026-12-26#list");
+    expect(withoutDemo("/shop/orders", "")).toBe("/shop/orders");
   });
 });

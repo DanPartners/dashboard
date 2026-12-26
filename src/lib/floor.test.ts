@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isDanError } from "./errors";
 import { biggestTable, seatsTyped } from "./floor";
-import { CALL_WORDS, EMPTY_PLAN, TABLE_CALL_KINDS, addTables, cardsOf, counts, guestName, liveNow, minutesSince, moveTargets, newCalls, openCollection, partyNow, payingByCard, planInput, removeArea, roomChoices, roomTiles, sections, sinceLabel, sittingQuestion, tablesAtClosing, waitingCalls, type FloorPlan, type TableNow, type TableSessionNow } from "./floor";
+import { CALL_WORDS, EMPTY_PLAN, TABLE_CALL_KINDS, addTables, cardsOf, counts, guestName, liveNow, minutesSince, movedWords, moveTargets, newCalls, openCollection, partyNow, payingByCard, planInput, removeArea, roomChoices, roomTiles, sections, sinceLabel, sittingQuestion, tablesAtClosing, waitingCalls, type FloorPlan, type TableNow, type TableSessionNow } from "./floor";
 import { copyFor } from "./i18n";
 import type { Order } from "./types";
 
@@ -321,6 +321,25 @@ describe("a guest paying by card (DAN-146)", () => {
     expect(guestName(card.by, copyFor("zh-Hant", "floorGuestN"))).toBe("客人 2");
     expect(copyFor("en", "floorPayingByCard")).toBe("Paying by card");
     expect(copyFor("zh-Hant", "floorPayingByCard")).toBe("用卡付款中");
+  });
+});
+
+describe("what the owner reads after a party is moved (DAN-211, text 52)", () => {
+  const en = (key: "floorMoved" | "floorMovedBookingLeft") => copyFor("en", key);
+  const zh = (key: "floorMoved" | "floorMovedBookingLeft") => copyFor("zh-Hant", key);
+
+  it("names the new table when the whole party went", () => {
+    expect(movedWords({ orders: 2, bookingLeft: null }, "1", "6", en)).toBe("Moved to table 6.");
+  });
+
+  it("says that a booking stayed, and why", () => {
+    const moved = { orders: 1, bookingLeft: { number: 1, name: "Dora Lam" } };
+    expect(movedWords(moved, "1", "2", en)).toBe("Moved to table 2. Dora Lam’s booking is still at table 1, because table 2 is held for another booking.");
+    expect(movedWords(moved, "1", "2", zh)).toBe("已轉到 2 號枱。2 號枱已被另一個訂座預留，所以 Dora Lam 的訂座仍在 1 號枱。");
+  });
+
+  it("names a walk-in without a name by its number", () => {
+    expect(movedWords({ orders: 0, bookingLeft: { number: 7, name: "" } }, "1", "2", en)).toContain("0007’s booking is still at table 1");
   });
 });
 

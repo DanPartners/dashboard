@@ -54,7 +54,10 @@ import { MAX_LABEL_CHARS, MAX_TABLE_CHARS, ROOM_LENGTH, ROOM_WIDTH, percentOf, p
 import { LOCK_PIXELS, constrain, marksOn, resized, snapDistance, snapMove, snapPixels, snapResize, type Handle, type Held, type Snapped } from "@/lib/floor-snap";
 import { MAX_ZOOM, MIN_ZOOM, WHOLE_ROOM, clampView, nextStop, panBy, pinchFactor, pinched, wheelPixels, zoomAt, zoomPercent, type View } from "@/lib/floor-view";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
+import { same } from "@/lib/own-changes";
+import { askLeave } from "@/lib/unsaved";
 import { useDock } from "@/lib/use-dock";
+import { useUnsaved } from "./leave-guard";
 import { trackTabClass } from "./button-style";
 import { Button, buttonClass } from "./ui";
 
@@ -206,7 +209,13 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
   const touches = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ mid: [number, number]; apart: number } | null>(null);
   const space = useRef(false);
-  const dirty = changed(draft, plan);
+  // The plan this editor began from (DAN-211, text 35): while nothing is changed here it follows the shop's plan, and a save says which version it changed.
+  const [began, setBegan] = useState<FloorPlan>(plan);
+  const dirty = changed(draft, began);
+  if (plan !== began && !dirty) {
+    setBegan(plan);
+    if (!same(plan, began)) setDraft(startDraft(plan));
+  }
   const busyIds = useMemo(() => new Set(now.filter((entry) => entry.busy && entry.tableId).map((entry) => entry.tableId!)), [now]);
 
   /** The frame on the screen now, for the handlers. */
@@ -349,26 +358,8 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
     [apply, removeAll, items, t],
   );
 
-  // Leaving with changes asks first: the browser's own question on reload or close, ours on a link.
-  useEffect(() => {
-    if (!dirty) return;
-    const unload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-    };
-    const link = (event: MouseEvent) => {
-      const target = event.target instanceof Element ? event.target.closest("a[href]") : null;
-      if (target && !window.confirm(t("floorLayoutLeave"))) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    };
-    window.addEventListener("beforeunload", unload);
-    document.addEventListener("click", link, true);
-    return () => {
-      window.removeEventListener("beforeunload", unload);
-      document.removeEventListener("click", link, true);
-    };
-  }, [dirty, t]);
+  // Leaving with changes asks first, by the dashboard's one question (DAN-211, text 25); the browser's Back closes the editor, asked the same way.
+  useUnsaved(dirty, onCancel);
 
   const begin = (event: React.PointerEvent<HTMLElement>, item: Item, mode: "move" | Handle) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -705,7 +696,7 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
     setSaving(true);
     setError(null);
     try {
-      onSaved(await saveFloorPlan(cloud, draft.plan, { layout: true }));
+      onSaved(await saveFloorPlan(cloud, { ...draft.plan, version: began.version }, { layout: true }));
     } catch (caught) {
       setError(cloudMessage(caught, t));
     } finally {
@@ -714,8 +705,9 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
   };
 
   const leave = () => {
-    if (dirty && !window.confirm(t("floorLayoutLeave"))) return;
-    onCancel();
+    void askLeave(dirty).then((yes) => {
+      if (yes) onCancel();
+    });
   };
 
   const roomName = (choice: (typeof rooms)[number]) => choice.area?.name ?? (rooms.length === 1 ? t("floorRoom") : t("floorNoArea"));
@@ -1147,6 +1139,27 @@ function ItemMenu({
       onChange(setLabel(plan, item.ref.id, text));
     }
   };
+
+  // A name or seats typed and not yet kept are kept when the menu goes (DAN-211, text 25): a touch on the floor or on the next
+  // table closes it before the box has lost the focus, so no blur ever comes. A name that cannot be kept is left as it was.
+  const keep = () => {
+    let next = plan;
+    if (table) {
+      const typed = seats.trim() === "" ? null : Number(seats);
+      const seated = setSeats(next, item.ref.id, typed);
+      if ((seated.tables.find((entry) => entry.id === item.ref.id)?.seats ?? null) !== item.seats) next = seated;
+      if (!item.busy && text.trim() !== (item.name ?? "")) {
+        const named = rename(next, item.ref.id, text);
+        if (typeof named !== "string") next = named;
+      }
+    } else if (text !== (item.label ?? "")) next = setLabel(next, item.ref.id, text);
+    if (next !== plan) onChange(next);
+  };
+  const keepNow = useRef(keep);
+  useEffect(() => {
+    keepNow.current = keep;
+  });
+  useEffect(() => () => keepNow.current(), []);
 
   /** Seats for bookings (DAN-157): 1 to 30, empty when not set. */
   const commitSeats = () => {

@@ -4,7 +4,7 @@ import { ArrowLeftRight, BellRing, CalendarDays, CreditCard, DoorClosed, DoorOpe
 import Link from "next/link";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_BOARD, columnOf } from "@/lib/board";
-import { floorWindow, getBookings, londonTime, onBookings, restOfToday, tileBooking, type Booking } from "@/lib/bookings";
+import { floorWindow, getBookings, londonTime, onBookings, restOfToday, tileBooking, untabled, type Booking } from "@/lib/bookings";
 import { isDanError } from "@/lib/errors";
 import {
   CALL_WORDS,
@@ -25,7 +25,8 @@ import {
   markTablePaid,
   partyNow,
   minutesSince,
-  moveTable,
+  movedWords,
+  moveParty,
   moveTargets,
   newId,
   onFloorPlan,
@@ -62,6 +63,7 @@ import { isToPay } from "@/lib/paying";
 import { CHECK_EVERY_MS as PRINTERS_CHECK_MS, getPrinting, onPrinting, STATE_WORDS as PRINTER_WORDS, type PrinterStatus } from "@/lib/printers";
 import { useShop } from "@/lib/shop-context";
 import type { Order } from "@/lib/types";
+import { useUnsaved } from "./leave-guard";
 import { BookingMenu, STATE_WORDS } from "./booking-menu";
 import { useSoundAllowed } from "./new-order-sound";
 import { printBill } from "./print-ticket";
@@ -75,7 +77,10 @@ import { CouldNotLoad } from "./could-not-load";
 import { Button, buttonClass, PageTitle, Pill, SelectField, TextField } from "./ui";
 import { atTable } from "@/lib/transfers";
 import { useTransfers } from "./transfers-provider";
+import { same } from "@/lib/own-changes";
+import { askLeave } from "@/lib/unsaved";
 import { useDock } from "@/lib/use-dock";
+import { usePhoneSized } from "@/lib/use-wide";
 
 const NO_ORDERS: Order[] = [];
 const NO_BOOKINGS: Booking[] = [];
@@ -445,6 +450,34 @@ export function FloorPlanView() {
               </p>
             ) : null}
           </div>
+          {/* A booking without a table (a party larger than every table) is said above the room, as a table says its own (DAN-211, text 43). */}
+          {untabled(bookings, clockDate).length > 0 ? (
+            <ul className="grid gap-1 px-2 pb-2" data-testid="floor-no-table">
+              {untabled(bookings, clockDate).map(({ booking, late }) => (
+                <li key={booking.id}>
+                  <button
+                    type="button"
+                    data-floor-keep
+                    onClick={() => {
+                      setSelected(null);
+                      setBookingOpen(booking.id);
+                    }}
+                    className="flex min-h-control w-full cursor-pointer items-center gap-2.5 rounded-row bg-tint-1 px-3 text-left hover:bg-tint-2"
+                    data-testid="floor-no-table-booking"
+                    data-id={booking.id}
+                    data-late={late ? "true" : "false"}
+                  >
+                    <CalendarDays aria-hidden className="size-4 shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      {late ? <span className="font-medium text-accent">{t("floorNoTableLate")} </span> : null}
+                      <span className="tabular-nums">{londonTime(booking.start)}</span> · {booking.forgotten ? t("bookingsForgotten") : booking.name} ·{" "}
+                      {booking.party === 1 ? t("bookingsPartyOne") : t("bookingsPartyMany").replace("{n}", String(booking.party))} · {t("bookingsNoTable")}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <div className="px-2 pb-3">
             {choices.map((choice) => {
               const tiles = roomTiles(shown, now, choice.key);
@@ -496,8 +529,8 @@ export function FloorPlanView() {
           <CollectionAside orders={orders} clock={clock} />
         </div>
       ) : null}
-      {/* Room for the live bar, so the last tables are not under it. */}
-      <div aria-hidden className="h-14" />
+      {/* Room for the live bar, so the last tables are not under it; and, on a phone, for the taller bar in which a table is chosen (DAN-211, text 80). */}
+      <div aria-hidden className={transferring ? "h-[34dvh] md:h-14" : "h-14"} />
       <LiveBar plan={shown} now={now} orders={orders} locale={locale} />
       {chosen ? (
         <TableMenu
@@ -787,6 +820,16 @@ function TableMenu({
   const [error, setError] = useState<string | null>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const panel = useRef<HTMLDivElement>(null);
+  // On a phone the step in which a table is chosen is a bar along the foot, so it covers no table (DAN-211, text 80).
+  const phone = usePhoneSized();
+  const bar = phone && step.kind === "move";
+  useEffect(() => {
+    if (!bar) return;
+    document.documentElement.dataset.floorChoosing = "true";
+    return () => {
+      delete document.documentElement.dataset.floorChoosing;
+    };
+  }, [bar]);
   const minutes = minutesSince(table.since, clock);
   const tableId = tile.table?.id ?? null;
   const hasOrders = table.orderIds.length > 0;
@@ -887,8 +930,8 @@ function TableMenu({
         setError(null);
         setNote(null);
         try {
-          await moveTable(endpoint, tableName, name);
-          setNote(t("floorMoved").replace("{table}", name));
+          // The party goes whole: orders, phones, the bill they share and its seated booking (DAN-211, text 52).
+          setNote(movedWords(await moveParty(endpoint, tableName, name), tableName, name, t));
           setStep({ kind: "options" });
           onDone();
         } catch (caught) {
@@ -904,7 +947,7 @@ function TableMenu({
   useLayoutEffect(() => {
     const menu = panel.current;
     const anchor = document.querySelector<HTMLElement>('[data-testid="floor-table"][data-selected="true"]');
-    if (!menu || !anchor) return;
+    if (!menu || !anchor || bar) return;
     const place = () => {
       const box = anchor.getBoundingClientRect();
       // The table's area is not the one on screen: keep the menu in the corner, off the room.
@@ -928,7 +971,7 @@ function TableMenu({
       window.removeEventListener("resize", place);
       document.removeEventListener("scroll", place, true);
     };
-  }, [step.kind, roomKey, table.name, table.orderIds.length, table.totalPence, table.session?.phones, table.session?.status, bookings.length]);
+  }, [bar, step.kind, roomKey, table.name, table.orderIds.length, table.totalPence, table.session?.phones, table.session?.status, bookings.length]);
 
   // It opens from its table and closes back to it, and the focus with it (DAN-302).
   useSurface(panel, () => document.querySelector<HTMLElement>(`[data-testid="floor-table"][data-table="${CSS.escape(table.name)}"]`));
@@ -947,12 +990,53 @@ function TableMenu({
       role="dialog"
       tabIndex={-1}
       aria-label={`${t("table")} ${table.name}`}
-      style={pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: "hidden" }}
-      className="grows fixed z-40 max-h-[min(70dvh,24rem)] w-[min(16.5rem,calc(100vw-1.5rem))] overflow-y-auto rounded-panel bg-paper-raised text-ink shadow-float"
+      style={bar ? undefined : pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: "hidden" }}
+      className={
+        bar
+          ? "no-print fixed inset-x-0 bottom-0 z-40 max-h-[33dvh] overflow-y-auto bg-paper-raised pb-[env(safe-area-inset-bottom)] text-ink shadow-dock"
+          : "grows fixed z-40 max-h-[min(70dvh,24rem)] w-[min(16.5rem,calc(100vw-1.5rem))] overflow-y-auto rounded-panel bg-paper-raised text-ink shadow-float"
+      }
       data-testid="floor-menu"
       data-table={table.name}
+      data-bar={bar ? "true" : undefined}
     >
-      <div className="sticky top-0 z-10 flex items-start justify-between gap-2 bg-paper-raised px-4 pt-4 pb-2">
+      {bar ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2" data-testid="floor-move-bar">
+          <p className="min-w-0 flex-1 basis-40 leading-tight">
+            <span className="type-sub">{heading}</span>{" "}
+            <span data-testid="floor-tap-move">{moveTargets(plan, now, table.name).length === 0 ? t("floorNoOtherTables") : t("floorTapMove")}</span>
+          </p>
+          <Button variant="neutral" disabled={busy} onClick={() => setStep({ kind: "options" })} data-testid="floor-move-cancel">
+            {t("cancel")}
+          </Button>
+          {error ? (
+            <p className="notice-bad basis-full type-hint" role="alert" data-testid="floor-menu-error">
+              {error}
+            </p>
+          ) : null}
+          {/* Every table by name, wide enough for a finger, for a room whose tables are drawn small. */}
+          {moveTargets(plan, now, table.name).length > 0 ? (
+            <ul className="-mx-3 flex basis-full gap-2 overflow-x-auto px-3 pb-1" data-testid="floor-move-list">
+              {moveTargets(plan, now, table.name).map((entry) => (
+                <li key={entry.table.id} className="shrink-0">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => moveToRef.current(entry.table.name)}
+                    className={`${buttonClass("neutral")} min-w-control justify-center tabular-nums`}
+                    data-testid="floor-move-choice"
+                    data-table={entry.table.name}
+                    data-busy={entry.busy ? "true" : "false"}
+                  >
+                    {entry.table.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+      <div hidden={bar} className={bar ? undefined : "sticky top-0 z-10 flex items-start justify-between gap-2 bg-paper-raised px-4 pt-4 pb-2"}>
         <div className="min-w-0">
           <p className="type-sub leading-tight">{heading}</p>
           {brief ? (
@@ -1091,7 +1175,7 @@ function TableMenu({
       ) : null}
 
       {/* What can be done here. Hidden while Details is open, so the menu stays short. */}
-      {step.kind === "details" ? null : (
+      {step.kind === "details" || bar ? null : (
       <section className="px-3 pb-3" data-testid="floor-menu-options" aria-label={t("floorOptions")}>
         {step.kind === "options" && bookings.length > 0 ? (
           <div className="mt-1 border-b border-rule-faint pb-2" data-testid="floor-menu-bookings">
@@ -1140,7 +1224,8 @@ function TableMenu({
                 {t("floorBefore").replace("{total}", formatPence(party.beforePence))} · {t("floorMarkPaid")}
               </button>
             ) : null}
-            {!visitor && hasOrders ? (
+            {/* A party with phones at the table and no order yet can be moved too (DAN-211, text 52). */}
+            {!visitor && (hasOrders || table.session) ? (
               <button type="button" disabled={busy} onClick={() => setStep({ kind: "move" })} className={row} data-testid="floor-move">
                 <ArrowLeftRight aria-hidden className="size-4 shrink-0" />
                 {t("floorMove")}
@@ -1550,7 +1635,16 @@ function FloorEditor({
   const { t } = useI18n();
   const dock = useDock<HTMLDivElement>();
   const [draft, setDraft] = useState<FloorPlan>(plan);
+  // The plan this editor began from (DAN-211, text 35): while nothing is changed here it follows the shop's plan, and a save says which version it changed.
+  const [began, setBegan] = useState<FloorPlan>(plan);
+  if (plan !== began && same(draft, began)) {
+    setBegan(plan);
+    if (!same(plan, began)) setDraft(plan);
+  }
   const [adding, setAdding] = useState("");
+  // Tables added, or typed and not added yet, are asked about before they are left (DAN-211, text 25). The browser's Back closes the editor.
+  const dirty = !same(draft, began) || adding.trim() !== "";
+  useUnsaved(dirty, onCancel);
   const [addTo, setAddTo] = useState<string>(plan.areas[0]?.id ?? "");
   const [addError, setAddError] = useState<string | null>(null);
   const [addNote, setAddNote] = useState<string | null>(null);
@@ -1579,7 +1673,7 @@ function FloorEditor({
     setSaving(true);
     setError(null);
     try {
-      onSaved(await saveFloorPlan(cloud, draft));
+      onSaved(await saveFloorPlan(cloud, { ...draft, version: began.version }));
     } catch (caught) {
       setError(cloudMessage(caught, t));
     } finally {
@@ -1752,7 +1846,16 @@ function FloorEditor({
         <Button busy={saving} onClick={() => void save()} data-testid="floor-save">
           {saving ? t("floorSaving") : t("floorSave")}
         </Button>
-        <Button variant="neutral" disabled={saving} onClick={onCancel} data-testid="floor-cancel">
+        <Button
+          variant="neutral"
+          disabled={saving}
+          onClick={() =>
+            void askLeave(dirty).then((yes) => {
+              if (yes) onCancel();
+            })
+          }
+          data-testid="floor-cancel"
+        >
           {t("cancel")}
         </Button>
       </div>

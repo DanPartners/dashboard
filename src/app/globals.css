@@ -573,6 +573,11 @@ html[data-ticket-drag] * {
  * the buttons ride just above it. --float-top is the top of that line, for
  * what opens above the buttons.
  */
+/* While a table is chosen on a phone, the bar for it takes the place of the floating buttons (DAN-211, text 80). */
+:root[data-floor-choosing] [data-float] {
+  visibility: hidden;
+}
+
 :root {
   --dock: 0px;
   --float-bottom: calc(var(--dock) + max(0.75rem, env(safe-area-inset-bottom)));

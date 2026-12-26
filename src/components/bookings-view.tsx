@@ -17,8 +17,12 @@ import {
   londonTime,
   markBookingsSeen,
   MAX_PARTY,
+  newBookingStart,
   onBookings,
+  onBookingsPressed,
   sortForDay,
+  stateWord,
+  tellBookings,
   walkIn,
   type Booking,
   type BookingPick,
@@ -32,7 +36,7 @@ import { featureState, type ShopPlan } from "@/lib/plans";
 import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
 import { BookingForm, tableWords } from "./booking-form";
-import { BookingMenu, SOURCE_WORDS, STATE_WORDS } from "./booking-menu";
+import { BookingMenu, SOURCE_WORDS } from "./booking-menu";
 import { LockIcon, ProFeaturePage, usePlan } from "./pro-feature";
 import { lostCall } from "@/lib/ask-again";
 import { useAskAgain } from "@/lib/use-ask-again";
@@ -97,7 +101,10 @@ export function BookingsScreen() {
  * name, table, how it was made, its note and where it stands, cancelled and
  * no-shows last and greyed, and the day's totals. New booking and Walk-in on
  * Dan Pro with table service on. Opening the page marks online bookings seen.
- * Loads again on the live channel and every half minute.
+ * Loads again on the live channel and every half minute. Left open over
+ * midnight it goes on to today, unless somebody chose another day, and the
+ * count beside Bookings goes when somebody presses Bookings, Today or another
+ * day (DAN-211, text 43). `?day=YYYY-MM-DD` in the address opens that day.
  */
 export function BookingsView({ plan, cloud: given }: { plan: ShopPlan; cloud: Cloud }) {
   const { t, locale } = useI18n();
@@ -106,7 +113,34 @@ export function BookingsView({ plan, cloud: given }: { plan: ShopPlan; cloud: Cl
   const pro = featureState(plan, "BOOKINGS") === "open";
   const tableOn = tableFeatures(shop.snapshot?.ordering.settings ?? { table: false });
   const takes = pro && tableOn;
-  const [day, setDay] = useState(() => londonDay(new Date()));
+  // The day somebody chose; none while the page follows today, over midnight too.
+  const [picked, setPicked] = useState<string | null>(() => {
+    // A link from Settings names its day in the address.
+    const asked = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("day");
+    return asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked !== londonDay(new Date()) ? asked : null;
+  });
+  const [today, setToday] = useState(() => londonDay(new Date()));
+  const day = picked ?? today;
+  const see = useCallback(() => {
+    void markBookingsSeen(cloud)
+      .then((count) => {
+        if (count > 0) tellBookings();
+      })
+      .catch(() => undefined);
+  }, [cloud]);
+  // Choosing a day is looking at the page: what was new has been seen.
+  const setDay = (next: string | ((current: string) => string)) => {
+    const now = londonDay(new Date());
+    const chosen = typeof next === "function" ? next(day) : next;
+    setToday(now);
+    setPicked(chosen === now ? null : chosen);
+    see();
+  };
+  useEffect(() => {
+    const timer = window.setInterval(() => setToday(londonDay(new Date())), CHECK_EVERY_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+  useEffect(() => onBookingsPressed(see), [see]);
   const [shown, setShown] = useState<{ day: string; list: Booking[] } | null>(null);
   const [tables, setTables] = useState<FloorTable[]>([]);
   const [minutes, setMinutes] = useState(90);
@@ -152,15 +186,14 @@ export function BookingsView({ plan, cloud: given }: { plan: ShopPlan; cloud: Cl
 
   // Opening the page is seeing the online bookings; and a new booking takes the shop's length.
   useEffect(() => {
-    void markBookingsSeen(cloud).catch(() => undefined);
+    see();
     void getBookingSettings(cloud)
       .then((settings) => setMinutes(settings.minutes))
       .catch(() => undefined);
-  }, [cloud]);
+  }, [cloud, see]);
 
   const list = shown?.day === day ? sortForDay(shown.list) : null;
   const totals = dayTotals(list ?? []);
-  const today = londonDay(new Date());
   const menuBooking = list?.find((booking) => booking.id === menuId) ?? null;
   const tableName = (id: string | null) => tables.find((table) => table.id === id)?.name ?? t("bookingsNoTable");
   const dayWords = new Intl.DateTimeFormat(locale === "zh-Hant" ? "zh-HK" : "en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
@@ -258,7 +291,11 @@ export function BookingsView({ plan, cloud: given }: { plan: ShopPlan; cloud: Cl
                     {booking.note ? <span className="block type-hint">{booking.note}</span> : null}
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-1">
-                    {booking.state === "booked" ? null : <Pill tone={booking.state === "seated" ? "ok" : "quiet"}>{t(STATE_WORDS[booking.state])}</Pill>}
+                    {booking.state === "booked" ? null : (
+                      <Pill tone={booking.state === "seated" && !booking.finishedAt ? "ok" : "quiet"} data-testid="booking-state">
+                        {t(stateWord(booking))}
+                      </Pill>
+                    )}
                     {booking.emailFailed ? (
                       <Pill tone="accent" data-testid="booking-email-failed">
                         {t("bookingsEmailFailed")}
@@ -276,7 +313,7 @@ export function BookingsView({ plan, cloud: given }: { plan: ShopPlan; cloud: Cl
           key={form}
           cloud={cloud}
           booking={null}
-          day={day >= today ? day : today}
+          {...newBookingStart(day >= today ? day : today, new Date())}
           minutes={minutes}
           tables={tables}
           onSaved={(booking) => {

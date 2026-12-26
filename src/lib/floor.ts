@@ -46,7 +46,8 @@ export type FloorPlace = { x: number; y: number; width: number; length: number; 
 export type FloorTable = { id: string; name: string; areaId: string | null; place?: FloorPlace | null; seats?: number | null };
 /** A piece of a room that is not a table: a bar, a wall, a door. */
 export type FloorPiece = { id: string; areaId: string | null; label: string | null; x: number; y: number; width: number; length: number };
-export type FloorPlan = { areas: FloorArea[]; tables: FloorTable[]; pieces: FloorPiece[] };
+/** `version` rises at every save (DAN-211, text 35); 0 for a plan from before, none from a cloud that does not count. */
+export type FloorPlan = { areas: FloorArea[]; tables: FloorTable[]; pieces: FloorPiece[]; version?: number };
 
 /** How one table is doing now, as the cloud says. */
 export type TableNow = {
@@ -186,7 +187,7 @@ export const MAX_AREA_CHARS = 24;
 /** The page checks again this often, besides the live channel. */
 export const CHECK_EVERY_MS = 30_000;
 
-const PLAN = "areas { id name } tables { id name areaId seats place { x y width length round } } pieces { id areaId label x y width length }";
+const PLAN = "version areas { id name } tables { id name areaId seats place { x y width length round } } pieces { id areaId label x y width length }";
 const NOW_BEFORE = "tableId name busy orderIds totalPence toPayPence since session { id status openedBy openedAt phones calls { id kind at } cardPayment { by { number name } since until } }";
 let nowKnown = true;
 const NOW =
@@ -238,6 +239,8 @@ export function planInput(plan: FloorPlan, layout: boolean) {
     ),
     pieces: layout ? plan.pieces.map(({ id, areaId, label, x, y, width, length }) => ({ id, areaId, label, x, y, width, length })) : null,
     withSeats: true,
+    // The version the editor was opened with: the cloud refuses the save (`plan_changed`) when another device has saved since.
+    ...(typeof plan.version === "number" ? { version: plan.version } : {}),
   };
 }
 
@@ -285,6 +288,35 @@ export async function markTablePaid(cloud: Cloud, table: string, expectedPence: 
 export async function moveTable(cloud: Cloud, from: string, to: string): Promise<number> {
   const data = await graphql<{ moveTable: { id: string }[] }>(cloud.url, "mutation($f: String!, $t: String!) { moveTable(from: $f, to: $t) { id } }", { f: from, t: to }, { token: cloud.token });
   return data.moveTable.length;
+}
+
+/** What a move of a party did (DAN-211, text 52): `bookingLeft` is a seated booking that stays, because the new table is held for another booking. */
+export type PartyMoved = { orders: number; bookingLeft: { number: number; name: string } | null };
+
+/**
+ * Moves a party whole (DAN-211, text 52), owner only: its open orders, the
+ * ones that wait for their payment, its phones with the bill they share, and
+ * its seated booking when the new table is free for it. The new table is
+ * open to phones afterwards when the old one was.
+ */
+export async function moveParty(cloud: Cloud, from: string, to: string): Promise<PartyMoved> {
+  const data = await graphql<{ moveParty: { orders: { id: string }[]; bookingLeft: { number: number; name: string } | null } }>(
+    cloud.url,
+    "mutation($f: String!, $t: String!) { moveParty(from: $f, to: $t) { orders { id } bookingLeft { number name } } }",
+    { f: from, t: to },
+    { token: cloud.token },
+  );
+  return { orders: data.moveParty.orders.length, bookingLeft: data.moveParty.bookingLeft };
+}
+
+/** After a move on the floor plan: where the party is now, and the booking that stayed behind, by its name or, for a walk-in without one, its number. */
+export function movedWords(moved: PartyMoved, from: string, to: string, t: (key: "floorMoved" | "floorMovedBookingLeft") => string): string {
+  const left = moved.bookingLeft;
+  if (!left) return t("floorMoved").replace("{table}", to);
+  return t("floorMovedBookingLeft")
+    .replaceAll("{table}", to)
+    .replace("{from}", from)
+    .replace("{name}", left.name.trim() || String(left.number).padStart(4, "0"));
 }
 
 /** The table's bill on a kitchen printer (DAN-129). An open table then takes no new orders (DAN-130). */
