@@ -116,6 +116,8 @@ type ShopContextValue = {
   saveOrdering: (settings: OrderingSettings, bank?: BankDetails | null) => Promise<OrderingSetup>;
   /** Owner only. The kind of shop, and nothing else (DAN-143). */
   setShopType: (type: ShopType) => Promise<ShopType>;
+  /** The set-up chose the kind of shop, and the cloud answered with the settings it starts with: held here at once, before the shop is read again (DAN-211, text 36). */
+  shopTypeApplied: (type: ShopType, settings: OrderingSettings) => void;
   /** Owner only: opens or closes the shop (DAN-88). */
   setOpen: (open: boolean) => Promise<Opening>;
   /** Owner only: whether customers see the estimated wait on their order's page (DAN-58). Saved at once. */
@@ -693,6 +695,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const constraints = await client.getConstraintGroups().catch(() => null);
         setRemote((current) => (current ? { ...current, ordering: { ...current.ordering, shopType, waysReady: waysReady ?? current.ordering.waysReady }, constraints: constraints ?? current.constraints } : current));
         return shopType;
+      },
+      shopTypeApplied(type, settings) {
+        setRemote((current) => (current ? { ...current, ordering: { ...current.ordering, settings, shopType: type } } : current));
       },
       async setOpen(open) {
         const end = endpointFor(getSnapshot().session);

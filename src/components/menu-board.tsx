@@ -3,7 +3,7 @@
 import { ArrowDown, ArrowUp, Clock, Image as ImageIcon } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { countDrafts, publishPatch, withCount } from "@/lib/drafts";
+import { countDrafts, descriptionTooLong, itemNumber, nameTooLong, publishPatch, withCount } from "@/lib/drafts";
 import { whyNotMarked } from "@/lib/back-on-sale";
 import { isDanError } from "@/lib/errors";
 import { formatPence, parsePoundsToPence, primaryName, secondaryName } from "@/lib/format";
@@ -538,7 +538,7 @@ function DishForm({
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
   // One section of the item on the page at a time (RK, 30 Nov 2026, DAN-77). A set meal has no options; a new item no photo yet.
-  const sections = ITEM_SECTIONS.filter((entry) => (entry !== "options" || item?.kind !== "set") && (entry !== "photo" || Boolean(item)) && (entry !== "carries" || groups.length > 0));
+  const sections = ITEM_SECTIONS.filter((entry) => (entry !== "options" || item?.kind !== "set") && (entry !== "carries" || groups.length > 0));
   const [section, setSection] = useState<ItemSection>("basics");
 
   /** After a save that gave the menu a new name: the languages switched on still missing names. Nothing if the cloud cannot say. */
@@ -560,14 +560,29 @@ function DishForm({
   async function save(event: React.FormEvent) {
     event.preventDefault();
     const pricePence = parsePoundsToPence(price);
-    const parsedNumber = Number(number);
-    if ((!nameEn.trim() && !nameZh.trim()) || pricePence === null || !Number.isInteger(parsedNumber)) {
+    // Each box says what is wrong with it, before anything is sent (DAN-211, text 36): the first that is wrong, in the order they stand.
+    const typedNumber = itemNumber(number);
+    const long = nameTooLong(nameEn, nameZh);
+    const wrong: [string, string] | null =
+      typedNumber === null
+        ? [t("menuNumberRange"), "dish-number"]
+        : pricePence === null
+          ? // Only the price is wrong: how to write one. With no name either, the sentence that names both.
+            [t(nameEn.trim() || nameZh.trim() ? "menuPriceHow" : "menuInvalid"), "dish-price"]
+          : !nameEn.trim() && !nameZh.trim()
+            ? [t("menuInvalid"), "dish-name"]
+            : long
+              ? [t("menuNameLong"), long === "en" ? "dish-name" : "dish-name-zh"]
+              : descriptionTooLong(descriptionEn)
+                ? [t("menuDescriptionLong"), "dish-note"]
+                : null;
+    if (wrong || typedNumber === null || pricePence === null) {
       // The page that can put it right.
       setSection("basics");
-      // The first field that is wrong, in the order they stand.
-      trouble.say(t("menuInvalid"), !Number.isInteger(parsedNumber) ? "dish-number" : pricePence === null ? "dish-price" : "dish-name");
+      if (wrong) trouble.say(wrong[0], wrong[1]);
       return;
     }
+    const parsedNumber = typedNumber;
     // The options are checked here as the server will check them, so the owner is told at once what is wrong.
     const typed = fromOptionRows(optionRows);
     if (!typed) {
@@ -636,7 +651,8 @@ function DishForm({
           ))}
         </Segmented>
       </div>
-      {item && section === "photo" ? <PhotoPicker itemId={item.id} /> : null}
+      {/* A new item has the part too, and says when its photo comes (DAN-211, text 36), as Extras does. */}
+      {section === "photo" ? item ? <PhotoPicker itemId={item.id} /> : <p className="mb-4 notice type-hint" data-testid="photo-save-first">{t("menuPhotoSaveFirst")}</p> : null}
       {/* The item's own extras (DAN-86). Like the photo they save at once, apart from the form below; they stay on the page so nothing typed is lost between sections. */}
       <div className={section === "extras" ? "mb-4" : "hidden"}>
         {item ? <ItemExtras item={item} /> : <p className="notice type-hint" data-testid="extras-save-first">{t("extrasSaveFirst")}</p>}
@@ -648,7 +664,7 @@ function DishForm({
           <TextField label={t("menuPrice")} name="dish-price" value={price} error={trouble.at("dish-price")} errorTestId="dish-error" onChange={(event) => setPrice(event.target.value)} inputMode="decimal" placeholder="0.00" />
         </div>
         <TextField label={t("menuNameEn")} name="dish-name" value={nameEn} error={trouble.at("dish-name")} errorTestId="dish-error" onChange={(event) => setNameEn(event.target.value)} />
-        <TextField label={t("menuNameZh")} name="dish-name-zh" value={nameZh} hint={t("menuNameOne")} onChange={(event) => setNameZh(event.target.value)} className="font-zh" />
+        <TextField label={t("menuNameZh")} name="dish-name-zh" value={nameZh} hint={t("menuNameOne")} error={trouble.at("dish-name-zh")} errorTestId="dish-error" onChange={(event) => setNameZh(event.target.value)} className="font-zh" />
         {renamed && groups.some((group) => group.id === ALLERGENS_GROUP && group.on !== false) ? (
           <p className="type-hint text-accent-ink" role="status" data-testid="dish-check-allergens">
             {t("itemCheckAllergens")}
@@ -661,7 +677,7 @@ function DishForm({
             </option>
           ))}
         </SelectField>
-        <TextField label={t("menuNote")} id="dish-note" value={descriptionEn} onChange={(event) => setDescriptionEn(event.target.value)} />
+        <TextField label={t("menuNote")} id="dish-note" value={descriptionEn} error={trouble.at("dish-note")} errorTestId="dish-error" onChange={(event) => setDescriptionEn(event.target.value)} />
         {item ? (
           <label className="flex min-h-control items-center gap-2">
             <input type="checkbox" checked={soldOut} onChange={(event) => setSoldOut(event.target.checked)} />
@@ -878,6 +894,8 @@ function CategoryRow({
   const [nameEn, setNameEn] = useState(category.nameEn);
   const [nameZh, setNameZh] = useState(oneName ? "" : category.nameZh);
   const changed = nameEn.trim() !== category.nameEn || nameZh.trim() !== (oneName ? "" : category.nameZh);
+  // "Remove" can always be pressed. With items in the category nothing is removed, and the reason stands right under this row (DAN-211, text 36).
+  const [refused, setRefused] = useState(false);
   return (
     <li className="py-3" data-testid="category-row" data-category={category.nameEn}>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -892,10 +910,12 @@ function CategoryRow({
           <ArrowDown className="size-5" aria-hidden />
         </IconButton>
         {/* Only an empty category can go; its items are moved or removed first. */}
-        <Button type="button" variant="neutral" disabled={busy} why={dishes > 0 && t("menuCategoryNotEmpty")} onClick={onRemove}>
+        <Button type="button" variant="neutral" disabled={busy} onClick={() => (dishes > 0 ? setRefused(true) : onRemove())} data-testid="category-remove">
           {t("menuCategoryRemove")}
         </Button>
-        <span className="type-hint text-ink-soft">{dishes}</span>
+        <span className="type-hint text-ink-soft" data-testid="category-count">
+          {withCount(t(dishes === 1 ? "menuCategoryItemsOne" : "menuCategoryItems"), dishes)}
+        </span>
         <Toggle pressed={extrasOpen} onClick={() => setExtrasOpen((open) => !open)} aria-expanded={extrasOpen} data-testid="category-extras-toggle">
           {t("extrasTitle")}
           {extras > 0 ? ` (${extras})` : ""}
@@ -906,6 +926,11 @@ function CategoryRow({
           </Button>
         ) : null}
       </div>
+      {refused && dishes > 0 ? (
+        <p className="mt-2 type-hint text-accent-ink" role="alert" data-testid="category-not-empty">
+          {t("menuCategoryNotEmpty")}
+        </p>
+      ) : null}
       {extrasOpen ? <CategoryExtras category={category} /> : null}
     </li>
   );
@@ -961,7 +986,8 @@ function PhotoPicker({ itemId }: { itemId: string }) {
             onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = "";
-              if (file) run(() => shop.addItemPhoto(itemId, file), t("menuPhotoSaved"));
+              // Customers cannot see a draft, so its photo is not seen "now".
+              if (file) run(() => shop.addItemPhoto(itemId, file), t(item?.draft ? "menuPhotoSavedDraft" : "menuPhotoSaved"));
             }}
           />
           <div className="flex flex-wrap gap-2">

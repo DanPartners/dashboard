@@ -171,7 +171,7 @@ export function ItemsStep({ flow }: { flow: SetupFlow }) {
   const drafts = countDrafts(items);
 
   return (
-    <StepFrame step="items" title={t("setupItemsTitle")} lede={t("setupItemsLede")} flow={flow} onContinue={() => void flow.run(() => flow.leave("continue"))}>
+    <StepFrame step="items" title={t("setupItemsTitle")} lede={t(items.length === 0 ? "setupItemsLede" : "setupItemsInLede")} flow={flow} onContinue={() => void flow.run(() => flow.leave("continue"))}>
       {items.length === 0 ? (
         <MenuWays busy={flow.busy} onImport={() => void flow.finish(ADD_BY_IMPORT)} onType={() => void flow.finish(ADD_BY_HAND)} />
       ) : (

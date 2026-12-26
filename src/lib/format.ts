@@ -134,8 +134,18 @@ export function formatHour(hour: number): string {
   return `${String(hour).padStart(2, "0")}:00`;
 }
 
+/**
+ * A price as a person types it, in pence, or null where it cannot be read.
+ * Full-width figures from a Chinese keyboard are ordinary ones, spaces and
+ * the pound sign do not count, and a comma before the last one or two
+ * figures is a point: 2,50 is £2.50, and 1,000 stays unreadable, never £1
+ * (DAN-211, text 36). Up to £1,000.
+ */
 export function parsePoundsToPence(input: string): number | null {
-  const cleaned = input.trim().replace(/£/g, "");
+  const cleaned = input
+    .normalize("NFKC")
+    .replace(/[\s£]/g, "")
+    .replace(/^(\d+),(\d{1,2})$/, "$1.$2");
   if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
   const [whole, frac = ""] = cleaned.split(".");
   const pence = Number(whole) * 100 + Number(frac.padEnd(2, "0"));
