@@ -74,6 +74,7 @@ import { Button, buttonClass, PageTitle, Pill, SelectField, TextField } from "./
 import { atTable } from "@/lib/transfers";
 import { useTransfers } from "./transfers-provider";
 import { useDock } from "@/lib/use-dock";
+import { usePhoneSized } from "@/lib/use-wide";
 
 const NO_ORDERS: Order[] = [];
 const NO_BOOKINGS: Booking[] = [];
@@ -497,8 +498,8 @@ export function FloorPlanView() {
           <CollectionAside orders={orders} clock={clock} />
         </div>
       ) : null}
-      {/* Room for the live bar, so the last tables are not under it. */}
-      <div aria-hidden className="h-14" />
+      {/* Room for the live bar, so the last tables are not under it; and, on a phone, for the taller bar in which a table is chosen (DAN-211, text 80). */}
+      <div aria-hidden className={transferring ? "h-[34dvh] md:h-14" : "h-14"} />
       <LiveBar plan={shown} now={now} orders={orders} locale={locale} />
       {chosen ? (
         <TableMenu
@@ -787,6 +788,16 @@ function TableMenu({
   const [error, setError] = useState<string | null>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const panel = useRef<HTMLDivElement>(null);
+  // On a phone the step in which a table is chosen is a bar along the foot, so it covers no table (DAN-211, text 80).
+  const phone = usePhoneSized();
+  const bar = phone && step.kind === "move";
+  useEffect(() => {
+    if (!bar) return;
+    document.documentElement.dataset.floorChoosing = "true";
+    return () => {
+      delete document.documentElement.dataset.floorChoosing;
+    };
+  }, [bar]);
   const minutes = minutesSince(table.since, clock);
   const tableId = tile.table?.id ?? null;
   const hasOrders = table.orderIds.length > 0;
@@ -857,7 +868,7 @@ function TableMenu({
   useLayoutEffect(() => {
     const menu = panel.current;
     const anchor = document.querySelector<HTMLElement>('[data-testid="floor-table"][data-selected="true"]');
-    if (!menu || !anchor) return;
+    if (!menu || !anchor || bar) return;
     const place = () => {
       const box = anchor.getBoundingClientRect();
       // The table's area is not the one on screen: keep the menu in the corner, off the room.
@@ -881,7 +892,7 @@ function TableMenu({
       window.removeEventListener("resize", place);
       document.removeEventListener("scroll", place, true);
     };
-  }, [step.kind, roomKey, table.name, table.orderIds.length, table.totalPence, table.session?.phones, table.session?.status, bookings.length]);
+  }, [bar, step.kind, roomKey, table.name, table.orderIds.length, table.totalPence, table.session?.phones, table.session?.status, bookings.length]);
 
   // It opens from its table and closes back to it, and the focus with it (DAN-302).
   useSurface(panel, () => document.querySelector<HTMLElement>(`[data-testid="floor-table"][data-table="${CSS.escape(table.name)}"]`));
@@ -905,12 +916,53 @@ function TableMenu({
       role="dialog"
       tabIndex={-1}
       aria-label={`${t("table")} ${table.name}`}
-      style={pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: "hidden" }}
-      className="grows fixed z-40 max-h-[min(70dvh,24rem)] w-[min(16.5rem,calc(100vw-1.5rem))] overflow-y-auto rounded-panel bg-paper-raised text-ink shadow-float"
+      style={bar ? undefined : pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: "hidden" }}
+      className={
+        bar
+          ? "no-print fixed inset-x-0 bottom-0 z-40 max-h-[33dvh] overflow-y-auto bg-paper-raised pb-[env(safe-area-inset-bottom)] text-ink shadow-dock"
+          : "grows fixed z-40 max-h-[min(70dvh,24rem)] w-[min(16.5rem,calc(100vw-1.5rem))] overflow-y-auto rounded-panel bg-paper-raised text-ink shadow-float"
+      }
       data-testid="floor-menu"
       data-table={table.name}
+      data-bar={bar ? "true" : undefined}
     >
-      <div className="sticky top-0 z-10 flex items-start justify-between gap-2 bg-paper-raised px-4 pt-4 pb-2">
+      {bar ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2" data-testid="floor-move-bar">
+          <p className="min-w-0 flex-1 basis-40 leading-tight">
+            <span className="type-sub">{heading}</span>{" "}
+            <span data-testid="floor-tap-move">{moveTargets(plan, now, table.name).length === 0 ? t("floorNoOtherTables") : t("floorTapMove")}</span>
+          </p>
+          <Button variant="neutral" disabled={busy} onClick={() => setStep({ kind: "options" })} data-testid="floor-move-cancel">
+            {t("cancel")}
+          </Button>
+          {error ? (
+            <p className="notice-bad basis-full type-hint" role="alert" data-testid="floor-menu-error">
+              {error}
+            </p>
+          ) : null}
+          {/* Every table by name, wide enough for a finger, for a room whose tables are drawn small. */}
+          {moveTargets(plan, now, table.name).length > 0 ? (
+            <ul className="-mx-3 flex basis-full gap-2 overflow-x-auto px-3 pb-1" data-testid="floor-move-list">
+              {moveTargets(plan, now, table.name).map((entry) => (
+                <li key={entry.table.id} className="shrink-0">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => moveToRef.current(entry.table.name)}
+                    className={`${buttonClass("neutral")} min-w-control justify-center tabular-nums`}
+                    data-testid="floor-move-choice"
+                    data-table={entry.table.name}
+                    data-busy={entry.busy ? "true" : "false"}
+                  >
+                    {entry.table.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+      <div hidden={bar} className={bar ? undefined : "sticky top-0 z-10 flex items-start justify-between gap-2 bg-paper-raised px-4 pt-4 pb-2"}>
         <div className="min-w-0">
           <p className="type-sub leading-tight">{heading}</p>
           {brief ? (
@@ -1037,7 +1089,7 @@ function TableMenu({
       ) : null}
 
       {/* What can be done here. Hidden while Details is open, so the menu stays short. */}
-      {step.kind === "details" ? null : (
+      {step.kind === "details" || bar ? null : (
       <section className="px-3 pb-3" data-testid="floor-menu-options" aria-label={t("floorOptions")}>
         {step.kind === "options" && bookings.length > 0 ? (
           <div className="mt-1 border-b border-rule-faint pb-2" data-testid="floor-menu-bookings">

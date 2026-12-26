@@ -139,6 +139,7 @@ export function PhoneMenu({
         aria-label={open ? t("phoneMenuHide") : t("phoneMenuShow")}
         onClick={() => setOpen((was) => !was)}
         className={`no-print fixed bottom-[var(--float-bottom)] left-3 grid size-14 cursor-pointer place-items-center rounded-full bg-paper-raised text-ink shadow-float transition-[background-color,transform] duration-150 hover:bg-paper-raised-tint active:scale-[0.94] md:hidden ${open ? "z-50" : "z-30"}`}
+        data-float
         data-testid="phone-menu-button"
       >
         <MenuMark open={open} />
