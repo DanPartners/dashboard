@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ROOM_LENGTH, ROOM_WIDTH } from "./floor-room";
-import { clampMove, resized, snapDistance, snapMove, snapResize } from "./floor-snap";
+import { clampMove, constrain, marksOn, resized, snapDistance, snapMove, snapPixels, snapResize } from "./floor-snap";
 
 const rect = (x: number, y: number, width: number, length: number) => ({ x, y, width, length });
 
@@ -113,5 +113,93 @@ describe("the snap distance", () => {
   it("turns 6 screen pixels into units for the room's width on screen", () => {
     expect(snapDistance(800)).toBe(12);
     expect(snapDistance(1600, 6)).toBe(6);
+  });
+});
+
+describe("the snap under a mouse and under a finger (DAN-305)", () => {
+  it("is 6 pixels to catch and 8 to let go under a mouse, 10 and 12 under a finger", () => {
+    expect(snapPixels("mouse")).toEqual({ catch: 6, letGo: 8 });
+    expect(snapPixels("touch")).toEqual({ catch: 10, letGo: 12 });
+    expect(snapPixels("pen")).toEqual({ catch: 6, letGo: 8 });
+  });
+
+  it("is the same on the screen at every zoom", () => {
+    // A room 800 pixels across, shown twice as large: 6 pixels are half as many units.
+    expect(snapDistance(800 * 2)).toBe(snapDistance(800) / 2);
+  });
+});
+
+describe("a snap that holds a little longer than it catches (DAN-305)", () => {
+  const other = rect(100, 0, 100, 100);
+
+  it("does not catch between the two distances", () => {
+    const free = snapMove(rect(107, 300, 60, 60), [other], 6, { release: 8 });
+    expect(free.rect.x).toBe(107);
+    expect(free.held).toEqual({ x: null, y: null });
+  });
+
+  it("holds what it caught until the pointer is past the larger distance, then follows the pointer", () => {
+    const caught = snapMove(rect(104, 300, 60, 60), [other], 6, { release: 8 });
+    expect(caught.rect.x).toBe(100);
+    expect(caught.held.x).toBe(100);
+    // The pointer says 107: past 6, inside 8. Still held.
+    const still = snapMove(rect(107, 300, 60, 60), [other], 6, { release: 8, held: caught.held });
+    expect(still.rect.x).toBe(100);
+    expect(still.guides).toHaveLength(1);
+    // The pointer says 109: let go, and the piece is where the pointer is.
+    const gone = snapMove(rect(109, 300, 60, 60), [other], 6, { release: 8, held: still.held });
+    expect(gone.rect.x).toBe(109);
+    expect(gone.held.x).toBeNull();
+    expect(gone.guides).toEqual([]);
+  });
+
+  it("holds a pulled edge the same way", () => {
+    const bar = rect(0, 300, 400, 100);
+    const caught = snapResize(rect(500, 600, 100, 100), "n", 0, -196, [bar], 6, { release: 8 });
+    expect(caught.rect.y).toBe(400);
+    const still = snapResize(rect(500, 600, 100, 100), "n", 0, -193, [bar], 6, { release: 8, held: caught.held });
+    expect(still.rect.y).toBe(400);
+    const gone = snapResize(rect(500, 600, 100, 100), "n", 0, -190, [bar], 6, { release: 8, held: still.held });
+    expect(gone.rect.y).toBe(410);
+  });
+});
+
+describe("Shift while moving or resizing (DAN-305)", () => {
+  it("keeps a move to the way it went further, after the first 4 pixels", () => {
+    expect(constrain(3, 1, 4)).toEqual({ dx: 3, dy: 1, axis: null });
+    expect(constrain(40, 12, 4)).toEqual({ dx: 40, dy: 0, axis: "x" });
+    expect(constrain(-5, 30, 4)).toEqual({ dx: 0, dy: 30, axis: "y" });
+  });
+
+  it("snaps only along the way it moves", () => {
+    // Moving across: the top is 3 from the other's top and stays there.
+    const snapped = snapMove(rect(304, 103, 50, 50), [rect(100, 100, 100, 100), rect(300, 500, 80, 80)], 6, { lock: "x" });
+    expect(snapped.rect).toEqual(rect(300, 103, 50, 50));
+  });
+
+  it("keeps the proportions when a corner is pulled", () => {
+    const snapped = snapResize(rect(500, 500, 200, 100), "se", 100, 10, [], 6, { keep: true });
+    expect(snapped.rect).toEqual(rect(500, 500, 300, 150));
+    const up = snapResize(rect(500, 500, 200, 100), "nw", -100, 0, [], 6, { keep: true });
+    expect(up.rect).toEqual(rect(400, 450, 300, 150));
+  });
+
+  it("keeps the proportions inside the room and above the smallest side", () => {
+    expect(snapResize(rect(1300, 800, 200, 100), "se", 5000, 5000, [], 6, { keep: true }).rect).toEqual(rect(1300, 800, 300, 150));
+    expect(snapResize(rect(500, 500, 200, 100), "se", -5000, -5000, [], 6, { keep: true }).rect).toEqual(rect(500, 500, 60, 30));
+  });
+
+  it("still snaps the side that leads, and the other follows", () => {
+    const other = rect(0, 0, 300, 80);
+    const snapped = snapResize(rect(500, 500, 200, 100), "se", 96, 0, [other], 6, { keep: true });
+    expect(snapped.rect).toEqual(rect(500, 500, 300, 150));
+    expect(snapped.sizes).toHaveLength(2);
+  });
+});
+
+describe("the marks on a guide (DAN-305)", () => {
+  it("marks the corners of each piece whose edge is on the line, and the middle of one whose centre is", () => {
+    const guide = { axis: "x" as const, at: 100, from: 0, to: 360 };
+    expect(marksOn(guide, [rect(100, 0, 100, 100), rect(100, 300, 60, 60), rect(70, 500, 60, 40), rect(900, 0, 50, 50)])).toEqual([0, 100, 300, 360, 520]);
   });
 });
