@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, BookOpen, CalendarDays, ChartColumn, ChefHat, Gift, LayoutGrid, LogOut, PanelLeftClose, PanelLeftOpen, ReceiptText, Settings, Stamp, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, BookOpen, CalendarDays, ChartColumn, ChefHat, Gift, LayoutGrid, LogOut, PanelLeftClose, PanelLeftOpen, ReceiptText, Settings, Stamp, X, type LucideIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, ViewTransition } from "react";
 import { FEATURES } from "@/lib/features";
@@ -13,7 +13,7 @@ import { featureState } from "@/lib/plans";
 import { formatClock, formatPence, formatStamp } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { CREATE_ORDER_ROUTE, KITCHEN_ROUTE, type Focus } from "@/lib/focus";
-import { useSessionRedirect, useShop } from "@/lib/shop-context";
+import { useDemoPassedOver, useSessionRedirect, useShop } from "@/lib/shop-context";
 import { SETTINGS_ROUTE } from "@/lib/settings";
 import { SETUP_ROUTE } from "@/lib/setup";
 import { writePersisted } from "@/lib/storage";
@@ -180,6 +180,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   }, [toSetup, router]);
   // A demo's visitor works the board: the till and the stamp cards are the owner's (DAN-111).
   const visitor = isVisitor(session);
+  const [demoPassed, closeDemoPassed] = useDemoPassedOver();
   const offLimits = visitor && NOT_FOR_VISITORS.some((route) => pathname === route || pathname.startsWith(`${route}/`));
   useEffect(() => {
     if (offLimits) router.replace("/shop/orders");
@@ -534,6 +535,15 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         </div>
 
         {/* A drop is the corner light's to tell (RK, 14 Dec 2026, DAN-154): no notice across the top. */}
+        {/* A demo link opened by a shop's own owner (DAN-230): they stay in their shop, and are told why and how to see the demo. Never to sign out: on the shop's only tablet that stops the orders (DAN-270). */}
+        {demoPassed && !visitor ? (
+          <div className="mx-3 mt-2.5 flex items-start justify-between gap-3 notice md:mx-8" role="status" data-testid="demo-not-opened">
+            <p>{t("demoNotOpened")}</p>
+            <button type="button" onClick={closeDemoPassed} className="-my-2 -mr-2 grid size-control shrink-0 place-items-center rounded-control hover:bg-tint-2" aria-label={t("commonClose")} data-testid="demo-not-opened-close">
+              <X className="size-5" aria-hidden />
+            </button>
+          </div>
+        ) : null}
         {/* Whoever leaves something unsaved is asked first, here for every page (DAN-211, text 25). */}
         <LeaveGuard />
 

@@ -1121,6 +1121,31 @@ async function visitAgain(ended: Session, open: (signedIn: CloudSession) => Prom
   }
 }
 
+/**
+ * A demo link was opened by somebody signed in to a shop of their own
+ * (DAN-230): they stay in their shop, and one line on the board says why the
+ * demo did not open. Only then, and until it is closed or the page is left.
+ */
+let demoPassedOver = false;
+const demoPassedListeners = new Set<() => void>();
+function setDemoPassedOver(next: boolean) {
+  if (demoPassedOver === next) return;
+  demoPassedOver = next;
+  demoPassedListeners.forEach((listener) => listener());
+}
+/** Whether to say that the demo did not open, and the way to close the line. */
+export function useDemoPassedOver(): [boolean, () => void] {
+  const shown = useSyncExternalStore(
+    (listener) => {
+      demoPassedListeners.add(listener);
+      return () => demoPassedListeners.delete(listener);
+    },
+    () => demoPassedOver,
+    () => false,
+  );
+  return [shown, () => setDemoPassedOver(false)];
+}
+
 export function useSessionRedirect(destination: "home" | "shop") {
   const { ready, persisted, openDemo } = useShop();
   const router = useRouter();
@@ -1144,6 +1169,7 @@ export function useSessionRedirect(destination: "home" | "shop") {
     }
     // The demo is open, or a shop's owner stays in their own shop: the mark goes out of the address (DAN-230), so that
     // this tab does not open the demo again by itself once somebody has left it, here or in another tab.
+    if (wanted && session && !isVisitor(session)) setDemoPassedOver(true);
     if (wanted && session) window.history.replaceState(window.history.state, "", withoutDemo(window.location.pathname, window.location.search, window.location.hash));
     if (destination === "home" && !session && !openingDemo) router.replace(demoGone ? "/?demo-failed=1" : "/");
     // "Log in" shows a demo's visitor the sign-in page (DAN-230): only a shop's own sign-in goes on to its board.
