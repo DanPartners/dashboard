@@ -779,7 +779,11 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       async editOrder(id, input) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const edited = await new GraphQLDanClient(end.url, end.token).editOrder(id, input);
+        const edited = await new GraphQLDanClient(end.url, end.token).editOrder(id, input).catch(async (error: unknown) => {
+          // This screen was behind (DAN-211, text 87): the order is asked for in the ordinary way, as the live line may be the very thing that is behind.
+          if (isDanError(error) && error.code === "edit_conflict") await refreshRemote().catch(() => undefined);
+          throw error;
+        });
         await refreshRemote();
         return edited;
       },

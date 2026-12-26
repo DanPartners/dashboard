@@ -8,6 +8,8 @@ import { settledWords } from "@/lib/activity-details";
 import { columnName, columnOf, DEFAULT_BOARD, waitsToPay } from "@/lib/board";
 import { amountLabel, isOn, signedPence } from "@/lib/addons";
 import { dishesFor, draftKey } from "@/lib/create-order";
+import { draftOnto, type EditDraft } from "@/lib/edit-draft";
+import { same } from "@/lib/own-changes";
 import { sellable } from "@/lib/drafts";
 import { isDanError } from "@/lib/errors";
 import { formatPence, orderLabel, primaryName, secondaryName } from "@/lib/format";
@@ -52,9 +54,7 @@ const ACTIONS: { section: Exclude<Section, "order">; label: CopyKey; hint: CopyK
   { section: "record", label: "recordTitle", hint: "orderDoRecordHint", live: false },
 ];
 
-/** A line in the owner's draft: the item, how many, and how it is taken (the ids of its choices and its add-ons). */
-type DraftLine = { key: string; number: number; qty: number; options: string[]; addons: string[] };
-type Draft = { customerName: string; phone: string; address: string; table: string; notes: string; lines: DraftLine[]; addons: string[] };
+type Draft = EditDraft;
 
 const draftOf = (order: Order): Draft => ({
   customerName: order.customerName,
@@ -73,21 +73,26 @@ const draftOf = (order: Order): Draft => ({
 });
 
 /**
- * What the owner's draft asks for: only what an order of that kind has.
- * `explicit`: the shop has options or add-ons, or the order carries some, so
- * each line says exactly how it is taken. Otherwise a line is an item and how
- * many, as the cloud has always understood.
+ * What the owner's draft asks for: only what was changed on this screen
+ * (DAN-211, text 87), so a note touches no dish, no name and no phone number,
+ * and only what an order of that kind has. `began` is the order the draft
+ * was begun from. `explicit`: the shop has options or add-ons, or the order
+ * carries some, so each line says exactly how it is taken. Otherwise a line
+ * is an item and how many, as the cloud has always understood.
  */
-function inputOf(order: Order, draft: Draft, explicit: boolean): OrderEditInput {
-  const sold = (order.addons ?? []).map((addon) => addon.id);
+function inputOf(order: Order, began: Draft, draft: Draft, explicit: boolean): OrderEditInput {
+  const sold = began.addons;
   const sameAddons = sold.length === draft.addons.length && sold.every((id) => draft.addons.includes(id));
+  const changed = (field: "customerName" | "phone" | "notes" | "address" | "table") => draft[field] !== began[field];
   return {
-    customerName: draft.customerName,
-    phone: draft.phone,
-    notes: draft.notes,
-    address: draft.address,
-    ...(order.fulfilment === "eat_in" ? { table: draft.table } : {}),
-    lines: draft.lines.map((line) => (explicit ? { number: line.number, qty: line.qty, options: line.options, addons: line.addons } : { number: line.number, qty: line.qty })),
+    ...(changed("customerName") ? { customerName: draft.customerName } : {}),
+    ...(changed("phone") ? { phone: draft.phone } : {}),
+    ...(changed("notes") ? { notes: draft.notes } : {}),
+    ...(changed("address") ? { address: draft.address } : {}),
+    ...(order.fulfilment === "eat_in" && changed("table") ? { table: draft.table } : {}),
+    ...(same(began.lines, draft.lines)
+      ? {}
+      : { lines: draft.lines.map((line) => (explicit ? { number: line.number, qty: line.qty, options: line.options, addons: line.addons } : { number: line.number, qty: line.qty })) }),
     // The bill's add-ons are named only when the owner has changed them.
     ...(sameAddons ? {} : { addons: draft.addons }),
   };
@@ -258,7 +263,7 @@ export function OrderScreen({ id }: { id: string }) {
           <div className="max-w-read">
             {section === "details" || section === "items" ? (
               // A new editor for each saved state of the order, so the form always starts from what is saved.
-              <OrderEditor key={`${order.id}:${order.editCount ?? 0}:${section}`} part={section} order={order} justSaved={savedCount === (order.editCount ?? 0)} onSaved={saved} />
+              <OrderEditor key={`${order.id}:${section}`} part={section} order={order} justSaved={savedCount === (order.editCount ?? 0)} onSaved={saved} />
             ) : section === "move" ? (
               <MoveTicket order={order} onMoved={changed} />
             ) : section === "cancel" ? (
@@ -399,7 +404,11 @@ export function OrderScreen({ id }: { id: string }) {
 /**
  * The owner changes an order, one part a page (DAN-77): `details`, the
  * customer's details and the note, or `items`, what is on the order and the
- * add-ons on its bill. Each page saves the whole order as it then stands.
+ * add-ons on its bill. A save sends what was changed here and says which
+ * state of the order it was changed from (DAN-211, text 87). What is typed
+ * stays when somebody else changes the order meanwhile: a change to
+ * something else is taken in under it, and a change to the same thing puts
+ * Save off, with a button that shows the order as it is now.
  */
 function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: "details" | "items"; justSaved: boolean; onSaved: (order: Order) => void }) {
   const { t, locale } = useI18n();
@@ -407,6 +416,23 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
   const items = useMemo(() => shop.snapshot?.items ?? [], [shop.snapshot?.items]);
   const categories = useMemo(() => shop.snapshot?.categories ?? [], [shop.snapshot?.categories]);
   const [draft, setDraft] = useState<Draft>(() => draftOf(order));
+  // The order this draft was begun from; the page's order is the order as it is now.
+  const [base, setBase] = useState(order);
+  const began = useMemo(() => draftOf(base), [base]);
+  let clash = false;
+  if (order !== base) {
+    const next = draftOnto(draft, began, draftOf(order));
+    if (next.clash) clash = true;
+    else {
+      setBase(order);
+      if (!same(next.draft, draft)) setDraft(next.draft);
+    }
+  }
+  const showNow = () => {
+    setBase(order);
+    setDraft(draftOf(order));
+    setMessage(null);
+  };
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
@@ -430,7 +456,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
     items.some((item) => (item.options?.length ?? 0) > 0) ||
     (order.addons?.length ?? 0) > 0 ||
     order.lines.some((line) => (line.options?.length ?? 0) > 0 || (line.addons?.length ?? 0) > 0);
-  const input = useMemo(() => inputOf(order, draft, explicit), [order, draft, explicit]);
+  const input = useMemo(() => inputOf(order, began, draft, explicit), [order, began, draft, explicit]);
 
   const setQty = (key: string, delta: number) =>
     edit({ lines: draft.lines.flatMap((line) => (line.key !== key ? [line] : line.qty + delta <= 0 ? [] : [{ ...line, qty: Math.min(99, line.qty + delta) }])) });
@@ -494,9 +520,15 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
     setBusy(true);
     setMessage(null);
     shop
-      .editOrder(order.id, input)
+      // The count the change was begun from: null and 0 both mean an order nobody had changed.
+      .editOrder(order.id, { ...input, editCount: base.editCount ?? null })
       // The editor starts again from the saved order, and says it was saved.
-      .then(onSaved)
+      .then((saved) => {
+        setBase(saved);
+        setDraft(draftOf(saved));
+        setTouched(false);
+        onSaved(saved);
+      })
       .catch((error: unknown) => setMessage({ text: refusalWords(error, items, t, locale), failed: true }))
       .finally(() => setBusy(false));
   };
@@ -670,19 +702,19 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
         </p>
       ) : null}
 
+      {clash ? (
+        <div className="mt-4 notice-bad" role="alert" data-testid="edit-clash">
+          <p>{t("errEditConflict")}</p>
+          <Button variant="neutral" className="mt-2" disabled={busy} onClick={showNow} data-testid="edit-show-now">
+            {t("editShowNow")}
+          </Button>
+        </div>
+      ) : null}
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Button variant="accent" busy={busy} why={!dirty && t("whyNoChange")} onClick={save}>
+        <Button variant="accent" busy={busy} disabled={clash} why={!clash && !dirty && t("whyNoChange")} onClick={save}>
           {t("editSave")}
         </Button>
-        <Button
-          variant="neutral"
-          disabled={busy}
-          why={!dirty && t("whyNoChange")}
-          onClick={() => {
-            setDraft(draftOf(order));
-            setMessage(null);
-          }}
-        >
+        <Button variant="neutral" disabled={busy} why={!clash && !dirty && t("whyNoChange")} onClick={showNow}>
           {t("editUndo")}
         </Button>
         {message ? (
