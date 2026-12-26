@@ -66,6 +66,8 @@ const ACTIONS: Record<string, CopyKey> = {
   booking_seated: "actBookingSeated",
   booking_cancelled: "actBookingCancelled",
   booking_no_show: "actBookingNoShow",
+  booking_finished: "actBookingFinished",
+  booking_restored: "actBookingRestored",
   booking_settings: "actBookingSettings",
   seats_changed: "actSeatsChanged",
   dish_changed: "actDishChanged",

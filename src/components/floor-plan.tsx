@@ -4,7 +4,7 @@ import { ArrowLeftRight, BellRing, CalendarDays, CreditCard, DoorClosed, DoorOpe
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_BOARD, columnOf } from "@/lib/board";
-import { floorWindow, getBookings, londonTime, onBookings, restOfToday, tileBooking, type Booking } from "@/lib/bookings";
+import { floorWindow, getBookings, londonTime, onBookings, restOfToday, tileBooking, untabled, type Booking } from "@/lib/bookings";
 import { isDanError } from "@/lib/errors";
 import {
   CALL_WORDS,
@@ -417,6 +417,34 @@ export function FloorPlanView() {
               </p>
             ) : null}
           </div>
+          {/* A booking without a table (a party larger than every table) is said above the room, as a table says its own (DAN-211, text 43). */}
+          {untabled(bookings, clockDate).length > 0 ? (
+            <ul className="grid gap-1 px-2 pb-2" data-testid="floor-no-table">
+              {untabled(bookings, clockDate).map(({ booking, late }) => (
+                <li key={booking.id}>
+                  <button
+                    type="button"
+                    data-floor-keep
+                    onClick={() => {
+                      setSelected(null);
+                      setBookingOpen(booking.id);
+                    }}
+                    className="flex min-h-control w-full cursor-pointer items-center gap-2.5 rounded-row bg-tint-1 px-3 text-left hover:bg-tint-2"
+                    data-testid="floor-no-table-booking"
+                    data-id={booking.id}
+                    data-late={late ? "true" : "false"}
+                  >
+                    <CalendarDays aria-hidden className="size-4 shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      {late ? <span className="font-medium text-accent">{t("floorNoTableLate")} </span> : null}
+                      <span className="tabular-nums">{londonTime(booking.start)}</span> · {booking.forgotten ? t("bookingsForgotten") : booking.name} ·{" "}
+                      {booking.party === 1 ? t("bookingsPartyOne") : t("bookingsPartyMany").replace("{n}", String(booking.party))} · {t("bookingsNoTable")}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <div className="px-2 pb-3">
             {choices.map((choice) => {
               const tiles = roomTiles(shown, now, choice.key);

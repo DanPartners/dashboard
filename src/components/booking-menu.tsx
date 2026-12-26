@@ -5,12 +5,15 @@ import {
   bookingActions,
   bookingLabel,
   cancelBooking,
+  finishBooking,
   getBookingPick,
   londonDay,
   londonTime,
   moveBooking,
   noShowBooking,
+  restoreBooking,
   seatBooking,
+  stateWord,
   type Booking,
   type BookingPick,
 } from "@/lib/bookings";
@@ -29,6 +32,8 @@ const STEPS: Record<string, CopyKey> = {
   seated: "bookingsStepSeated",
   cancelled: "bookingsStepCancelled",
   no_show: "bookingsStepNoShow",
+  finished: "bookingsStepFinished",
+  restored: "bookingsStepRestored",
   email_failed: "bookingsStepEmailFailed",
 };
 
@@ -44,7 +49,10 @@ const when = (iso: string) => `${londonDay(new Date(iso))} ${londonTime(iso)}`;
  * reason), No-show (from its start) and Details. On Basic a shop that moved
  * down from Pro can still seat, move, cancel and mark no-shows, to wind down;
  * Change needs Dan Pro and table service on, and with table service off Seat
- * opens no table (DAN-169). `onDone` closes it, after an action or without one.
+ * opens no table (DAN-169). A slip of the finger is put right without a word
+ * to the guest (DAN-211, text 43): Finished ends a seated booking, Not seated
+ * yet and Undo No-show put one back to Booked. `onDone` closes it, after an
+ * action or without one.
  */
 export function BookingMenu({ booking, tables, plan, onDone }: { booking: Booking; tables: FloorTable[]; plan: ShopPlan; onDone: () => void }) {
   const { t } = useI18n();
@@ -55,14 +63,16 @@ export function BookingMenu({ booking, tables, plan, onDone }: { booking: Bookin
   const cloudToken = session?.cloudToken ?? "";
   const cloud = useMemo(() => ({ url: cloudUrl, token: cloudToken }), [cloudUrl, cloudToken]);
   const pro = featureState(plan, "BOOKINGS") === "open";
-  const [view, setView] = useState<"main" | "move" | "cancel" | "details" | "change">("main");
+  const [view, setView] = useState<"main" | "move" | "cancel" | "details" | "change" | "said">("main");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // No-show is offered from the start, as the menu opened.
   const [opened] = useState(() => Date.now());
   const started = opened >= new Date(booking.start).getTime();
-  const can = bookingActions(booking, { pro, tableOn, started });
+  const can = bookingActions(booking, { pro, tableOn, started, now: opened });
+  // The guest's own number, as a link that calls; a walk-in has none (DAN-211, text 43).
+  const callLine = booking.source === "walk_in" || booking.forgotten || !booking.phone ? null : !booking.email ? "bookingsCancelNoEmail" : booking.emailFailed ? "bookingsCancelEmailFailed" : null;
   const tableName = tables.find((table) => table.id === booking.tableId)?.name ?? t("bookingsNoTable");
   const title = `${t("bookingsNumber").replace("{n}", bookingLabel(booking.number))} · ${booking.forgotten ? t("bookingsForgotten") : booking.name}`;
 
@@ -93,7 +103,7 @@ export function BookingMenu({ booking, tables, plan, onDone }: { booking: Bookin
       <div className="space-y-stack" data-testid="booking-menu" data-id={booking.id} data-state={booking.state}>
         <p className="type-hint text-ink-soft">
           {when(booking.start)} · {booking.party === 1 ? t("bookingsPartyOne") : t("bookingsPartyMany").replace("{n}", String(booking.party))} · {tableName} · {t(SOURCE_WORDS[booking.source])} ·{" "}
-          {t(STATE_WORDS[booking.state])}
+          {t(stateWord(booking))}
         </p>
         {error ? (
           <p className="notice-bad type-hint" role="alert" data-testid="booking-menu-error">
@@ -114,6 +124,35 @@ export function BookingMenu({ booking, tables, plan, onDone }: { booking: Bookin
               {can.seat ? (
                 <Button type="button" disabled={busy} onClick={() => void run(() => seatBooking(cloud, booking.id))} data-testid="booking-seat">
                   {t("bookingsSeat")}
+                </Button>
+              ) : null}
+              {can.finish ? (
+                <Button type="button" variant="neutral" disabled={busy} onClick={() => void run(() => finishBooking(cloud, booking.id))} data-testid="booking-finish">
+                  {t("bookingsFinish")}
+                </Button>
+              ) : null}
+              {can.notSeated ? (
+                <Button
+                  type="button"
+                  variant="neutral"
+                  disabled={busy}
+                  onClick={() => {
+                    setBusy(true);
+                    setError(null);
+                    // The table that Seat opened stays open: the page says where to close it.
+                    void restoreBooking(cloud, booking.id)
+                      .then(() => setView("said"))
+                      .catch((caught: unknown) => setError(cloudMessage(caught, t)))
+                      .finally(() => setBusy(false));
+                  }}
+                  data-testid="booking-not-seated"
+                >
+                  {t("bookingsNotSeated")}
+                </Button>
+              ) : null}
+              {can.undoNoShow ? (
+                <Button type="button" disabled={busy} onClick={() => void run(() => restoreBooking(cloud, booking.id))} data-testid="booking-undo-no-show">
+                  {t("bookingsUndoNoShow")}
                 </Button>
               ) : null}
               {can.move ? (
@@ -142,6 +181,16 @@ export function BookingMenu({ booking, tables, plan, onDone }: { booking: Bookin
             </div>
           </>
         ) : null}
+        {view === "said" ? (
+          <div className="space-y-stack">
+            <p className="notice-ok" role="status" data-testid="booking-back-to-booked">
+              {t("bookingsBackToBooked")}
+            </p>
+            <Button type="button" variant="neutral" onClick={onDone} data-testid="booking-said-close">
+              {t("bookingsBack")}
+            </Button>
+          </div>
+        ) : null}
         {view === "move" ? <MoveList cloud={cloud} booking={booking} tables={tables} busy={busy} onMove={(tableId) => void run(() => moveBooking(cloud, booking.id, tableId))} back={back} /> : null}
         {view === "cancel" ? (
           <form
@@ -151,13 +200,22 @@ export function BookingMenu({ booking, tables, plan, onDone }: { booking: Bookin
               if (reason.trim()) void run(() => cancelBooking(cloud, booking.id, reason.trim()));
             }}
           >
+            {callLine ? (
+              <p className="notice type-hint" role="note" data-testid="booking-cancel-call">
+                {t(callLine).split("{phone}")[0]}
+                <a href={`tel:${booking.phone.replace(/[^\d+]/g, "")}`} className="whitespace-nowrap underline underline-offset-4">
+                  {booking.phone}
+                </a>
+                {t(callLine).split("{phone}")[1]}
+              </p>
+            ) : null}
             <TextField
               label={t("bookingsCancelReason")}
               name="booking-cancel-reason"
               value={reason}
               maxLength={200}
               required
-              hint={booking.email ? t("bookingsCancelReasonHint") : undefined}
+              hint={reason.trim() ? (booking.email ? t("bookingsCancelReasonHint") : undefined) : t(booking.email ? "bookingsCancelReasonNeeded" : "bookingsCancelReasonOwn")}
               autoComplete="off"
               onChange={(event) => setReason(event.target.value)}
               data-testid="booking-cancel-reason"

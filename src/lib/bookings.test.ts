@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, bookingActions, bookingsScreen, dayTotals, floorWindow, londonDay, londonStart, londonTime, newPeriod, periodProblem, restOfToday, snapPeriods, sortForDay, tileBooking, timeChoices, unseenSound, type Booking } from "./bookings";
+import { addDays, bookingActions, bookingsScreen, dayTotals, floorWindow, londonDay, londonStart, londonTime, newPeriod, periodProblem, newBookingStart, restOfToday, snapPeriods, sortForDay, stateWord, stillToCome, tileBooking, timeChoices, unseenSound, untabled, type Booking } from "./bookings";
 
 const booking = (over: Partial<Booking>): Booking => ({
   id: "b",
@@ -176,11 +176,13 @@ describe("bookings on the floor plan", () => {
   });
 });
 
-describe("what a booking's menu offers (DAN-169)", () => {
-  const on = { pro: true, tableOn: true, started: false };
+describe("what a booking's menu offers (DAN-169; DAN-211, text 43)", () => {
+  const now = new Date("2026-12-18T17:00:00Z").getTime();
+  const on = { pro: true, tableOn: true, started: false, now };
+  const none = { seat: false, move: false, change: false, noShow: false, cancel: false, finish: false, notSeated: false, undoNoShow: false };
 
-  it("a booking to come: Seat, Move, Change and Cancel", () => {
-    expect(bookingActions(booking({ state: "booked" }), on)).toEqual({ seat: true, move: true, change: true, noShow: false, cancel: true });
+  it("a booking to come today: Seat, Move, Change and Cancel", () => {
+    expect(bookingActions(booking({ state: "booked" }), on)).toEqual({ ...none, seat: true, move: true, change: true, cancel: true });
   });
 
   it("No-show from its start", () => {
@@ -188,18 +190,77 @@ describe("what a booking's menu offers (DAN-169)", () => {
   });
 
   it("no Change with table service off, as the cloud refuses it; Seat, Move and Cancel still work", () => {
-    expect(bookingActions(booking({ state: "booked" }), { ...on, tableOn: false })).toEqual({ seat: true, move: true, change: false, noShow: false, cancel: true });
+    expect(bookingActions(booking({ state: "booked" }), { ...on, tableOn: false })).toEqual({ ...none, seat: true, move: true, cancel: true });
   });
 
   it("no Change on Dan Basic", () => {
     expect(bookingActions(booking({ state: "booked" }), { ...on, pro: false }).change).toBe(false);
   });
 
-  it("a seated party: Move and Cancel only; a cancelled or missed one: nothing", () => {
-    expect(bookingActions(booking({ state: "seated" }), { ...on, started: true })).toEqual({ seat: false, move: true, change: false, noShow: false, cancel: true });
-    const none = { seat: false, move: false, change: false, noShow: false, cancel: false };
+  it("Seat only on the booking's own day, and around midnight from two hours before or while it holds its table", () => {
+    const seat = (start: string, at: string) => bookingActions(booking({ state: "booked", start }), { ...on, now: new Date(at).getTime() }).seat;
+    expect(seat("2026-12-21T19:00:00Z", "2026-12-18T17:00:00Z")).toBe(false);
+    expect(seat("2026-12-18T19:00:00Z", "2026-12-18T09:00:00Z")).toBe(true);
+    expect(seat("2026-12-19T00:30:00Z", "2026-12-18T22:45:00Z")).toBe(true);
+    expect(seat("2026-12-19T00:30:00Z", "2026-12-18T22:00:00Z")).toBe(false);
+    expect(seat("2026-12-18T23:30:00Z", "2026-12-19T00:30:00Z")).toBe(true);
+    expect(seat("2026-12-18T19:00:00Z", "2026-12-19T00:30:00Z")).toBe(false);
+  });
+
+  it("a seated party: Finished, Not seated yet, Move and Cancel; a walk-in cannot go back to Booked", () => {
+    expect(bookingActions(booking({ state: "seated" }), { ...on, started: true })).toEqual({ ...none, move: true, cancel: true, finish: true, notSeated: true });
+    expect(bookingActions(booking({ state: "seated", source: "walk_in" }), on).notSeated).toBe(false);
+  });
+
+  it("a finished one: Seat again on its day and Move, no Cancel, as that would email the party", () => {
+    const finished = booking({ state: "seated", finishedAt: "2026-12-18T16:40:00Z" });
+    expect(bookingActions(finished, on)).toEqual({ ...none, seat: true, move: true });
+    expect(bookingActions(finished, { ...on, now: new Date("2026-12-20T12:00:00Z").getTime() })).toEqual({ ...none, move: true });
+  });
+
+  it("a no-show: Undo No-show on its own day only; a cancelled one: nothing", () => {
+    expect(bookingActions(booking({ state: "no_show" }), { ...on, started: true })).toEqual({ ...none, undoNoShow: true });
+    expect(bookingActions(booking({ state: "no_show" }), { ...on, now: new Date("2026-12-19T12:00:00Z").getTime() })).toEqual(none);
     expect(bookingActions(booking({ state: "cancelled" }), { ...on, started: true })).toEqual(none);
-    expect(bookingActions(booking({ state: "no_show" }), { ...on, started: true })).toEqual(none);
+  });
+});
+
+describe("bookings put right by hand (DAN-211, text 43)", () => {
+  const at = (iso: string) => new Date(iso);
+
+  it("a finished booking holds its table no longer, and still counts in the day", () => {
+    const finished = booking({ id: "done", state: "seated", start: "2026-12-18T18:00:00Z", finishedAt: "2026-12-18T18:40:00Z" });
+    expect(restOfToday([finished], "t1", at("2026-12-18T18:45:00Z"))).toEqual([]);
+    expect(dayTotals([finished])).toEqual({ bookings: 1, guests: 2 });
+  });
+
+  it("says Finished, and who cancelled when it was the guest", () => {
+    expect(stateWord(booking({ state: "seated" }))).toBe("bookingsStateSeated");
+    expect(stateWord(booking({ state: "seated", finishedAt: "2026-12-18T18:40:00Z" }))).toBe("bookingsStateFinished");
+    expect(stateWord(booking({ state: "cancelled", cancelledBy: "guest" }))).toBe("bookingsStateCancelledByGuest");
+    expect(stateWord(booking({ state: "cancelled", cancelledBy: "staff" }))).toBe("bookingsStateCancelled");
+  });
+
+  it("a new booking starts at 19:00, at the next half hour once that has gone today, and tomorrow from 23:30", () => {
+    expect(newBookingStart("2026-12-18", at("2026-12-18T12:00:00Z"))).toEqual({ day: "2026-12-18", time: "19:00" });
+    expect(newBookingStart("2026-12-18", at("2026-12-18T20:34:00Z"))).toEqual({ day: "2026-12-18", time: "21:00" });
+    expect(newBookingStart("2026-12-18", at("2026-12-18T19:00:00Z"))).toEqual({ day: "2026-12-18", time: "19:30" });
+    expect(newBookingStart("2026-12-18", at("2026-12-18T23:30:00Z"))).toEqual({ day: "2026-12-19", time: "19:00" });
+    expect(newBookingStart("2026-12-20", at("2026-12-18T20:34:00Z"))).toEqual({ day: "2026-12-20", time: "19:00" });
+  });
+
+  it("counts only bookings still to come on a closed day", () => {
+    const list = [booking({ id: "a" }), booking({ id: "b", state: "seated" }), booking({ id: "c", state: "cancelled" }), booking({ id: "d", start: "2026-12-18T12:00:00Z" })];
+    expect(stillToCome(list, at("2026-12-18T17:00:00Z"))).toBe(1);
+  });
+
+  it("a booking without a table stands above the room from two hours before until half an hour after", () => {
+    const big = booking({ id: "big", tableId: null, party: 20, start: "2026-12-18T18:00:00Z" });
+    expect(untabled([big], at("2026-12-18T15:59:00Z"))).toEqual([]);
+    expect(untabled([big], at("2026-12-18T17:50:00Z"))).toEqual([{ booking: big, late: false }]);
+    expect(untabled([big], at("2026-12-18T18:05:00Z"))).toEqual([{ booking: big, late: true }]);
+    expect(untabled([big], at("2026-12-18T18:31:00Z"))).toEqual([]);
+    expect(untabled([booking({ id: "t" })], at("2026-12-18T18:30:00Z"))).toEqual([]);
   });
 });
 

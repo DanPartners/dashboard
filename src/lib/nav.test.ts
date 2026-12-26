@@ -21,6 +21,13 @@ describe("the dashboard menu", () => {
     expect(visibleNav(NAV_ITEMS, { tables: false, kitchen: true }).some((item) => item.href === KITCHEN_ROUTE)).toBe(true);
   });
 
+  it("keeps Bookings, and not Floor plan, with table service off while a booking is still to come (DAN-211, text 43)", () => {
+    const shown = visibleNav(NAV_ITEMS, { tables: false, kitchen: false, bookingsAhead: true }).map((item) => item.href);
+    expect(shown).toContain("/shop/bookings");
+    expect(shown).not.toContain(FLOOR_ROUTE);
+    expect(visibleNav(NAV_ITEMS, { tables: false, kitchen: false, bookingsAhead: false }).map((item) => item.href)).not.toContain("/shop/bookings");
+  });
+
   it("hides a visitor's links and nothing else", () => {
     const shown = visibleNav(NAV_ITEMS, { tables: true, kitchen: false, visitor: true }, ["/shop/loyalty"]);
     expect(shown.map((item) => item.href)).toContain(FLOOR_ROUTE);

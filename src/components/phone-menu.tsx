@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { Roll } from "@/stageshow/kit/motion/Roll";
 import { MenuMark } from "./icon-turn";
+import { BOOKINGS_ROUTE, tellBookingsPressed } from "@/lib/bookings";
 import { LockIcon } from "./pro-feature";
 
 /** A page in the phone's menu: its name, the name in the other language, its icon, and a count beside it with the words it is read out in. */
@@ -108,7 +109,11 @@ export function PhoneMenu({
                 key={link.href}
                 href={link.href}
                 aria-current={link.active ? "page" : undefined}
-                onClick={shut}
+                onClick={() => {
+                  // Pressing Bookings is looking at them: the count goes (DAN-211, text 43).
+                  if (link.href === BOOKINGS_ROUTE) tellBookingsPressed();
+                  shut();
+                }}
                 className={`flex min-h-control items-center gap-3 rounded-row px-3 transition-colors duration-150 ${link.active ? "bg-tint-2 text-ink" : "text-ink-soft hover:bg-tint-1 hover:text-ink active:bg-tint-2"}`}
                 data-testid="phone-menu-link"
               >

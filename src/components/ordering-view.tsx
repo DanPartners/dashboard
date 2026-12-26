@@ -12,6 +12,8 @@ import { useShop } from "@/lib/shop-context";
 import Link from "next/link";
 import { chosenPos, settingsRoute } from "@/lib/settings";
 import { Button, buttonClass, Dialog, Switch, TextField } from "./ui";
+import { getBookingsAhead, getBookingsNextDay } from "@/lib/bookings";
+import { BookingsLeft } from "./booking-settings";
 import { OpenSwitch } from "./open-switch";
 import { usePaymentsStatus } from "./payments-view";
 import { WayPaymentsFields } from "./way-payments";
@@ -414,6 +416,9 @@ export function OrderingView() {
   const [bank, setBank] = useState<BankDetails>(setup.bank ? { ...setup.bank, sortCode: sortCodeDisplay(setup.bank.sortCode) } : EMPTY_BANK);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  // Bookings still to come when table service is switched off (DAN-211, text 43).
+  const [left, setLeft] = useState<{ day: string; count: number } | null>(null);
+  const session = shop.persisted.session;
 
   // The shop-wide payment switches follow each way's own payments (DAN-63).
   const toggle = (key: Flag) => setSettings((current) => normalised({ ...current, payments: byWay(current), [key]: !current[key] }));
@@ -422,12 +427,23 @@ export function OrderingView() {
 
   const save = () => {
     setMessage(null);
+    setLeft(null);
     try {
       const { settings: next, bank: bankNext } = composeOrdering(settings, fee, minimum, bank, setup.uberReady);
+      const tableOff = setup.settings.table && !next.table;
       setBusy(true);
       void shop
         .saveOrdering(next, bankNext ?? EMPTY_BANK)
-        .then(() => setMessage({ text: t("orderingSaved"), failed: false }))
+        .then(() => {
+          setMessage({ text: t("orderingSaved"), failed: false });
+          if (!tableOff || !session?.cloudUrl || !session.cloudToken) return;
+          const cloud = { url: session.cloudUrl, token: session.cloudToken };
+          void Promise.all([getBookingsAhead(cloud), getBookingsNextDay(cloud)])
+            .then(([count, day]) => {
+              if (count > 0 && day) setLeft({ day, count });
+            })
+            .catch(() => undefined);
+        })
         .catch((error: unknown) => setMessage({ text: messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined), failed: true }))
         .finally(() => setBusy(false));
     } catch (error) {
@@ -534,6 +550,7 @@ export function OrderingView() {
           {message.text}
         </p>
       ) : null}
+      {left ? <BookingsLeft count={left.count} day={left.day} one="bookingsAheadOne" many="bookingsAheadMany" /> : null}
       <Button variant="accent" className="mt-2" busy={busy} onClick={save}>
         {t("orderingSave")}
       </Button>

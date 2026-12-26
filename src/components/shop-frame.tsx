@@ -39,7 +39,8 @@ import { SignOutButton } from "./sign-out";
 import { DEFAULT_BOARD, newOrders } from "@/lib/board";
 import { useTransfers } from "./transfers-provider";
 import { WithReference } from "./with-reference";
-import { useBookingsUnseen } from "./bookings-unseen";
+import { BOOKINGS_ROUTE, tellBookingsPressed } from "@/lib/bookings";
+import { useBookingsAhead, useBookingsUnseen } from "./bookings-unseen";
 import { NavCount, PhoneMenu, ProTag } from "./phone-menu";
 import { ReadingSizeButtons } from "./reading-size";
 import { QrCode } from "./qr-code";
@@ -144,6 +145,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const plan = usePlan();
   // Online bookings not seen yet (DAN-157): a count beside Bookings, and the 叮 when it goes up.
   const unseen = useBookingsUnseen();
+  // With table service off, Bookings stays in the menu while one is still to come (DAN-211, text 43).
+  const bookingsAhead = useBookingsAhead(!tableFeatures(shop.snapshot?.ordering?.settings ?? { table: false }));
   // What waits on Orders, beside it in the menu: the orders in New (DAN-267), and the bank transfers to check (DAN-272).
   const { waiting: transfers } = useTransfers();
   const inNew = newOrders(shop.snapshot?.board ?? DEFAULT_BOARD, shop.snapshot?.orders ?? []);
@@ -242,7 +245,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const tables = tableFeatures(shop.snapshot?.ordering?.settings ?? { table: false });
   const kind = kindOf(shop.snapshot?.ordering?.shopType, shop.snapshot?.ordering?.settings ?? { table: false });
   const catalogue = usesCatalogue(kind);
-  const links: Shown[] = visibleNav(NAV_ITEMS, { tables, kitchen: Boolean(kitchen?.on), loyalty: showsLoyalty(kind), visitor }, NOT_FOR_VISITORS).map((link) => ({
+  const links: Shown[] = visibleNav(NAV_ITEMS, { tables, kitchen: Boolean(kitchen?.on), loyalty: showsLoyalty(kind), visitor, bookingsAhead }, NOT_FOR_VISITORS).map((link) => ({
     href: link.href,
     name: catalogue && link.href === "/shop/menu" ? t("navCatalogue") : t(link.label),
     gloss: catalogue && link.href === "/shop/menu" ? t("navCatalogueZh") : t(link.gloss),
@@ -311,6 +314,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                     key={link.href}
                     href={link.href}
                     aria-current={link.active ? "page" : undefined}
+                    onClick={link.href === BOOKINGS_ROUTE ? tellBookingsPressed : undefined}
                     className={`group relative grid size-11 place-items-center rounded-row transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-offset-0 ${link.active ? "bg-paper-raised text-ink shadow-knob" : "text-ink-soft hover:bg-tint-1 hover:text-ink"}`}
                     data-tip={link.name}
                     data-tip-side="right"
@@ -401,6 +405,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                 key={link.href}
                 href={link.href}
                 aria-current={active ? "page" : undefined}
+                onClick={link.href === BOOKINGS_ROUTE ? tellBookingsPressed : undefined}
                 className={`flex min-h-control items-center justify-between gap-3 rounded-row px-3 transition-[background-color,color,box-shadow] duration-150 ${active ? "bg-paper-raised text-ink shadow-knob" : "text-ink-soft hover:bg-tint-1 hover:text-ink"}`}
               >
                 <span className="text-base leading-none font-medium" data-locked={link.locked ? "true" : undefined}>
