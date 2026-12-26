@@ -129,6 +129,8 @@ export type OptionChoice = {
   pricePence: number;
   /** Allergens this choice brings that the item itself may not have. */
   allergens: Allergen[];
+  /** The owner says this choice has none of the 14 allergens (DAN-211, text 55). False or missing with an empty list: not filled in. */
+  noAllergens?: boolean;
   /** Everything it brings, from any of the shop's groups of constraints (DAN-69), as `group/entry`. Missing from a server from before them. */
   constraints?: string[];
 };
@@ -219,6 +221,12 @@ export type MenuItem = {
   descriptionEn: string;
   pricePence: number;
   allergens: Allergen[];
+  /**
+   * The owner says the item has none of the 14 allergens (DAN-211, text 55).
+   * With an empty list and this false or missing, the allergens are not
+   * filled in: nothing turns into "none" by itself.
+   */
+  noAllergens?: boolean;
   /** Everything it carries, from any of the shop's groups of constraints (DAN-69), as `group/entry`: its allergens too. Missing from a server from before them. */
   constraints?: string[];
   soldOut: boolean;
@@ -248,6 +256,7 @@ export type NewMenuItem = {
   descriptionEn?: string;
   pricePence: number;
   allergens?: Allergen[];
+  noAllergens?: boolean;
   /** Everything it carries, from every group. Sent, `allergens` is not read. */
   constraints?: string[];
   options?: OptionGroup[];
@@ -271,6 +280,7 @@ export type MenuItemPatch = Partial<
     | "descriptionEn"
     | "pricePence"
     | "allergens"
+    | "noAllergens"
     | "constraints"
     | "soldOut"
     | "draft"
