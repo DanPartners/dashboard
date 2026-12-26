@@ -1,6 +1,7 @@
 import { dayKey, formatClock } from "./format";
 import { graphql } from "./graphql-client";
 import type { CopyKey } from "./i18n";
+import type { Sitting } from "./floor";
 
 /**
  * Table bookings (RK, 15 Dec 2026, DAN-157), on Dan Pro with table service
@@ -144,14 +145,17 @@ export function makeBooking(cloud: Cloud, input: BookingInput, sendKey?: string)
   return act(cloud, "makeBooking", "input: $input, sendKey: $sendKey", "$input: BookingInput!, $sendKey: String", { input, sendKey: sendKey ?? null });
 }
 
-/** Seated now at a free table (Dan's pick, or `tableId`), which opens. With `sendKey`, pressed twice seats one party. */
-export function walkIn(cloud: Cloud, party: number, name?: string | null, tableId?: string | null, sendKey?: string): Promise<Booking> {
-  return act(cloud, "walkIn", "party: $party, name: $name, tableId: $tableId, sendKey: $sendKey", "$party: Int!, $name: String, $tableId: ID, $sendKey: String", {
-    party,
-    name: name ?? null,
-    tableId: tableId ?? null,
-    sendKey: sendKey ?? null,
-  });
+/**
+ * Seated now at a free table (Dan's pick, or `tableId`), which opens. At a table that is still open the party keeps
+ * its bill or starts a new one (`sitting`, DAN-275); nothing said is as before. With `sendKey`, pressed twice seats
+ * one party (DAN-211, text 57).
+ */
+export function walkIn(cloud: Cloud, party: number, name?: string | null, tableId?: string | null, sitting?: Sitting, sendKey?: string): Promise<Booking> {
+  const base = { party, name: name ?? null, tableId: tableId ?? null, sendKey: sendKey ?? null };
+  if (sitting) {
+    return act(cloud, "walkIn", "party: $party, name: $name, tableId: $tableId, sitting: $sitting, sendKey: $sendKey", "$party: Int!, $name: String, $tableId: ID, $sitting: Sitting, $sendKey: String", { ...base, sitting });
+  }
+  return act(cloud, "walkIn", "party: $party, name: $name, tableId: $tableId, sendKey: $sendKey", "$party: Int!, $name: String, $tableId: ID, $sendKey: String", base);
 }
 
 export function changeBooking(cloud: Cloud, id: string, input: BookingInput): Promise<Booking> {
@@ -162,7 +166,8 @@ export function moveBooking(cloud: Cloud, id: string, tableId: string): Promise<
   return act(cloud, "moveBooking", "id: $id, tableId: $tableId", "$id: ID!, $tableId: ID!", { id, tableId });
 }
 
-export function seatBooking(cloud: Cloud, id: string): Promise<Booking> {
+export function seatBooking(cloud: Cloud, id: string, sitting?: Sitting): Promise<Booking> {
+  if (sitting) return act(cloud, "seatBooking", "id: $id, sitting: $sitting", "$id: ID!, $sitting: Sitting", { id, sitting });
   return act(cloud, "seatBooking", "id: $id", "$id: ID!", { id });
 }
 

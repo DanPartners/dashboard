@@ -147,13 +147,16 @@ test("phones at a table share one cart: both see each add and who made it, a sta
   await other.getByTestId("cart-sent-close").click();
   await expect(other.getByTestId("cart-sent")).toHaveCount(0);
 
-  // Staff mark the table paid: it closes, and the next party at table 5 starts with an empty cart.
+  // Staff mark the table paid and close it (Mark paid leaves a table open while its food is made, DAN-274): the next party at table 5 starts with an empty cart.
   await other.getByRole("button", { name: /^Add: 81 / }).click();
   await expect(other.getByTestId("basket-bar")).toContainText("1 item");
   await tile(page, "5").click();
   const menu = page.getByTestId("floor-menu");
   await menu.getByTestId("floor-mark-paid").click();
   await menu.getByTestId("floor-pay-yes").click();
+  await expect(menu.getByTestId("floor-menu-note")).toHaveText("Table 5 is paid.");
+  await menu.getByTestId("floor-close-table").click();
+  await menu.getByTestId("floor-close-yes").click();
   await expect(other.getByTestId("table-notice")).toHaveAttribute("data-notice", "closed", { timeout: 10_000 });
   await expect(other.getByTestId("basket-bar")).toHaveCount(0);
   const next = await phone(browser);

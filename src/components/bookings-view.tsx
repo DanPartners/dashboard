@@ -25,7 +25,7 @@ import {
 } from "@/lib/bookings";
 import { kindOf, tableFeatures } from "@/lib/flows";
 import { capabilitiesOf } from "@/lib/shop-capabilities";
-import { getFloorPlan, onFloorPlan, type FloorTable } from "@/lib/floor";
+import { getFloorPlan, onFloorPlan, sittingQuestion, tableNowById, type FloorTable, type Sitting } from "@/lib/floor";
 import { cloudMessage, useI18n } from "@/lib/i18n";
 import { sendKeyForMark, type SentKeys } from "@/lib/send-key";
 import { featureState, type ShopPlan } from "@/lib/plans";
@@ -330,15 +330,26 @@ function WalkInForm({ cloud, minutes, tables, onSaved, onClose }: { cloud: Cloud
   // Tables with guests at them say so, and can still be chosen (DAN-211, text 24).
   const inUse = new Set(pick?.busy ?? []);
   const chosen = tableId && !held.has(tableId) ? tableId : "";
+  // A table staff chose that is still open: whose bill it is, asked first (DAN-275). `canStartNew` is false while something there is to pay.
+  const [asking, setAsking] = useState<{ tableId: string; canStartNew: boolean } | null>(null);
+  const ask = asking && asking.tableId === chosen ? asking : null;
 
-  async function save(event: React.FormEvent) {
-    event.preventDefault();
+  async function save(event: React.FormEvent | null, sitting?: Sitting) {
+    event?.preventDefault();
     setBusy(true);
     setError(null);
     try {
+      if (chosen && !sitting) {
+        const question = sittingQuestion(await tableNowById(cloud, chosen));
+        if (question) {
+          setAsking({ tableId: chosen, canStartNew: question.canStartNew });
+          setBusy(false);
+          return;
+        }
+      }
       // One press, one party seated (DAN-211, text 57): the same details go with the same key, for as long as this form is open.
-      const details = [party, name.trim(), chosen];
-      await walkIn(cloud, party, name.trim() || null, chosen || null, sendKeyForMark(JSON.stringify(details), sentKeys.current));
+      const details = [party, name.trim(), chosen, sitting ?? ""];
+      await walkIn(cloud, party, name.trim() || null, chosen || null, sitting, sendKeyForMark(JSON.stringify(details), sentKeys.current));
       onSaved();
     } catch (caught) {
       setError(cloudMessage(caught, t));
@@ -373,9 +384,25 @@ function WalkInForm({ cloud, minutes, tables, onSaved, onClose }: { cloud: Cloud
             {error}
           </p>
         ) : null}
-        <Button type="submit" busy={busy} data-testid="walk-in-save">
-          {t("bookingsWalkInSeat")}
-        </Button>
+        {ask ? (
+          <div className="space-y-stack" data-testid="walk-in-sitting">
+            <p>{t("sittingAsk").replace("{table}", tables.find((table) => table.id === chosen)?.name ?? "")}</p>
+            <div className="flex flex-wrap gap-3">
+              <Button type="button" busy={busy} onClick={() => void save(null, "KEEP")} data-testid="walk-in-sitting-keep">
+                {t("sittingKeep")}
+              </Button>
+              {ask.canStartNew ? (
+                <Button type="button" variant="neutral" disabled={busy} onClick={() => void save(null, "NEW")} data-testid="walk-in-sitting-new">
+                  {t("sittingNew")}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        ) : (
+          <Button type="submit" busy={busy} data-testid="walk-in-save">
+            {t("bookingsWalkInSeat")}
+          </Button>
+        )}
       </form>
     </Dialog>
   );

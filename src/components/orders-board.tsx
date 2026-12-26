@@ -4,11 +4,14 @@ import Link from "next/link";
 import { ArrowLeft, Check, Eye, EyeOff, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, ViewTransition } from "react";
+import { OFFLINE_AFTER_MS } from "@/lib/cloud-light";
 import { isDanError } from "@/lib/errors";
-import { isToPay } from "@/lib/paying";
+import { unanswered } from "@/lib/graphql-client";
+import { isToPay, owesAtCollected } from "@/lib/paying";
 import { FEATURES } from "@/lib/features";
 import { ago, formatPence, fulfilmentLabel, paymentBadge, orderLabel, phoneDigits, placedAt, primaryName, secondaryName } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
+import { fullNow, type FullKind } from "@/lib/ordering";
 import { useShop } from "@/lib/shop-context";
 import { useTapGuard, type TapGuard } from "@/lib/tap-guard";
 import { useBoardColour } from "@/lib/use-board-colour";
@@ -23,6 +26,7 @@ import { billLines, discountLines, lineDetails, PROMO_LINE } from "@/lib/ticket"
 import { lineSignature } from "@/lib/pricing";
 import { BackOnSale } from "./back-on-sale";
 import { LineDetails, SetParts } from "./line-details";
+import { CollectedAsk } from "./collected-ask";
 import { Button, buttonClass, Dialog, OtherName, PageTitle, Pill, Segment, Segmented } from "./ui";
 import { AwaitingTransfers } from "./awaiting-transfers";
 import { useTransfers } from "./transfers-provider";
@@ -47,6 +51,9 @@ import { useFirstDay } from "@/lib/use-first-day";
 import { ClosedShopLine, ClosedShopOverlay } from "./closed-shop-overlay";
 import { FirstDayOnOrders } from "./first-day";
 import { useShopClosed } from "./open-switch";
+
+/** The line above the board for each limit that is reached (DAN-265). The transfers' line stands on their own card. */
+const FULL_WORDS: Record<Exclude<FullKind, "TRANSFER">, CopyKey> = { PAID: "ordersFullPaid", COUNTER: "ordersFullCounter", TABLE: "ordersFullTable", CARD: "ordersFullCard" };
 
 /**
  * The Orders page: every order, as the board or as a list (kept per device).
@@ -148,7 +155,21 @@ export function OrdersScreen() {
           {t("ordersVisitorNote")}
         </p>
       ) : null}
+      {/* Ordinary calls work and the live connection does not: said above the board, and gone by itself once it is live (DAN-266). */}
+      {shop.liveBlocked ? (
+        <p className="mb-4 max-w-form notice-bad text-sm" role="status" data-testid="live-blocked">
+          {t("ordersLiveBlocked")}
+        </p>
+      ) : null}
       <NewOrderSoundNotice sound={sound} />
+      {/* Which limit of waiting orders is reached, and what lets customers in again (DAN-265). Each line goes by itself. */}
+      {fullNow(shop.snapshot?.ordering.opening)
+        .filter((entry) => entry.kind !== "TRANSFER")
+        .map((entry) => (
+          <p key={entry.kind} className="mb-3 max-w-list notice-bad type-hint" role="status" data-testid="orders-full" data-kind={entry.kind}>
+            {t(FULL_WORDS[entry.kind as Exclude<FullKind, "TRANSFER">]).replace("{limit}", String(entry.limit))}
+          </p>
+        ))}
       <ClosedShopLine open={lined} orders={toFinish} transfers={typeof transfers === "number" ? transfers : 0} />
       <AwaitingTransfers />
       {/* Every order, cancelled ones included: that is where a refund fails. */}
@@ -206,6 +227,28 @@ function OrdersBoard() {
   const focus = columns.some((column) => column.id === chosen) ? chosen : columns[0].id;
   const [now, setNow] = useState(() => Date.now());
   const [cardError, setCardError] = useState<string | null>(null);
+  // A red line about a lost line goes when the light in the corner is green again: at once when the light had left green,
+  // or after the 10 seconds the light itself takes to turn. Any other red line stays until the next press (DAN-211, text 66).
+  const [cardLost, setCardLost] = useState(false);
+  const sawDown = useRef(false);
+  const sayError = (message: string | null, lost = false) => {
+    sawDown.current = false;
+    setCardError(message);
+    setCardLost(message !== null && lost);
+  };
+  const link = shop.cloud;
+  useEffect(() => {
+    if (!cardLost) return;
+    if (link !== "connected") {
+      sawDown.current = true;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setCardError(null);
+      setCardLost(false);
+    }, sawDown.current ? 0 : OFFLINE_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [cardLost, link]);
   const guard = useTapGuard();
   // Tickets travel between columns, arrive and leave: nothing pops (DAN-57).
   const columnsRef = useRef<HTMLDivElement>(null);
@@ -246,17 +289,21 @@ function OrdersBoard() {
       const found = planFor(id, to);
       if (!found || found.plan.kind === "none") return;
       if (found.plan.kind === "refused") {
-        setCardError(t("dragOneStep"));
+        sayError(t("dragOneStep"));
         return;
       }
-      setCardError(null);
+      sayError(null);
       setAsking({ order: found.order, column: found.plan.column, by: found.plan.by });
     },
   });
-  const confirmMove = () => {
+  // `paid`: the answer to "Has it been paid?" for an order to collect that goes to Completed (DAN-211, text 71): marked paid first.
+  const confirmMove = (paid = false) => {
     if (!asking) return;
     const { order, column, by } = asking;
-    const done = guard.run(async () => (by === "owner" ? await shop.moveOrderTo(order, column.id) : (await shop.advanceOrder(order), order)));
+    const done = guard.run(async () => {
+      if (paid) await shop.markOrderPaid(order.id);
+      return by === "owner" ? await shop.moveOrderTo(order, column.id) : (await shop.advanceOrder(order), order);
+    });
     if (!done) return;
     setMoving(true);
     // Carried out of New on a device set to print what it accepts: its ticket prints (DAN-107).
@@ -265,7 +312,7 @@ function OrdersBoard() {
       .then((moved) => {
         if (printing) printAccepted(moved ?? order);
       })
-      .catch((error: unknown) => setCardError(isDanError(error) ? error.message : t("errGeneric")))
+      .catch((error: unknown) => sayError(isDanError(error) ? error.message : t("errGeneric"), unanswered(error)))
       .finally(() => {
         setMoving(false);
         setAsking(null);
@@ -348,7 +395,7 @@ function OrdersBoard() {
               rewardReady={customers.some((customer) => customer.id === phoneDigits(order.phone) && customer.stamps >= 10)}
               locked={locked}
               guard={guard}
-              onError={setCardError}
+              onError={sayError}
               stations={progress.get(order.id)}
               carried={drag.carried === order.id}
             />
@@ -426,6 +473,12 @@ function OrdersBoard() {
               {t("dragAskToPay").replace("{amount}", formatPence(asking.order.totalPence))}
             </p>
           ) : null}
+          {/* To Completed while an order to collect is still to pay: the money is asked about here, in the box that asks about the move (DAN-211, text 71). */}
+          {asking.column.role === "completed" && owesAtCollected(asking.order) ? (
+            <div className="mt-1">
+              <CollectedAsk order={asking.order} busy={moving} onAnswer={(paid) => confirmMove(paid)} onCancel={() => setAsking(null)} />
+            </div>
+          ) : (
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             <Button variant="neutral" disabled={moving} onClick={() => setAsking(null)} data-testid="move-cancel">
               {t("cancel")}
@@ -441,12 +494,13 @@ function OrdersBoard() {
               type="button"
               variant="accent"
               busy={moving}
-              onClick={confirmMove}
+              onClick={() => confirmMove()}
               data-testid="move-yes"
             >
               {t("dragConfirm")}
             </Button>
           </div>
+          )}
         </Dialog>
       ) : null}
     </div>
@@ -552,7 +606,8 @@ function Slip({
   /** In focus mode: where the food goes, big, at the top. */
   locked: boolean;
   guard: TapGuard;
-  onError: (message: string | null) => void;
+  /** `lost`: nobody answered the press, so the words go when the line is back (DAN-211, text 66). */
+  onError: (message: string | null, lost?: boolean) => void;
   /** False on the order's own page: everywhere else a tap on the ticket opens it (DAN-172). */
   detailsLink?: boolean;
   /** The bill's charges and discounts above the total: on the order's own page. */
@@ -575,6 +630,32 @@ function Slip({
   // Reject on a new ticket (DAN-131): asks once, saying what happens to the money.
   const [rejecting, setRejecting] = useState(false);
   const rejectable = canReject(order, shop.persisted.session);
+  // Collected on an order to collect that is still to pay (DAN-211, text 71): asks once whether it was paid.
+  const [askingPaid, setAskingPaid] = useState(false);
+  // The step button's move; `paid` marks the order paid first.
+  const stepOn = (paid: boolean) => {
+    const done = guard.run(async () => {
+      if (paid) await shop.markOrderPaid(order.id);
+      return await shop.advanceOrder(order);
+    });
+    if (!done) return;
+    setBusy(true);
+    onError(null);
+    // Accepted on a device set to print what it accepts: its ticket prints (DAN-107).
+    const printing = step?.kind === "accept" && shop.persisted.printOnAccept;
+    void done
+      .then((moved) => {
+        // The order as the cloud answered it: one cancelled meanwhile prints nothing (DAN-211, text 38).
+        if (printing) printAccepted(moved ?? order);
+      })
+      .catch((error: unknown) => {
+        onError(isDanError(error) ? error.message : t("errGeneric"), unanswered(error));
+      })
+      .finally(() => {
+        setBusy(false);
+        setAskingPaid(false);
+      });
+  };
   // Waiting in New to be paid (RK, 21 Dec 2026, DAN-183): the ticket is muted, flat on grey, until it is. Its buttons stay as they are.
   const held = waitsToPay(board, order, shop.snapshot?.ordering.tablePaysAtEnd ?? false);
   // Such a ticket has Mark paid and no Accept, but on the order's own page, where it can be accepted before it is paid (RK, 23 Dec 2026, DAN-239).
@@ -773,7 +854,7 @@ function Slip({
               onError(null);
               void done
                 .then(() => setRejecting(false))
-                .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric")))
+                .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric"), unanswered(error)))
                 .finally(() => setBusy(false));
             }}
           />
@@ -808,21 +889,9 @@ function Slip({
                   variant="accent"
                   disabled={busy}
                   onClick={() => {
-                    const done = guard.run(() => shop.advanceOrder(order));
-                    if (!done) return;
-                    setBusy(true);
-                    onError(null);
-                    // Accepted on a device set to print what it accepts: its ticket prints (DAN-107).
-                    const printing = step?.kind === "accept" && shop.persisted.printOnAccept;
-                    void done
-                      .then((moved) => {
-                        // The order as the cloud answered it: one cancelled meanwhile prints nothing (DAN-211, text 38).
-                        if (printing) printAccepted(moved ?? order);
-                      })
-                      .catch((error: unknown) => {
-                        onError(isDanError(error) ? error.message : t("errGeneric"));
-                      })
-                      .finally(() => setBusy(false));
+                    // Collected on an order that is still to pay asks about the money once (DAN-211, text 71).
+                    if (step?.column.role === "completed" && owesAtCollected(order)) setAskingPaid(true);
+                    else stepOn(false);
                   }}
                 >
                   {next.label}
@@ -838,7 +907,7 @@ function Slip({
                     if (!done) return;
                     setBusy(true);
                     onError(null);
-                    void done.catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric"))).finally(() => setBusy(false));
+                    void done.catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric"), unanswered(error))).finally(() => setBusy(false));
                   }}
                 >
                   <ArrowLeft className="size-4 shrink-0" aria-hidden />
@@ -856,7 +925,7 @@ function Slip({
                     onError(null);
                     void shop
                       .markOrderPaid(order.id)
-                      .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric")))
+                      .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric"), unanswered(error)))
                       .finally(() => setBusy(false));
                   }}
                 >
@@ -882,7 +951,7 @@ function Slip({
                       setBusy(true);
                       onError(null);
                       void shop.addStamp(order.phone).catch((error: unknown) => {
-                        onError(isDanError(error) ? error.message : t("errGeneric"));
+                        onError(isDanError(error) ? error.message : t("errGeneric"), unanswered(error));
                       }).finally(() => setBusy(false));
                     }}
                   >
@@ -896,6 +965,18 @@ function Slip({
         </div>
         </div>
       </article>
+      {askingPaid ? (
+        <Dialog
+          open
+          title={`${orderLabel(order.number, t("numberWaiting"))} · ${next?.label ?? t("collected")}`}
+          onClose={() => {
+            if (!busy) setAskingPaid(false);
+          }}
+          data-testid="collected-confirm"
+        >
+          <CollectedAsk order={order} busy={busy} onAnswer={stepOn} onCancel={() => setAskingPaid(false)} />
+        </Dialog>
+      ) : null}
     </div>
   );
 }

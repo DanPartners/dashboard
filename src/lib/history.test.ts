@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GraphQLDanClient } from "./graphql-client";
-import { choiceFilter, historyPage, listTime, mergeRows, takenByName, withLive } from "./history";
+import { choiceFilter, historyPage, listTime, mergeRows, onOrderChanged, takenByName, tellOrderChanged, withChanged, withLive } from "./history";
 import type { Order } from "./types";
 
 function order(number: number, patch: Partial<Order> = {}): Order {
@@ -138,5 +138,21 @@ describe("who took an order, in the list (DAN-94)", () => {
     expect(takenByName(order(2, { takenBy: { id: "staff_amy", name: "Amy" } }), owner)).toBe("Amy");
     // In a support session, the owner's own orders are named.
     expect(takenByName(order(3, { takenBy: { id: "owner", name: "Mei" } }), { id: "owner", name: "Dan support" })).toBe("Mei");
+  });
+});
+
+describe("a row takes the order a button gave back (DAN-211, text 67)", () => {
+  it("puts the changed order into its row, and tells whoever shows the list", () => {
+    const rows = [{ id: "a", status: "completed" }, { id: "b", status: "preparing" }] as Order[];
+    const paid = { id: "b", status: "preparing", payment: { state: "paid" } } as unknown as Order;
+    expect(withChanged(rows, paid)).toEqual([rows[0], paid]);
+    // An order that has no row leaves the rows as they are.
+    expect(withChanged(rows, { ...paid, id: "z" })).toBe(rows);
+    const heard: Order[] = [];
+    const stop = onOrderChanged((order) => heard.push(order));
+    tellOrderChanged(paid);
+    stop();
+    tellOrderChanged(paid);
+    expect(heard).toEqual([paid]);
   });
 });

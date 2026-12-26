@@ -1,4 +1,4 @@
-import { graphql } from "./graphql-client";
+import { graphql, NotKnownError } from "./graphql-client";
 import { isToPay } from "./paying";
 import { MAX_TABLES, parseTables, tooManyTables } from "./tables";
 import type { CopyKey } from "./i18n";
@@ -63,7 +63,65 @@ export type TableNow = {
   since: string | null;
   /** Its table session while it is open or paying (DAN-130); null when the table is closed or not on the plan. */
   session: TableSessionNow | null;
+  /** Every order of the open table is paid and finished, nothing waits on its bill and nobody pays (DAN-275): it can be closed for the next guests. */
+  allPaid?: boolean;
+  /**
+   * What an earlier party left open at this table (DAN-211, text 71): its
+   * orders, a paid one that nobody served too, and what it still owes. Null
+   * when nobody sits there now. `orderIds`, `totalPence` and `toPayPence`
+   * above count both parties.
+   */
+  before?: { orderIds: string[]; toPayPence: number } | null;
 };
+
+/** Which party at a table is meant: the one that sits there now, or the one before it (DAN-211, text 71). */
+export type TablePart = "NOW" | "BEFORE";
+
+/**
+ * The party that sits at a table now, apart from an earlier one (DAN-211,
+ * text 71): its own orders, what it owes, and what the earlier party still
+ * owes. `part` is what Mark paid and the bill name to the cloud, and nothing
+ * where no earlier party left anything: then the table is one party's, as before.
+ */
+export function partyNow(table: TableNow): { orderIds: string[]; toPayPence: number; beforePence: number; part: TablePart | undefined } {
+  const before = table.before ?? null;
+  if (!before) return { orderIds: table.orderIds, toPayPence: table.toPayPence, beforePence: 0, part: undefined };
+  const earlier = new Set(before.orderIds);
+  return {
+    orderIds: table.orderIds.filter((id) => !earlier.has(id)),
+    toPayPence: Math.max(0, table.toPayPence - before.toPayPence),
+    beforePence: before.toPayPence,
+    part: "NOW",
+  };
+}
+
+/**
+ * What the owner is told before closing the shop (DAN-275): closing ends
+ * every table, so the tables that have items on their bill that are not sent,
+ * and the tables that still have to pay with their sum.
+ */
+export function tablesAtClosing(tables: TableNow[]): { ordering: number; owing: number; owingPence: number } {
+  const owing = tables.filter((table) => table.toPayPence > 0);
+  return {
+    ordering: tables.filter((table) => (table.session?.unsent ?? 0) > 0).length,
+    owing: owing.length,
+    owingPence: owing.reduce((sum, table) => sum + table.toPayPence, 0),
+  };
+}
+
+/** Whether a party is seated at a table that keeps its bill or starts a new one (DAN-275). */
+export type Sitting = "KEEP" | "NEW";
+
+/**
+ * Seating a party at a table that is still open asks first (DAN-275). Null:
+ * the table is not open, nothing to ask. `canStartNew` is false while
+ * anything there is to pay or somebody pays by card: the cloud refuses a new
+ * bill then.
+ */
+export function sittingQuestion(table: TableNow | null | undefined): { canStartNew: boolean } | null {
+  if (!table?.session) return null;
+  return { canStartNew: table.toPayPence === 0 && !table.session.cardPayment };
+}
 
 /**
  * A table's session (RK, 8 Dec 2026, DAN-130): the party at the table, from
@@ -80,6 +138,8 @@ export type TableSessionNow = {
   calls: TableCallNow[];
   /** A guest paying for the table's cart by card (DAN-146); null otherwise. */
   cardPayment: TableCardPayment | null;
+  /** Items on the table's bill that are not sent (DAN-275): portions, not lines. */
+  unsent?: number;
 };
 
 /**
@@ -127,7 +187,10 @@ export const MAX_AREA_CHARS = 24;
 export const CHECK_EVERY_MS = 30_000;
 
 const PLAN = "areas { id name } tables { id name areaId seats place { x y width length round } } pieces { id areaId label x y width length }";
-const NOW = "tableId name busy orderIds totalPence toPayPence since session { id status openedBy openedAt phones calls { id kind at } cardPayment { by { number name } since until } }";
+const NOW_BEFORE = "tableId name busy orderIds totalPence toPayPence since session { id status openedBy openedAt phones calls { id kind at } cardPayment { by { number name } since until } }";
+let nowKnown = true;
+const NOW =
+  "tableId name busy orderIds totalPence toPayPence since allPaid before { orderIds toPayPence } session { id status openedBy openedAt phones unsent calls { id kind at } cardPayment { by { number name } since until } }";
 const CODE = "tableId code generation issuedAt";
 
 type Cloud = { url: string; token: string };
@@ -137,7 +200,26 @@ export async function getFloorPlan(cloud: Cloud): Promise<FloorPlan> {
 }
 
 export async function getTablesNow(cloud: Cloud): Promise<TableNow[]> {
-  return (await graphql<{ tablesNow: TableNow[] }>(cloud.url, `query { tablesNow { ${NOW} } }`, {}, { token: cloud.token })).tablesNow;
+  const ask = async (fields: string) => (await graphql<{ tablesNow: TableNow[] }>(cloud.url, `query { tablesNow { ${fields} } }`, {}, { token: cloud.token })).tablesNow;
+  try {
+    return await ask(nowKnown ? NOW : NOW_BEFORE);
+  } catch (caught) {
+    // A cloud from before the unsent items, All paid and an earlier party's debt (DAN-275): asked as before from now on.
+    // Only on the cloud's own refusal: an answer that broke off is asked again whole (DAN-211, text 49).
+    if (!nowKnown || !(caught instanceof NotKnownError)) throw caught;
+    const found = await ask(NOW_BEFORE);
+    nowKnown = false;
+    return found;
+  }
+}
+
+/** The table with this id as it is now, for a question before a party is seated at it (DAN-275). Null when it cannot be read: the party is seated as before. */
+export async function tableNowById(cloud: Cloud, tableId: string): Promise<TableNow | null> {
+  try {
+    return (await getTablesNow(cloud)).find((table) => table.tableId === tableId) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -182,12 +264,18 @@ export async function saveFloorPlan(cloud: Cloud, plan: FloorPlan, { layout = fa
   return data.saveFloorPlan;
 }
 
-/** Everything still to pay at the table, once the shop has seen `expectedPence`. Answers how many orders were marked. */
-export async function markTablePaid(cloud: Cloud, table: string, expectedPence: number): Promise<number> {
+/**
+ * Everything still to pay at the table, once the shop has seen `expectedPence`. Answers how many orders were marked.
+ * With `part`, only that party's, and `expectedPence` is its sum (DAN-211, text 71). The cloud closes the table
+ * only at the end of the meal (DAN-274): where tables pay at the end and nothing is still New or Preparing.
+ */
+export async function markTablePaid(cloud: Cloud, table: string, expectedPence: number, part?: TablePart): Promise<number> {
   const data = await graphql<{ markTablePaid: { id: string }[] }>(
     cloud.url,
-    "mutation($t: String!, $p: Int!) { markTablePaid(table: $t, expectedPence: $p) { id } }",
-    { t: table, p: expectedPence },
+    part
+      ? "mutation($t: String!, $p: Int!, $part: TablePart) { markTablePaid(table: $t, expectedPence: $p, part: $part) { id } }"
+      : "mutation($t: String!, $p: Int!) { markTablePaid(table: $t, expectedPence: $p) { id } }",
+    part ? { t: table, p: expectedPence, part } : { t: table, p: expectedPence },
     { token: cloud.token },
   );
   return data.markTablePaid.length;
@@ -200,8 +288,13 @@ export async function moveTable(cloud: Cloud, from: string, to: string): Promise
 }
 
 /** The table's bill on a kitchen printer (DAN-129). An open table then takes no new orders (DAN-130). */
-export async function printTableBill(cloud: Cloud, table: string, printerId: string): Promise<void> {
-  await graphql<{ printTableBill: boolean }>(cloud.url, "mutation($t: String!, $p: String!) { printTableBill(table: $t, printerId: $p) }", { t: table, p: printerId }, { token: cloud.token });
+export async function printTableBill(cloud: Cloud, table: string, printerId: string, part?: TablePart): Promise<void> {
+  await graphql<{ printTableBill: boolean }>(
+    cloud.url,
+    part ? "mutation($t: String!, $p: String!, $part: TablePart) { printTableBill(table: $t, printerId: $p, part: $part) }" : "mutation($t: String!, $p: String!) { printTableBill(table: $t, printerId: $p) }",
+    part ? { t: table, p: printerId, part } : { t: table, p: printerId },
+    { token: cloud.token },
+  );
 }
 
 // ------------------------------------------------------------------ table sessions and cards (DAN-130)

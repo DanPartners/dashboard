@@ -239,7 +239,8 @@ describe("graphql client", () => {
 
     const html = () =>
       Promise.resolve(new Response("<html>nope</html>", { status: 404, headers: { "content-type": "text/html" } }));
-    await expect(pingServer("https://example.com", html)).rejects.toMatchObject({ code: "not_dan" });
+    // A page that is not whole JSON is no answer (DAN-211, text 49).
+    await expect(pingServer("https://example.com", html)).rejects.toMatchObject({ code: "unreachable" });
 
     const otherGraphQL = fake({ body: { errors: [{ message: "Cannot query field ping" }] }, status: 400 });
     await expect(pingServer("https://example.com", otherGraphQL.fetchImpl)).rejects.toMatchObject({ code: "not_dan" });

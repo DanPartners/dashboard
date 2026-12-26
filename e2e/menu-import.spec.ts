@@ -156,7 +156,8 @@ test("Dan Pro: the owner's own AI reads a photo into a draft with sizes, extras,
   await expect(squid).toContainText("Check allergens");
   const curry = row(page, 301);
   await expect(curry.getByTestId("imported-draft-size-price")).toHaveCount(2);
-  await expect(curry.getByTestId("imported-draft-extras")).toHaveText("Extras: Fried egg +£1.00");
+  await expect(curry.getByTestId("imported-draft-extras")).toContainText("Fried egg");
+  await expect(curry.getByTestId("imported-draft-extra-price")).toHaveValue("1.00");
   await expect(row(page, 302).getByTestId("imported-draft-set")).toHaveText("Has 1 × 81, 1 × 300");
   await shot(page, "menu-import-ai-review");
 

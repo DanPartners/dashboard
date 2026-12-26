@@ -14,6 +14,9 @@ import {
   paymentShareOf,
   paymentTotals,
   percentages,
+  periodAfter,
+  periodSales,
+  periodWindow,
   rangeDays,
   ringArcs,
   statusCounts,
@@ -173,6 +176,17 @@ describe("the Sales page's figures, live", () => {
     expect(coversRange([...busy.slice(4), ...samples], "today", NOW)).toBe(true);
   });
 
+  it("takes no old order that is still open, or was finished meanwhile, as proof of the whole day (DAN-211, text 67)", () => {
+    const busy = Array.from({ length: ORDER_BOARD_LIMIT }, () => order({ createdAt: "2026-12-19T09:00:00Z" }));
+    // The board sends every older open order after its newest 200: the day's own orders may still go on past them.
+    const open = order({ createdAt: "2026-12-10T20:00:00Z", status: "preparing" });
+    expect(coversRange([...busy, open], "today", NOW)).toBe(false);
+    // Finished while the page is open, it comes in over the live line as Completed: it proves nothing either.
+    expect(coversRange([...busy, { ...open, status: "completed" as const }], "today", NOW)).toBe(false);
+    // An older one among the newest 200 does.
+    expect(coversRange([...busy.slice(1), order({ createdAt: "2026-12-18T20:00:00Z" }), open], "today", NOW)).toBe(true);
+  });
+
   it("keeps the live copy of an order over the one fetched from the order list", () => {
     const fetched = order({ status: "new" });
     const older = order();
@@ -250,6 +264,86 @@ describe("the Sales page's figures, live", () => {
     const wanted = (await Promise.all(days.map((day) => server.getOrderHistory({ day }, null, 500)))).flatMap((page) => page.orders);
     expect(found.map((entry) => entry.id).sort()).toEqual(wanted.map((entry) => entry.id).sort());
     expect(pages.length).toBeGreaterThan(days.length);
+  });
+});
+
+describe("the day and the week that have just ended (DAN-211, text 58)", () => {
+  it("shows yesterday whole after midnight, by way of payment too, with no bar of now", () => {
+    // Sunday 20 December 2026, 00:05 in London: the evening of Saturday is yesterday.
+    const after = new Date("2026-12-20T00:05:00Z");
+    const orders = [
+      order({ createdAt: "2026-12-19T23:50:00Z", totalPence: 4050, payment: pay("at_shop", "paid") }),
+      order({ createdAt: "2026-12-19T12:05:00Z", totalPence: 500 }),
+      order({ createdAt: "2026-12-19T13:00:00Z", status: "cancelled", totalPence: 900 }),
+      order({ createdAt: "2026-12-18T23:59:00Z", totalPence: 700 }),
+      order({ createdAt: "2026-12-20T00:01:00Z", totalPence: 300 }),
+    ];
+    expect(periodSales(orders, "today", after).summary.totalPence).toBe(300);
+    const yesterday = periodSales(orders, "yesterday", after);
+    expect(yesterday.summary.totalPence).toBe(4550);
+    expect(yesterday.summary.orderCount).toBe(2);
+    expect(yesterday.placed).toBe(3);
+    expect(yesterday.payment).toMatchObject({ in_person: 4050, card: 500 });
+    expect(yesterday.bars[yesterday.bars.length - 1]).toMatchObject({ key: "23", pence: 4050, current: false, ahead: false });
+    expect(yesterday.bars.some((bar) => bar.current || bar.ahead)).toBe(false);
+  });
+
+  it("shows last week Monday to Sunday on a Monday, Sunday too", () => {
+    // Monday 21 December 2026, 09:00 in London.
+    const monday = new Date("2026-12-21T09:00:00Z");
+    const orders = [
+      order({ createdAt: "2026-12-14T00:00:00Z", totalPence: 100 }),
+      order({ createdAt: "2026-12-19T19:00:00Z", totalPence: 8100 }),
+      order({ createdAt: "2026-12-20T23:50:00Z", totalPence: 4050 }),
+      order({ createdAt: "2026-12-13T23:59:00Z", totalPence: 700 }),
+      order({ createdAt: "2026-12-21T08:00:00Z", totalPence: 300 }),
+    ];
+    const week = periodSales(orders, "last_week", monday);
+    expect(week.summary.totalPence).toBe(12250);
+    expect(week.bars.map((bar) => bar.key)).toEqual(["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"]);
+    expect(week.bars[6]).toMatchObject({ pence: 4050, current: false, ahead: false });
+    expect(periodSales(orders, "week", monday).summary.totalPence).toBe(300);
+    const { range, at } = periodWindow("last_week", monday);
+    expect(rangeDays(range, at)).toHaveLength(7);
+  });
+
+  it("takes a day by London's calendar on the nights the clocks change: 23 hours in March, 25 in October", () => {
+    // Monday 30 March 2026, 00:30 BST: yesterday, Sunday 29 March, had 23 hours and began at 00:00 GMT.
+    const march = new Date("2026-03-29T23:30:00Z");
+    const spring = [
+      order({ createdAt: "2026-03-29T00:10:00Z", totalPence: 100 }),
+      order({ createdAt: "2026-03-29T22:50:00Z", totalPence: 200 }),
+      order({ createdAt: "2026-03-28T23:50:00Z", totalPence: 400 }),
+      order({ createdAt: "2026-03-29T23:10:00Z", totalPence: 800 }),
+    ];
+    expect(periodSales(spring, "yesterday", march).summary.totalPence).toBe(300);
+    expect(rangeDays("today", periodWindow("yesterday", march).at)).toEqual(["2026-03-29"]);
+    // Monday 26 October 2026, 00:30 GMT: yesterday, Sunday 25 October, had 25 hours and began at 23:00 UTC on Saturday.
+    const october = new Date("2026-10-26T00:30:00Z");
+    const autumn = [
+      order({ createdAt: "2026-10-24T23:10:00Z", totalPence: 100 }),
+      order({ createdAt: "2026-10-25T23:50:00Z", totalPence: 200 }),
+      order({ createdAt: "2026-10-24T22:50:00Z", totalPence: 400 }),
+      order({ createdAt: "2026-10-26T00:10:00Z", totalPence: 800 }),
+    ];
+    expect(periodSales(autumn, "yesterday", october).summary.totalPence).toBe(300);
+    expect(rangeDays("today", periodWindow("yesterday", october).at)).toEqual(["2026-10-25"]);
+    // Last week, seen in the week after the clocks went back, is still seven days.
+    expect(rangeDays("week", periodWindow("last_week", october).at)).toEqual(["2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25"]);
+  });
+
+  it("keeps an open page on what it showed when the day changes", () => {
+    const sunday = new Date("2026-12-20T23:50:00Z");
+    const monday = new Date("2026-12-21T00:05:00Z");
+    expect(periodAfter("today", sunday, monday)).toBe("yesterday");
+    expect(periodAfter("week", sunday, monday)).toBe("last_week");
+    // Within the day, and within the week, nothing moves.
+    expect(periodAfter("today", sunday, new Date("2026-12-20T23:59:30Z"))).toBe("today");
+    expect(periodAfter("week", new Date("2026-12-19T23:50:00Z"), sunday)).toBe("week");
+    // Yesterday and last week stay the choices they are, and a page left open for days is not sent to a day it never showed.
+    expect(periodAfter("yesterday", sunday, monday)).toBe("yesterday");
+    expect(periodAfter("last_week", sunday, monday)).toBe("last_week");
+    expect(periodAfter("today", new Date("2026-12-18T12:00:00Z"), monday)).toBe("today");
   });
 });
 

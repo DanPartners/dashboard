@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { confirmAiChange } from "./ai";
 import { cloudLogin } from "./cloud";
 import { GraphQLDanClient, graphql, pingServer, uploadLogo, uploadMenuPhoto } from "./graphql-client";
-import { onSignInEnded, tellSignInEnded } from "./sign-in-ended";
+import { onShopStopped, onSignInEnded, SHOP_STOPPED, tellSignInEnded } from "./sign-in-ended";
 
 const CLOUD = "https://cloud.example";
 
@@ -51,8 +51,19 @@ describe("a call refused because its sign-in has ended (DAN-256)", () => {
       throw new TypeError("Failed to fetch");
     }) as unknown as typeof fetch;
     await expect(graphql(CLOUD, "{ x }", {}, { token: "dst_mine", fetchImpl: gone })).rejects.toMatchObject({ code: "unreachable" });
-    await expect(graphql(CLOUD, "{ x }", {}, { token: "dst_mine", fetchImpl: answers("Bad gateway", 502) })).rejects.toMatchObject({ code: "bad_response" });
+    await expect(graphql(CLOUD, "{ x }", {}, { token: "dst_mine", fetchImpl: answers("Bad gateway", 502) })).rejects.toMatchObject({ code: "unreachable" });
     await expect(uploadLogo(CLOUD, "dst_mine", new Blob(["x"]), answers({ code: "photo_too_big", message: "Too big." }, 413))).rejects.toMatchObject({ code: "photo_too_big" });
+    expect(told).toEqual([]);
+  });
+
+  it("is not a shop that Dan has stopped: that is told apart, and signs nobody out (DAN-211, text 64)", async () => {
+    const stoppedFor: string[] = [];
+    const off = onShopStopped((token) => stoppedFor.push(token));
+    await expect(graphql(CLOUD, "{ x }", {}, { token: "dst_mine", fetchImpl: refuses(SHOP_STOPPED) })).rejects.toMatchObject({ code: "shop_stopped" });
+    // At the sign-in page there is no sign-in yet to tell.
+    await expect(cloudLogin("owner@shop.example", "right", { base: CLOUD, fetchImpl: refuses(SHOP_STOPPED) })).rejects.toMatchObject({ code: "shop_stopped" });
+    off();
+    expect(stoppedFor).toEqual(["dst_mine"]);
     expect(told).toEqual([]);
   });
 

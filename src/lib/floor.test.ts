@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isDanError } from "./errors";
 import { biggestTable, seatsTyped } from "./floor";
-import { CALL_WORDS, EMPTY_PLAN, TABLE_CALL_KINDS, addTables, cardsOf, counts, guestName, liveNow, minutesSince, moveTargets, newCalls, openCollection, payingByCard, planInput, removeArea, roomChoices, roomTiles, sections, sinceLabel, waitingCalls, type FloorPlan, type TableNow, type TableSessionNow } from "./floor";
+import { CALL_WORDS, EMPTY_PLAN, TABLE_CALL_KINDS, addTables, cardsOf, counts, guestName, liveNow, minutesSince, moveTargets, newCalls, openCollection, partyNow, payingByCard, planInput, removeArea, roomChoices, roomTiles, sections, sinceLabel, sittingQuestion, tablesAtClosing, waitingCalls, type FloorPlan, type TableNow, type TableSessionNow } from "./floor";
 import { copyFor } from "./i18n";
 import type { Order } from "./types";
 
@@ -321,5 +321,46 @@ describe("a guest paying by card (DAN-146)", () => {
     expect(guestName(card.by, copyFor("zh-Hant", "floorGuestN"))).toBe("客人 2");
     expect(copyFor("en", "floorPayingByCard")).toBe("Paying by card");
     expect(copyFor("zh-Hant", "floorPayingByCard")).toBe("用卡付款中");
+  });
+});
+
+describe("tables that would lose something when the shop closes (DAN-275)", () => {
+  const sitting = (unsent: number): TableSessionNow => ({ id: "s", status: "open", openedBy: "guest", openedAt: "2026-12-07T12:00:00.000Z", phones: 1, calls: [], cardPayment: null, unsent });
+
+  it("counts the tables with items not sent, and the tables that still have to pay with their sum", () => {
+    const now = [
+      busy({ tableId: "t1", name: "1", session: sitting(2) }),
+      busy({ tableId: "t2", name: "2", session: sitting(0), toPayPence: 810 }),
+      busy({ tableId: "t3", name: "3", session: sitting(1), toPayPence: 1120 }),
+      busy({ name: "9" }),
+    ];
+    expect(tablesAtClosing(now)).toEqual({ ordering: 2, owing: 2, owingPence: 1930 });
+    // A cloud from before says nothing of unsent items: only the money is named.
+    expect(tablesAtClosing([busy({ name: "1", toPayPence: 810, session: { ...sitting(0), unsent: undefined } })])).toEqual({ ordering: 0, owing: 1, owingPence: 810 });
+    expect(tablesAtClosing([])).toEqual({ ordering: 0, owing: 0, owingPence: 0 });
+  });
+
+  it("asks before a party is seated at a table that is still open, and offers a new bill only when nothing is owed and nobody pays", () => {
+    expect(sittingQuestion(null)).toBeNull();
+    expect(sittingQuestion(busy({ name: "1" }))).toBeNull();
+    expect(sittingQuestion(busy({ name: "1", session: sitting(0) }))).toEqual({ canStartNew: true });
+    expect(sittingQuestion(busy({ name: "1", session: sitting(0), toPayPence: 810 }))).toEqual({ canStartNew: false });
+    const paying = { ...sitting(0), cardPayment: { by: { number: 1, name: "Guest 1" }, since: "2026-12-07T12:00:00.000Z", until: "2026-12-07T12:10:00.000Z" } };
+    expect(sittingQuestion(busy({ name: "1", session: paying }))).toEqual({ canStartNew: false });
+  });
+});
+
+describe("the party at a table now, apart from an earlier one (DAN-211, text 71)", () => {
+  it("is the whole table where no earlier party left anything", () => {
+    const table = busy({ name: "1", orderIds: ["a", "b"], toPayPence: 810 });
+    expect(partyNow(table)).toEqual({ orderIds: ["a", "b"], toPayPence: 810, beforePence: 0, part: undefined });
+    expect(partyNow({ ...table, before: null })).toEqual({ orderIds: ["a", "b"], toPayPence: 810, beforePence: 0, part: undefined });
+  });
+
+  it("leaves the earlier party's orders and debt out of its own", () => {
+    const table = busy({ name: "1", orderIds: ["a", "b", "c"], totalPence: 1500, toPayPence: 1120, before: { orderIds: ["a"], toPayPence: 810 } });
+    expect(partyNow(table)).toEqual({ orderIds: ["b", "c"], toPayPence: 310, beforePence: 810, part: "NOW" });
+    // An earlier order that is paid and not served yet: nothing "From before" to pay, and still not this party's.
+    expect(partyNow({ ...table, toPayPence: 310, before: { orderIds: ["a"], toPayPence: 0 } })).toEqual({ orderIds: ["b", "c"], toPayPence: 310, beforePence: 0, part: "NOW" });
   });
 });

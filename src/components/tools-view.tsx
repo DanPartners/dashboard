@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { FLOOR_ROUTE, cardsOf, getFloorPlan, getTableCodes, onFloorPlan, type FloorPlan, type TableCode } from "@/lib/floor";
-import { tableFeatures } from "@/lib/flows";
+import { kindOf, tableFeatures } from "@/lib/flows";
 import { messageForError, useI18n } from "@/lib/i18n";
+import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
 import { normalizeOrderingAddress, shopAddressOf, tableCardLink } from "@/lib/tables";
 import type { Shop } from "@/lib/types";
@@ -35,6 +36,8 @@ function TableQrCodes() {
   const session = shop.persisted.session;
   // Table cards only with table service on: a takeaway or a cafe has none (DAN-143).
   const tableService = tableFeatures(shop.snapshot?.ordering.settings ?? { table: false });
+  const kind = kindOf(shop.snapshot?.ordering.shopType, shop.snapshot?.ordering.settings ?? { table: false });
+  const tablesHint = !shop.snapshot || tableService ? null : kind === "cafe" ? "qrCafeTables" : kind === "restaurant" ? "qrTablesOff" : null;
   // Always the main address of the shop that is signed in, as the cloud gives it (DAN-258): nobody types one, and none is kept from before.
   const address = shopAddressOf(session);
   // The floor plan's tables and their codes (DAN-130): the owner's only.
@@ -100,6 +103,15 @@ function TableQrCodes() {
             </Link>
           </p>
         </div>
+        {/* A shop without table service is told how to get a card for each table (DAN-211, text 92): a cafe has to become a restaurant first. Not printed. */}
+        {tablesHint ? (
+          <p className="mt-3 text-ink-soft" data-testid="qr-want-tables" data-kind={kind}>
+            {t(tablesHint)}{" "}
+            <Link href={settingsRoute("ordering")} className="underline underline-offset-2">
+              {t("bookingsOpenOrdering")}
+            </Link>
+          </p>
+        ) : null}
         {tableService && tables && tables.plan.tables.length === 0 ? (
           <p className="mt-3 text-ink-soft" data-testid="qr-no-tables">
             {t("qrNoTables")}{" "}

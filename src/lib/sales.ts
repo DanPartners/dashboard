@@ -68,6 +68,57 @@ export function rangeDays(range: SalesRange, now: Date): string[] {
   return weekDays(now).filter((day) => day <= today);
 }
 
+/**
+ * What the Sales page can show (DAN-211, text 58): today and this week, and
+ * the day and the week that have just ended, for an owner who cashes up after
+ * midnight. The page's own: the cloud is asked with `SalesRange` only.
+ */
+export const SALES_PERIODS = ["today", "yesterday", "week", "last_week"] as const;
+export type SalesPeriod = (typeof SALES_PERIODS)[number];
+
+/** The London day before this one, as YYYY-MM-DD. By the calendar, so a day of 23 or 25 hours is one day. */
+function dayBefore(day: string): string {
+  const at = new Date(`${day}T00:00:00Z`);
+  at.setUTCDate(at.getUTCDate() - 1);
+  return at.toISOString().slice(0, 10);
+}
+
+/** The last second of a London day, whichever way the clocks stand that night. */
+function endOfDay(day: string): Date {
+  const late = new Date(`${day}T22:59:59Z`);
+  return zonedParts(late).hour === 23 ? late : new Date(late.getTime() + 60 * 60_000);
+}
+
+/**
+ * A period as a range and the moment it is seen from: today and this week
+ * from now, yesterday and last week from their last second, where the same
+ * rules give the whole day and the whole week, Monday to Sunday.
+ */
+export function periodWindow(period: SalesPeriod, now: Date): { range: SalesRange; at: Date; past: boolean } {
+  if (period === "today") return { range: "today", at: now, past: false };
+  if (period === "week") return { range: "week", at: now, past: false };
+  if (period === "yesterday") return { range: "today", at: endOfDay(dayBefore(dayKey(now))), past: true };
+  return { range: "week", at: endOfDay(dayBefore(weekStartKey(now))), past: true };
+}
+
+/**
+ * The choice once the clock has moved on, so an open page stays on what it
+ * showed: after midnight Today is Yesterday, and in the night to Monday This
+ * week is Last week. `since` is when the choice was last right.
+ */
+export function periodAfter(period: SalesPeriod, since: Date, now: Date): SalesPeriod {
+  if (period === "today" && dayKey(since) === dayBefore(dayKey(now))) return "yesterday";
+  if (period === "week" && weekStartKey(since) === weekStartKey(endOfDay(dayBefore(weekStartKey(now))))) return "last_week";
+  return period;
+}
+
+/** The figures of a period. A day or a week that has ended has no bar of now. */
+export function periodSales(orders: Order[], period: SalesPeriod, now: Date, board: Board = DEFAULT_BOARD, tablesPayAtEnd = false): LiveSales {
+  const { range, at, past } = periodWindow(period, now);
+  const sales = liveSales(orders, range, at, board, tablesPayAtEnd);
+  return past ? { ...sales, bars: sales.bars.map((bar) => ({ ...bar, current: false })) } : sales;
+}
+
 /** This Monday-start week in London, Monday to Sunday, as YYYY-MM-DD. */
 export function weekDays(now: Date): string[] {
   const monday = new Date(`${weekStartKey(now)}T00:00:00Z`);
@@ -86,14 +137,18 @@ export function dayIndex(day: string): number {
 /**
  * Whether the board's orders hold every order of the range: the cloud sends
  * its newest 200, so fewer than that is all of them, and an older one than
- * the range's first day means none of the range is missing. A demo's sample
- * orders are this tab's own and do not count.
+ * the range's first day among them means none of the range is missing. The
+ * board also holds every older order that is still open, and an old one
+ * that was finished while the page was open (DAN-211, text 67): those prove
+ * nothing, so only the newest 200 by when they were placed are looked at. A
+ * demo's sample orders are this tab's own and do not count.
  */
 export function coversRange(boardOrders: Order[], range: SalesRange, now: Date): boolean {
   const real = boardOrders.filter((order) => !isSample(order.id));
   if (real.length < ORDER_BOARD_LIMIT) return true;
   const first = rangeDays(range, now)[0];
-  return real.some((order) => dayKey(new Date(order.createdAt)) < first);
+  const newest = [...real].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, ORDER_BOARD_LIMIT);
+  return newest.some((order) => dayKey(new Date(order.createdAt)) < first);
 }
 
 /** A page of the order list, as `loadOrderHistory` answers it. */
