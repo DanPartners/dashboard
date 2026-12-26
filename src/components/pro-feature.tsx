@@ -6,6 +6,7 @@ import { useI18n, type CopyKey } from "@/lib/i18n";
 import { BASIC_PLAN, featureState, type ProFeature, type ShopPlan } from "@/lib/plans";
 import { useShop } from "@/lib/shop-context";
 import { PageTitle, Pill } from "./ui";
+import { MailDan } from "./mail-dan";
 
 /**
  * Dan Pro's features where they will live (RK, 2 Dec 2026, DAN-109): on Dan
@@ -98,7 +99,7 @@ export function ProFeatureCard({ feature, className = "" }: { feature: ProFeatur
       </button>
       {told ? (
         <p id={noteId} className="mt-2 type-hint" data-testid="pro-note">
-          {state === "locked" ? (built ? t("proBuiltNote") : t("proLockedNote")) : t("proIncludedNote")}
+          {state === "locked" ? built ? <MailDan words={t("proBuiltNote")} subject="Dan Pro" /> : t("proLockedNote") : t("proIncludedNote")}
         </p>
       ) : null}
     </section>

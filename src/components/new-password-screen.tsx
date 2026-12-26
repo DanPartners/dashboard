@@ -16,7 +16,7 @@ import { Button, Kicker, TextField } from "./ui";
 /** Opened from a reset link Dan sent: the owner chooses a new password. */
 export function NewPasswordScreen() {
   const link = useLinkToken("reset", getReset);
-  return <SignedOutPage>{link.name === "ready" ? <NewPasswordForm token={link.token} email={link.email} /> : <LinkNotReady state={link} />}</SignedOutPage>;
+  return <SignedOutPage>{link.name === "ready" ? <NewPasswordForm token={link.token} email={link.email} /> : <LinkNotReady state={link} kind="reset" />}</SignedOutPage>;
 }
 
 function NewPasswordForm({ token, email }: { token: string; email: string }) {

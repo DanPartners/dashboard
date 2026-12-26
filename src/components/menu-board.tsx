@@ -22,6 +22,7 @@ import { ConstraintPicker } from "./constraint-picker";
 import { DishPhoto } from "./dish-photo";
 import { fromOptionRows, OptionsEditor, toOptionRows, type GroupRow } from "./options-editor";
 import { Button, buttonClass, Dialog, IconButton, PageTitle, Pill, Segment, Segmented, SelectField, TextField, Toggle } from "./ui";
+import { MailDan } from "./mail-dan";
 import { ImportedDraftReview } from "./imported-drafts";
 import { MenuImportDialog } from "./menu-import-dialog";
 import { idleReading, readingNow, subscribeReading } from "@/lib/menu-import";
@@ -711,7 +712,7 @@ function DishForm({
               </span>
               <input name="dish-remaining" value="" disabled aria-describedby="dish-remaining-pro" className={"mt-1 field max-w-32 cursor-not-allowed opacity-60"} />
               <span id="dish-remaining-pro" className="mt-1 block type-hint text-ink-soft">
-                {t("menuRemainingPro")}
+                <MailDan words={t("menuRemainingPro")} subject="Dan Pro" />
               </span>
             </div>
           )

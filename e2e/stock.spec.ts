@@ -40,7 +40,7 @@ test("on Pro the owner says how many are left; the last one sells the item out e
   // On Dan Basic the field is there, locked, and says why.
   await openRice(page);
   await expect(page.getByTestId("dish-remaining")).toHaveAttribute("data-state", "locked");
-  await expect(page.getByTestId("dish-remaining")).toContainText("Part of Dan Pro. Ask Dan to move your shop to Pro.");
+  await expect(page.getByTestId("dish-remaining")).toContainText("Part of Dan Pro. Email hello@dan.partners to move your shop to Pro.");
   await expect(page.locator('input[name="dish-remaining"]')).toBeDisabled();
   await page.getByTestId("dish-form").getByRole("button", { name: "Cancel" }).click();
 

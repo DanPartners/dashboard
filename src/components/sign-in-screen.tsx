@@ -12,6 +12,7 @@ import { useSessionRedirect, useShop } from "@/lib/shop-context";
 import { unlockAudio } from "@/lib/sounds";
 import { useSteps } from "@/lib/steps";
 import { SignedOutPage } from "./brand-header";
+import { MailDan } from "./mail-dan";
 import { Button, buttonClass, Kicker, Splash, TextField } from "./ui";
 
 /**
@@ -143,7 +144,7 @@ export function SignInScreen() {
             defaultValue={password}
             error={problem.at("signin-password")}
             onChange={(event) => setPassword(event.target.value)}
-            hint={t("signInForgot")}
+            hint={<MailDan words={t("signInForgot")} subject={t("mailSubjectReset")} />}
             required
           />
         </div>

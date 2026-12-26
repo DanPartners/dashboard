@@ -35,7 +35,7 @@ async function everyFeature(page: Page, state: "locked" | "soon") {
     await expect(card(page, "BOOKINGS")).toContainText("Table bookings, beside your orders.");
     await expect(card(page, "BOOKINGS").getByTestId("pro-coming-soon")).toHaveText("Dan Pro");
     await card(page, "BOOKINGS").getByRole("button").click();
-    await expect(card(page, "BOOKINGS").getByTestId("pro-note")).toHaveText("Part of Dan Pro. Ask Dan to move your shop to Pro.");
+    await expect(card(page, "BOOKINGS").getByTestId("pro-note")).toHaveText("Part of Dan Pro. Email hello@dan.partners to move your shop to Pro.");
   } else {
     await expect(page.getByTestId("bookings-page").filter({ visible: true })).toBeVisible();
     await expect(card(page, "BOOKINGS")).toHaveCount(0);
@@ -97,7 +97,7 @@ test("on Dan Basic, every Pro feature is locked where it will live, and its own 
   await expect(domain).toHaveAttribute("data-unlocked", "false");
   await expect(domain.getByTestId("domain-path")).toContainText("/");
   await expect(domain.getByTestId("domain-pro")).toHaveAttribute("data-state", "locked");
-  await expect(domain.getByTestId("domain-pro-note")).toHaveText("Part of Dan Pro. Ask Dan to move your shop to Pro.");
+  await expect(domain.getByTestId("domain-pro-note")).toHaveText("Part of Dan Pro. Email hello@dan.partners to move your shop to Pro.");
   await expect(domain.getByTestId("domain-pro-kept")).toHaveCount(0);
   await expect(domain.getByTestId("domain-subdomain")).toHaveCount(0);
   await expect(domain.getByTestId("domain-save")).toHaveCount(0);

@@ -9,6 +9,7 @@ import { useShop } from "@/lib/shop-context";
 import { useAskAgain } from "@/lib/use-ask-again";
 import { getSnapshot, writePersisted } from "@/lib/storage";
 import { CouldNotLoad } from "./could-not-load";
+import { MailDan } from "./mail-dan";
 import { OwnDomains } from "./own-domains";
 import { LockIcon } from "./pro-feature";
 import { Button, Switch } from "./ui";
@@ -231,7 +232,7 @@ export function DomainSettings() {
           {/* A shop's long address may break to stay inside the tile on a narrow phone. */}
           <p className="type-hint break-words text-ink-soft">{t("proOwnAddressBody").replace("{address}", addresses.subdomainAddress)}</p>
           <p className="type-hint" data-testid="domain-pro-note">
-            {t("domainProNote")}
+            <MailDan words={t("domainProNote")} subject="Dan Pro" />
           </p>
           {kept ? (
             <p className="type-hint text-ink-soft" data-testid="domain-pro-kept">

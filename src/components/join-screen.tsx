@@ -15,6 +15,7 @@ import { afterSignInRoute } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
 import { stepAfter, stepBefore, stepPlace, useSteps } from "@/lib/steps";
 import { SignedOutPage } from "./brand-header";
+import { MailDan } from "./mail-dan";
 import { TermsBox, TermsCopy } from "./terms-gate";
 import { Button, buttonClass, Kicker, TextField } from "./ui";
 
@@ -84,7 +85,7 @@ export function LinkMaybeUsed({ words, testId }: { words: string; testId: string
 }
 
 /** What a link that cannot be used shows, and while it is being checked. */
-export function LinkNotReady({ state }: { state: Exclude<LinkState, { name: "ready" }> }) {
+export function LinkNotReady({ state, kind }: { state: Exclude<LinkState, { name: "ready" }>; kind: LinkKind }) {
   const { t } = useI18n();
   return (
     <div className="mt-6 card p-6">
@@ -93,7 +94,8 @@ export function LinkNotReady({ state }: { state: Exclude<LinkState, { name: "rea
       ) : (
         <>
           <p className="notice-bad" role="alert" data-testid="link-invalid">
-            {state.message}
+            {/* The way to a new link is an address to press (DAN-268). */}
+            <MailDan words={state.message} subject={t(kind === "join" ? "mailSubjectInvite" : "mailSubjectReset")} />
           </p>
           {state.again ? (
             <p className="mt-4">
@@ -121,7 +123,7 @@ export function JoinScreen() {
   const link = useLinkToken("join", getInvite);
   return (
     <SignedOutPage>
-      {link.name === "ready" ? <JoinForm token={link.token} email={link.email} terms={link.terms} /> : <LinkNotReady state={link} />}
+      {link.name === "ready" ? <JoinForm token={link.token} email={link.email} terms={link.terms} /> : <LinkNotReady state={link} kind="join" />}
       {link.name === "ready" ? null : <span className="sr-only">{t("joinTitle")}</span>}
     </SignedOutPage>
   );

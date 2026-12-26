@@ -27,6 +27,7 @@ import { Roll } from "@/stageshow/kit/motion/Roll";
 import { announce } from "@/lib/announce";
 import Link from "next/link";
 import { CouldNotLoad } from "./could-not-load";
+import { MailDan } from "./mail-dan";
 import { usePlan } from "./pro-feature";
 import { Button, buttonClass, Hint, Notice, SelectField, TextField } from "./ui";
 
@@ -193,7 +194,9 @@ export function AiSettings() {
     return (
       <div className="max-w-form space-y-4 section-card" data-testid="ai-pro">
         <p className="type-section">{t("aiProTitle")}</p>
-        <p className="text-ink-soft">{t("aiProBody")}</p>
+        <p className="text-ink-soft">
+          <MailDan words={t("aiProBody")} subject="Dan Pro" />
+        </p>
         <Link
           href={settingsRoute("account")}
           className={buttonClass("accent")}

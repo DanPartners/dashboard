@@ -381,7 +381,7 @@ type FormControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 /** What a field needs beside its label: the words under it, tied to it, and its red edge while it is wrong. */
 type FieldWords = {
   label: string;
-  hint?: string;
+  hint?: React.ReactNode;
   /** What is wrong with it. The hint stays: it often says how to put it right. */
   error?: string;
   /** For a test that looks for the words of the error. */
@@ -422,7 +422,7 @@ function useFieldCheck(error: string | undefined) {
   };
 }
 
-const describedBy = (id: string, said: string | undefined, hint: string | undefined, more?: string) => [said && `${id}-error`, hint && `${id}-hint`, more].filter(Boolean).join(" ") || undefined;
+const describedBy = (id: string, said: string | undefined, hint: React.ReactNode, more?: string) => [said && `${id}-error`, hint && `${id}-hint`, more].filter(Boolean).join(" ") || undefined;
 
 export function TextField({
   label,
@@ -453,7 +453,7 @@ export function TextField({
 }
 
 /** What sits under a field: what is wrong with it, then its hint. */
-function FieldNote({ id, hint, error, testId }: { id: string; hint?: string; error?: string; testId?: string }) {
+function FieldNote({ id, hint, error, testId }: { id: string; hint?: React.ReactNode; error?: string; testId?: string }) {
   return (
     <>
       {error ? (

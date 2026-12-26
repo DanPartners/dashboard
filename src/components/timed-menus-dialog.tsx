@@ -33,6 +33,7 @@ import {
 } from "@/lib/timed-menus";
 import type { Category } from "@/lib/types";
 import { CouldNotLoad } from "./could-not-load";
+import { MailDan } from "./mail-dan";
 import { LockIcon } from "./pro-feature";
 import { Button, Dialog, Hint, Pill, SelectField, TextField, Toggle } from "./ui";
 
@@ -103,7 +104,7 @@ export function TimedMenusDialog({
             <p className="flex items-start gap-2 notice type-hint" data-testid="timed-menus-locked">
               <LockIcon className="mt-1 text-ink-soft" />
               <span>
-                {t("proBuiltNote")}
+                <MailDan words={t("proBuiltNote")} subject="Dan Pro" />
                 {list.length > 0 ? ` ${t("timedKept")}` : ""}
                 <span className="sr-only"> {t("proLocked")}</span>
               </span>

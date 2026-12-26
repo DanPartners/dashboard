@@ -316,7 +316,7 @@ Where the page is narrower than 56rem (a tablet held upright, a phone, or a smal
 | Text | Dan Pro | Pasted menu text, read by the owner's AI |
 | CSV file | Every plan | Dan's menu columns, up to 1 MB, read with no AI (`importMenuCsv`) |
 
-On Dan Basic the three AI ways show a lock and "Part of Dan Pro. Ask Dan to move your shop to Pro.", and the dialog opens on the CSV. Dan pays for no AI: reading uses the key and model the owner saved in Settings, AI assistant. Either way the result is a draft in the Dan cloud, and the Menu page shows it as **Imported menu draft**, the newest draft the cloud holds. A menu too long for the AI to read in one reply is refused with "That menu is too long to read in one go. Import it in parts, a page or a section at a time." (`import_too_long`).
+On Dan Basic the three AI ways show a lock and "Part of Dan Pro. Email hello@dan.partners to move your shop to Pro.", and the dialog opens on the CSV. Dan pays for no AI: reading uses the key and model the owner saved in Settings, AI assistant. Either way the result is a draft in the Dan cloud, and the Menu page shows it as **Imported menu draft**, the newest draft the cloud holds. A menu too long for the AI to read in one reply is refused with "That menu is too long to read in one go. Import it in parts, a page or a section at a time." (`import_too_long`).
 
 A menu imported in parts (DAN-211, text 85): the newest draft shows and says how many more wait behind it, the next one shows as soon as this one is published or discarded, and a draft names every file it was made from. Closing the window while Dan reads only puts it away: the button brings the same reading back, and one that failed meanwhile is told on the page.
 

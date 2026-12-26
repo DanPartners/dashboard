@@ -26,6 +26,7 @@ import { shrinkPhoto } from "@/lib/photos";
 import { featureState } from "@/lib/plans";
 import { useShop } from "@/lib/shop-context";
 import { Button, Dialog, Toggle } from "./ui";
+import { MailDan } from "./mail-dan";
 import { LockIcon, usePlan } from "./pro-feature";
 
 type Source = "file" | "link" | "text" | "csv";
@@ -316,7 +317,7 @@ export function MenuImportDialog({ open, onClose, onSaved }: { open: boolean; on
         {locked ? (
           <p className="notice type-hint" data-testid="menu-import-pro">
             <LockIcon className="mr-1.5 align-[-2px] text-ink-soft" />
-            {t("importProOnly")}
+            <MailDan words={t("importProOnly")} subject="Dan Pro" />
           </p>
         ) : (
           <>
