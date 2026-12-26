@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { lostCall } from "./ask-again";
 import { DEFAULT_BOARD } from "./board";
 import { dayKey } from "./format";
 import { coversRange, fetchRangeOrders, mergeOrders, periodSales, periodWindow, rangeDays, type LiveSales, type SalesPeriod } from "./sales";
 import { useShop } from "./shop-context";
 import type { Order, SalesLastWeek, SalesRange } from "./types";
+import { useAskAgain } from "./use-ask-again";
 import { isVisitor } from "./visitor";
 
 /** How often the page's clock moves on: the current hour's bar, and today at midnight. */
@@ -20,7 +22,8 @@ function useNow(): Date {
   return now;
 }
 
-type Fetched = { days: string; orders: Order[] | null };
+/** `error` and `lost` when the orders could not be fetched: a call that was lost is asked again (DAN-211, text 72). */
+type Fetched = { days: string; orders: Order[] | null; error?: unknown; lost?: object | null };
 
 /**
  * The Sales page's figures, live. The board's orders are kept current by the
@@ -30,7 +33,7 @@ type Fetched = { days: string; orders: Order[] | null };
  * shop with more orders in the range than the board's newest 200 has the
  * rest from the order list once, with the live copies on top.
  */
-export function useLiveSales(period: SalesPeriod): { sales: LiveSales | null; failed: boolean; updatedAt: Date | null; now: Date } {
+export function useLiveSales(period: SalesPeriod): { sales: LiveSales | null; failed: boolean; error: unknown; again: () => void; updatedAt: Date | null; now: Date } {
   const shop = useShop();
   const now = useNow();
   // Yesterday and last week are seen from their last second (DAN-211, text 58): the same rules then give the whole of them.
@@ -48,6 +51,7 @@ export function useLiveSales(period: SalesPeriod): { sales: LiveSales | null; fa
   }, [shop.loadOrderHistory]);
 
   const [fetched, setFetched] = useState<Fetched | null>(null);
+  const asking = useAskAgain(fetched?.days === days && !covered ? (fetched.lost ?? null) : null);
   useEffect(() => {
     if (!ready || covered) return;
     let cancelled = false;
@@ -55,13 +59,13 @@ export function useLiveSales(period: SalesPeriod): { sales: LiveSales | null; fa
       .then((orders) => {
         if (!cancelled) setFetched({ days, orders });
       })
-      .catch(() => {
-        if (!cancelled) setFetched({ days, orders: null });
+      .catch((error: unknown) => {
+        if (!cancelled) setFetched({ days, orders: null, error, lost: lostCall(error) ? {} : null });
       });
     return () => {
       cancelled = true;
     };
-  }, [ready, covered, days]);
+  }, [ready, covered, days, asking.turn]);
 
   const fetchedHere = fetched?.days === days ? fetched : null;
   const failed = !covered && fetchedHere !== null && fetchedHere.orders === null;
@@ -82,7 +86,7 @@ export function useLiveSales(period: SalesPeriod): { sales: LiveSales | null; fa
     return () => window.clearTimeout(timer);
   }, [signature]);
 
-  return { sales, failed, updatedAt, now };
+  return { sales, failed, error: failed ? fetchedHere?.error : null, again: asking.again, updatedAt, now };
 }
 
 /** How often last week's figures are asked for again: they grow through the day, as today's do. */

@@ -86,7 +86,7 @@ test("locked on Dan Basic; on Pro the owner makes Breakfast and Dinner, guests s
   // On Dan Basic the tool is there, locked, and says why. Nothing can be added.
   await openMenus(page);
   await expect(page.getByTestId("timed-menus")).toHaveAttribute("data-state", "locked");
-  await expect(page.getByTestId("timed-menus-locked")).toContainText("Part of Dan Pro. Ask Dan to move your shop to Pro.");
+  await expect(page.getByTestId("timed-menus-locked")).toContainText("Part of Dan Pro. Email hello@dan.partners to move your shop to Pro.");
   await expect(page.getByTestId("timed-menu-add")).toHaveCount(0);
   await page.getByTestId("timed-menus-done").click();
 

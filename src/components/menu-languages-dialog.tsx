@@ -2,6 +2,7 @@
 
 import { ArrowLeft } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { lostCall } from "@/lib/ask-again";
 import { cloudMessage, useI18n } from "@/lib/i18n";
 import {
   danDrafts,
@@ -29,7 +30,9 @@ import {
 } from "@/lib/menu-languages";
 import { featureState } from "@/lib/plans";
 import { useShop } from "@/lib/shop-context";
+import { useAskAgain } from "@/lib/use-ask-again";
 import { LockIcon, usePlan } from "./pro-feature";
+import { CouldNotLoad } from "./could-not-load";
 import { Button, Dialog, Pill, Segment, Segmented, Switch } from "./ui";
 
 /** A language's tag, for the browser to pick the right font and words. */
@@ -85,6 +88,9 @@ export function MenuLanguagesDialog({
   const [discarding, setDiscarding] = useState(false);
   const [busy, setBusy] = useState<"fill" | "publish" | "discard" | "switch" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // What could not be loaded (DAN-211, text 72), kept apart from what a button was refused: a call that was lost is asked again by itself.
+  const [loadProblem, setLoadProblem] = useState<{ text: string; lost: object | null } | null>(null);
+  const asking = useAskAgain(loadProblem?.lost ?? null);
   const [note, setNote] = useState<string | null>(null);
   const tRef = useRef(t);
   useEffect(() => {
@@ -114,30 +120,34 @@ export function MenuLanguagesDialog({
     let live = true;
     getMenuLanguages({ url, token })
       .then((next) => {
-        if (live) setSettings(next);
+        if (!live) return;
+        setSettings(next);
+        setLoadProblem(null);
       })
       .catch((caught: unknown) => {
-        if (live) setProblem(cloudMessage(caught, tRef.current));
+        if (live) setLoadProblem({ text: cloudMessage(caught, tRef.current), lost: lostCall(caught) ? {} : null });
       });
     return () => {
       live = false;
     };
-  }, [open, url, token]);
+  }, [open, url, token, asking.turn]);
 
   useEffect(() => {
     if (!open || !language || !url || !token) return;
     let live = true;
     getMenuNames({ url, token }, language)
       .then((next) => {
-        if (live) setNames(next);
+        if (!live) return;
+        setNames(next);
+        setLoadProblem(null);
       })
       .catch((caught: unknown) => {
-        if (live) setProblem(cloudMessage(caught, tRef.current));
+        if (live) setLoadProblem({ text: cloudMessage(caught, tRef.current), lost: lostCall(caught) ? {} : null });
       });
     return () => {
       live = false;
     };
-  }, [open, language, url, token]);
+  }, [open, language, url, token, asking.turn]);
 
   const cloud = { url, token };
   const say = (message: string | null) => {
@@ -274,6 +284,13 @@ export function MenuLanguagesDialog({
             <span>{t("langLocked")}</span>
           </p>
         ) : null}
+        {loadProblem?.lost ? (
+          <CouldNotLoad className="max-w-read" message={loadProblem.text} again={asking.again} testId="menu-languages-load-failed" />
+        ) : loadProblem ? (
+          <p className="max-w-read type-hint text-accent-ink" role="alert" data-testid="menu-languages-load-failed">
+            {loadProblem.text}
+          </p>
+        ) : null}
         {problem ? (
           <p className="max-w-read type-hint text-accent-ink" role="alert" data-testid="menu-languages-problem">
             {problem}
@@ -348,7 +365,7 @@ export function MenuLanguagesDialog({
               })}
             </ul>
           </>
-        ) : problem ? null : (
+        ) : problem || loadProblem ? null : (
           <p className="text-ink-soft">{t("langChecking")}</p>
         )}
         {language ? null : (

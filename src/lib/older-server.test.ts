@@ -22,9 +22,11 @@ describe("a shop server from before dish photos", () => {
     );
     const menu = await new GraphQLDanClient("http://shop.test", "token").getMenu();
     expect(menu.items[0].id).toBe("item-81");
-    // Asked with the sets that cannot be made (DAN-261), then stock counts (DAN-138), then constraints, then drafts, then options, then photos, then none of them.
-    expect(asked).toHaveLength(7);
+    // Asked with "none of the 14" (DAN-211, text 55) and the sets that cannot be made (DAN-261), then with those sets alone, then stock counts (DAN-138), then constraints, then drafts, then options, then photos, then none of them.
+    expect(asked).toHaveLength(8);
+    expect(asked.shift()).toContain("noAllergens");
     expect(asked.shift()).toContain("shortSets");
+    expect(asked.some((query) => query.includes("noAllergens"))).toBe(false);
     expect(asked[0]).not.toContain("shortSets");
     expect(asked[0]).toContain("remaining");
     expect(asked[0]).toContain("constraints");
@@ -101,8 +103,8 @@ describe("a cloud from before open and closed (DAN-88)", () => {
     expect(setup.opening ?? null).toBeNull();
     expect(setup.settings.collection).toBe(true);
     // With when a table pays first (DAN-239), then the ways customers can order (DAN-220), the kind of shop (DAN-143), the estimated wait's switch (DAN-58), then with open and closed, then without either.
-    expect(asked).toHaveLength(8);
-    expect(asked[7]).not.toContain("opening");
+    expect(asked).toHaveLength(9);
+    expect(asked[8]).not.toContain("opening");
   });
 });
 
@@ -127,9 +129,9 @@ describe("a cloud from before the estimated wait (DAN-58)", () => {
     const setup = await client.getOrderingSettings();
     expect(setup.showWait).toBeUndefined();
     expect(setup.opening?.open).toBe(true);
-    expect(asked).toHaveLength(7);
-    expect(asked[5]).toContain("showWait");
-    expect(asked[6]).not.toContain("showWait");
+    expect(asked).toHaveLength(8);
+    expect(asked[6]).toContain("showWait");
+    expect(asked[7]).not.toContain("showWait");
   });
 });
 
@@ -155,8 +157,8 @@ describe("a cloud from before the ways customers can order by now (DAN-220)", ()
     expect(setup.waysReady).toBeUndefined();
     expect(setup.shopType).toBe("takeaway");
     expect(setup.opening?.open).toBe(true);
-    expect(asked).toHaveLength(5);
-    expect(asked[4]).not.toContain("waysReady");
+    expect(asked).toHaveLength(6);
+    expect(asked[5]).not.toContain("waysReady");
   });
 });
 
@@ -178,7 +180,7 @@ describe("a cloud from before a shop needed a phone number to open (DAN-273)", (
     expect(setup.waysReady).toEqual(waysReady);
     expect(setup.tablePaysAtEnd).toBe(true);
     expect(await client.getWaysReady()).toEqual(waysReady);
-    expect(asked).toHaveLength(5);
+    expect(asked).toHaveLength(7);
   });
 
   it("reads an order's record without the settled sums", async () => {
@@ -220,8 +222,8 @@ describe("a cloud from before the owner said when a table pays (DAN-239)", () =>
     expect(setup.tablePaysAtEnd).toBeUndefined();
     expect(setup.waysReady?.table).toBe(true);
     expect(setup.shopType).toBe("restaurant");
-    expect(asked).toHaveLength(4);
-    expect(asked[3]).toContain("waysReady");
+    expect(asked).toHaveLength(5);
+    expect(asked[4]).toContain("waysReady");
   });
 });
 
@@ -246,9 +248,9 @@ describe("a cloud from before the kind of shop (DAN-143)", () => {
     const setup = await client.getOrderingSettings();
     expect(setup.shopType).toBeUndefined();
     expect(setup.showWait).toBe(false);
-    expect(asked).toHaveLength(6);
-    expect(asked[4]).toContain("shopType");
-    expect(asked[5]).not.toContain("shopType");
+    expect(asked).toHaveLength(7);
+    expect(asked[5]).toContain("shopType");
+    expect(asked[6]).not.toContain("shopType");
   });
 
   it("reads the kind the cloud gives, and none for a name it does not know", async () => {
@@ -613,12 +615,13 @@ describe("a shop server from before constraints", () => {
       constraints: ["allergens/soya", "g-legal/e-18"],
       options: [{ id: "size", nameEn: "Size", nameZh: "Size", kind: "one", choices: [{ id: "large", nameEn: "Large", nameZh: "Large", pricePence: 100, allergens: [], constraints: ["allergens/eggs"] }] }],
     });
-    expect(sent).toHaveLength(3);
-    // First as it is now (with counts, then without): everything in the one field, each choice with its allergens in step.
+    expect(sent).toHaveLength(4);
+    // First as it is now (with "none of the 14", then with counts, then without): everything in the one field, each choice with its allergens in step.
     expect(sent[0].patch.constraints).toEqual(["allergens/soya", "g-legal/e-18"]);
     expect(sent[1].patch.constraints).toEqual(["allergens/soya", "g-legal/e-18"]);
+    expect(sent[2].patch.constraints).toEqual(["allergens/soya", "g-legal/e-18"]);
     // Then as a server from before takes it: allergens only, on the item and on each choice.
-    expect(sent[2].patch).toEqual({
+    expect(sent[3].patch).toEqual({
       allergens: ["soya"],
       options: [{ id: "size", nameEn: "Size", nameZh: "Size", kind: "one", choices: [{ id: "large", nameEn: "Large", nameZh: "Large", pricePence: 100, allergens: ["eggs"] }] }],
     });

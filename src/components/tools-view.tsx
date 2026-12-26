@@ -5,12 +5,15 @@ import { useEffect, useRef, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { FLOOR_ROUTE, cardsOf, getFloorPlan, getTableCodes, onFloorPlan, type FloorPlan, type TableCode } from "@/lib/floor";
 import { kindOf, tableFeatures } from "@/lib/flows";
+import { lostCall } from "@/lib/ask-again";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
+import { useAskAgain } from "@/lib/use-ask-again";
 import { normalizeOrderingAddress, shopAddressOf, tableCardLink } from "@/lib/tables";
 import type { Shop } from "@/lib/types";
 import { QrCode, qrModules } from "./qr-code";
+import { CouldNotLoad } from "./could-not-load";
 import { Button } from "./ui";
 
 /** Settings, QR codes: the skip-the-queue card and table cards, to print or download. */
@@ -42,7 +45,9 @@ function TableQrCodes() {
   const address = shopAddressOf(session);
   // The floor plan's tables and their codes (DAN-130): the owner's only.
   const [tables, setTables] = useState<{ plan: FloorPlan; codes: TableCode[] } | null>(null);
-  const [tablesError, setTablesError] = useState<string | null>(null);
+  // Why there are no table cards: the owner's only, or they could not load. A call that was lost is asked again by itself (DAN-211, text 72).
+  const [tablesError, setTablesError] = useState<{ why: "owner" | "failed"; lost: object | null } | null>(null);
+  const asking = useAskAgain(tablesError?.lost ?? null);
   const cloudUrl = session?.cloudUrl ?? null;
   const cloudToken = session?.cloudToken ?? null;
   useEffect(() => {
@@ -57,7 +62,7 @@ function TableQrCodes() {
           setTablesError(null);
         }
       } catch (error) {
-        if (!cancelled) setTablesError(isDanError(error) && error.code === "demo_read_only" ? "owner" : "failed");
+        if (!cancelled) setTablesError(isDanError(error) && error.code === "demo_read_only" ? { why: "owner", lost: null } : { why: "failed", lost: lostCall(error) ? {} : null });
       }
     };
     void tick();
@@ -67,7 +72,7 @@ function TableQrCodes() {
       cancelled = true;
       stop();
     };
-  }, [tableService, cloudUrl, cloudToken]);
+  }, [tableService, cloudUrl, cloudToken, asking.turn]);
   let addressError: string | null = null;
   let origin = "";
   if (address.trim()) {
@@ -80,6 +85,8 @@ function TableQrCodes() {
   }
   const cards = tableService && tables ? cardsOf(tables.plan, tables.codes) : [];
   const ready = Boolean(origin) && session;
+  // The table cards are on their way, or could not load. Somebody who may not print them (a demo's visitor) waits for nothing.
+  const waitsForTables = tableService && Boolean(cloudUrl && cloudToken) && !tables && tablesError?.why !== "owner";
 
   return (
     // The page is the QR codes' own: its title says what this is.
@@ -120,15 +127,20 @@ function TableQrCodes() {
             </Link>
           </p>
         ) : null}
-        {tableService && tablesError ? (
-          <p className="mt-3 text-ink-soft" data-testid="qr-tables-error">
-            {t(tablesError === "owner" ? "qrOwnerOnly" : "qrTablesFailed")}
-          </p>
+        {tableService && tablesError && !tables ? (
+          tablesError.why === "owner" ? (
+            <p className="mt-3 text-ink-soft" data-testid="qr-tables-error">
+              {t("qrOwnerOnly")}
+            </p>
+          ) : (
+            <CouldNotLoad className="mt-3" message={t("qrTablesFailed")} again={asking.again} testId="qr-tables-error" />
+          )
         ) : null}
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button
             variant="accent"
-            why={!ready && t("whyNoAddress")}
+            // "Print" waits for the table cards (DAN-211, text 72): without them it would print the shop's own card alone.
+            why={!ready ? t("whyNoAddress") : waitsForTables && (tablesError ? t("qrTablesFailed") : t("qrTablesLoading"))}
             onClick={() => window.print()}
           >
             {t("qrPrint")}

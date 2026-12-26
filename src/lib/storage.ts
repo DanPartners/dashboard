@@ -15,6 +15,11 @@ export type Persisted = {
    */
   signedOut: string | null;
   locale: Locale;
+  /**
+   * The language was chosen: by hand, or brought by a link from the website
+   * (DAN-231). While it is not, the dashboard starts in the device's own.
+   */
+  localeChosen: boolean;
   /** Focus mode: this tablet locked to one position. */
   focus: Focus | null;
   /** An ordering address somebody typed, from before DAN-258: nobody types one now. Read as null, so one left on a device is ignored and leaves storage with the next save. */
@@ -60,6 +65,7 @@ export const EMPTY_PERSISTED: Persisted = {
   session: null,
   signedOut: null,
   locale: "en",
+  localeChosen: false,
   focus: null,
   orderingAddress: null,
   keepOpenTold: false,
@@ -128,6 +134,47 @@ function isLocale(value: unknown): value is Locale {
 }
 
 /**
+ * The language a link from the website brings (DAN-231): `?lang=zh` or
+ * `?lang=en`, as chosen there. Any other value is ignored. Read here only.
+ */
+export function langInLink(search: string): Locale | null {
+  const value = new URLSearchParams(search).get("lang");
+  return value === "zh" ? "zh-Hant" : value === "en" ? "en" : null;
+}
+
+/**
+ * The language of a device that has made no choice (DAN-231): Traditional
+ * Chinese, the only Chinese the dashboard has, when its first language is
+ * any kind of Chinese (a tag that starts with `zh`, or `yue` for Cantonese);
+ * English otherwise. Only the first language counts.
+ */
+export function deviceLocale(first: string | undefined | null): Locale {
+  return /^(zh|yue)(-|_|$)/i.test((first ?? "").trim()) ? "zh-Hant" : "en";
+}
+
+/** The language to start in with no choice saved: the link's, then the device's. */
+function startLocale(): Locale {
+  if (typeof window === "undefined") return "en";
+  return langInLink(window.location?.search ?? "") ?? deviceLocale(window.navigator?.languages?.[0] ?? window.navigator?.language);
+}
+
+/**
+ * Once the page is open: the language a link brought becomes the dashboard's
+ * choice when none was made, so the next pages keep it, and the mark goes out
+ * of the address, as a demo's does. A choice made by hand always wins.
+ */
+export function adoptLinkLanguage() {
+  if (typeof window === "undefined") return;
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has("lang")) return;
+  const brought = langInLink(window.location.search);
+  if (brought && !getSnapshot().localeChosen) writePersisted({ locale: brought, localeChosen: true });
+  params.delete("lang");
+  const kept = params.toString();
+  window.history.replaceState(window.history.state, "", `${window.location.pathname}${kept ? `?${kept}` : ""}${window.location.hash}`);
+}
+
+/**
  * A sign-in this dashboard can still use (RK, 1 Dec 2026, DAN-94): the
  * owner's sign-in to their shop in the Dan cloud, or a demo shop's visitor's
  * there (DAN-111). A device may still hold one from before: a sign-in to a
@@ -147,15 +194,17 @@ function usableSession(session: Session | null | undefined): Session | null {
  * the old in-browser demo's shop) is left out, and leaves storage with the
  * next save.
  */
-export function normalizePersisted(value: unknown): Persisted {
-  if (!value || typeof value !== "object") return EMPTY_PERSISTED;
+export function normalizePersisted(value: unknown, start: Locale = "en"): Persisted {
+  if (!value || typeof value !== "object") return start === "en" ? EMPTY_PERSISTED : { ...EMPTY_PERSISTED, locale: start };
   // Before DAN-225 a device saved `menuCollapsed` and `hideCompleted`: true is a choice, false may only be what nobody had chosen.
   const record = value as Partial<Persisted> & { menuCollapsed?: unknown; hideCompleted?: unknown };
   return {
     version: 1,
     session: usableSession(record.session),
     signedOut: typeof record.signedOut === "string" && record.signedOut.length <= 200 ? record.signedOut : null,
-    locale: isLocale(record.locale) ? record.locale : "en",
+    // A saved Chinese can only have been chosen. A saved English from before DAN-231 may be what nobody chose: the device's language decides.
+    locale: isLocale(record.locale) && (record.localeChosen === true || record.locale === "zh-Hant") ? record.locale : start,
+    localeChosen: record.localeChosen === true || record.locale === "zh-Hant",
     focus: normalizeFocus(record.focus),
     // A typed address from before is ignored and cleared: the cards carry the shop's own main address (DAN-258).
     orderingAddress: null,
@@ -175,10 +224,9 @@ function read(): Persisted {
   if (typeof window === "undefined") return EMPTY_PERSISTED;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return EMPTY_PERSISTED;
-    return normalizePersisted(JSON.parse(raw) as unknown);
+    return normalizePersisted(raw ? (JSON.parse(raw) as unknown) : null, startLocale());
   } catch {
-    return EMPTY_PERSISTED;
+    return normalizePersisted(null, startLocale());
   }
 }
 

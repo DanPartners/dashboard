@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { demoInLink, isVisitor, VISITOR_SECTIONS } from "./visitor";
+import { demoInLink, isVisitor, VISITOR_SECTIONS, withoutDemo } from "./visitor";
 import type { Session } from "./types";
 
 describe("a demo shop's visitor (DAN-111)", () => {
@@ -23,5 +23,13 @@ describe("a demo shop's visitor (DAN-111)", () => {
 
   it("may open Account, where Leave the demo is, besides the settings to look at (DAN-161)", () => {
     expect(VISITOR_SECTIONS).toEqual(["shop", "ordering", "tables", "account"]);
+  });
+});
+
+describe("a demo link opens its demo once (DAN-230)", () => {
+  it("takes the demo mark out of the address and keeps the rest", () => {
+    expect(withoutDemo("/shop/orders", "?demo=1")).toBe("/shop/orders");
+    expect(withoutDemo("/shop/orders", "?demo=pearl-party&day=2026-12-26", "#list")).toBe("/shop/orders?day=2026-12-26#list");
+    expect(withoutDemo("/shop/orders", "")).toBe("/shop/orders");
   });
 });

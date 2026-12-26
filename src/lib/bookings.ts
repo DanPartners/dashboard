@@ -53,6 +53,8 @@ export type Booking = {
   madeBy: string;
   madeAt: string;
   seatedAt: string | null;
+  /** Staff pressed Finished (DAN-211, text 43): the state stays seated, and the table is held no longer. */
+  finishedAt?: string | null;
   cancelledAt: string | null;
   changedAt: string | null;
   history: BookingStep[];
@@ -80,7 +82,8 @@ export type BookingSettings = {
 export type BookingSettingsInput = Omit<BookingSettings, "offered" | "problems">;
 
 /** The table Dan would give (none when no table with enough seats is free) and the tables held then. */
-export type BookingPick = { tableId: string | null; held: string[] };
+/** `busy`: the tables in use at this moment, whatever time was asked for (DAN-211, text 24). */
+export type BookingPick = { tableId: string | null; held: string[]; busy?: string[] };
 
 export type BookingInput = {
   name: string;
@@ -96,7 +99,7 @@ export type BookingInput = {
 
 type Cloud = { url: string; token: string };
 
-const BOOKING = "id number name phone email party start minutes tableId note source state cancelledBy reason seen language emailFailed forgotten madeBy madeAt seatedAt cancelledAt changedAt history { by action detail at }";
+const BOOKING = "id number name phone email party start minutes tableId note source state cancelledBy reason seen language emailFailed forgotten madeBy madeAt seatedAt finishedAt cancelledAt changedAt history { by action detail at }";
 const SETTINGS = "online hours { weekday from to } closed minutes every daysAhead noticeMinutes largestParty offered problems";
 
 // ------------------------------------------------------------------ the cloud
@@ -111,14 +114,14 @@ export async function getBookings(cloud: Cloud, day: string, days = 1): Promise<
 export async function getBookingPick(cloud: Cloud, party: number, start: string, minutes: number, except?: string): Promise<BookingPick> {
   const data = await graphql<{ bookingPick: BookingPick }>(
     cloud.url,
-    "query($party: Int!, $start: String!, $minutes: Int!, $except: ID) { bookingPick(party: $party, start: $start, minutes: $minutes, except: $except) { tableId held } }",
+    "query($party: Int!, $start: String!, $minutes: Int!, $except: ID) { bookingPick(party: $party, start: $start, minutes: $minutes, except: $except) { tableId held busy } }",
     { party, start, minutes, except: except ?? null },
     { token: cloud.token },
   );
   return data.bookingPick;
 }
 
-/** Online bookings staff have not seen yet. */
+/** Online bookings staff have not seen yet, and bookings a guest cancelled (DAN-211, text 43). */
 export async function getBookingsUnseen(cloud: Cloud): Promise<{ count: number; newest: number | null }> {
   const data = await graphql<{ bookingsUnseen: number; bookingsUnseenNewest: number | null }>(
     cloud.url,
@@ -134,22 +137,32 @@ export async function getBookingsAhead(cloud: Cloud): Promise<number> {
   return (await graphql<{ bookingsAhead: number }>(cloud.url, "{ bookingsAhead }", {}, { token: cloud.token })).bookingsAhead;
 }
 
+/** The London day (YYYY-MM-DD) of the first booking still to come, or null (DAN-211, text 43). */
+export async function getBookingsNextDay(cloud: Cloud): Promise<string | null> {
+  return (await graphql<{ bookingsNextDay: string | null }>(cloud.url, "{ bookingsNextDay }", {}, { token: cloud.token })).bookingsNextDay;
+}
+
 async function act(cloud: Cloud, field: string, args: string, params: string, variables: Record<string, unknown>): Promise<Booking> {
   const data = await graphql<Record<string, Booking>>(cloud.url, `mutation(${params}) { ${field}(${args}) { ${BOOKING} } }`, variables, { token: cloud.token });
   return data[field];
 }
 
-export function makeBooking(cloud: Cloud, input: BookingInput): Promise<Booking> {
-  return act(cloud, "makeBooking", "input: $input", "$input: BookingInput!", { input });
+/** `sendKey` (DAN-211, text 57): the press's own key. The same key again answers with the booking it made, and sends no second email. */
+export function makeBooking(cloud: Cloud, input: BookingInput, sendKey?: string): Promise<Booking> {
+  return act(cloud, "makeBooking", "input: $input, sendKey: $sendKey", "$input: BookingInput!, $sendKey: String", { input, sendKey: sendKey ?? null });
 }
 
-/** Seated now at a free table (Dan's pick, or `tableId`), which opens. */
-export function walkIn(cloud: Cloud, party: number, name?: string | null, tableId?: string | null, sitting?: Sitting): Promise<Booking> {
-  // At a table that is still open the party keeps its bill or starts a new one (DAN-275); nothing said is as before.
+/**
+ * Seated now at a free table (Dan's pick, or `tableId`), which opens. At a table that is still open the party keeps
+ * its bill or starts a new one (`sitting`, DAN-275); nothing said is as before. With `sendKey`, pressed twice seats
+ * one party (DAN-211, text 57).
+ */
+export function walkIn(cloud: Cloud, party: number, name?: string | null, tableId?: string | null, sitting?: Sitting, sendKey?: string): Promise<Booking> {
+  const base = { party, name: name ?? null, tableId: tableId ?? null, sendKey: sendKey ?? null };
   if (sitting) {
-    return act(cloud, "walkIn", "party: $party, name: $name, tableId: $tableId, sitting: $sitting", "$party: Int!, $name: String, $tableId: ID, $sitting: Sitting", { party, name: name ?? null, tableId: tableId ?? null, sitting });
+    return act(cloud, "walkIn", "party: $party, name: $name, tableId: $tableId, sitting: $sitting, sendKey: $sendKey", "$party: Int!, $name: String, $tableId: ID, $sitting: Sitting, $sendKey: String", { ...base, sitting });
   }
-  return act(cloud, "walkIn", "party: $party, name: $name, tableId: $tableId", "$party: Int!, $name: String, $tableId: ID", { party, name: name ?? null, tableId: tableId ?? null });
+  return act(cloud, "walkIn", "party: $party, name: $name, tableId: $tableId, sendKey: $sendKey", "$party: Int!, $name: String, $tableId: ID, $sendKey: String", base);
 }
 
 export function changeBooking(cloud: Cloud, id: string, input: BookingInput): Promise<Booking> {
@@ -169,8 +182,33 @@ export function cancelBooking(cloud: Cloud, id: string, reason: string): Promise
   return act(cloud, "cancelBooking", "id: $id, reason: $reason", "$id: ID!, $reason: String!", { id, reason });
 }
 
+/**
+ * Sends the email that fits the booking as it stands, once more (DAN-211,
+ * text 53). Answers the booking: `emailFailed` still true means that it did
+ * not go this time either. Refused for a booking without an address, and for
+ * a party that is seated or missed.
+ */
+export function sendBookingEmail(cloud: Cloud, id: string): Promise<Booking> {
+  return act(cloud, "sendBookingEmail", "id: $id", "$id: ID!", { id });
+}
+
+/** "Send the email again" stands beside "Email not sent", not for a party that is seated or missed. */
+export function canSendEmailAgain(booking: Pick<Booking, "state" | "emailFailed" | "email">): boolean {
+  return booking.emailFailed && Boolean(booking.email) && booking.state !== "seated" && booking.state !== "no_show";
+}
+
 export function noShowBooking(cloud: Cloud, id: string): Promise<Booking> {
   return act(cloud, "noShowBooking", "id: $id", "$id: ID!", { id });
+}
+
+/** Ends a seated booking now: it holds its table no longer, and nobody is emailed (DAN-211, text 43). */
+export function finishBooking(cloud: Cloud, id: string): Promise<Booking> {
+  return act(cloud, "finishBooking", "id: $id", "$id: ID!", { id });
+}
+
+/** Puts a seated booking, or a no-show on its own day, back to Booked, without an email (DAN-211, text 43). */
+export function restoreBooking(cloud: Cloud, id: string): Promise<Booking> {
+  return act(cloud, "restoreBooking", "id: $id", "$id: ID!", { id });
 }
 
 /** Marks every online booking seen; answers how many were not. */
@@ -327,8 +365,10 @@ const AHEAD_MS = 120 * MINUTE;
 /** …until half an hour after it, as late. */
 const LATE_MS = 30 * MINUTE;
 
-const startOf = (booking: Booking) => new Date(booking.start).getTime();
-const holdsAt = (booking: Booking, at: number) => STILL_ON.includes(booking.state) && startOf(booking) <= at && at < startOf(booking) + booking.minutes * MINUTE;
+const startOf = (booking: Pick<Booking, "start">) => new Date(booking.start).getTime();
+/** Booked or seated, and not finished: a finished booking keeps the state seated and holds nothing (DAN-211, text 43). */
+const holdsTable = (booking: Pick<Booking, "state" | "finishedAt">) => STILL_ON.includes(booking.state) && !booking.finishedAt;
+const holdsAt = (booking: Booking, at: number) => holdsTable(booking) && startOf(booking) <= at && at < startOf(booking) + booking.minutes * MINUTE;
 
 /**
  * What a table's tile says of its bookings: the earliest `booked` one on it
@@ -352,9 +392,22 @@ export function restOfToday(list: Booking[], tableId: string, now: Date): Bookin
   const today = londonDay(now);
   const shown = tileBooking(list, tableId, now)?.booking.id;
   return list
-    .filter((booking) => booking.tableId === tableId && STILL_ON.includes(booking.state))
+    .filter((booking) => booking.tableId === tableId && holdsTable(booking))
     .filter((booking) => (startOf(booking) > at && londonDay(new Date(booking.start)) === today) || holdsAt(booking, at) || booking.id === shown)
     .sort((a, b) => startOf(a) - startOf(b) || a.number - b.number);
+}
+
+/**
+ * Bookings without a table that are still to be seated, for the line above
+ * the room (DAN-211, text 43): from two hours before the start until half an
+ * hour after it, as a table shows its own, by start.
+ */
+export function untabled(list: Booking[], now: Date): { booking: Booking; late: boolean }[] {
+  const at = now.getTime();
+  return list
+    .filter((booking) => !booking.tableId && booking.state === "booked" && startOf(booking) - at <= AHEAD_MS && at - startOf(booking) <= LATE_MS)
+    .sort((a, b) => startOf(a) - startOf(b) || a.number - b.number)
+    .map((booking) => ({ booking, late: at > startOf(booking) }));
 }
 
 /**
@@ -380,16 +433,71 @@ export function bookingsScreen(shop: { open: boolean; tableOn: boolean; ahead: n
 }
 
 /**
- * What one booking's menu offers besides Details (DAN-157, DAN-169): Seat
- * while booked; Move and Cancel while booked or seated; No-show while booked,
- * from its start; Change while booked on Dan Pro with table service on, as the
- * cloud refuses it otherwise (`not_in_plan`, `table_off`). With table service
- * off, Seat marks the party seated without opening a table (RK, 18 Dec 2026).
+ * What one booking's menu offers besides Details (DAN-157, DAN-169, and
+ * DAN-211, text 43). Seat while booked, or finished by mistake, on the
+ * booking's own day: around midnight also from two hours before its start,
+ * and for as long as it holds its table. Move while booked or seated, a
+ * finished one too. Cancel while booked or seated, not once finished, as it
+ * would email the party. No-show while booked, from its start. Change while
+ * booked on Dan Pro with table service on, as the cloud refuses it otherwise
+ * (`not_in_plan`, `table_off`). Finished and Not seated yet while seated;
+ * a walk-in was never booked, so it cannot go back. Undo No-show on the
+ * booking's own day. With table service off, Seat marks the party seated
+ * without opening a table (RK, 18 Dec 2026).
  */
-export function bookingActions(booking: Pick<Booking, "state">, shop: { pro: boolean; tableOn: boolean; started: boolean }) {
+export function bookingActions(
+  booking: Pick<Booking, "state"> & Partial<Pick<Booking, "finishedAt" | "source" | "start" | "minutes">>,
+  shop: { pro: boolean; tableOn: boolean; started: boolean; now?: number },
+) {
   const booked = booking.state === "booked";
-  const holds = booked || booking.state === "seated";
-  return { seat: booked, move: holds, change: booked && shop.pro && shop.tableOn, noShow: booked && shop.started, cancel: holds };
+  const seated = booking.state === "seated";
+  const finished = seated && Boolean(booking.finishedAt);
+  const sitting = seated && !finished;
+  const now = shop.now ?? Date.now();
+  const start = booking.start ? new Date(booking.start).getTime() : now;
+  const ownDay = londonDay(new Date(start)) === londonDay(new Date(now));
+  const seatDay = ownDay || (start > now && start - now <= AHEAD_MS) || (start <= now && now < start + (booking.minutes ?? 0) * MINUTE);
+  return {
+    seat: (booked || finished) && seatDay,
+    move: booked || seated,
+    change: booked && shop.pro && shop.tableOn,
+    noShow: booked && shop.started,
+    cancel: booked || sitting,
+    finish: sitting,
+    notSeated: sitting && booking.source !== "walk_in",
+    undoNoShow: booking.state === "no_show" && ownDay,
+  };
+}
+
+/** Where a booking stands, as its row and its menu say it (DAN-211, text 43): Finished for a seated one that staff ended, and who cancelled when it was the guest. */
+export function stateWord(booking: Pick<Booking, "state" | "finishedAt" | "cancelledBy">): CopyKey {
+  if (booking.state === "seated") return booking.finishedAt ? "bookingsStateFinished" : "bookingsStateSeated";
+  if (booking.state === "cancelled") return booking.cancelledBy === "guest" ? "bookingsStateCancelledByGuest" : "bookingsStateCancelled";
+  return booking.state === "no_show" ? "bookingsStateNoShow" : "bookingsStateBooked";
+}
+
+/**
+ * Where New booking starts (DAN-211, text 43): 19:00 on the day shown; for
+ * today, once 19:00 has gone, the next half hour, and from 23:30 on, 19:00
+ * tomorrow.
+ */
+export function newBookingStart(day: string, now: Date): { day: string; time: string } {
+  if (day !== londonDay(now)) return { day, time: "19:00" };
+  const [hour, minute] = londonTime(now.toISOString()).split(":").map(Number);
+  const at = hour * 60 + minute;
+  if (at < 19 * 60) return { day, time: "19:00" };
+  if (at >= 23 * 60 + 30) return { day: addDays(day, 1), time: "19:00" };
+  return { day, time: clock(at - (at % 30) + 30) };
+}
+
+/** Bookings on a list that are still to come: booked, and starting after `now` (DAN-211, text 43). */
+export function stillToCome(list: Booking[], now: Date): number {
+  return list.filter((booking) => booking.state === "booked" && startOf(booking) > now.getTime()).length;
+}
+
+/** The Bookings page on a day (YYYY-MM-DD), for a link (DAN-211, text 43). */
+export function bookingsOn(day: string): string {
+  return `${BOOKINGS_ROUTE}?day=${day}`;
 }
 
 /** Every new booking, change or seat is checked again this often as well as when the live channel says. */
@@ -399,6 +507,34 @@ export const CHECK_EVERY_MS = 30_000;
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
+
+const settingsListeners = new Set<Listener>();
+
+/** The shop's settings changed on some device, or changes may have been missed (DAN-211, text 35): Settings, Table bookings reads them again. */
+export function tellBookingSettings() {
+  for (const listener of [...settingsListeners]) listener();
+}
+
+export function onBookingSettings(listener: Listener): () => void {
+  settingsListeners.add(listener);
+  return () => {
+    settingsListeners.delete(listener);
+  };
+}
+
+const navListeners = new Set<Listener>();
+
+/** Somebody pressed Bookings in the menu (DAN-211, text 43): the page, if it is open, marks the bookings seen. */
+export function tellBookingsPressed() {
+  for (const listener of [...navListeners]) listener();
+}
+
+export function onBookingsPressed(listener: Listener): () => void {
+  navListeners.add(listener);
+  return () => {
+    navListeners.delete(listener);
+  };
+}
 
 /** A booking was made, changed, seated, cancelled or seen (the live channel's `booking`), or changes may have been missed: every bookings view loads again. */
 export function tellBookings() {

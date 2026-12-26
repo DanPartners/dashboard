@@ -109,6 +109,13 @@ export type WaysReady = Record<Way, boolean> & {
   cards: boolean;
   /** The shop sells food and has no phone number: closed, it cannot be opened until it has one (DAN-273). Missing from an older cloud. */
   phoneNeeded?: boolean;
+  /**
+   * Where the shop's card payments stand with Stripe (DAN-271): never connected, not finished yet, ready, or stopped after
+   * they had worked. Null or missing (an older cloud, Square, a moment the cloud does not know): nothing is said.
+   */
+  cardsState?: "never" | "unfinished" | "ready" | "stopped" | null;
+  /** Cards work and Stripe holds the payouts (DAN-271). Null or missing: nothing is said. */
+  payoutsHeld?: boolean | null;
 };
 
 export type OrderingSetup = {
@@ -233,6 +240,15 @@ export function bankIsEmpty(bank: BankDetails | null): boolean {
 
 /** Bank details with nothing in them: what a shop without a bank account saves. */
 export const EMPTY_BANK: BankDetails = { accountName: "", sortCode: "", accountNumber: "", referencePrefix: "" };
+
+/**
+ * The bank details a save goes by (DAN-211, text 46): what is typed counts
+ * only while the boxes are on the page. When they are not, a half-filled box
+ * is not checked, and the details the shop had saved stand as they were.
+ */
+export function bankOnPage(shown: boolean, typed: BankDetails, saved: BankDetails | null): BankDetails {
+  return shown ? typed : (saved ?? EMPTY_BANK);
+}
 
 /** Pence as pounds for a field ("2.50"); empty when not set. */
 export function poundsText(pence: number | null): string {

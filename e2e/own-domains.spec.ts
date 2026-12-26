@@ -22,7 +22,7 @@ test("on Dan Pro the owner adds their own domain, adds the record shown, and Dan
   // Dan Basic: one line at the top of Settings says what Pro adds, and leads to Account, Dan Plan (DAN-161).
   await page.getByRole("link", { name: /^Settings/ }).first().click();
   const note = page.getByTestId("settings-pro-note").filter({ visible: true });
-  await expect(note).toHaveText("Dan Pro adds your own address and an AI assistant, and more as it arrives. Ask Dan to move your shop to Pro.");
+  await expect(note).toHaveText("Dan Pro adds your own address and an AI assistant, and more as it arrives. Email hello@dan.partners to move your shop to Pro.");
   await note.click();
   await expect(page.getByTestId("plan-name").filter({ visible: true })).toHaveText("Dan Basic");
 

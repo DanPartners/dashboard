@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { columnName, columnOf, DEFAULT_BOARD, type Board } from "@/lib/board";
+import { lostCall } from "@/lib/ask-again";
 import { isDanError } from "@/lib/errors";
 import { dayKey, formatPence, fulfilmentLabel, orderLabel, paymentWords, primaryName } from "@/lib/format";
 import { discountLines } from "@/lib/ticket";
@@ -11,10 +12,12 @@ import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import { useStill, type Still } from "@/lib/still";
 import { useTapGuard } from "@/lib/tap-guard";
+import { useAskAgain } from "@/lib/use-ask-again";
 import { useBoardColour } from "@/lib/use-board-colour";
 import { usePresence } from "@/lib/use-presence";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
 import type { Order } from "@/lib/types";
+import { CouldNotLoad } from "./could-not-load";
 import { Docket } from "./orders-board";
 import { Button, Toggle } from "./ui";
 
@@ -28,7 +31,7 @@ const WHICH_LABEL: Record<StatusChoice, CopyKey> = { all: "listAll", open: "list
 const TABLE = "@min-[60.5rem]:grid-cols-[4.5rem_6.5rem_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.74fr)_minmax(0,1fr)_5rem] @min-[60.5rem]:gap-x-3";
 const TWO_LINES = "@min-[30rem]:grid-cols-[5.75rem_5.75rem_minmax(0,1fr)_auto] @min-[30rem]:gap-x-2 @min-[30rem]:gap-y-1";
 
-type Loaded = { key: string; rows: Order[]; next: string | null; pages: number; error: string | null };
+type Loaded = { key: string; rows: Order[]; next: string | null; pages: number; error: string | null; /** The call was lost, not refused: asked again by itself (DAN-211, text 72). */ lost: object | null };
 
 /** A value that settles a moment after the last change: the search box, so each letter is not a request. */
 function useSettled<T>(value: T, ms: number): T {
@@ -76,6 +79,7 @@ export function OrdersList() {
 
   const fail = (error: unknown) => messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined);
   const loadFirst = useEffectEvent(() => shop.loadOrderHistory(filter));
+  const asking = useAskAgain(loaded?.key === key ? loaded.lost : null);
 
   useEffect(() => {
     let stale = false;
@@ -86,11 +90,13 @@ export function OrdersList() {
           // The same list, refreshed: keep the older pages already shown.
           current && current.key === key && !current.error
             ? { ...current, rows: mergeRows(current.rows, page.orders), next: current.pages > 1 ? current.next : page.next }
-            : { key, rows: page.orders, next: page.next, pages: 1, error: null },
+            : { key, rows: page.orders, next: page.next, pages: 1, error: null, lost: null },
         );
       },
       (error: unknown) => {
-        if (!stale) setLoaded({ key, rows: [], next: null, pages: 1, error: fail(error) });
+        if (stale) return;
+        // A list that has loaded keeps what it shows when a later call is lost (DAN-211, text 72).
+        setLoaded((current) => (current && current.key === key && !current.error ? current : { key, rows: [], next: null, pages: 1, error: fail(error), lost: lostCall(error) ? {} : null }));
       },
     );
     return () => {
@@ -98,7 +104,7 @@ export function OrdersList() {
     };
     // `fail` only words the error; the list follows the filter and the newest order.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, newest]);
+  }, [key, newest, asking.turn]);
 
   // A button that gives back the changed order puts it into its row (DAN-211, text 67).
   useEffect(() => onOrderChanged((order) => setLoaded((latest) => (latest ? { ...latest, rows: withChanged(latest.rows, order) } : latest))), []);
@@ -165,9 +171,13 @@ export function OrdersList() {
         </p>
       ) : null}
       {current?.error ? (
-        <p className="mb-4 notice-bad" role="alert" data-testid="list-error">
-          {current.error}
-        </p>
+        current.lost ? (
+          <CouldNotLoad className="mb-4" message={current.error} again={asking.again} testId="list-error" />
+        ) : (
+          <p className="mb-4 notice-bad" role="alert" data-testid="list-error">
+            {current.error}
+          </p>
+        )
       ) : null}
 
       <div className={`hidden px-5 pb-2 type-label text-ink-soft @min-[60.5rem]:grid ${TABLE}`} aria-hidden="true" data-testid="list-headings">

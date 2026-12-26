@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { withoutHold } from "./unsaved";
 
 /**
  * A flow shown one section at a time, each the whole page (RK, 30 Nov 2026,
@@ -57,7 +58,8 @@ export function useSteps<T extends string>(steps: readonly T[]): [T, (next: T) =
 
   const go = useCallback((next: T) => {
     const hash = next === known.current[0] ? "" : `#${next}`;
-    window.history.pushState(window.history.state, "", window.location.pathname + window.location.search + hash);
+    // Without the mark of a step held for "Leave without saving?" (DAN-211, text 25): the new step is the flow's own.
+    window.history.pushState(withoutHold(window.history.state), "", window.location.pathname + window.location.search + hash);
     setStep(next);
     window.scrollTo({ top: 0 });
   }, []);

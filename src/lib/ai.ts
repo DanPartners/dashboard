@@ -1,3 +1,4 @@
+import { lostCall } from "./ask-again";
 import { aiFieldMissing, aiMockOn } from "./ai-mode";
 import { FEATURES } from "./features";
 import { DanError } from "./errors";
@@ -308,7 +309,7 @@ function browserMemory(): Memory {
 
 type Cache = { key: string; mode: "live" | "off" };
 let cache: Cache | null = null;
-let inflight: Promise<AiMode> | null = null;
+let inflight: Promise<AiMode | "unknown"> | null = null;
 let inflightKey = "";
 
 /** For unit tests, so one case does not leave a remembered cloud for the next. */
@@ -327,10 +328,11 @@ function signInKey(base: string, token: string): string {
 
 /**
  * Whether this sign-in's cloud has the assistant. A cloud without the field
- * is `off` and remembered. A network failure is `off` for this call only,
- * so the next mount can ask again.
+ * is `off` and remembered. A refusal is `off` for this call only. A call that
+ * was lost is `unknown` (DAN-211, text 72): nobody has said that the cloud
+ * has no assistant, so the page asks again.
  */
-export async function probeAi(base: string, token: string, fetchImpl: typeof fetch = fetch): Promise<AiMode> {
+export async function probeAi(base: string, token: string, fetchImpl: typeof fetch = fetch): Promise<AiMode | "unknown"> {
   if (!FEATURES.aiAssistant) return "off";
   if (aiMockOn()) return "mock";
   const key = signInKey(base, token);
@@ -344,6 +346,7 @@ export async function probeAi(base: string, token: string, fetchImpl: typeof fet
     })
     .catch((error: unknown) => {
       if (aiFieldMissing(error)) cache = { key, mode: "off" };
+      else if (lostCall(error)) return "unknown" as const;
       return "off" as const;
     })
     .finally(() => {

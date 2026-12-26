@@ -16,15 +16,18 @@ import {
   type AiSettings,
   type McpConnection,
 } from "@/lib/ai";
-import { DanError } from "@/lib/errors";
+import { lostCall } from "@/lib/ask-again";
 import { formatStamp } from "@/lib/format";
 import { cloudMessage, messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { featureState } from "@/lib/plans";
 import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
+import { useAskAgain } from "@/lib/use-ask-again";
 import { Roll } from "@/stageshow/kit/motion/Roll";
 import { announce } from "@/lib/announce";
 import Link from "next/link";
+import { CouldNotLoad } from "./could-not-load";
+import { MailDan } from "./mail-dan";
 import { usePlan } from "./pro-feature";
 import { Button, buttonClass, Hint, Notice, SelectField, TextField } from "./ui";
 
@@ -57,7 +60,9 @@ export function AiSettings() {
   const [busy, setBusy] = useState<"" | "test" | "save" | "remove" | "revoke">("");
   const [note, setNote] = useState<{ tone: "ok" | "problem"; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // A refusal, in the cloud's own words; a call that was lost is asked again (DAN-211, text 72). Never a bare code.
+  const [loadError, setLoadError] = useState<{ error: unknown; lost: object | null } | null>(null);
+  const asking = useAskAgain(loadError?.lost ?? null);
   const pro = featureState(plan, "SHOP_ASSISTANT") === "open";
 
   useEffect(() => {
@@ -66,23 +71,25 @@ export function AiSettings() {
     probeAi(cloudUrl, token)
       .then((next) => {
         if (!current) return;
+        if (next === "unknown") return setLoadError({ error: null, lost: {} });
         setMode(next);
-        if (next === "off") return;
+        if (next === "off") return setLoadError(null);
         return Promise.all([readAiSettings(cloudUrl, token), loadMcpConnections(cloudUrl, token)]).then(([found, apps]) => {
           if (!current) return;
           setSettings(found);
           setProvider(found.provider ?? "");
           setModel(found.model);
           setConnections(apps);
+          setLoadError(null);
         });
       })
       .catch((error: unknown) => {
-        if (current) setLoadError(error instanceof DanError ? error.code : "invalid");
+        if (current) setLoadError({ error, lost: lostCall(error) ? {} : null });
       });
     return () => {
       current = false;
     };
-  }, [cloudUrl, token]);
+  }, [cloudUrl, token, asking.turn]);
 
   const url = cloudUrl ? mcpShopUrl(cloudUrl) : "";
 
@@ -167,10 +174,11 @@ export function AiSettings() {
     }
   };
 
+  if (loadError?.lost) return <CouldNotLoad className="max-w-form" again={asking.again} testId="ai-load-failed" />;
   if (loadError) {
     return (
       <p className="max-w-form notice-bad" role="alert">
-        {cloudMessage(new DanError(loadError, loadError), t)}
+        {cloudMessage(loadError.error, t)}
       </p>
     );
   }
@@ -188,7 +196,9 @@ export function AiSettings() {
     return (
       <div className="max-w-form space-y-4 section-card" data-testid="ai-pro">
         <p className="type-section">{t("aiProTitle")}</p>
-        <p className="text-ink-soft">{t("aiProBody")}</p>
+        <p className="text-ink-soft">
+          <MailDan words={t("aiProBody")} subject="Dan Pro" />
+        </p>
         <Link
           href={settingsRoute("account")}
           className={buttonClass("accent")}

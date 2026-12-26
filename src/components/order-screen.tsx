@@ -8,11 +8,15 @@ import { settledWords } from "@/lib/activity-details";
 import { columnName, columnOf, DEFAULT_BOARD, waitsToPay } from "@/lib/board";
 import { amountLabel, isOn, signedPence } from "@/lib/addons";
 import { dishesFor, draftKey } from "@/lib/create-order";
+import { draftOnto, type EditDraft } from "@/lib/edit-draft";
+import { same } from "@/lib/own-changes";
+import { askLeave } from "@/lib/unsaved";
 import { sellable } from "@/lib/drafts";
 import { isDanError } from "@/lib/errors";
 import { formatPence, orderLabel, primaryName, secondaryName } from "@/lib/format";
 import { listTime } from "@/lib/history";
-import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
+import { cloudMessage, messageForError, useI18n, type CopyKey } from "@/lib/i18n";
+import { getPrinting, onPrinting, printOrderAgain, type PrinterStatus } from "@/lib/printers";
 import { applyEdit, cancelPlan, courierBooked, editedBy, newLines, paidDifference, type OrderEdit, type OrderEditInput } from "@/lib/order-edit";
 import { isPaidInPerson, isToPay, owesAtCollected } from "@/lib/paying";
 import { chosen, lineSignature, lineTotal, optionsFor } from "@/lib/pricing";
@@ -26,6 +30,7 @@ import { useBoardColour } from "@/lib/use-board-colour";
 import type { Addon, MenuItem, Order } from "@/lib/types";
 import { isVisitor } from "@/lib/visitor";
 import { Roll } from "@/stageshow/kit/motion/Roll";
+import { useUnsaved } from "./leave-guard";
 import { BackOnSale } from "./back-on-sale";
 import { DishChooser, type DishChoice } from "./dish-chooser";
 import { LineDetails } from "./line-details";
@@ -34,7 +39,7 @@ import { PaidDifference } from "./paid-difference";
 import { cancelLines } from "./refund-note";
 import { WithReference } from "./with-reference";
 import { PayButtons } from "./pay-buttons";
-import { PrintButton, printOrder } from "./print-ticket";
+import { PrintButton, printAccepted } from "./print-ticket";
 import { CollectedAsk } from "./collected-ask";
 import { Button, buttonClass, CornerSpace, Dialog, IconButton, OtherName, PageTitle } from "./ui";
 
@@ -53,9 +58,7 @@ const ACTIONS: { section: Exclude<Section, "order">; label: CopyKey; hint: CopyK
   { section: "record", label: "recordTitle", hint: "orderDoRecordHint", live: false },
 ];
 
-/** A line in the owner's draft: the item, how many, and how it is taken (the ids of its choices and its add-ons). */
-type DraftLine = { key: string; number: number; qty: number; options: string[]; addons: string[] };
-type Draft = { customerName: string; phone: string; address: string; table: string; notes: string; lines: DraftLine[]; addons: string[] };
+type Draft = EditDraft;
 
 const draftOf = (order: Order): Draft => ({
   customerName: order.customerName,
@@ -74,21 +77,26 @@ const draftOf = (order: Order): Draft => ({
 });
 
 /**
- * What the owner's draft asks for: only what an order of that kind has.
- * `explicit`: the shop has options or add-ons, or the order carries some, so
- * each line says exactly how it is taken. Otherwise a line is an item and how
- * many, as the cloud has always understood.
+ * What the owner's draft asks for: only what was changed on this screen
+ * (DAN-211, text 87), so a note touches no dish, no name and no phone number,
+ * and only what an order of that kind has. `began` is the order the draft
+ * was begun from. `explicit`: the shop has options or add-ons, or the order
+ * carries some, so each line says exactly how it is taken. Otherwise a line
+ * is an item and how many, as the cloud has always understood.
  */
-function inputOf(order: Order, draft: Draft, explicit: boolean): OrderEditInput {
-  const sold = (order.addons ?? []).map((addon) => addon.id);
+function inputOf(order: Order, began: Draft, draft: Draft, explicit: boolean): OrderEditInput {
+  const sold = began.addons;
   const sameAddons = sold.length === draft.addons.length && sold.every((id) => draft.addons.includes(id));
+  const changed = (field: "customerName" | "phone" | "notes" | "address" | "table") => draft[field] !== began[field];
   return {
-    customerName: draft.customerName,
-    phone: draft.phone,
-    notes: draft.notes,
-    address: draft.address,
-    ...(order.fulfilment === "eat_in" ? { table: draft.table } : {}),
-    lines: draft.lines.map((line) => (explicit ? { number: line.number, qty: line.qty, options: line.options, addons: line.addons } : { number: line.number, qty: line.qty })),
+    ...(changed("customerName") ? { customerName: draft.customerName } : {}),
+    ...(changed("phone") ? { phone: draft.phone } : {}),
+    ...(changed("notes") ? { notes: draft.notes } : {}),
+    ...(changed("address") ? { address: draft.address } : {}),
+    ...(order.fulfilment === "eat_in" && changed("table") ? { table: draft.table } : {}),
+    ...(same(began.lines, draft.lines)
+      ? {}
+      : { lines: draft.lines.map((line) => (explicit ? { number: line.number, qty: line.qty, options: line.options, addons: line.addons } : { number: line.number, qty: line.qty })) }),
     // The bill's add-ons are named only when the owner has changed them.
     ...(sameAddons ? {} : { addons: draft.addons }),
   };
@@ -181,6 +189,8 @@ export function OrderScreen({ id }: { id: string }) {
   const [recordKey, setRecordKey] = useState(0);
   // Which saved state of the order the owner has just made: its editor says so.
   const [savedCount, setSavedCount] = useState<number | null>(null);
+  // The change that was just saved prints a new ticket in the kitchen (DAN-211, text 38).
+  const [newTicket, setNewTicket] = useState(false);
   // One section on the page at a time; the browser's back button returns to the order.
   const [section, open] = useSteps<Section>(SECTIONS);
   const [unpaying, setUnpaying] = useState(false);
@@ -231,6 +241,7 @@ export function OrderScreen({ id }: { id: string }) {
   };
   const saved = (next: Order) => {
     setSavedCount(next.editCount ?? 0);
+    setNewTicket(Boolean(next.newTicketPrinting));
     changed(next);
   };
 
@@ -251,7 +262,17 @@ export function OrderScreen({ id }: { id: string }) {
         <div data-testid="order-screen" data-order={order.id} data-section={section}>
           <div className="mb-4 flow-root">
             <CornerSpace />
-            <Button type="button" variant="neutral" onClick={() => open("order")} data-testid="order-back">
+            <Button
+              type="button"
+              variant="neutral"
+              onClick={() =>
+                // A note, a name or a dish typed and not saved is asked about first (DAN-211, text 25).
+                void askLeave().then((yes) => {
+                  if (yes) open("order");
+                })
+              }
+              data-testid="order-back"
+            >
               <ArrowLeft className="size-4 shrink-0" aria-hidden />
               {title}
             </Button>
@@ -259,7 +280,7 @@ export function OrderScreen({ id }: { id: string }) {
           <div className="max-w-read">
             {section === "details" || section === "items" ? (
               // A new editor for each saved state of the order, so the form always starts from what is saved.
-              <OrderEditor key={`${order.id}:${order.editCount ?? 0}:${section}`} part={section} order={order} justSaved={savedCount === (order.editCount ?? 0)} onSaved={saved} />
+              <OrderEditor key={`${order.id}:${section}`} part={section} order={order} justSaved={savedCount === (order.editCount ?? 0)} newTicket={newTicket} onSaved={saved} />
             ) : section === "move" ? (
               <MoveTicket order={order} onMoved={changed} />
             ) : section === "cancel" ? (
@@ -324,6 +345,7 @@ export function OrderScreen({ id }: { id: string }) {
                 </div>
               </section>
             ) : null}
+            {!visitor && !cancelled && order.status !== "new" ? <PrintAgain order={order} /> : null}
             {/* The reference it was paid with (DAN-272): to find the payment in the bank, or to send it back. Cancelled, the docket says it with the sum. */}
             {order.bankReference && !cancelled ? (
               <p data-testid="order-bank-reference">
@@ -400,14 +422,37 @@ export function OrderScreen({ id }: { id: string }) {
 /**
  * The owner changes an order, one part a page (DAN-77): `details`, the
  * customer's details and the note, or `items`, what is on the order and the
- * add-ons on its bill. Each page saves the whole order as it then stands.
+ * add-ons on its bill. A save sends what was changed here and says which
+ * state of the order it was changed from (DAN-211, text 87). What is typed
+ * stays when somebody else changes the order meanwhile: a change to
+ * something else is taken in under it, and a change to the same thing puts
+ * Save off, with a button that shows the order as it is now.
  */
-function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: "details" | "items"; justSaved: boolean; onSaved: (order: Order) => void }) {
+function OrderEditor({ order, part, justSaved, newTicket, onSaved }: { order: Order; part: "details" | "items"; justSaved: boolean; newTicket: boolean; onSaved: (order: Order) => void }) {
   const { t, locale } = useI18n();
   const shop = useShop();
   const items = useMemo(() => shop.snapshot?.items ?? [], [shop.snapshot?.items]);
   const categories = useMemo(() => shop.snapshot?.categories ?? [], [shop.snapshot?.categories]);
   const [draft, setDraft] = useState<Draft>(() => draftOf(order));
+  // The order this draft was begun from; the page's order is the order as it is now.
+  const [base, setBase] = useState(order);
+  const began = useMemo(() => draftOf(base), [base]);
+  let clash = false;
+  if (order !== base) {
+    const next = draftOnto(draft, began, draftOf(order));
+    if (next.clash) clash = true;
+    else {
+      setBase(order);
+      if (!same(next.draft, draft)) setDraft(next.draft);
+    }
+  }
+  // Leaving with a change typed asks first (DAN-211, text 25): the way back to the order, a link, the browser's Back.
+  useUnsaved(!same(draft, began));
+  const showNow = () => {
+    setBase(order);
+    setDraft(draftOf(order));
+    setMessage(null);
+  };
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
@@ -431,7 +476,7 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
     items.some((item) => (item.options?.length ?? 0) > 0) ||
     (order.addons?.length ?? 0) > 0 ||
     order.lines.some((line) => (line.options?.length ?? 0) > 0 || (line.addons?.length ?? 0) > 0);
-  const input = useMemo(() => inputOf(order, draft, explicit), [order, draft, explicit]);
+  const input = useMemo(() => inputOf(order, began, draft, explicit), [order, began, draft, explicit]);
 
   const setQty = (key: string, delta: number) =>
     edit({ lines: draft.lines.flatMap((line) => (line.key !== key ? [line] : line.qty + delta <= 0 ? [] : [{ ...line, qty: Math.min(99, line.qty + delta) }])) });
@@ -495,9 +540,15 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
     setBusy(true);
     setMessage(null);
     shop
-      .editOrder(order.id, input)
+      // The count the change was begun from: null and 0 both mean an order nobody had changed.
+      .editOrder(order.id, { ...input, editCount: base.editCount ?? null })
       // The editor starts again from the saved order, and says it was saved.
-      .then(onSaved)
+      .then((saved) => {
+        setBase(saved);
+        setDraft(draftOf(saved));
+        setTouched(false);
+        onSaved(saved);
+      })
       .catch((error: unknown) => setMessage({ text: refusalWords(error, items, t, locale), failed: true }))
       .finally(() => setBusy(false));
   };
@@ -671,24 +722,30 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
         </p>
       ) : null}
 
+      {clash ? (
+        <div className="mt-4 notice-bad" role="alert" data-testid="edit-clash">
+          <p>{t("errEditConflict")}</p>
+          <Button variant="neutral" className="mt-2" disabled={busy} onClick={showNow} data-testid="edit-show-now">
+            {t("editShowNow")}
+          </Button>
+        </div>
+      ) : null}
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Button variant="accent" busy={busy} why={!dirty && t("whyNoChange")} onClick={save}>
+        <Button variant="accent" busy={busy} disabled={clash} why={!clash && !dirty && t("whyNoChange")} onClick={save}>
           {t("editSave")}
         </Button>
-        <Button
-          variant="neutral"
-          disabled={busy}
-          why={!dirty && t("whyNoChange")}
-          onClick={() => {
-            setDraft(draftOf(order));
-            setMessage(null);
-          }}
-        >
+        <Button variant="neutral" disabled={busy} why={!clash && !dirty && t("whyNoChange")} onClick={showNow}>
           {t("editUndo")}
         </Button>
         {message ? (
           <p className={`type-hint ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="edit-status">
             {message.text}
+            {/* The cook goes by the paper (DAN-211, text 38). */}
+            {!message.failed && !problem && newTicket ? (
+              <span className="block" data-testid="edit-new-ticket">
+                {t("editNewTicket")}
+              </span>
+            ) : null}
           </p>
         ) : null}
       </div>
@@ -708,6 +765,71 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
           }}
           onClose={() => setChoosing(null)}
         />
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * "Print again" for each kitchen printer that is switched on (DAN-211,
+ * text 38), from Preparing on: the cook's paper is lost, or the order was
+ * changed. Nothing shows in a shop without such a printer. Which categories a
+ * printer takes is the owner's to see, so staff are told by the cloud's
+ * answer when a printer takes nothing of this order.
+ */
+function PrintAgain({ order }: { order: Order }) {
+  const { t } = useI18n();
+  const session = useShop().persisted.session;
+  const cloudUrl = session?.cloudUrl ?? null;
+  const cloudToken = session?.cloudToken ?? null;
+  const [printers, setPrinters] = useState<PrinterStatus[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
+
+  useEffect(() => {
+    if (!cloudUrl || !cloudToken) return;
+    let gone = false;
+    const load = () =>
+      void getPrinting(cloudUrl, cloudToken)
+        .then((printing) => {
+          if (!gone) setPrinters(printing.printers.filter((printer) => printer.enabled));
+        })
+        // Not knowing the printers is no trouble of the order's: the buttons are just not there.
+        .catch(() => undefined);
+    load();
+    const stop = onPrinting(load);
+    return () => {
+      gone = true;
+      stop();
+    };
+  }, [cloudUrl, cloudToken]);
+
+  if (!cloudUrl || !cloudToken || printers.length === 0) return null;
+  const print = (printer: PrinterStatus) => {
+    setBusy(printer.printerId);
+    setMessage(null);
+    printOrderAgain(cloudUrl, cloudToken, order.id, printer.printerId)
+      .then(() => setMessage({ text: t("floorPrintSent").replace("{printer}", () => printer.name), failed: false }))
+      .catch((error: unknown) => setMessage({ text: cloudMessage(error, t), failed: true }))
+      .finally(() => setBusy(null));
+  };
+  return (
+    <section aria-labelledby="print-again-title" data-testid="order-print-again">
+      <h2 id="print-again-title" className="type-section">
+        {t("printAgainTitle")}
+      </h2>
+      <p className="mt-1 mb-3 type-hint text-ink-soft">{t("printAgainLede")}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        {printers.map((printer) => (
+          <Button key={printer.printerId} type="button" variant="neutral" disabled={busy !== null} busy={busy === printer.printerId} onClick={() => print(printer)} data-testid="print-again" data-printer={printer.printerId}>
+            {t("printAgainOn").replace("{printer}", () => printer.name)}
+          </Button>
+        ))}
+      </div>
+      {message ? (
+        <p className={`mt-2 type-hint ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="print-again-status">
+          {message.text}
+        </p>
       ) : null}
     </section>
   );
@@ -744,7 +866,7 @@ function MoveTicket({ order, onMoved }: { order: Order; onMoved: (order: Order) 
         setChosen("");
         setMessage({ text: t("moveDone"), failed: false });
         onMoved(moved);
-        if (printing) printOrder(moved);
+        if (printing) printAccepted(moved);
       })
       .catch((error: unknown) => setMessage({ text: messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined), failed: true }))
       .finally(() => {

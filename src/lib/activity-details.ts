@@ -79,7 +79,7 @@ function bankWords(detail: string, t: (key: CopyKey) => string): string {
 /** A settled sum, as the record of changes and Activity say it: "£3.90 given back". */
 export const settledWords = (sum: string, collected: boolean, t: (key: CopyKey) => string) => t(collected ? "settledCollected" : "settledGivenBack").replace("{sum}", sum);
 
-const BOOKING_WORDS: Record<string, CopyKey> = { phone: "bookingsWordPhone", online: "bookingsWordOnline", walk_in: "bookingsWordWalkIn", "no table": "bookingsWordNoTable" };
+const BOOKING_WORDS: Record<string, CopyKey> = { phone: "bookingsWordPhone", online: "bookingsWordOnline", walk_in: "bookingsWordWalkIn", "no table": "bookingsWordNoTable", no_show: "bookingsStateNoShow", seated: "bookingsStateSeated" };
 
 /** A booking line: its number, then what happened; names, times and reasons stay as written. */
 function bookingWords(action: string, detail: string, t: (key: CopyKey) => string): string {

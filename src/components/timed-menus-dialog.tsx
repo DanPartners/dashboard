@@ -32,6 +32,8 @@ import {
   type TimedMenus,
 } from "@/lib/timed-menus";
 import type { Category } from "@/lib/types";
+import { CouldNotLoad } from "./could-not-load";
+import { MailDan } from "./mail-dan";
 import { LockIcon } from "./pro-feature";
 import { Button, Dialog, Hint, Pill, SelectField, TextField, Toggle } from "./ui";
 
@@ -50,6 +52,8 @@ export function TimedMenusDialog({
   menus,
   state,
   onChange,
+  failed,
+  again,
 }: {
   open: boolean;
   onClose: () => void;
@@ -58,6 +62,9 @@ export function TimedMenusDialog({
   state: FeatureState;
   /** The cloud's answer to a save or a removal. */
   onChange: (next: TimedMenus) => void;
+  /** The menus could not be loaded (DAN-211, text 72), and how to ask again. */
+  failed?: boolean;
+  again?: () => void;
 }) {
   const { t, locale } = useI18n();
   const shop = useShop();
@@ -97,7 +104,7 @@ export function TimedMenusDialog({
             <p className="flex items-start gap-2 notice type-hint" data-testid="timed-menus-locked">
               <LockIcon className="mt-1 text-ink-soft" />
               <span>
-                {t("proBuiltNote")}
+                <MailDan words={t("proBuiltNote")} subject="Dan Pro" />
                 {list.length > 0 ? ` ${t("timedKept")}` : ""}
                 <span className="sr-only"> {t("proLocked")}</span>
               </span>
@@ -108,7 +115,9 @@ export function TimedMenusDialog({
               {note}
             </p>
           ) : null}
-          {menus === null ? null : list.length === 0 ? (
+          {menus === null ? (
+            failed && again ? <CouldNotLoad again={again} testId="timed-menus-load-failed" /> : null
+          ) : list.length === 0 ? (
             locked ? null : (
               <p className="notice text-ink-soft" data-testid="timed-menus-none">
                 {t("timedNone")}

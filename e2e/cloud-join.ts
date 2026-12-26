@@ -45,7 +45,7 @@ export async function joinToSetup(page: Page, label: string): Promise<string> {
   await page.getByTestId("step-next").click();
   await page.getByLabel("Shop name").fill(`${label} ${stamp}`);
   await expect(page.getByTestId("join-address")).toHaveAttribute("data-available", "true");
-  const address = await page.getByLabel("Address name").inputValue();
+  const address = await page.getByLabel("Web address").inputValue();
   await finishJoining(page);
   await expect(page.getByTestId("setup-step-type")).toBeVisible({ timeout: 20_000 });
   return address;

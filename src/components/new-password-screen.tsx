@@ -6,16 +6,17 @@ import { getReset, resetPassword } from "@/lib/cloud";
 import { isDanError } from "@/lib/errors";
 import { useFormProblem } from "@/lib/form-problem";
 import { messageForError, useI18n } from "@/lib/i18n";
+import { forgetLink } from "@/lib/kept-link";
 import { afterSignInRoute } from "@/lib/setup";
 import { useShop } from "@/lib/shop-context";
 import { SignedOutPage } from "./brand-header";
-import { LinkNotReady, useLinkToken } from "./join-screen";
+import { LinkMaybeUsed, LinkNotReady, useLinkToken } from "./join-screen";
 import { Button, Kicker, TextField } from "./ui";
 
 /** Opened from a reset link Dan sent: the owner chooses a new password. */
 export function NewPasswordScreen() {
-  const link = useLinkToken(getReset);
-  return <SignedOutPage>{link.name === "ready" ? <NewPasswordForm token={link.token} email={link.email} /> : <LinkNotReady state={link} />}</SignedOutPage>;
+  const link = useLinkToken("reset", getReset);
+  return <SignedOutPage>{link.name === "ready" ? <NewPasswordForm token={link.token} email={link.email} /> : <LinkNotReady state={link} kind="reset" />}</SignedOutPage>;
 }
 
 function NewPasswordForm({ token, email }: { token: string; email: string }) {
@@ -26,6 +27,8 @@ function NewPasswordForm({ token, email }: { token: string; email: string }) {
   const [again, setAgain] = useState("");
   const [busy, setBusy] = useState(false);
   const problem = useFormProblem();
+  // The link was refused as used or too old after a press: the new password may be saved already (DAN-269).
+  const [maybeSaved, setMaybeSaved] = useState(false);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -36,6 +39,8 @@ function NewPasswordForm({ token, email }: { token: string; email: string }) {
     try {
       // Signing in here replaces whoever was signed in on this device.
       const cloud = await resetPassword(token, password);
+      // The link is used: it is not kept any longer.
+      forgetLink("reset");
       await shop.adoptCloudSession(cloud);
       // The page can stay in memory after it is left: the password does not stay with it.
       setPassword("");
@@ -43,6 +48,13 @@ function NewPasswordForm({ token, email }: { token: string; email: string }) {
       router.push(await afterSignInRoute(cloud, "/shop/orders"));
     } catch (caught) {
       const code = isDanError(caught) ? caught.code : undefined;
+      if (code === "link_invalid") {
+        forgetLink("reset");
+        problem.clear();
+        setMaybeSaved(true);
+        setBusy(false);
+        return;
+      }
       problem.say(messageForError(code, t, caught instanceof Error ? caught.message : undefined), code === "weak_password" ? "reset-password" : null);
       setBusy(false);
     }
@@ -84,6 +96,7 @@ function NewPasswordForm({ token, email }: { token: string; email: string }) {
           required
         />
       </div>
+      {maybeSaved ? <LinkMaybeUsed words={t("newPasswordMaybeSaved")} testId="new-password-maybe-saved" /> : null}
       {problem.rest ? (
         <p className="mt-4 notice-bad type-hint" role="alert" data-testid="new-password-error">
           {problem.rest}

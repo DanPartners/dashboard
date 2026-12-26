@@ -31,6 +31,15 @@ export function useWide(): boolean {
 }
 
 /**
+ * Whether the screen is a phone's, upright or on its side: narrower than a
+ * tablet, or too short for a box beside a table. There the floor plan's
+ * "choose a table" step is a bar along the foot (DAN-211, text 80).
+ */
+export function usePhoneSized(): boolean {
+  return useMedia("(width < 48em), (height < 30em)");
+}
+
+/**
  * Whether this is a tablet. Four columns of tickets are tight on one, so it
  * starts with the side menu folded and Completed put away, until someone
  * chooses otherwise on that device (DAN-225).

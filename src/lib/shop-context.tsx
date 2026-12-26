@@ -5,12 +5,14 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { READING_STANDARD, readingScale } from "./reading-size";
 import { useRouter } from "next/navigation";
 import { DanError, isDanError } from "./errors";
+import { pressOnce } from "./press-again";
 import { settle, soldOutOn, type GaveBack } from "./back-on-sale";
 import { formatPence, fulfilmentLabel, orderLabel } from "./format";
 import { copyFor, english, type CopyKey } from "./i18n";
 import { historyPage, tellOrderChanged, type OrderHistoryFilter, type OrderPage } from "./history";
 import type { OrderEdit, OrderEditInput } from "./order-edit";
-import { GraphQLDanClient, orderFields, uploadLogo, uploadMenuPhoto, type CourierAction } from "./graphql-client";
+import { GraphQLDanClient, orderFields, pingServer, uploadLogo, uploadMenuPhoto, type CourierAction } from "./graphql-client";
+import { same } from "./own-changes";
 import { shrinkPhoto } from "./photos";
 import { expectMine, missedKey, noteBoard, seeOrder, signedInAgain, tellMissed, unseenNew } from "./arrivals";
 import { backStep, columnOf, DEFAULT_BOARD, nextAfter, statusAfter, type Board } from "./board";
@@ -19,7 +21,7 @@ import { live, type LiveHandle, type LiveStatus } from "./live";
 import { onShopStopped, onSignInEnded, tellSignInEnded } from "./sign-in-ended";
 import { SUPPORT_END } from "./support";
 import { CHECK_SOON_MS, useCloudPing, useLink, type Link } from "./cloud-light";
-import {
+import { adoptLinkLanguage,
   getServerSnapshot,
   getSnapshot,
   startSupport,
@@ -49,9 +51,10 @@ import type {
 import type { ConstraintGroup, GroupDraft } from "./constraints";
 import { afterFetch, newLiveOrders, tellOrder } from "./live-orders";
 import { demoSignIn, type CloudSession } from "./cloud";
-import { demoInLink, isVisitor } from "./visitor";
+import { demoInLink, isVisitor, withoutDemo } from "./visitor";
+import { queueSound } from "./sound-queue";
 import { ensureSamples, getSamples, getServerSamples, isSample, moveSample, paySample, subscribeSamples, updateSample, writeSamples } from "./samples";
-import { tellBookings } from "./bookings";
+import { tellBookings, tellBookingSettings } from "./bookings";
 import { tellTimedMenus } from "./timed-menus";
 import { tellFloorPlan } from "./floor";
 import { exitFullscreen } from "./focus";
@@ -164,7 +167,8 @@ type ShopContextValue = {
   loadLastWeek: () => Promise<Record<SalesRange, SalesLastWeek | null>>;
   setOrderStatus: (id: string, status: OrderStatus) => Promise<void>;
   /** Moves a ticket to the next column on the owner's board. */
-  advanceOrder: (order: Order) => Promise<void>;
+  /** Answers the order as it stands after the move, where the cloud moved it. */
+  advanceOrder: (order: Order) => Promise<Order | void>;
   /** Sends a ticket back one column, within the same stage. */
   sendBack: (order: Order) => Promise<void>;
   /** Courier requests and changes to a delivery; cancelling an order. */
@@ -271,6 +275,8 @@ function sampleKey(session: Session): string {
 export function ShopProvider({ children }: { children: React.ReactNode }) {
   const persisted = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const ready = useReady();
+  // The language a link from the website brought is kept, and its mark goes out of the address (DAN-231).
+  useEffect(() => adoptLinkLanguage(), []);
   const [remote, setRemote] = useState<ShopSnapshot | null>(null);
   const [remoteError, setRemoteError] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -346,6 +352,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         }
         writePersisted({ session: null, signedOut: ended.shop.id });
         dropShop();
+        // Heard as it leaves (DAN-211, text 73): everybody is cooking, and the shop closes by itself five minutes on. Once for the device, and not where the sound is muted or not allowed yet.
+        if (!getSnapshot().soundMuted) queueSound(`signed-out ${token}`);
       }),
     [dropShop, openCloudSession, router],
   );
@@ -368,10 +376,28 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   );
   const stopped = signInKey !== null && stoppedFor === signInKey;
 
+  /*
+   * The shop's name, address and phone as the cloud has them now (DAN-211,
+   * text 35): read with every load and at every change of the settings, not
+   * kept from the sign-in, so a device signed in weeks ago does not show, or
+   * save back, what another device has since changed.
+   */
+  const loadShop = useCallback(async () => {
+    const asked = getSnapshot().session;
+    const end = endpointFor(asked);
+    if (!asked || !end) return;
+    const ping = await pingServer(end.url, fetch, end.token).catch(() => null);
+    const now = getSnapshot().session;
+    if (!ping || !now || now.token !== asked.token || same(now.shop, ping.shop)) return;
+    writePersisted({ session: { ...now, shop: ping.shop } });
+    setRemote((snapshot) => (snapshot ? { ...snapshot, shop: ping.shop } : snapshot));
+  }, []);
+
   const refreshRemote = useCallback(async () => {
     const current = getSnapshot().session;
     const end = endpointFor(current);
     if (!current || !end) return;
+    void loadShop();
     const key = `${end.url} ${end.token}`;
     if (line.current.key !== key) line.current = { key, loaded: false, gap: false, live: false };
     const tale = line.current;
@@ -394,7 +420,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         setNotice({ id: missedKey(missed), missed: missed.length, href: "/shop/orders" });
         tellMissed(missed);
       }
-      setRemote({ ...next, shop: current.shop });
+      setRemote({ ...next, shop: getSnapshot().session?.shop ?? current.shop });
       setRemoteError(null);
       setStoppedFor(null);
     } catch (error) {
@@ -404,7 +430,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       setRemoteError(error instanceof Error ? error.message : english("serverDown"));
       throw error;
     }
-  }, []);
+  }, [loadShop]);
 
   /*
    * The shop's live channel at the Dan cloud. Each (re)connection fetches
@@ -462,6 +488,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         tellFloorPlan();
         tellKitchen();
         tellBookings();
+        tellBookingSettings();
         void refreshRemote()
           .then(() => {
             // Orders already on the board when the channel opens are not news.
@@ -526,6 +553,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         } else if (what === "settings") {
           // The kitchen's stations or its delay (DAN-133): every kitchen screen and the board's progress load again.
           tellKitchen();
+          // Table bookings and the shop's own details follow every device's change (DAN-211, text 35).
+          tellBookingSettings();
+          void loadShop();
           // The addresses, the plan or an own domain changed, or an own main address stopped or came back (DAN-258).
           followAddresses();
           // Dan changed the plan, or its notice was closed on another device: every page reads it again (DAN-211, text 47).
@@ -567,7 +597,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       stop();
       if (liveChannel.current === stop) liveChannel.current = null;
     };
-  }, [ready, liveMode, liveServer, liveToken, refreshRemote]);
+  }, [ready, liveMode, liveServer, liveToken, refreshRemote, loadShop]);
 
   // A stopped shop is asked for again every 20 seconds: when Dan restores it, the board is back without signing in anew (DAN-211, text 64).
   useEffect(() => {
@@ -910,7 +940,13 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       async editOrder(id, input) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const edited = showOrder(await new GraphQLDanClient(end.url, end.token).editOrder(id, input));
+        const edited = showOrder(
+          await new GraphQLDanClient(end.url, end.token).editOrder(id, input).catch(async (error: unknown) => {
+            // This screen was behind (DAN-211, text 87): the order is asked for in the ordinary way, as the live line may be the very thing that is behind.
+            if (isDanError(error) && error.code === "edit_conflict") await refreshRemote().catch(() => undefined);
+            throw error;
+          }),
+        );
         await reread();
         return edited;
       },
@@ -929,7 +965,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         expectMine(order.id, column);
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const moved = showOrder(await new GraphQLDanClient(end.url, end.token).moveOrderTo(order.id, column));
+        // One press, one key: sent again by itself when the answer was lost (DAN-211, text 38).
+        const moved = showOrder(await pressOnce((key) => new GraphQLDanClient(end.url, end.token).moveOrderTo(order.id, column, key)));
         await reread();
         return moved;
       },
@@ -1004,8 +1041,10 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         }
         const end = endpointFor(getSnapshot().session);
         if (!end) return;
-        showOrder(await new GraphQLDanClient(end.url, end.token).moveOrder(order.id, next.id, status));
+        // One press, one key: sent again by itself when the answer was lost (DAN-211, text 38).
+        const moved = showOrder(await pressOnce((key) => new GraphQLDanClient(end.url, end.token).moveOrder(order.id, next.id, status, key)));
         await reread();
+        return moved;
       },
       async sendBack(order) {
         const board = snapshot?.board ?? DEFAULT_BOARD;
@@ -1105,6 +1144,31 @@ async function visitAgain(ended: Session, open: (signedIn: CloudSession) => Prom
   }
 }
 
+/**
+ * A demo link was opened by somebody signed in to a shop of their own
+ * (DAN-230): they stay in their shop, and one line on the board says why the
+ * demo did not open. Only then, and until it is closed or the page is left.
+ */
+let demoPassedOver = false;
+const demoPassedListeners = new Set<() => void>();
+function setDemoPassedOver(next: boolean) {
+  if (demoPassedOver === next) return;
+  demoPassedOver = next;
+  demoPassedListeners.forEach((listener) => listener());
+}
+/** Whether to say that the demo did not open, and the way to close the line. */
+export function useDemoPassedOver(): [boolean, () => void] {
+  const shown = useSyncExternalStore(
+    (listener) => {
+      demoPassedListeners.add(listener);
+      return () => demoPassedListeners.delete(listener);
+    },
+    () => demoPassedOver,
+    () => false,
+  );
+  return [shown, () => setDemoPassedOver(false)];
+}
+
 export function useSessionRedirect(destination: "home" | "shop") {
   const { ready, persisted, openDemo } = useShop();
   const router = useRouter();
@@ -1126,8 +1190,13 @@ export function useSessionRedirect(destination: "home" | "shop") {
         });
       return;
     }
+    // The demo is open, or a shop's owner stays in their own shop: the mark goes out of the address (DAN-230), so that
+    // this tab does not open the demo again by itself once somebody has left it, here or in another tab.
+    if (wanted && session && !isVisitor(session)) setDemoPassedOver(true);
+    if (wanted && session) window.history.replaceState(window.history.state, "", withoutDemo(window.location.pathname, window.location.search, window.location.hash));
     if (destination === "home" && !session && !openingDemo) router.replace(demoGone ? "/?demo-failed=1" : "/");
-    if (destination === "shop" && session) router.replace("/shop/orders");
+    // "Log in" shows a demo's visitor the sign-in page (DAN-230): only a shop's own sign-in goes on to its board.
+    if (destination === "shop" && session && !isVisitor(session)) router.replace("/shop/orders");
   }, [destination, ready, router, session, openDemo]);
   return { ready, session };
 }

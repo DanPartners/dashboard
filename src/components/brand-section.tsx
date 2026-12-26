@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { lostCall } from "@/lib/ask-again";
 import { isDanError } from "@/lib/errors";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { photoSrc } from "@/lib/photos";
 import { useShop } from "@/lib/shop-context";
 import { BRAND, resolveTheme } from "@/lib/theme";
+import { useAskAgain } from "@/lib/use-ask-again";
 import type { Brand } from "@/lib/types";
+import { CouldNotLoad } from "./could-not-load";
 import { Button } from "./ui";
 import { ProFeatureCard } from "./pro-feature";
 
@@ -31,6 +34,10 @@ export function BrandSection() {
   const [logoState, setLogoState] = useState<Saving>(IDLE);
   const file = useRef<HTMLInputElement>(null);
 
+  // The load failed (DAN-211, text 72): only a cloud that says it does not know the question is "from before" (null above).
+  const [loadFailed, setLoadFailed] = useState<{ lost: object | null } | null>(null);
+  const asking = useAskAgain(loadFailed?.lost ?? null);
+
   const load = useEffectEvent(() => shop.loadBrand());
   useEffect(() => {
     let stale = false;
@@ -39,15 +46,16 @@ export function BrandSection() {
         if (stale) return;
         setBrand(loaded);
         setColour(loaded?.colour ?? BRAND.vermilion);
+        setLoadFailed(null);
       },
-      () => {
-        if (!stale) setBrand(null);
+      (error: unknown) => {
+        if (!stale) setLoadFailed({ lost: lostCall(error) ? {} : null });
       },
     );
     return () => {
       stale = true;
     };
-  }, []);
+  }, [asking.turn]);
 
   if (!session) return null;
   const failed = (error: unknown) => messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined);
@@ -103,6 +111,8 @@ export function BrandSection() {
         <p className="notice" data-testid="brand-needs-cloud">
           {t("brandNeedsCloud")}
         </p>
+      ) : brand === undefined && loadFailed ? (
+        <CouldNotLoad again={asking.again} testId="brand-load-failed" />
       ) : (
         <div className="grid gap-6 @min-[32rem]:grid-cols-2">
           <div className="space-y-stack">

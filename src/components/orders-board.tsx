@@ -31,7 +31,7 @@ import { Button, buttonClass, Dialog, OtherName, PageTitle, Pill, Segment, Segme
 import { AwaitingTransfers } from "./awaiting-transfers";
 import { useTransfers } from "./transfers-provider";
 import { NewOrderSoundNotice, NewOrderSoundToggle, useNewOrderSound } from "./new-order-sound";
-import { PrintOnAcceptToggle, printOrder } from "./print-ticket";
+import { NotPrinted, PrintOnAcceptToggle, printAccepted } from "./print-ticket";
 import { WhereStrip } from "./where-strip";
 import { OrdersList } from "./orders-list";
 import { PlanNotice } from "./plan-notice";
@@ -322,7 +322,7 @@ function OrdersBoard() {
     const printing = shop.persisted.printOnAccept && isAccepting(board, order, column.id);
     void done
       .then((moved) => {
-        if (printing) printOrder(moved);
+        if (printing) printAccepted(moved ?? order);
       })
       .catch((error: unknown) => sayError(errorWords(error, t), unanswered(error)))
       .finally(() => {
@@ -656,7 +656,7 @@ function Slip({
   const stepOn = (paid: boolean) => {
     const done = guard.run(async () => {
       if (paid) await shop.markOrderPaid(order.id);
-      await shop.advanceOrder(order);
+      return await shop.advanceOrder(order);
     }, order.id);
     if (!done) return;
     setBusy(true);
@@ -664,8 +664,9 @@ function Slip({
     // Accepted on a device set to print what it accepts: its ticket prints (DAN-107).
     const printing = step?.kind === "accept" && shop.persisted.printOnAccept;
     void done
-      .then(() => {
-        if (printing) printOrder(order);
+      .then((moved) => {
+        // The order as the cloud answered it: one cancelled meanwhile prints nothing (DAN-211, text 38).
+        if (printing) printAccepted(moved ?? order);
       })
       .catch((error: unknown) => {
         tell(cloudMessage(error, t), unanswered(error));
@@ -895,6 +896,8 @@ function Slip({
             {said}
           </p>
         ) : null}
+        {/* Accepted here, and the browser did not open its print box (DAN-211, text 38). */}
+        <NotPrinted order={order} />
         <div className="@container mt-4 snug:mt-3">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5" data-testid="docket-foot">
           {/* The order's number is the one big figure; the total is plain to read, not a second headline. */}

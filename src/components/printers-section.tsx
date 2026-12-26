@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFormProblem } from "@/lib/form-problem";
+import { lostCall } from "@/lib/ask-again";
 import { cloudMessage, useI18n } from "@/lib/i18n";
 import {
   blankPrinter,
@@ -26,8 +27,11 @@ import {
   type Printing,
   type TicketLanguage,
 } from "@/lib/printers";
+import { untaken } from "@/lib/kitchen";
 import { useShop } from "@/lib/shop-context";
+import { useAskAgain } from "@/lib/use-ask-again";
 import { Roll } from "@/stageshow/kit/motion/Roll";
+import { CouldNotLoad } from "./could-not-load";
 import { Button, Dialog, Hint, Label, Pill, Segment, Segmented, Switch, TextField, Toggle } from "./ui";
 
 /**
@@ -38,7 +42,7 @@ import { Button, Dialog, Hint, Label, Pill, Segment, Segmented, Switch, TextFiel
  * a demo's visitor is told it is the owner's (the cloud refuses anyway).
  */
 export function PrintersSettings() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const shop = useShop();
   const session = shop.persisted.session;
   const cloudUrl = session?.cloudUrl ?? null;
@@ -46,6 +50,9 @@ export function PrintersSettings() {
   const [printers, setPrinters] = useState<Printer[] | null>(null);
   const [printing, setPrinting] = useState<Printing | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The list's first call was lost (DAN-211, text 72): asked again by itself.
+  const [lost, setLost] = useState<object | null>(null);
+  const asking = useAskAgain(lost);
   // `opened` tells one opening of the form from the next: saving a new printer keeps the form open, to show its address.
   const [editing, setEditing] = useState<{ opened: number; draft: PrinterDraft; whole: boolean; link: string | null } | null>(null);
   const [tested, setTested] = useState<string | null>(null);
@@ -68,10 +75,15 @@ export function PrintersSettings() {
     let cancelled = false;
     getPrinters(cloudUrl, cloudToken)
       .then((list) => {
-        if (!cancelled) setPrinters(list);
+        if (cancelled) return;
+        setPrinters(list);
+        setLost(null);
+        setError(null);
       })
       .catch((caught: unknown) => {
-        if (!cancelled) setError(cloudMessage(caught, tRef.current));
+        if (cancelled) return;
+        setError(cloudMessage(caught, tRef.current));
+        setLost(lostCall(caught) ? {} : null);
       });
     const tick = () => {
       if (!cancelled) void loadStatus();
@@ -84,7 +96,7 @@ export function PrintersSettings() {
       stop();
       window.clearInterval(timer);
     };
-  }, [cloudUrl, cloudToken, loadStatus]);
+  }, [cloudUrl, cloudToken, loadStatus, asking.turn]);
 
   if (!cloudUrl || !cloudToken) {
     return (
@@ -96,7 +108,9 @@ export function PrintersSettings() {
   if (!printers) {
     return (
       <div className="max-w-read" data-testid="printers-settings">
-        {error ? (
+        {error && lost ? (
+          <CouldNotLoad message={error} again={asking.again} testId="printers-error" />
+        ) : error ? (
           <p className="notice-bad type-hint" role="alert" data-testid="printers-error">
             {error}
           </p>
@@ -108,6 +122,8 @@ export function PrintersSettings() {
   }
 
   const statusOf = (id: string) => printing?.printers.find((status) => status.printerId === id) ?? null;
+  // A part of the menu that prints nowhere (DAN-211, text 37). A printer that is switched off counts for nothing.
+  const nobody = untaken(printers.filter((printer) => printer.enabled), shop.snapshot?.categories ?? [], shop.snapshot?.items ?? []);
   const open = (printer: Printer | null) => {
     setTested(null);
     const opened = (editing?.opened ?? 0) + 1;
@@ -157,6 +173,11 @@ export function PrintersSettings() {
           ))}
         </ul>
       )}
+      {nobody.length > 0 ? (
+        <p className="notice type-hint" data-testid="printers-untaken">
+          {t("printersNonePrints").replace("{names}", nobody.map((category) => (locale === "zh-Hant" ? category.nameZh || category.nameEn : category.nameEn || category.nameZh)).join(locale === "zh-Hant" ? "、" : ", "))}
+        </p>
+      ) : null}
       <Button type="button" variant="neutral" onClick={() => open(null)} data-testid="printer-add">
         {t("printersAdd")}
       </Button>
@@ -216,7 +237,8 @@ function PrinterRow({ printer, status, tested, onEdit, onTest }: { printer: Prin
         <span className="block type-hint text-ink-soft">{details.join(" · ")}</span>
         {tested ? (
           <span className="block type-hint" role="status" data-testid="printer-test-sent">
-            {t("printerTestSent")}
+            {/* A test on a printer that has never asked Dan for anything prints nowhere (DAN-211, text 38). */}
+            {t(state === "not_connected" ? "printerTestNotConnected" : "printerTestSent")}
           </span>
         ) : null}
       </span>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useFormProblem } from "@/lib/form-problem";
+import { lostCall } from "@/lib/ask-again";
 import { cloudMessage, useI18n } from "@/lib/i18n";
 import {
   delayChoices,
@@ -15,13 +16,16 @@ import {
   saveKitchenStation,
   setKitchenDelay,
   stationProblem,
+  untaken,
   type Kitchen,
   type KitchenStation,
   type StationDraft,
 } from "@/lib/kitchen";
 import { featureState } from "@/lib/plans";
 import { useShop } from "@/lib/shop-context";
+import { useAskAgain } from "@/lib/use-ask-again";
 import { LockIcon, PlanUnknown, usePlan } from "./pro-feature";
+import { CouldNotLoad } from "./could-not-load";
 import { Button, Dialog, Hint, Label, Segment, Segmented, SelectField, TextField, Toggle } from "./ui";
 
 /**
@@ -33,7 +37,7 @@ import { Button, Dialog, Hint, Label, Segment, Segmented, SelectField, TextField
  * screen.
  */
 export function KitchenSettings() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const shop = useShop();
   const session = shop.persisted.session;
   const cloudUrl = session?.cloudUrl ?? null;
@@ -44,12 +48,16 @@ export function KitchenSettings() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The first call was lost (DAN-211, text 72): asked again by itself.
+  const [lost, setLost] = useState<object | null>(null);
+  const asking = useAskAgain(lost);
   // `opened` tells one opening of the form from the next.
   const [editing, setEditing] = useState<{ opened: number; draft: StationDraft; whole: boolean } | null>(null);
   const tRef = useRef(t);
   useEffect(() => {
     tRef.current = t;
   }, [t]);
+  const lostNow = useRef(false);
 
   useEffect(() => {
     if (!cloudUrl || !cloudToken) return;
@@ -57,10 +65,18 @@ export function KitchenSettings() {
     const load = () =>
       void getKitchen({ url: cloudUrl, token: cloudToken })
         .then((next) => {
-          if (!cancelled) setKitchen(next);
+          if (cancelled) return;
+          setKitchen(next);
+          // The words of a load that failed go with it; a later refusal of a save is not this effect's to clear.
+          if (lostNow.current) setError(null);
+          lostNow.current = false;
+          setLost(null);
         })
         .catch((caught: unknown) => {
-          if (!cancelled) setError(cloudMessage(caught, tRef.current));
+          if (cancelled) return;
+          setError(cloudMessage(caught, tRef.current));
+          lostNow.current = lostCall(caught);
+          setLost(lostNow.current ? {} : null);
         });
     load();
     const stop = onKitchen(load);
@@ -68,7 +84,7 @@ export function KitchenSettings() {
       cancelled = true;
       stop();
     };
-  }, [cloudUrl, cloudToken]);
+  }, [cloudUrl, cloudToken, asking.turn]);
 
   if (!cloudUrl || !cloudToken) {
     return (
@@ -80,7 +96,9 @@ export function KitchenSettings() {
   if (!kitchen) {
     return (
       <div className="max-w-read" data-testid="kitchen-settings">
-        {error ? (
+        {error && lost ? (
+          <CouldNotLoad message={error} again={asking.again} testId="kitchen-settings-error" />
+        ) : error ? (
           <p className="notice-bad type-hint" role="alert" data-testid="kitchen-settings-error">
             {error}
           </p>
@@ -94,6 +112,8 @@ export function KitchenSettings() {
   const cloud = { url: cloudUrl, token: cloudToken };
   const locked = state !== "open";
   const full = kitchen.stations.length >= MAX_STATIONS;
+  // A part of the menu that goes to nobody (DAN-211, text 37).
+  const nobody = untaken(kitchen.stations, shop.snapshot?.categories ?? [], shop.snapshot?.items ?? []);
   const open = (station: KitchenStation | null) => {
     const opened = (editing?.opened ?? 0) + 1;
     setNote(null);
@@ -152,6 +172,11 @@ export function KitchenSettings() {
             ))}
           </ul>
         )}
+        {nobody.length > 0 ? (
+          <p className="notice type-hint" data-testid="kitchen-untaken">
+            {t("kitchenNoStationMakes").replace("{names}", nobody.map((category) => (locale === "zh-Hant" ? category.nameZh || category.nameEn : category.nameEn || category.nameZh)).join(locale === "zh-Hant" ? "、" : ", "))}
+          </p>
+        ) : null}
         {locked ? null : (
           <div className="flex flex-wrap items-center gap-3">
             <Button type="button" variant="neutral" why={full && t("kitchenStationsFull")} onClick={() => open(null)} data-testid="kitchen-station-add">

@@ -137,6 +137,8 @@ const OPENING_FULL = `${OPENING} full { kind limit }`;
 const WAYS_READY_BEFORE = "table collection delivery cards";
 /** With whether the shop needs a phone number before it can open (DAN-273). */
 const WAYS_READY = `${WAYS_READY_BEFORE} phoneNeeded`;
+/** With whether Stripe has stopped cards that worked, or holds the payouts (DAN-271). */
+const WAYS_READY_STRIPE = `${WAYS_READY} cardsState payoutsHeld`;
 /** The order fields a shop server from before delivery and bank transfer knows. */
 const ORDER_HEAD = "id number createdAt source fulfilment status customerName phone address notes table totalPence payment { method status }";
 const LINE_FIELDS = "itemId number nameEn nameZh qty unitPricePence kind components { number nameEn nameZh qty }";
@@ -411,8 +413,8 @@ export class GraphQLDanClient implements DanClient {
     } catch (error) {
       if (!(error instanceof NotKnownError)) throw error;
     }
-    // A cloud from before it said which sets cannot be made.
-    return menu(await this.withPhotos<{ catalog: MenuPayload }>(ask));
+    // A cloud from before it said which sets cannot be made: it is older than "none of the 14", so that level is not asked twice (DAN-211, text 55).
+    return menu(await this.withPhotos<{ catalog: MenuPayload }>(ask, {}, 1));
   }
 
   /** Owner only. Takes an item's photo off (any server). */
@@ -607,13 +609,15 @@ export class GraphQLDanClient implements DanClient {
 
   /** Owner only. */
   async editOrder(id: string, input: OrderEditInput): Promise<Order> {
-    const data = await this.run<{ editOrder: Order }>(`mutation EditOrder($id: ID!, $input: OrderEditInput!) { editOrder(id: $id, input: $input) { ${orderFields()} } }`, { id, input });
+    // Only this answer says whether a kitchen printer prints a ticket for the change (DAN-211, text 38).
+    const data = await this.run<{ editOrder: Order }>(`mutation EditOrder($id: ID!, $input: OrderEditInput!) { editOrder(id: $id, input: $input) { ${orderFields()} newTicketPrinting } }`, { id, input });
     return data.editOrder;
   }
 
   /** Owner only. */
-  async moveOrderTo(id: string, column: string): Promise<Order> {
-    const data = await this.run<{ moveOrderTo: Order }>(`mutation MoveOrderTo($id: ID!, $column: ID!) { moveOrderTo(id: $id, column: $column) { ${orderFields()} } }`, { id, column });
+  async moveOrderTo(id: string, column: string, key?: string): Promise<Order> {
+    // The press's own key (DAN-211, text 38): the same key again answers with the order as it stands.
+    const data = await this.run<{ moveOrderTo: Order }>(`mutation MoveOrderTo($id: ID!, $column: ID!, $key: String) { moveOrderTo(id: $id, column: $column, key: $key) { ${orderFields()} } }`, { id, column, key: key ?? null });
     return data.moveOrderTo;
   }
 
@@ -675,7 +679,7 @@ export class GraphQLDanClient implements DanClient {
     // With when a table pays (DAN-239), the ways customers can order by now (DAN-220), the kind of shop (DAN-143), whether customers see the estimated wait (DAN-58), and whether the shop is open (DAN-88).
     // Then as a cloud from before the phone number a shop needs to open (DAN-273), and one from before when a table pays: no choice to show, and every order to pay is paid first.
     // First with the limits that are reached now (DAN-265); a cloud from before them is asked without.
-    for (const [tablePays, ready, opening] of [["tablePaysAtEnd", WAYS_READY, OPENING_FULL], ["tablePaysAtEnd", WAYS_READY, OPENING], ["tablePaysAtEnd", WAYS_READY_BEFORE, OPENING], ["", WAYS_READY_BEFORE, OPENING]]) {
+    for (const [tablePays, ready, opening] of [["tablePaysAtEnd", WAYS_READY_STRIPE, OPENING_FULL], ["tablePaysAtEnd", WAYS_READY, OPENING_FULL], ["tablePaysAtEnd", WAYS_READY, OPENING], ["tablePaysAtEnd", WAYS_READY_BEFORE, OPENING], ["", WAYS_READY_BEFORE, OPENING]]) {
       try {
         const data = await this.run<{ orderingSettings: OrderingSetup; opening: Opening; shopType: string | null; waysReady: WaysReady }>(
           `query Ordering { orderingSettings { ${ORDERING_AREA} showWait ${tablePays} } opening { ${opening} } shopType waysReady { ${ready} } }`,
@@ -725,12 +729,14 @@ export class GraphQLDanClient implements DanClient {
   /** The ways customers can order by now (DAN-220), asked again after the settings are saved. */
   async getWaysReady(): Promise<WaysReady> {
     const ask = async (fields: string) => (await this.run<{ waysReady: WaysReady }>(`query WaysReady { waysReady { ${fields} } }`)).waysReady;
-    try {
-      return await ask(WAYS_READY);
-    } catch (error) {
-      if (error instanceof NotKnownError) return ask(WAYS_READY_BEFORE);
-      throw error;
+    for (const fields of [WAYS_READY_STRIPE, WAYS_READY]) {
+      try {
+        return await ask(fields);
+      } catch (error) {
+        if (!(error instanceof NotKnownError)) throw error;
+      }
     }
+    return ask(WAYS_READY_BEFORE);
   }
 
   /** Owner only. Whether customers see the estimated wait on their order's page (DAN-58). */
@@ -805,11 +811,12 @@ export class GraphQLDanClient implements DanClient {
   }
 
   /** Moves a ticket to the next column. A shop server from before columns: by status. */
-  async moveOrder(id: string, column: string, status: OrderStatus): Promise<Order> {
+  async moveOrder(id: string, column: string, status: OrderStatus, key?: string): Promise<Order> {
     try {
+      // The press's own key (DAN-211, text 38): the same key again answers with the order as it stands.
       const data = await this.run<{ moveOrder: Order }>(
-        `mutation MoveOrder($id: ID!, $column: ID!) { moveOrder(id: $id, column: $column) { ${orderFields()} } }`,
-        { id, column },
+        `mutation MoveOrder($id: ID!, $column: ID!, $key: String) { moveOrder(id: $id, column: $column, key: $key) { ${orderFields()} } }`,
+        { id, column, key: key ?? null },
       );
       return data.moveOrder;
     } catch (error) {

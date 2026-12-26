@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { lostCall } from "./ask-again";
 import { featureState } from "./plans";
 import { useShop } from "./shop-context";
 import { getTimedMenus, onTimedMenus, readAgainIn, type TimedMenus } from "./timed-menus";
+import { useAskAgain } from "./use-ask-again";
 import type { ShopPlan } from "./plans";
 
 /** The last menus read, per sign-in, so a page does not flash its marks each time it opens. */
@@ -21,8 +23,12 @@ export function timedMenusBuilt(plan: ShopPlan): boolean {
  * Read again when the menu changes on any device, at the moment what is
  * served changes (the cloud says when), when the tab is looked at again, and
  * every five minutes besides. `set` takes the cloud's answer to a save.
+ *
+ * `failed` while there is nothing to show because the read failed (DAN-211,
+ * text 72): a call that was lost is asked again by itself, and `again` is for
+ * the button.
  */
-export function useTimedMenus(plan: ShopPlan): { menus: TimedMenus | null; state: ReturnType<typeof featureState>; set: (next: TimedMenus) => void } {
+export function useTimedMenus(plan: ShopPlan): { menus: TimedMenus | null; state: ReturnType<typeof featureState>; set: (next: TimedMenus) => void; failed: boolean; again: () => void } {
   const shop = useShop();
   const session = shop.persisted.session;
   const url = session?.serverUrl ?? null;
@@ -37,6 +43,9 @@ export function useTimedMenus(plan: ShopPlan): { menus: TimedMenus | null; state
     },
     [key],
   );
+  const [failure, setFailure] = useState<{ key: string; lost: object | null } | null>(null);
+  const failed = Boolean(key) && menus === null && failure?.key === key;
+  const asking = useAskAgain(failed ? (failure?.lost ?? null) : null);
   const changesAt = menus?.changesAt ?? null;
   // The moment the menus were last read again for: see `readAgainIn`.
   const readFor = useRef<string | null>(null);
@@ -47,10 +56,14 @@ export function useTimedMenus(plan: ShopPlan): { menus: TimedMenus | null; state
       void getTimedMenus({ url, token })
         .then((next) => {
           cached = { key, menus: next };
-          if (live) setMenus(next);
+          if (!live) return;
+          setMenus(next);
+          setFailure(null);
         })
-        // Not known: the page keeps what it had.
-        .catch(() => undefined);
+        // Not known: the page keeps what it had, and says so when it had nothing.
+        .catch((error: unknown) => {
+          if (live) setFailure({ key, lost: lostCall(error) ? {} : null });
+        });
     load();
     const stop = onTimedMenus(load);
     const seen = () => {
@@ -62,7 +75,7 @@ export function useTimedMenus(plan: ShopPlan): { menus: TimedMenus | null; state
       stop();
       document.removeEventListener("visibilitychange", seen);
     };
-  }, [key, url, token]);
+  }, [key, url, token, asking.turn]);
   useEffect(() => {
     if (!key || !url || !token) return;
     let live = true;
@@ -84,5 +97,5 @@ export function useTimedMenus(plan: ShopPlan): { menus: TimedMenus | null; state
     };
     // `menus` too: each read sets the next one, even when the moment has not changed.
   }, [key, url, token, changesAt, menus]);
-  return { menus: key ? menus : null, state: featureState(plan, "TIMED_MENUS"), set };
+  return { menus: key ? menus : null, state: featureState(plan, "TIMED_MENUS"), set, failed, again: asking.again };
 }

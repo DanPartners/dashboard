@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isDanError } from "./errors";
-import { CALL_WORDS, EMPTY_PLAN, TABLE_CALL_KINDS, addTables, cardsOf, counts, guestName, keyDate, liveNow, minutesSince, moveTargets, newCalls, openCollection, partyNow, payingByCard, planInput, removeArea, roomChoices, roomTiles, sections, sinceLabel, sittingQuestion, tableNameParts, tablesAtClosing, waitingCalls, type FloorPlan, type TableNow, type TableSessionNow } from "./floor";
+import { biggestTable, seatsTyped } from "./floor";
+import { CALL_WORDS, EMPTY_PLAN, TABLE_CALL_KINDS, addTables, cardsOf, counts, guestName, keyDate, tableNameParts, liveNow, minutesSince, movedWords, moveTargets, newCalls, openCollection, partyNow, payingByCard, planInput, removeArea, roomChoices, roomTiles, sections, sinceLabel, sittingQuestion, tablesAtClosing, waitingCalls, type FloorPlan, type TableNow, type TableSessionNow } from "./floor";
 import { copyFor, english, messageForError } from "./i18n";
 import type { Order } from "./types";
 
@@ -230,7 +231,7 @@ describe("editing the plan", () => {
     list.tables.forEach((table) => expect("place" in table).toBe(false));
   });
 
-  it("sends seats and withSeats from the layout editor; the tables editor leaves seats as saved (DAN-157)", () => {
+  it("sends seats and withSeats from the layout editor (DAN-157), and from the tables editor too, which a phone has (DAN-211, text 24)", () => {
     const seated: FloorPlan = {
       areas: [],
       tables: [
@@ -243,8 +244,21 @@ describe("editing the plan", () => {
     expect(laid.withSeats).toBe(true);
     expect(laid.tables.map((table) => (table as { seats?: number | null }).seats)).toEqual([4, null]);
     const list = planInput(seated, false);
-    expect(list.withSeats).toBe(false);
-    list.tables.forEach((table) => expect("seats" in table).toBe(false));
+    expect(list.withSeats).toBe(true);
+    expect(list.tables.map((table) => (table as { seats?: number | null }).seats)).toEqual([4, null]);
+    // Still no places and no pieces: the layout is left alone.
+    expect(list.pieces).toBeNull();
+    list.tables.forEach((table) => expect("place" in table).toBe(false));
+  });
+
+  it("reads seats as typed, and finds the biggest table (DAN-211, text 24)", () => {
+    expect(seatsTyped("4")).toBe(4);
+    expect(seatsTyped("")).toBeNull();
+    expect(seatsTyped("0")).toBeNull();
+    expect(seatsTyped("99")).toBe(30);
+    expect(seatsTyped("１２")).toBe(12);
+    expect(biggestTable({ tables: [{ id: "a", name: "1", areaId: null, seats: 2 }, { id: "b", name: "2", areaId: null, seats: 4 }, { id: "c", name: "3", areaId: null }] })).toBe(4);
+    expect(biggestTable({ tables: [{ id: "c", name: "3", areaId: null }] })).toBeNull();
   });
 
   it("gives each table on the plan its card, in the plan's order, once its code has come", () => {
@@ -310,6 +324,25 @@ describe("a guest paying by card (DAN-146)", () => {
     expect(guestName(card.by, copyFor("zh-Hant", "floorGuestN"))).toBe("客人 2");
     expect(copyFor("en", "floorPayingByCard")).toBe("Paying by card");
     expect(copyFor("zh-Hant", "floorPayingByCard")).toBe("用卡付款中");
+  });
+});
+
+describe("what the owner reads after a party is moved (DAN-211, text 52)", () => {
+  const en = (key: "floorMoved" | "floorMovedBookingLeft") => copyFor("en", key);
+  const zh = (key: "floorMoved" | "floorMovedBookingLeft") => copyFor("zh-Hant", key);
+
+  it("names the new table when the whole party went", () => {
+    expect(movedWords({ orders: 2, bookingLeft: null }, "1", "6", en)).toBe("Moved to table 6.");
+  });
+
+  it("says that a booking stayed, and why", () => {
+    const moved = { orders: 1, bookingLeft: { number: 1, name: "Dora Lam" } };
+    expect(movedWords(moved, "1", "2", en)).toBe("Moved to table 2. Dora Lam’s booking is still at table 1, because table 2 is held for another booking.");
+    expect(movedWords(moved, "1", "2", zh)).toBe("已轉到 2 號枱。2 號枱已被另一個訂座預留，所以 Dora Lam 的訂座仍在 1 號枱。");
+  });
+
+  it("names a walk-in without a name by its number", () => {
+    expect(movedWords({ orders: 0, bookingLeft: { number: 7, name: "" } }, "1", "2", en)).toContain("0007’s booking is still at table 1");
   });
 });
 

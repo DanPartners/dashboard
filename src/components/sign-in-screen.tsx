@@ -2,6 +2,7 @@
 
 import { ArrowLeft, ArrowUpRight, ChevronRight } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { cloudLogin, demoLogoUrl, listDemos, type DemoShop } from "@/lib/cloud";
 import { isDanError } from "@/lib/errors";
@@ -11,7 +12,10 @@ import { afterSignInRoute } from "@/lib/setup";
 import { useSessionRedirect, useShop } from "@/lib/shop-context";
 import { unlockAudio } from "@/lib/sounds";
 import { useSteps } from "@/lib/steps";
+import { isVisitor } from "@/lib/visitor";
 import { SignedOutPage } from "./brand-header";
+import { ShowPassword } from "./join-screen";
+import { MailDan } from "./mail-dan";
 import { Button, buttonClass, Kicker, Splash, TextField } from "./ui";
 
 /**
@@ -47,10 +51,14 @@ export function SignInScreen() {
   );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // The password can be looked at while it is typed (DAN-211, text 74).
+  const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const problem = useFormProblem();
 
-  if (ready && session) return <Splash />;
+  // A demo's visitor who presses "Log in" finds the sign-in page, with the way back to the demo (DAN-230).
+  const visiting = ready && isVisitor(session);
+  if (ready && session && !visiting) return <Splash />;
 
   const fail = (caught: unknown, wrong: "errSignIn" | "errUnauthorized") => {
     const code = isDanError(caught) ? caught.code : undefined;
@@ -109,12 +117,26 @@ export function SignInScreen() {
   return (
     <SignedOutPage>
       {signedOut ? (
-        <p className="mt-4 notice-bad" role="alert" data-testid="signed-out">
-          {t("signedOutNotice")}
-        </p>
+        <>
+          <p className="mt-4 notice-bad" role="alert" data-testid="signed-out">
+            {t("signedOutNotice")}
+          </p>
+          {/* What follows if nobody signs in (DAN-211, text 73). */}
+          <p className="mt-2 type-hint text-ink-soft" data-testid="signed-out-closes">
+            {t("signedOutCloses")}
+          </p>
+        </>
       ) : (
         <p className="mt-4 type-lede text-ink-soft">{t("signInLede")}</p>
       )}
+      {visiting ? (
+        <p className="mt-4">
+          <Link href="/shop/orders" className={buttonClass("neutral")} data-testid="back-to-demo">
+            <ArrowLeft className="size-4 shrink-0" aria-hidden />
+            {t("backToDemo")}
+          </Link>
+        </p>
+      ) : null}
 
       {/* This form is in the page before the page's code is. Until that runs, the browser would send the form itself, and
           put the password in the address: so the button waits for it, and whatever is sent goes in the post (DAN-190).
@@ -138,14 +160,15 @@ export function SignInScreen() {
             label={t("loginPassword")}
             id="signin-password"
             name="password"
-            type="password"
+            type={shown ? "text" : "password"}
             autoComplete="current-password"
             defaultValue={password}
             error={problem.at("signin-password")}
             onChange={(event) => setPassword(event.target.value)}
-            hint={t("signInForgot")}
+            hint={<MailDan words={t("signInForgot")} subject={t("mailSubjectReset")} />}
             required
           />
+          <ShowPassword shown={shown} onChange={setShown} />
         </div>
         {problem.rest ? (
           <p className="mt-4 notice-bad type-hint" role="alert" data-testid="sign-in-error">
@@ -211,11 +234,15 @@ function DemoPicker({ onOpen }: { onOpen: (address: string) => Promise<void> }) 
   const [opening, setOpening] = useState<string | null>(null);
   const problem = failure ? messageForError(isDanError(failure.error) ? failure.error.code : undefined, t, failure.error instanceof Error ? failure.error.message : undefined) : null;
 
+  // The list is asked for again by its own button (DAN-211, text 72): nobody is signed in here, so no light says when the line is back.
+  const [turn, setTurn] = useState(0);
   useEffect(() => {
     let cancelled = false;
     listDemos()
       .then((found) => {
-        if (!cancelled) setDemos(found);
+        if (cancelled) return;
+        setDemos(found);
+        setFailure(null);
       })
       .catch((error: unknown) => {
         if (!cancelled) setFailure({ error });
@@ -223,7 +250,7 @@ function DemoPicker({ onOpen }: { onOpen: (address: string) => Promise<void> }) 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [turn]);
 
   const open = async (address: string) => {
     setOpening(address);
@@ -248,7 +275,11 @@ function DemoPicker({ onOpen }: { onOpen: (address: string) => Promise<void> }) 
         </p>
       ) : null}
       {demos === null ? (
-        problem ? null : (
+        problem ? (
+          <Button className="mt-3" variant="neutral" onClick={() => setTurn((current) => current + 1)} data-testid="demos-try-again">
+            {t("retry")}
+          </Button>
+        ) : (
           <p className="mt-6 text-ink-soft" role="status" data-testid="demos-loading">
             {t("demosLoading")}
           </p>

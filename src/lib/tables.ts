@@ -3,15 +3,36 @@ import type { Session } from "./types";
 
 /** A sheet is for a shop's tables, not a stadium. */
 export const MAX_TABLES = 200;
-/** What a table may be called (letters and digits; a hyphen means a range). */
-const LABEL = /^[A-Za-z0-9]{1,8}$/;
+/** A table's name, in characters: the cloud's rule (table_name). */
+export const MAX_TABLE_NAME = 10;
+/** What a table may be called, as the plan itself and the cloud take it (DAN-211, text 51): letters and digits of any language, spaces and hyphens. */
+const LABEL = /^[\p{L}\p{N}](?:[\p{L}\p{N} -]*[\p{L}\p{N}])?$/u;
+/** Between two numbers: a hyphen, 至, or the wide hyphen and the dashes of a Chinese keyboard. */
+const RANGE = /^(\d{1,4}) ?(?:-|\u81f3|\uff0d|\u2013|\u2014) ?(\d{1,4})$/;
+const HAS_DIGIT = /\p{N}/u;
+
+/** Digits of full width are read as digits, and spaces in a row count as one. */
+const tidy = (text: string) =>
+  text
+    .replace(/[\uff10-\uff19]/g, (digit) => String(digit.charCodeAt(0) - 0xff10))
+    .replace(/[\s\u3000]+/g, " ")
+    .trim();
+
+/** A name with a hyphen between two parts that both hold a digit ("A1-A9", "Patio 1-4"): whoever types it means several tables, so it is never one name. */
+const looksLikeRange = (name: string) => {
+  const at = name.indexOf("-");
+  return at > 0 && HAS_DIGIT.test(name.slice(0, at)) && HAS_DIGIT.test(name.slice(at + 1));
+};
 
 /** More tables than a plan holds. The words are the page's, in the owner's language, by the code (DAN-300). */
 export const tooManyTables = () => new DanError("too_many_tables", `Up to ${MAX_TABLES} tables.`);
 
 /**
- * Reads tables the way an owner writes them: "1-12, 20, A1". Ranges are
- * numbers only. Order is kept, repeats are dropped.
+ * Reads tables the way an owner writes them: "1-12, 20, A1", and with a
+ * Chinese keyboard "1至4、大枱，靠窗 1" (DAN-211, text 51). Names are parted
+ * by a comma (also ， and 、) or a new line. Spaces part them only when every
+ * part has a digit in it: "1 2 3" is three tables and "A1 A2" two, "Patio 2"
+ * is one. Ranges are numbers only. Order is kept, repeats are dropped.
  */
 export function parseTables(input: string): string[] {
   const out: string[] = [];
@@ -19,14 +40,23 @@ export function parseTables(input: string): string[] {
     if (!out.includes(label)) out.push(label);
     if (out.length > MAX_TABLES) throw tooManyTables();
   };
-  for (const part of input.split(/[,\s]+/).filter(Boolean)) {
-    const range = /^(\d{1,4})-(\d{1,4})$/.exec(part);
+  const pieces = input
+    .split(/[,\uff0c\u3001\n\r;\uff1b]+/)
+    .map(tidy)
+    .filter(Boolean)
+    .flatMap((piece) => {
+      if (RANGE.test(piece)) return [piece];
+      const words = piece.split(" ");
+      return words.length > 1 && words.every((word) => HAS_DIGIT.test(word)) ? words : [piece];
+    });
+  for (const part of pieces) {
+    const range = RANGE.exec(part);
     if (range) {
       const [from, to] = [Number(range[1]), Number(range[2])];
       if (to < from) throw new DanError("table_range", `"${part}" runs backwards.`);
       if (to - from >= MAX_TABLES) throw tooManyTables();
       for (let n = from; n <= to; n++) add(String(n));
-    } else if (LABEL.test(part)) {
+    } else if (LABEL.test(part) && [...part].length <= MAX_TABLE_NAME && !looksLikeRange(part)) {
       add(part);
     } else {
       throw new DanError("table_name", `"${part}" is not a table. Use numbers, ranges like 1-12, or short names like A1.`);

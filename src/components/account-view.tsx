@@ -11,6 +11,8 @@ import { orderingSiteLabel, orderingSiteLink } from "@/lib/tables";
 import { SubscriptionView } from "./payments-view";
 import { SignOutButton } from "./sign-out";
 import { Button, buttonClass, Notice, OtherName, TextField } from "./ui";
+import { MailDan } from "./mail-dan";
+import { usePlan } from "./pro-feature";
 import { useVisitor } from "./visitor-view";
 
 /**
@@ -292,7 +294,9 @@ function PasswordSection() {
               {t("cancel")}
             </Button>
           </div>
-          <p className="type-hint text-ink-soft">{t("accountPasswordForgot")}</p>
+          <p className="type-hint text-ink-soft">
+            <MailDan words={t("accountPasswordForgot")} subject={t("mailSubjectReset")} />
+          </p>
         </form>
       ) : null}
     </section>
@@ -301,9 +305,16 @@ function PasswordSection() {
 
 function DanPlanSection() {
   const { t } = useI18n();
+  const basic = usePlan().plan === "BASIC";
   return (
     <section aria-labelledby="account-plan-title" className={CARD} data-testid="account-plan">
       <SectionTitle id="account-plan-title" title={t("accountPlan")} gloss={t("accountPlanZh")} />
+      {/* The Dan Pro line at the top of Settings leads here, and cannot hold a link itself (DAN-268): the address to press is here. */}
+      {basic ? (
+        <p className="mt-2 type-hint text-ink-soft" data-testid="account-plan-pro">
+          <MailDan words={t("settingsProNoteBasic")} subject="Dan Pro" />
+        </p>
+      ) : null}
       <div className="mt-3">
         <SubscriptionView />
       </div>

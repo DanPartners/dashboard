@@ -94,7 +94,7 @@ export class MockDanServer implements DanClient {
 
   /** The demo is on Dan Basic: stock counts (DAN-138) are Pro's. */
   setItemRemaining(): Promise<MenuItem> {
-    return Promise.reject(new DanError("not_in_plan", "That is part of Dan Pro. Ask Dan to move your shop to Pro."));
+    return Promise.reject(new DanError("not_in_plan", "That is part of Dan Pro. Email hello@dan.partners to move your shop to Pro."));
   }
 
   updateMenuItem(id: string, patch: MenuItemPatch): Promise<MenuItem> {

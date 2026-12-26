@@ -29,7 +29,7 @@ const printer: Printer = {
 };
 
 function status(patch: Partial<PrinterStatus>): PrinterStatus {
-  return { printerId: "p1", name: "Kitchen", enabled: true, state: "online", code: "200 OK", seenAt: "2026-12-06T12:00:00Z", waiting: 0, ...patch };
+  return { printerId: "p1", name: "Kitchen", enabled: true, state: "online", code: "200 OK", seenAt: "2026-12-06T12:00:00Z", waiting: 0, waitingOrders: 0, ...patch };
 }
 
 afterEach(() => {
@@ -76,6 +76,15 @@ describe("Kitchen printers (DAN-129)", () => {
       expect(printerDown(status({ state })), state).toBe(false);
     }
     expect(printerDown(status({ state: "offline", enabled: false }))).toBe(false);
+  });
+
+  it("calls a printer down at once when an order or a bill waits for one that is not ready (DAN-211, text 38)", () => {
+    expect(printerDown(status({ state: "not_connected", waiting: 1, waitingOrders: 1 }))).toBe(true);
+    // A test ticket alone does not bring the strip.
+    expect(printerDown(status({ state: "not_connected", waiting: 1, waitingOrders: 0 }))).toBe(false);
+    // A printer that does not print orders, with a table's bill waiting.
+    expect(printerDown(status({ state: "offline", enabled: false, waiting: 1, waitingOrders: 1 }))).toBe(true);
+    expect(printerDown(status({ state: "online", enabled: false, waiting: 1, waitingOrders: 1 }))).toBe(false);
   });
 
   it("shows the strip only for printers down and tickets given up", () => {

@@ -24,6 +24,7 @@ import { lineDetails } from "@/lib/ticket";
 import type { CreateOrderInput, MenuItem, OrderPayment } from "@/lib/types";
 import { defaultChoice, DishChooser, type DishChoice } from "./dish-chooser";
 import { sellable } from "@/lib/drafts";
+import { keepSlip, keptSlip } from "@/lib/kept-slip";
 import { featureState } from "@/lib/plans";
 import { leftOf, shortOf } from "@/lib/stock";
 import { Roll } from "@/stageshow/kit/motion/Roll";
@@ -61,34 +62,43 @@ type Choosing = { item: MenuItem; editing: string | null; start?: DishChoice };
  * phone keeps its pages.
  */
 export function CreateOrder() {
+  const shop = useShop();
+  // From a table on the floor plan (DAN-81): an order to eat in at that table.
+  const forTable = (useSearchParams()?.get("table") ?? "").trim().slice(0, 10);
+  const shopId = shop.persisted.session?.shop.id ?? "";
+  // Each table, and each shop, has an order of its own being made (DAN-211, text 25).
+  return <Till key={`${shopId}:${forTable}`} shopId={shopId} forTable={forTable} />;
+}
+
+function Till({ shopId, forTable }: { shopId: string; forTable: string }) {
   const { t, locale } = useI18n();
   const shop = useShop();
+  // The order that was being made here, kept on this device until it is placed or emptied (DAN-211, text 25).
+  const [kept] = useState(() => (typeof window === "undefined" || !shopId ? null : keptSlip(window.localStorage, shopId, forTable)));
   const router = useRouter();
   // The order bar along a phone's foot: the floating buttons ride above it (DAN-152).
   const dock = useDock<HTMLDivElement>();
   // Drafts are not for sale: the server refuses them, so the till never offers one.
   const items = useMemo(() => sellable(shop.snapshot?.items ?? []), [shop.snapshot?.items]);
-  const [lines, setLines] = useState<Draft[]>([]);
+  const [lines, setLines] = useState<Draft[]>(kept?.lines ?? []);
   // How many are left (DAN-138, Dan Pro): the slip takes no more than that. The cloud still decides.
   const counting = featureState(usePlan(), "STOCK_COUNTS") === "open";
   // The bill add-ons ticked. Null: nobody has touched them, so the ones ticked by default.
-  const [billTicked, setBillTicked] = useState<string[] | null>(null);
+  const [billTicked, setBillTicked] = useState<string[] | null>(kept?.billTicked ?? null);
   const [choosing, setChoosing] = useState<Choosing | null>(null);
   const allAddons = useMemo(() => shop.snapshot?.addons ?? [], [shop.snapshot?.addons]);
   // What a manual order is offered on an item: its own extras and its category's, for orders created here, not the online-only ones.
   const extrasFor = (item: MenuItem) => offered(allAddons, item, "local");
   const choosingExtras = useMemo(() => (choosing ? offered(allAddons, choosing.item, "local") : []), [allAddons, choosing]);
   const billAddons = useMemo(() => offered(allAddons, "bill", "local"), [allAddons]);
-  // From a table on the floor plan (DAN-81): an order to eat in at that table.
-  const forTable = (useSearchParams()?.get("table") ?? "").trim().slice(0, 10);
   // Null: nobody has chosen, so the kind a new order starts on.
-  const [pickedKind, setFulfilment] = useState<"collection" | "eat_in" | null>(forTable ? "eat_in" : null);
-  const [phone, setPhone] = useState("");
-  const [name, setName] = useState("");
-  const [table, setTable] = useState(forTable);
-  const [notes, setNotes] = useState("");
+  const [pickedKind, setFulfilment] = useState<"collection" | "eat_in" | null>(kept ? kept.kind : forTable ? "eat_in" : null);
+  const [phone, setPhone] = useState(kept?.phone ?? "");
+  const [name, setName] = useState(kept?.name ?? "");
+  const [table, setTable] = useState(kept ? kept.table : forTable);
+  const [notes, setNotes] = useState(kept?.notes ?? "");
   // The note, name and number on the bill: out of the way until wanted.
-  const [extraOpen, setExtraOpen] = useState(false);
+  const [extraOpen, setExtraOpen] = useState(Boolean(kept && (kept.notes || kept.name || kept.phone)));
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<{ id: string; number: number; totalPence: number; fulfilment: string; payment: OrderPayment | null } | null>(null);
   // Which of the two ways to pay is being sent: that button says it is at work.
@@ -140,10 +150,16 @@ export function CreateOrder() {
   }, [lineCount]);
   // What each slip was sent with, until it is answered: pressed again, it brings back the order the shop may already have, not a
   // second one (DAN-257). An empty slip is the next customer's, who may well have the same dishes.
-  const sentKeys = useRef<SentKeys>(new Map());
+  // A kept order comes back with its keys, in the same step as its lines (DAN-211, text 25): put back later, it would have lost them here.
+  const sentKeys = useRef<SentKeys>(new Map(kept?.sent ?? []));
+  const keepNow = () => {
+    if (shopId) keepSlip(window.localStorage, shopId, forTable, { lines, billTicked, kind: pickedKind, phone, name, table, notes, sent: [...sentKeys.current] });
+  };
   useEffect(() => {
     if (lineCount === 0) sentKeys.current.clear();
-  }, [lineCount]);
+    // Kept as it stands at every change; placed or emptied, it is forgotten.
+    if (shopId) keepSlip(window.localStorage, shopId, forTable, { lines, billTicked, kind: pickedKind, phone, name, table, notes, sent: [...sentKeys.current] });
+  }, [lineCount, lines, billTicked, pickedKind, phone, name, table, notes, shopId, forTable]);
   const place = stepPlace(steps, step);
   // From the line that says where the order goes, to the box for the table (DAN-211, text 59). On a phone the box is on the page before.
   const tableBox = useRef<HTMLInputElement>(null);
@@ -238,7 +254,10 @@ export function CreateOrder() {
         ...slip.input,
         pay,
       };
-      const order = await shop.placeOrder({ ...wants, sendKey: sendKeyFor(wants, sentKeys.current) });
+      const sendKey = sendKeyFor(wants, sentKeys.current);
+      // The key is on the device before the order leaves it: an answer lost with the page does not make a second order.
+      keepNow();
+      const order = await shop.placeOrder({ ...wants, sendKey });
       setHeld(null);
       // A new order is a new customer: nothing of this one is left in the form, nor its key.
       sentKeys.current.clear();
@@ -552,7 +571,8 @@ export function CreateOrder() {
             spot, however long the order and whatever is above (DAN-83).
           */}
           <aside
-            className="sticky top-[3.75rem] flex h-[calc(100dvh-5.5rem)] w-80 shrink-0 flex-col lg:w-96"
+            // Under whatever is stuck along the top (DAN-211, text 50): a locked tablet's header grows with the printers' strip and the line for new orders.
+            className="sticky top-[max(3.75rem,calc(var(--band,0px)+0.5rem))] flex h-[calc(100dvh-5.5rem)] w-80 shrink-0 flex-col lg:w-96"
             style={panelTop === null ? undefined : { height: `calc(100dvh - ${panelTop + 16}px)` }}
             aria-label={t("newOrderBar")}
             data-testid="till-order"

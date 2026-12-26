@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { signedPence } from "@/lib/addons";
 import { dayAndClock, formatPence, orderLabel } from "@/lib/format";
+import { lostCall } from "@/lib/ask-again";
 import { isDanError } from "@/lib/errors";
+import { useAskAgain } from "@/lib/use-ask-again";
 import { useFormProblem } from "@/lib/form-problem";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { wayOn } from "@/lib/ordering";
@@ -29,6 +31,7 @@ import {
 import { useShop } from "@/lib/shop-context";
 import { FULFILMENTS, type Fulfilment } from "@/lib/types";
 import { Roll } from "@/stageshow/kit/motion/Roll";
+import { CouldNotLoad } from "./could-not-load";
 import { LockIcon, ProFeatureCard, usePlan } from "./pro-feature";
 import { Button, Dialog, Pill, SelectField, TextField } from "./ui";
 import { useVisitor } from "./visitor-view";
@@ -61,21 +64,26 @@ export function PromoCodesSection() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
   const [changing, setChanging] = useState(false);
+  // The codes could not be loaded (DAN-211, text 72): said in the card, and asked again while the call was lost.
+  const [loadFailed, setLoadFailed] = useState<{ lost: object | null } | null>(null);
+  const asking = useAskAgain(loadFailed?.lost ?? null);
 
   useEffect(() => {
     if (!cloudUrl || !cloudToken || state === "soon") return;
     let cancelled = false;
     getPromoCodes({ url: cloudUrl, token: cloudToken })
       .then((next) => {
-        if (!cancelled) setCodes(next);
+        if (cancelled) return;
+        setCodes(next);
+        setLoadFailed(null);
       })
-      .catch(() => {
-        if (!cancelled) setCodes(null);
+      .catch((error: unknown) => {
+        if (!cancelled) setLoadFailed({ lost: lostCall(error) ? {} : null });
       });
     return () => {
       cancelled = true;
     };
-  }, [cloudUrl, cloudToken, state]);
+  }, [cloudUrl, cloudToken, state, asking.turn]);
 
   // A Pro shop on a cloud from before codes were built: where they will live, as before.
   if (state === "soon") return <ProFeatureCard feature="PROMO_CODES" />;
@@ -135,7 +143,9 @@ export function PromoCodesSection() {
           {t("promoPro")}
         </p>
       ) : null}
-      {codes === null ? null : codes.length === 0 ? (
+      {codes === null ? (
+        loadFailed ? <CouldNotLoad className="mt-3" again={asking.again} testId="promo-load-failed" /> : null
+      ) : codes.length === 0 ? (
         locked ? null : (
           <p className="mt-3 notice text-ink-soft" data-testid="promo-codes-none">
             {t("promoNone")}

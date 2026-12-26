@@ -267,3 +267,74 @@ describe("the side menu on a tablet or desktop", () => {
     expect(storage.getSnapshot().menu).toBe("open");
   });
 });
+
+describe("the dashboard's first language (DAN-231)", () => {
+  let storage: typeof import("./storage");
+  beforeEach(async () => {
+    vi.resetModules();
+    vi.unstubAllGlobals();
+    storage = await import("./storage");
+  });
+
+  it("is Traditional Chinese on a device whose first language is any kind of Chinese", () => {
+    for (const tag of ["zh", "zh-HK", "zh-Hant-TW", "zh-CN", "zh_Hans", "yue", "yue-Hant-HK", "ZH-hk"]) expect(storage.deviceLocale(tag)).toBe("zh-Hant");
+    for (const tag of ["en-GB", "ja", "zhx", "", undefined, null]) expect(storage.deviceLocale(tag)).toBe("en");
+  });
+
+  it("reads the website's mark, and ignores any other value", () => {
+    expect(storage.langInLink("?lang=zh")).toBe("zh-Hant");
+    expect(storage.langInLink("?demo=1&lang=en")).toBe("en");
+    for (const search of ["", "?lang=zh-Hant", "?lang=fr", "?lang="]) expect(storage.langInLink(search)).toBeNull();
+  });
+
+  it("a choice always wins; an English nobody chose follows the device", () => {
+    expect(storage.normalizePersisted({ locale: "en", localeChosen: true }, "zh-Hant").locale).toBe("en");
+    expect(storage.normalizePersisted({ locale: "zh-Hant" }, "en")).toMatchObject({ locale: "zh-Hant", localeChosen: true });
+    expect(storage.normalizePersisted({ locale: "en" }, "zh-Hant")).toMatchObject({ locale: "zh-Hant", localeChosen: false });
+    expect(storage.normalizePersisted(null, "zh-Hant").locale).toBe("zh-Hant");
+    expect(storage.normalizePersisted({}).locale).toBe("en");
+  });
+});
+
+describe("a device that opens the dashboard for the first time (DAN-231)", () => {
+  const open = async (search: string, languages: string[], saved?: object) => {
+    const device = fakeStore();
+    if (saved) device.kept.set("dan.v1", JSON.stringify(saved));
+    vi.resetModules();
+    const replaced: string[] = [];
+    vi.stubGlobal("window", {
+      localStorage: device,
+      sessionStorage: fakeStore(),
+      addEventListener: () => undefined,
+      location: { search, pathname: "/shop/orders", hash: "" },
+      navigator: { languages, language: languages[0] },
+      history: { state: null, replaceState: (_state: unknown, _title: string, url: string) => void replaced.push(url) },
+    });
+    const storage = await import("./storage");
+    return { storage, device, replaced };
+  };
+
+  it("starts in the device's Chinese without saving it as a choice", async () => {
+    const { storage, device } = await open("", ["zh-HK", "en-GB"]);
+    expect(storage.getSnapshot()).toMatchObject({ locale: "zh-Hant", localeChosen: false });
+    expect(device.kept.size).toBe(0);
+    // Only the first language counts.
+    expect((await open("", ["en-GB", "zh-HK"])).storage.getSnapshot().locale).toBe("en");
+  });
+
+  it("starts in the website's language, keeps it as the choice, and takes the mark out of the address", async () => {
+    const { storage, replaced } = await open("?demo=1&lang=zh", ["en-GB"]);
+    expect(storage.getSnapshot().locale).toBe("zh-Hant");
+    storage.adoptLinkLanguage();
+    expect(storage.getSnapshot()).toMatchObject({ locale: "zh-Hant", localeChosen: true });
+    expect(replaced).toEqual(["/shop/orders?demo=1"]);
+  });
+
+  it("a choice made by hand wins over the link, whose mark still goes", async () => {
+    const { storage, replaced } = await open("?lang=zh", ["zh-HK"], { version: 1, locale: "en", localeChosen: true });
+    expect(storage.getSnapshot().locale).toBe("en");
+    storage.adoptLinkLanguage();
+    expect(storage.getSnapshot().locale).toBe("en");
+    expect(replaced).toEqual(["/shop/orders"]);
+  });
+});

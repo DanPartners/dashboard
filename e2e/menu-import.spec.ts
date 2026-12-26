@@ -52,7 +52,7 @@ test("a CSV on Dan Basic: a draft matched to the menu, a dish hidden, published,
   const dialog = page.getByTestId("menu-import");
   await expect(dialog.getByTestId("menu-import-source-csv")).toHaveAttribute("aria-pressed", "true");
   await dialog.getByTestId("menu-import-source-file").click();
-  await expect(dialog.getByTestId("menu-import-pro")).toHaveText("Part of Dan Pro. Ask Dan to move your shop to Pro.");
+  await expect(dialog.getByTestId("menu-import-pro")).toHaveText("Part of Dan Pro. Email hello@dan.partners to move your shop to Pro.");
   await expect(dialog.getByTestId("menu-import-go")).toBeDisabled();
   await dialog.getByTestId("menu-import-source-csv").click();
   await dialog.getByTestId("menu-import-csv").setInputFiles({ name: "golden-dragon.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
