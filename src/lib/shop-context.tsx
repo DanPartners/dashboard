@@ -74,6 +74,8 @@ type ShopContextValue = {
   snapshot: ShopSnapshot | null;
   /** The shop's last load failed, with why. The light in the corner counts it as not connected. */
   remoteError: string | null;
+  /** Dan has stopped the shop (DAN-211, text 64): the device stays signed in and says so in place of the shop, until the cloud answers it again. */
+  stopped: boolean;
   /** Ordinary calls work but the live connection has not been open for 30 seconds: this network blocks live updates (DAN-266). */
   liveBlocked: boolean;
   /** The Dan cloud light (DAN-94, DAN-154): connected, or for how long it has not been. */
@@ -212,6 +214,9 @@ function endpointFor(session: Session | null | undefined): { url: string; token:
   return { url: session.serverUrl, token: session.token };
 }
 
+/** How often a shop that Dan has stopped is asked for again. */
+const STOPPED_ASK_MS = 20_000;
+
 /** How long ordinary calls may work without the live channel before the board says that the network blocks it (DAN-266). */
 const LIVE_BLOCKED_AFTER_MS = 30_000;
 
@@ -345,6 +350,18 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
    * with the channel open again.
    */
   const line = useRef({ key: "", loaded: false, gap: false, live: false });
+  // Dan has stopped the shop of this sign-in (DAN-211, text 64). Whatever was asked says so; a load that works again takes it back.
+  const [stoppedFor, setStoppedFor] = useState<string | null>(null);
+  useEffect(
+    () =>
+      onShopStopped((token) => {
+        const now = getSnapshot().session;
+        if (now?.token === token && now.serverUrl) setStoppedFor(`${now.serverUrl} ${token}`);
+      }),
+    [],
+  );
+  const stopped = signInKey !== null && stoppedFor === signInKey;
+
   const refreshRemote = useCallback(async () => {
     const current = getSnapshot().session;
     const end = endpointFor(current);
@@ -373,6 +390,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       }
       setRemote({ ...next, shop: current.shop });
       setRemoteError(null);
+      setStoppedFor(null);
     } catch (error) {
       tale.gap = true;
       // The sign-in has ended, and whoever is here has been told (onSignInEnded).
@@ -519,6 +537,13 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     };
   }, [ready, liveMode, liveServer, liveToken, refreshRemote]);
 
+  // A stopped shop is asked for again every 20 seconds: when Dan restores it, the board is back without signing in anew (DAN-211, text 64).
+  useEffect(() => {
+    if (!stopped) return;
+    const timer = window.setInterval(() => void refreshRemote().catch(() => undefined), STOPPED_ASK_MS);
+    return () => window.clearInterval(timer);
+  }, [stopped, refreshRemote]);
+
   // The shop loads once at the start without waiting for the live channel: a network that blocks live connections still shows the board (DAN-266).
   useEffect(() => {
     if (!ready || !signInKey) return;
@@ -632,6 +657,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       persisted,
       snapshot,
       remoteError,
+      stopped,
       liveBlocked,
       cloud,
       notice,
@@ -985,7 +1011,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return refreshRemote();
       },
     };
-  }, [cloud, dropShop, gaveBack, liveBlocked, notice, openCloudSession, persisted, ready, refreshRemote, remoteError, snapshot]);
+  }, [cloud, dropShop, gaveBack, liveBlocked, stopped, notice, openCloudSession, persisted, ready, refreshRemote, remoteError, snapshot]);
 
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;
 }
