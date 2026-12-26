@@ -150,3 +150,13 @@ describe("a delivery fee as a person types it (DAN-211, text 36)", () => {
     await expect(save("", "10")).rejects.toMatchObject({ code: "delivery_needs_fee" });
   });
 });
+
+describe("how far the shop delivers, in its own words (DAN-211, text 33)", () => {
+  it("takes 60 letters at most, in either language, and reads what was saved", () => {
+    expect(codeOf(() => checkOrdering(on({ deliveryAreaEn: "within 3 miles", deliveryAreaZh: "" }), null, false))).toBe("ok");
+    expect(codeOf(() => checkOrdering(on({ deliveryAreaZh: "\u5167".repeat(60) }), null, false))).toBe("ok");
+    expect(codeOf(() => checkOrdering(on({ deliveryAreaEn: "a".repeat(61) }), null, false))).toBe("delivery_area_too_long");
+    expect(normalizeSetup({ settings: { ...DEFAULT_ORDERING, deliveryAreaEn: "RG1 to RG6" } }).settings.deliveryAreaEn).toBe("RG1 to RG6");
+    expect("deliveryAreaEn" in normalizeSetup({ settings: DEFAULT_ORDERING }).settings).toBe(false);
+  });
+});

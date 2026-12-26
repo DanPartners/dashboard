@@ -127,6 +127,8 @@ const ORDERING = ORDERING_BEFORE.replace(
   "deliveryMinimumPence }",
   `deliveryMinimumPence payments { table { ${WAY_PAY} } collection { ${WAY_PAY} } delivery { ${WAY_PAY} } } }`,
 );
+/** With the shop's own words on how far it delivers (DAN-211, text 33). */
+const ORDERING_AREA = ORDERING.replace("deliveryMinimumPence payments", "deliveryMinimumPence deliveryAreaEn deliveryAreaZh payments");
 /** What the server sent, with each way's payments always there. */
 const withWays = (setup: OrderingSetup): OrderingSetup => ({ ...setup, settings: normalised(setup.settings) });
 const OPENING = "open reason since";
@@ -676,7 +678,7 @@ export class GraphQLDanClient implements DanClient {
     for (const [tablePays, ready, opening] of [["tablePaysAtEnd", WAYS_READY, OPENING_FULL], ["tablePaysAtEnd", WAYS_READY, OPENING], ["tablePaysAtEnd", WAYS_READY_BEFORE, OPENING], ["", WAYS_READY_BEFORE, OPENING]]) {
       try {
         const data = await this.run<{ orderingSettings: OrderingSetup; opening: Opening; shopType: string | null; waysReady: WaysReady }>(
-          `query Ordering { orderingSettings { ${ORDERING} showWait ${tablePays} } opening { ${opening} } shopType waysReady { ${ready} } }`,
+          `query Ordering { orderingSettings { ${ORDERING_AREA} showWait ${tablePays} } opening { ${opening} } shopType waysReady { ${ready} } }`,
         );
         return { ...withWays(data.orderingSettings), opening: data.opening, shopType: isShopType(data.shopType) ? data.shopType : null, waysReady: data.waysReady };
       } catch (error) {
@@ -770,12 +772,20 @@ export class GraphQLDanClient implements DanClient {
         { settings: sent, bank: bank ?? null },
       );
     try {
-      return withWays((await save(ORDERING, settings)).updateOrderingSettings);
+      return withWays((await save(ORDERING_AREA, settings)).updateOrderingSettings);
+    } catch (error) {
+      if (!(error instanceof NotKnownError)) throw error;
+    }
+    // A cloud from before a shop said how far it delivers (DAN-211, text 33).
+    const before = { ...settings };
+    delete before.deliveryAreaEn;
+    delete before.deliveryAreaZh;
+    try {
+      return withWays((await save(ORDERING, before)).updateOrderingSettings);
     } catch (error) {
       if (!(error instanceof NotKnownError)) throw error;
     }
     // A shop server from before payment per way takes the shop-wide switches only.
-    const before = { ...settings };
     delete before.payments;
     return withWays((await save(ORDERING_BEFORE, before)).updateOrderingSettings);
   }

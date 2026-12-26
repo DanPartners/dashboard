@@ -6,7 +6,7 @@ import { isDanError } from "@/lib/errors";
 import { CALL_WORDS, getTableCalls, getTableOpening, setTableCalls, setTableOpening, TABLE_CALL_KINDS, type TableCallKind, type TableCallSettings, type TableOpener } from "@/lib/floor";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { kindOf, TYPE_CARDS } from "@/lib/flows";
-import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings, type ShopType } from "@/lib/ordering";
+import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, MAX_DELIVERY_AREA, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings, type ShopType } from "@/lib/ordering";
 import { allergensComeBackOn, shopTypeSwitchNeedsConfirm, shownOrderWays } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
 import Link from "next/link";
@@ -18,7 +18,7 @@ import { WayPaymentsFields } from "./way-payments";
 import { featureState } from "@/lib/plans";
 import { LockIcon, ProFeatureCard, usePlan } from "./pro-feature";
 
-export type Flag = Exclude<keyof OrderingSettings, "deliveryFeePence" | "deliveryMinimumPence" | "payments">;
+export type Flag = Exclude<keyof OrderingSettings, "deliveryFeePence" | "deliveryMinimumPence" | "deliveryAreaEn" | "deliveryAreaZh" | "payments">;
 
 /**
  * How customers get their order: collection, table service and delivery by
@@ -142,6 +142,17 @@ export function DeliveryFields({ fee, minimum, onFee, onMinimum }: { fee: string
     <div className="grid gap-4 sm:grid-cols-2">
       <TextField name="delivery-fee" label={t("deliveryFee")} inputMode="decimal" value={fee} hint={t("deliveryMoneyHint")} onChange={(event) => onFee(event.target.value)} />
       <TextField name="delivery-minimum" label={t("deliveryMinimum")} inputMode="decimal" value={minimum} onChange={(event) => onMinimum(event.target.value)} />
+    </div>
+  );
+}
+
+/** How far the shop delivers, in its own words: customers read them before they pay (DAN-211, text 33). One language alone will do. */
+function DeliveryAreaFields({ en, zh, onEn, onZh }: { en: string; zh: string; onEn: (value: string) => void; onZh: (value: string) => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="mt-4 grid gap-4 sm:grid-cols-2">
+      <TextField name="delivery-area-en" label={t("deliveryAreaEn")} maxLength={MAX_DELIVERY_AREA} value={en} hint={t("deliveryAreaHint")} onChange={(event) => onEn(event.target.value)} />
+      <TextField name="delivery-area-zh" label={t("deliveryAreaZh")} maxLength={MAX_DELIVERY_AREA} value={zh} hint={t("deliveryAreaOneHint")} onChange={(event) => onZh(event.target.value)} />
     </div>
   );
 }
@@ -411,6 +422,8 @@ export function OrderingView() {
   const [settings, setSettings] = useState<OrderingSettings>(setup.settings);
   const [fee, setFee] = useState(poundsText(setup.settings.deliveryFeePence));
   const [minimum, setMinimum] = useState(poundsText(setup.settings.deliveryMinimumPence));
+  const [areaEn, setAreaEn] = useState(setup.settings.deliveryAreaEn ?? "");
+  const [areaZh, setAreaZh] = useState(setup.settings.deliveryAreaZh ?? "");
   const [bank, setBank] = useState<BankDetails>(setup.bank ? { ...setup.bank, sortCode: sortCodeDisplay(setup.bank.sortCode) } : EMPTY_BANK);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -423,7 +436,8 @@ export function OrderingView() {
   const save = () => {
     setMessage(null);
     try {
-      const { settings: next, bank: bankNext } = composeOrdering(settings, fee, minimum, bank, setup.uberReady);
+      // An empty box takes the words away; the cloud trims them.
+      const { settings: next, bank: bankNext } = composeOrdering({ ...settings, deliveryAreaEn: areaEn.trim(), deliveryAreaZh: areaZh.trim() }, fee, minimum, bank, setup.uberReady);
       setBusy(true);
       void shop
         .saveOrdering(next, bankNext ?? EMPTY_BANK)
@@ -493,6 +507,7 @@ export function OrderingView() {
         {delivering ? (
           <div className="mt-5">
             <DeliveryFields fee={fee} minimum={minimum} onFee={setFee} onMinimum={setMinimum} />
+            <DeliveryAreaFields en={areaEn} zh={areaZh} onEn={setAreaEn} onZh={setAreaZh} />
           </div>
         ) : null}
       </section>

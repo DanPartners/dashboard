@@ -35,6 +35,9 @@ export type OrderingSettings = {
   /** The shop's own delivery fee and minimum order, in pence. */
   deliveryFeePence: number | null;
   deliveryMinimumPence: number | null;
+  /** How far the shop delivers, in its own words, one for each language (DAN-211, text 33). Left out: the cloud keeps what is saved. Empty: none. */
+  deliveryAreaEn?: string | null;
+  deliveryAreaZh?: string | null;
   /**
    * The payments of each way of ordering (DAN-63). The three switches above
    * follow it: each says whether any way that is on takes that payment. A
@@ -263,6 +266,9 @@ export function composeOrdering(
   return { settings: next, bank: checked };
 }
 
+/** How long the shop's words on how far it delivers may be. */
+export const MAX_DELIVERY_AREA = 60;
+
 /** The server's checks on a whole set of settings, with its codes. */
 export function checkOrdering(settings: OrderingSettings, bank: BankDetails | null, uberReady: boolean) {
   // Collection, table service and delivery are switches of their own, on alone or together (RK, 6 Dec 2026, DAN-143,
@@ -273,6 +279,10 @@ export function checkOrdering(settings: OrderingSettings, bank: BankDetails | nu
   const names: Record<Way, string> = { table: "table orders", collection: "collection", delivery: "delivery" };
   for (const way of WAYS) {
     if (wayOn(settings, way) && !takesAny(payments[way])) throw new DanError("no_payment_method", `Choose at least one way to pay for ${names[way]}.`);
+  }
+  // The cloud's limit, by letters (DAN-211, text 33).
+  for (const area of [settings.deliveryAreaEn, settings.deliveryAreaZh]) {
+    if (area && [...area.trim()].length > MAX_DELIVERY_AREA) throw new DanError("delivery_area_too_long", "How far you deliver is 60 letters at most.");
   }
   for (const pence of [settings.deliveryFeePence, settings.deliveryMinimumPence]) {
     if (pence !== null && (pence < 0 || pence > MAX_DELIVERY_PENCE || !Number.isInteger(pence))) {
@@ -319,6 +329,8 @@ export function normalizeSetup(value: unknown): OrderingSetup {
     bankTransfer: flag("bankTransfer"),
     deliveryFeePence: pence(raw.deliveryFeePence),
     deliveryMinimumPence: pence(raw.deliveryMinimumPence),
+    ...(typeof raw.deliveryAreaEn === "string" ? { deliveryAreaEn: raw.deliveryAreaEn } : {}),
+    ...(typeof raw.deliveryAreaZh === "string" ? { deliveryAreaZh: raw.deliveryAreaZh } : {}),
   });
   let bank: BankDetails | null = null;
   try {

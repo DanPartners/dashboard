@@ -469,6 +469,12 @@ const en = {
   payBankHint: "The customer sees the shop’s bank details and a reference. The order waits until you see the money arrive.",
   deliveryFee: "Delivery fee (£)",
   deliveryMinimum: "Minimum order for delivery (£)",
+  // How far the shop delivers, in its own words (DAN-211, text 33).
+  deliveryAreaEn: "How far do you deliver? (English)",
+  deliveryAreaZh: "How far do you deliver? (Chinese)",
+  deliveryAreaHint: "For example: within 3 miles, or RG1 to RG6.",
+  deliveryAreaOneHint: "One language alone will do: customers then read it in both.",
+  errDeliveryAreaLong: "How far you deliver is 60 letters at most.",
   deliveryMoneyHint: "Either may be £0.",
   bankTitle: "Bank details for transfers",
   bankHint: "Shown to a customer only on their own unpaid bank-transfer order.",
@@ -2760,6 +2766,11 @@ const zhHant: { [K in CopyKey]: string } = {
   payBankHint: "客人會看到店舖的銀行資料和參考編號。你確認收到款項前，訂單會等候。",
   deliveryFee: "運費（£）",
   deliveryMinimum: "外送最低消費（£）",
+  deliveryAreaEn: "外送範圍（英文）",
+  deliveryAreaZh: "外送範圍（中文）",
+  deliveryAreaHint: "例如：3 英里內，或 RG1 至 RG6。",
+  deliveryAreaOneHint: "只填一種語言亦可，顧客在兩種語言都會看到。",
+  errDeliveryAreaLong: "外送範圍最多 60 個字。",
   deliveryMoneyHint: "兩者都可以是 £0。",
   bankTitle: "轉賬用的銀行資料",
   bankHint: "只會在顧客自己未付款的銀行轉賬訂單上顯示。",
@@ -4589,6 +4600,7 @@ export function messageForError(code: string | undefined, t: (key: CopyKey) => s
   if (inUse) return t("errTableInUse").replace("{name}", () => inUse[1]);
   const map: Partial<Record<string, CopyKey>> = {
     table_in_use: "errTableInUseAny",
+    delivery_area_too_long: "errDeliveryAreaLong",
     too_many_tables: "errTooManyTables",
     address_https: "errAddressHttps",
     address_sign_in: "errAddressSignIn",
