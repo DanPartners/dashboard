@@ -9,6 +9,7 @@ import { isToPay } from "@/lib/paying";
 import { FEATURES } from "@/lib/features";
 import { ago, formatPence, fulfilmentLabel, paymentBadge, orderLabel, phoneDigits, placedAt, primaryName, secondaryName } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
+import { fullNow, type FullKind } from "@/lib/ordering";
 import { useShop } from "@/lib/shop-context";
 import { useTapGuard, type TapGuard } from "@/lib/tap-guard";
 import { useBoardColour } from "@/lib/use-board-colour";
@@ -47,6 +48,9 @@ import { useFirstDay } from "@/lib/use-first-day";
 import { ClosedShopLine, ClosedShopOverlay } from "./closed-shop-overlay";
 import { FirstDayOnOrders } from "./first-day";
 import { useShopClosed } from "./open-switch";
+
+/** The line above the board for each limit that is reached (DAN-265). The transfers' line stands on their own card. */
+const FULL_WORDS: Record<Exclude<FullKind, "TRANSFER">, CopyKey> = { PAID: "ordersFullPaid", COUNTER: "ordersFullCounter", TABLE: "ordersFullTable", CARD: "ordersFullCard" };
 
 /**
  * The Orders page: every order, as the board or as a list (kept per device).
@@ -149,6 +153,14 @@ export function OrdersScreen() {
         </p>
       ) : null}
       <NewOrderSoundNotice sound={sound} />
+      {/* Which limit of waiting orders is reached, and what lets customers in again (DAN-265). Each line goes by itself. */}
+      {fullNow(shop.snapshot?.ordering.opening)
+        .filter((entry) => entry.kind !== "TRANSFER")
+        .map((entry) => (
+          <p key={entry.kind} className="mb-3 max-w-list notice-bad type-hint" role="status" data-testid="orders-full" data-kind={entry.kind}>
+            {t(FULL_WORDS[entry.kind as Exclude<FullKind, "TRANSFER">]).replace("{limit}", String(entry.limit))}
+          </p>
+        ))}
       <ClosedShopLine open={lined} orders={toFinish} transfers={typeof transfers === "number" ? transfers : 0} />
       <AwaitingTransfers />
       {/* Every order, cancelled ones included: that is where a refund fails. */}

@@ -101,8 +101,8 @@ describe("a cloud from before open and closed (DAN-88)", () => {
     expect(setup.opening ?? null).toBeNull();
     expect(setup.settings.collection).toBe(true);
     // With when a table pays first (DAN-239), then the ways customers can order (DAN-220), the kind of shop (DAN-143), the estimated wait's switch (DAN-58), then with open and closed, then without either.
-    expect(asked).toHaveLength(7);
-    expect(asked[6]).not.toContain("opening");
+    expect(asked).toHaveLength(8);
+    expect(asked[7]).not.toContain("opening");
   });
 });
 
@@ -127,9 +127,9 @@ describe("a cloud from before the estimated wait (DAN-58)", () => {
     const setup = await client.getOrderingSettings();
     expect(setup.showWait).toBeUndefined();
     expect(setup.opening?.open).toBe(true);
-    expect(asked).toHaveLength(6);
-    expect(asked[4]).toContain("showWait");
-    expect(asked[5]).not.toContain("showWait");
+    expect(asked).toHaveLength(7);
+    expect(asked[5]).toContain("showWait");
+    expect(asked[6]).not.toContain("showWait");
   });
 });
 
@@ -155,8 +155,8 @@ describe("a cloud from before the ways customers can order by now (DAN-220)", ()
     expect(setup.waysReady).toBeUndefined();
     expect(setup.shopType).toBe("takeaway");
     expect(setup.opening?.open).toBe(true);
-    expect(asked).toHaveLength(4);
-    expect(asked[3]).not.toContain("waysReady");
+    expect(asked).toHaveLength(5);
+    expect(asked[4]).not.toContain("waysReady");
   });
 });
 
@@ -178,7 +178,7 @@ describe("a cloud from before a shop needed a phone number to open (DAN-273)", (
     expect(setup.waysReady).toEqual(waysReady);
     expect(setup.tablePaysAtEnd).toBe(true);
     expect(await client.getWaysReady()).toEqual(waysReady);
-    expect(asked).toHaveLength(4);
+    expect(asked).toHaveLength(5);
   });
 
   it("reads an order's record without the settled sums", async () => {
@@ -220,8 +220,8 @@ describe("a cloud from before the owner said when a table pays (DAN-239)", () =>
     expect(setup.tablePaysAtEnd).toBeUndefined();
     expect(setup.waysReady?.table).toBe(true);
     expect(setup.shopType).toBe("restaurant");
-    expect(asked).toHaveLength(3);
-    expect(asked[2]).toContain("waysReady");
+    expect(asked).toHaveLength(4);
+    expect(asked[3]).toContain("waysReady");
   });
 });
 
@@ -246,9 +246,9 @@ describe("a cloud from before the kind of shop (DAN-143)", () => {
     const setup = await client.getOrderingSettings();
     expect(setup.shopType).toBeUndefined();
     expect(setup.showWait).toBe(false);
-    expect(asked).toHaveLength(5);
-    expect(asked[3]).toContain("shopType");
-    expect(asked[4]).not.toContain("shopType");
+    expect(asked).toHaveLength(6);
+    expect(asked[4]).toContain("shopType");
+    expect(asked[5]).not.toContain("shopType");
   });
 
   it("reads the kind the cloud gives, and none for a name it does not know", async () => {

@@ -9,6 +9,7 @@ import { formatClock } from "@/lib/format";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { isLateInTheUk } from "@/lib/late-food";
 import { notYetWords } from "@/lib/setup-next";
+import { fullNow } from "@/lib/ordering";
 import { sellsFood } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
 import { useFirstDay } from "@/lib/use-first-day";
@@ -137,9 +138,9 @@ export function OpenSwitch({ place }: { place: "menu" | "phone" | "settings" }) 
           {place === "settings" ? (
             <span className="block type-hint text-ink-soft">{t("shopOpenHint")}</span>
           ) : (
-            // Open, it says that customers can order only when the cloud says they can.
+            // Open, it says that customers can order only when the cloud says they can, and not while a limit turns some away (DAN-265).
             <span className="block type-hint text-balance text-ink-soft" data-testid="open-switch-says">
-              {opening.open ? (day ? t("shopOpenSays") : null) : t("shopClosedSays")}
+              {opening.open ? (day && fullNow(opening).length === 0 ? t("shopOpenSays") : null) : t("shopClosedSays")}
             </span>
           )}
         </span>
