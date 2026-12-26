@@ -79,7 +79,8 @@ export type BookingSettings = {
 export type BookingSettingsInput = Omit<BookingSettings, "offered" | "problems">;
 
 /** The table Dan would give (none when no table with enough seats is free) and the tables held then. */
-export type BookingPick = { tableId: string | null; held: string[] };
+/** `busy`: the tables in use at this moment, whatever time was asked for (DAN-211, text 24). */
+export type BookingPick = { tableId: string | null; held: string[]; busy?: string[] };
 
 export type BookingInput = {
   name: string;
@@ -110,7 +111,7 @@ export async function getBookings(cloud: Cloud, day: string, days = 1): Promise<
 export async function getBookingPick(cloud: Cloud, party: number, start: string, minutes: number, except?: string): Promise<BookingPick> {
   const data = await graphql<{ bookingPick: BookingPick }>(
     cloud.url,
-    "query($party: Int!, $start: String!, $minutes: Int!, $except: ID) { bookingPick(party: $party, start: $start, minutes: $minutes, except: $except) { tableId held } }",
+    "query($party: Int!, $start: String!, $minutes: Int!, $except: ID) { bookingPick(party: $party, start: $start, minutes: $minutes, except: $except) { tableId held busy } }",
     { party, start, minutes, except: except ?? null },
     { token: cloud.token },
   );

@@ -325,6 +325,8 @@ function WalkInForm({ cloud, minutes, tables, onSaved, onClose }: { cloud: Cloud
     };
   }, [cloud, party, now, minutes]);
   const held = new Set(pick?.held ?? []);
+  // Tables with guests at them say so, and can still be chosen (DAN-211, text 24).
+  const inUse = new Set(pick?.busy ?? []);
   const chosen = tableId && !held.has(tableId) ? tableId : "";
 
   async function save(event: React.FormEvent) {
@@ -356,7 +358,7 @@ function WalkInForm({ cloud, minutes, tables, onSaved, onClose }: { cloud: Cloud
             <option value="">{t("bookingsTableDan")}</option>
             {tables.map((table) => (
               <option key={table.id} value={table.id} disabled={held.has(table.id)}>
-                {tableWords(table, held.has(table.id), t)}
+                {tableWords(table, held.has(table.id), t, inUse.has(table.id))}
               </option>
             ))}
           </SelectField>

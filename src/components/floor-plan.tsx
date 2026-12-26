@@ -13,6 +13,7 @@ import {
   MAX_AREA_CHARS,
   MAX_AREAS,
   addTables,
+  seatsTyped,
   closeTable,
   counts,
   getFloorPlan,
@@ -1586,6 +1587,18 @@ function FloorEditor({
                       maxLength={10}
                       onChange={(event) => setDraft((current) => ({ ...current, tables: current.tables.map((entry) => (entry.id === table.id ? { ...entry, name: event.target.value } : entry)) }))}
                       data-testid="floor-table-row-name"
+                    />
+                    {/* Seats, on every screen (DAN-211, text 24): a phone has no layout editor, and without seats nobody can book online. */}
+                    <input
+                      className="field w-20 shrink-0 tabular-nums"
+                      aria-label={t("floorLayoutSeats")}
+                      placeholder={t("floorLayoutSeats")}
+                      title={t("floorLayoutSeatsHint")}
+                      inputMode="numeric"
+                      maxLength={2}
+                      value={table.seats ? String(table.seats) : ""}
+                      onChange={(event) => setDraft((current) => ({ ...current, tables: current.tables.map((entry) => (entry.id === table.id ? { ...entry, seats: seatsTyped(event.target.value) } : entry)) }))}
+                      data-testid="floor-table-row-seats"
                     />
                     <select
                       className="field min-w-0 flex-1"

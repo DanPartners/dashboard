@@ -25,10 +25,22 @@ const PARTIES = Array.from({ length: MAX_PARTY }, (_, index) => index + 1);
 /** Staff may book any quarter hour, not only the shop's booking hours. */
 const TIMES = timeChoices(15);
 
-/** A table as the table list names it: with its seats, and marked when it is held then. */
-export function tableWords(table: FloorTable, held: boolean, t: (key: "bookingsTableSeats" | "bookingsTableHeld") => string): string {
-  const name = table.seats ? t("bookingsTableSeats").replace("{name}", table.name).replace("{n}", String(table.seats)) : table.name;
-  return held ? t("bookingsTableHeld").replace("{name}", name) : name;
+/**
+ * A table as the table list names it: with its seats, or that they are not
+ * set (Dan picks no such table), marked when it is held then, and, for a
+ * walk-in, when guests are at it now (DAN-211, text 24).
+ */
+export function tableWords(
+  table: FloorTable,
+  held: boolean,
+  t: (key: "bookingsTableSeats" | "bookingsTableHeld" | "bookingsTableNoSeats" | "bookingsTableBusy") => string,
+  busy = false,
+): string {
+  const seated = t(table.seats ? "bookingsTableSeats" : "bookingsTableNoSeats")
+    .replace("{name}", () => table.name)
+    .replace("{n}", String(table.seats ?? ""));
+  const name = busy ? t("bookingsTableBusy").replace("{name}", () => seated) : seated;
+  return held ? t("bookingsTableHeld").replace("{name}", () => name) : name;
 }
 
 /**
