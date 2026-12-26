@@ -47,6 +47,17 @@ function NoteLine({ note, testId }: { note: Note; testId: string }) {
 const ACTIONS: Record<string, CopyKey> = {
   // Dan moved the shop to another plan (DAN-211, text 47).
   plan_changed: "actPlanChanged",
+  // What was changed, by its name (DAN-211, text 93).
+  ordering_changed: "actOrderingChanged",
+  shop_changed: "actShopChanged",
+  shop_kind_changed: "actShopKindChanged",
+  charges_changed: "actChargesChanged",
+  constraints_changed: "actConstraintsChanged",
+  dish_added: "actDishAdded",
+  dish_removed: "actDishRemoved",
+  category_added: "actCategoryAdded",
+  category_changed: "actCategoryChanged",
+  category_removed: "actCategoryRemoved",
   signed_in: "actSignedIn",
   support_opened: "actSupportOpened",
   logout: "actSignedOut",

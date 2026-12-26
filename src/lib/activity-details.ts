@@ -47,6 +47,19 @@ export function detailWords(action: string, detail: string, t: (key: CopyKey) =>
     const found = /^(\S+) (given back|collected)$/.exec(detail);
     return found ? settledWords(found[1], found[2] === "collected", t) : detail;
   }
+  // What was changed, by its name (DAN-211, text 93). A detail from before, or one this page does not know, is shown as it is.
+  if (action === "ordering_changed") return pairsWords(detail.split(","), t, locale);
+  if (action === "shop_kind_changed") {
+    const [kind, ...pairs] = detail.split(",");
+    return [KIND_WORDS[kind] ? t(KIND_WORDS[kind]) : kind, ...(pairs.length > 0 ? [pairsWords(pairs, t, locale)] : [])].join(t("langListJoin"));
+  }
+  if (action === "shop_changed") return detail.split(",").map((field) => (SHOP_FIELDS[field] ? t(SHOP_FIELDS[field]) : field)).join(t("langListJoin"));
+  if (action === "charges_changed" || action === "constraints_changed") return detail.split(" | ").map((name) => more(name, t) ?? name).join(t("langListJoin"));
+  if (action.startsWith("category_")) {
+    const [nameEn, nameZh] = detail.split(" | ");
+    return locale === "zh-Hant" && nameZh ? nameZh : nameEn;
+  }
+  if (ITEM_ACTIONS.has(action)) return itemWords(detail, t, locale);
   const words = DETAILS[action];
   if (!words) return detail;
   if (words[detail]) return t(words[detail]);
@@ -90,4 +103,53 @@ function bookingWords(action: string, detail: string, t: (key: CopyKey) => strin
     return minutes ? t("bookingsWordMinutes").replace("{n}", minutes[1]) : part;
   });
   return `${number}: ${parts.join(", ")}`;
+}
+
+// ------------------------------------------------------------------ what was changed (DAN-211, text 93)
+
+const ITEM_ACTIONS = new Set(["dish_added", "dish_changed", "dish_removed", "sold_out_on", "sold_out_off", "stock_set", "stock_off"]);
+const KIND_WORDS: Record<string, CopyKey> = { stall: "typeStall", retail: "typeRetail", takeaway: "typeTakeaway", cafe: "typeCafe", restaurant: "typeRestaurant" };
+const SHOP_FIELDS: Record<string, CopyKey> = { name: "shopDetailsName", nameZh: "actFieldNameZh", address: "shopDetailsAddress", city: "shopDetailsCity", phone: "shopDetailsPhone" };
+const WAY_WORDS: Record<string, CopyKey> = { table: "wayTable", collection: "wayCollection", delivery: "wayDelivery" };
+const PAY_WORDS: Record<string, CopyKey> = { inPerson: "payInPerson", card: "actPayCard", bankTransfer: "payBank" };
+const SWITCH_WORDS: Record<string, CopyKey> = { ...WAY_WORDS, table: "serviceTable", uberDirect: "actUberDirect", deliveryFee: "actDeliveryFee", deliveryMinimum: "actDeliveryMinimum", deliveryArea: "actDeliveryArea" };
+const STATE_WORDS: Record<string, CopyKey> = { on: "actWordOn", off: "actWordOff", none: "actWordNotSet", set: "actWordSet", removed: "actWordRemoved" };
+
+const pounds = (pence: string) => `£${(Number(pence) / 100).toFixed(2)}`;
+
+/** "+3" at the end of a list that was cut: "and 3 more". */
+function more(part: string, t: (key: CopyKey) => string): string | null {
+  const found = /^\+(\d+)$/.exec(part.trim());
+  return found ? t("actMore").replace("{n}", found[1]) : null;
+}
+
+/** "collection:off,deliveryFee:250,table.card:on,+3": each switch by its name with its new state. */
+function pairsWords(pairs: string[], t: (key: CopyKey) => string, locale: string): string {
+  const colon = locale === "zh-Hant" ? "：" : ": ";
+  return pairs
+    .map((pair) => {
+      const cut = more(pair, t);
+      if (cut) return cut;
+      const found = /^([A-Za-z]+)(?:\.([A-Za-z]+))?:(.+)$/.exec(pair);
+      if (!found) return pair;
+      const [, key, pay, value] = found;
+      const name = pay ? (WAY_WORDS[key] && PAY_WORDS[pay] ? `${t(WAY_WORDS[key])}${locale === "zh-Hant" ? "（" : " ("}${t(PAY_WORDS[pay])}${locale === "zh-Hant" ? "）" : ")"}` : null) : SWITCH_WORDS[key] ? t(SWITCH_WORDS[key]) : null;
+      if (!name) return pair;
+      const state = STATE_WORDS[value] ? t(STATE_WORDS[value]) : /^\d+$/.test(value) ? pounds(value) : value;
+      return `${name}${colon}${state}`;
+    })
+    .join(t("langListJoin"));
+}
+
+/** "81 Egg fried rice | 蛋炒飯 | 750 to 800": the number and the name in the page's language, then a new price or how many are left. */
+function itemWords(detail: string, t: (key: CopyKey) => string, locale: string): string {
+  const parts = detail.split(" | ");
+  if (parts.length < 2) return detail;
+  const [first, nameZh, extra] = parts;
+  const numbered = /^(\d+) ([\s\S]*)$/.exec(first);
+  const name = locale === "zh-Hant" && nameZh.trim() ? (numbered ? `${numbered[1]} ${nameZh.trim()}` : nameZh.trim()) : first;
+  if (!extra) return name;
+  const price = /^(\d+) to (\d+)$/.exec(extra);
+  const colon = locale === "zh-Hant" ? "：" : ": ";
+  return `${name}${colon}${price ? t("actPriceChange").replace("{was}", pounds(price[1])).replace("{now}", pounds(price[2])) : extra}`;
 }

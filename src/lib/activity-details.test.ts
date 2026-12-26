@@ -101,4 +101,30 @@ describe("detailWords", () => {
     expect(detailWords("seats_changed", "T1: none to 4", en)).toBe("T1: not set to 4");
     expect(detailWords("seats_changed", "Window 2: 4 to none", zh)).toBe("Window 2：4 至 未設定");
   });
+
+  it("names what was changed, in the page's language (DAN-211, text 93)", () => {
+    expect(detailWords("ordering_changed", "collection:off", en, "en")).toBe("Collection: off");
+    expect(detailWords("ordering_changed", "collection:off", zh, "zh-Hant")).toBe("\u81EA\u53D6\uFF1A\u95DC");
+    expect(detailWords("ordering_changed", "deliveryFee:250,deliveryMinimum:none,table.card:on,deliveryArea:set,+3", en, "en")).toBe(
+      "Delivery fee: \u00a32.50, Minimum order for delivery: not set, Table orders (Card): on, Delivery area: set, and 3 more",
+    );
+    expect(detailWords("ordering_changed", "somethingNew:on", en, "en")).toBe("somethingNew:on");
+    expect(detailWords("shop_changed", "name,phone", en, "en")).toBe("Shop name, Phone");
+    expect(detailWords("shop_kind_changed", "restaurant,table:on", en, "en")).toBe("Restaurant, Table service: on");
+    expect(detailWords("charges_changed", "Service charge | Bag | +2", en, "en")).toBe("Service charge, Bag, and 2 more");
+    expect(detailWords("category_added", "Mains | \u4E3B\u83DC", zh, "zh-Hant")).toBe("\u4E3B\u83DC");
+    expect(detailWords("category_added", "Mains | \u4E3B\u83DC", en, "en")).toBe("Mains");
+  });
+
+  it("names an item with its number, in the page's language, with a new price or how many are left (DAN-211, text 93)", () => {
+    const rice = "81 Egg fried rice | \u86CB\u7092\u98EF";
+    expect(detailWords("dish_added", rice, en, "en")).toBe("81 Egg fried rice");
+    expect(detailWords("dish_removed", rice, zh, "zh-Hant")).toBe("81 \u86CB\u7092\u98EF");
+    expect(detailWords("dish_changed", `${rice} | 750 to 800`, en, "en")).toBe("81 Egg fried rice: \u00a37.50 to \u00a38.00");
+    expect(detailWords("dish_changed", `${rice} | 750 to 800`, zh, "zh-Hant")).toBe("81 \u86CB\u7092\u98EF\uFF1A\u00a37.50 \u81F3 \u00a38.00");
+    expect(detailWords("stock_set", "81 Egg fried rice |  | 5", zh, "zh-Hant")).toBe("81 Egg fried rice\uFF1A5");
+    // A line from before, and the assistant's old sentence, stay as they are.
+    expect(detailWords("dish_changed", "81 Egg fried rice", zh, "zh-Hant")).toBe("81 Egg fried rice");
+    expect(detailWords("dish_added", "Added 81 Egg fried rice.", en, "en")).toBe("Added 81 Egg fried rice.");
+  });
 });
