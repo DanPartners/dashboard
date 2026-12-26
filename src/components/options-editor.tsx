@@ -2,14 +2,15 @@
 
 import { MAX_OPTION_CHOICES, MAX_OPTION_GROUPS, MAX_OPTION_NAME, newId } from "@/lib/addons";
 import { parsePoundsToPence } from "@/lib/format";
-import { allergensOf, carried, labels, type ConstraintGroup } from "@/lib/constraints";
+import { ALLERGENS_GROUP, allergensOf, carried, labels, type ConstraintGroup } from "@/lib/constraints";
 import { useI18n } from "@/lib/i18n";
 import type { OptionGroup, OptionKind } from "@/lib/types";
 import { ConstraintPicker } from "./constraint-picker";
 import { Button } from "./ui";
 
 /** A choice being edited. A new one has no id until the item is saved; its price change is typed as people write it. */
-export type ChoiceRow = { id: string | null; nameEn: string; nameZh: string; price: string; constraints: string[] };
+/** `none`: the owner says this choice has none of the 14 allergens (DAN-211, text 55). */
+export type ChoiceRow = { id: string | null; nameEn: string; nameZh: string; price: string; constraints: string[]; none?: boolean };
 export type GroupRow = { id: string | null; nameEn: string; nameZh: string; kind: OptionKind; choices: ChoiceRow[] };
 
 const priceText = (pence: number) => (pence === 0 ? "" : `${pence < 0 ? "-" : ""}${(Math.abs(pence) / 100).toFixed(2)}`);
@@ -27,6 +28,7 @@ export const toOptionRows = (groups: OptionGroup[]): GroupRow[] =>
       price: priceText(choice.pricePence),
       // Everything it brings, from any of the shop's groups (DAN-69): its allergens too.
       constraints: carried(choice),
+      none: choice.noAllergens === true,
     })),
   }));
 
@@ -63,7 +65,7 @@ export function fromOptionRows(rows: GroupRow[]): OptionGroup[] | null {
         choiceId = newId(choice.nameEn || choice.nameZh, choiceIds, "choice");
         choiceIds.push(choiceId);
       }
-      choices.push({ id: choiceId, nameEn: choice.nameEn, nameZh: choice.nameZh, pricePence, allergens: allergensOf(choice.constraints), constraints: choice.constraints });
+      choices.push({ id: choiceId, nameEn: choice.nameEn, nameZh: choice.nameZh, pricePence, allergens: allergensOf(choice.constraints), noAllergens: choice.none === true && allergensOf(choice.constraints).length === 0, constraints: choice.constraints });
     }
     groups.push({ id, nameEn: row.nameEn, nameZh: row.nameZh, kind: row.kind, choices });
   }
@@ -78,6 +80,8 @@ export function fromOptionRows(rows: GroupRow[]): OptionGroup[] | null {
  */
 export function OptionsEditor({ rows, onChange, groups }: { rows: GroupRow[]; onChange: (rows: GroupRow[]) => void; groups: ConstraintGroup[] }) {
   const { t, locale } = useI18n();
+  // Only where the shop asks about allergens is a blank choice worth a word.
+  const asksAllergens = groups.some((group) => group.id === ALLERGENS_GROUP && group.on !== false);
   const setGroup = (at: number, change: Partial<GroupRow>) => onChange(rows.map((row, index) => (index === at ? { ...row, ...change } : row)));
   const setChoice = (at: number, choiceAt: number, change: Partial<ChoiceRow>) =>
     setGroup(at, { choices: rows[at].choices.map((choice, index) => (index === choiceAt ? { ...choice, ...change } : choice)) });
@@ -129,9 +133,11 @@ export function OptionsEditor({ rows, onChange, groups }: { rows: GroupRow[]; on
                   <summary className="min-h-control cursor-pointer py-2 type-hint text-ink-soft">
                     {t("optionsChoiceConstraints")}
                     {choice.constraints.length > 0 ? `: ${labels(choice.constraints, groups, locale).join(", ")}` : ""}
+                    {/* A choice left blank does not make the item blank: said here, beside the choice. */}
+                    {asksAllergens && allergensOf(choice.constraints).length === 0 ? ` · ${t(choice.none ? "allergensNone" : "allergensChoiceBlank")}` : ""}
                   </summary>
                   <div className="space-y-2">
-                    <ConstraintPicker groups={groups} value={choice.constraints} onChange={(constraints) => setChoice(at, choiceAt, { constraints })} legendClass={label} idPrefix="choice-constraints" />
+                    <ConstraintPicker groups={groups} value={choice.constraints} onChange={(constraints) => setChoice(at, choiceAt, { constraints })} legendClass={label} idPrefix="choice-constraints" none={choice.none === true} onNone={(none, constraints) => setChoice(at, choiceAt, { none, constraints })} />
                   </div>
                 </details>
                 <Button

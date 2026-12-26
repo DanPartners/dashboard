@@ -136,7 +136,7 @@ test("a wrong price and a missing name are said at their own fields, and nothing
   // From another section of the item: it is brought back to the field.
   await page.getByTestId("dish-section-options").click();
   await form.locator("[type=submit]").click();
-  await marked(form.locator('[name="dish-price"]'), "Check the number, names and price.");
+  await marked(form.locator('[name="dish-price"]'), "Write the price like 7.50, from £0 to £1,000.");
   await picture(page, "answers-item-price");
   // What is typed next is kept, from its first letter, and the field is no longer marked.
   await page.keyboard.press("End");

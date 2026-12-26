@@ -59,8 +59,10 @@ const MENU_ITEM = `${MENU_ITEM_OPTIONS} draft`;
 const MENU_ITEM_CONSTRAINTS = MENU_ITEM.replace("allergens soldOut", "allergens constraints soldOut").replace("pricePence allergens }", "pricePence allergens constraints }");
 /** With how many are left (DAN-138). */
 const MENU_ITEM_STOCK = `${MENU_ITEM_CONSTRAINTS} remaining`;
+/** With whether the owner said that the item, or a choice, has none of the 14 allergens (DAN-211, text 55). */
+const MENU_ITEM_NONE = MENU_ITEM_STOCK.replace("allergens constraints soldOut", "allergens noAllergens constraints soldOut").replace("pricePence allergens constraints }", "pricePence allergens noAllergens constraints }");
 /** What the server may know of an item, newest first: asked in turn until one is read. */
-const MENU_ITEM_LEVELS = [MENU_ITEM_STOCK, MENU_ITEM_CONSTRAINTS, MENU_ITEM, MENU_ITEM_OPTIONS, MENU_ITEM_PHOTO, MENU_ITEM_BASE];
+const MENU_ITEM_LEVELS = [MENU_ITEM_NONE, MENU_ITEM_STOCK, MENU_ITEM_CONSTRAINTS, MENU_ITEM, MENU_ITEM_OPTIONS, MENU_ITEM_PHOTO, MENU_ITEM_BASE];
 /** A set that cannot be made now, and the dish it is short of (DAN-261). */
 const SHORT_SET = "number short reason";
 const CONSTRAINT_GROUP = "id nameEn nameZh entries { id nameEn nameZh } confirmEn confirmZh ask on locked";
@@ -92,6 +94,19 @@ function beforeConstraints<T extends { allergens?: MenuItem["allergens"]; constr
       choices: group.choices.map(({ constraints, ...choice }) => ({ ...choice, allergens: constraints ? allergensOf(constraints) : choice.allergens })),
     }));
   }
+  return next;
+}
+
+/** An item as a server from before "none of the 14" takes it: without that word, on the item and on each choice. */
+function beforeNone<T extends { noAllergens?: boolean; options?: MenuItem["options"] }>(sent: T): T {
+  const next = { ...sent };
+  delete next.noAllergens;
+  if (next.options) next.options = next.options.map((group) => ({ ...group, choices: group.choices.map((choice) => {
+        const rest = { ...choice };
+        delete rest.noAllergens;
+        return rest;
+      }),
+    }));
   return next;
 }
 
@@ -373,6 +388,11 @@ export class GraphQLDanClient implements DanClient {
     const ask = (fields: string, sets = "") => `query Catalog { catalog { categories { id nameEn nameZh sort } items { ${fields} }${sets} } }`;
     const menu = ({ catalog }: { catalog: MenuPayload }) => ({ ...catalog, items: catalog.items.map(withDraft), shortSets: catalog.shortSets ?? [] });
     try {
+      return menu(await this.run(ask(MENU_ITEM_NONE, ` shortSets { ${SHORT_SET} }`)));
+    } catch (error) {
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+    }
+    try {
       return menu(await this.run(ask(MENU_ITEM_STOCK, ` shortSets { ${SHORT_SET} }`)));
     } catch (error) {
       if (!(error instanceof NotKnownError)) throw error;
@@ -395,6 +415,12 @@ export class GraphQLDanClient implements DanClient {
   async createMenuItem(input: NewMenuItem): Promise<MenuItem> {
     const create = (fields: string, sent: NewMenuItem) =>
       this.run<{ createItem: MenuItem }>(`mutation CreateItem($input: NewItem!) { createItem(input: $input) { ${fields} } }`, { input: sent });
+    try {
+      return withDraft((await create(MENU_ITEM_NONE, withConstraints(input))).createItem);
+    } catch (error) {
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+    }
+    input = beforeNone(input);
     try {
       return withDraft((await create(MENU_ITEM_CONSTRAINTS, withConstraints(input))).createItem);
     } catch (error) {
@@ -515,23 +541,33 @@ export class GraphQLDanClient implements DanClient {
   async updateMenuItem(id: string, patch: MenuItemPatch): Promise<MenuItem> {
     const update = (fields: string) => `mutation UpdateItem($id: ID!, $patch: ItemPatch!) { updateItem(id: $id, patch: $patch) { ${fields} } }`;
     // A query the server cannot read is refused before it runs: asking again saves once.
-    for (const fields of [MENU_ITEM_STOCK, MENU_ITEM_CONSTRAINTS]) {
+    for (const fields of [MENU_ITEM_NONE, MENU_ITEM_STOCK, MENU_ITEM_CONSTRAINTS]) {
       try {
         return withDraft((await this.run<{ updateItem: MenuItem }>(update(fields), { id, patch: withConstraints(patch) })).updateItem);
       } catch (error) {
         if (!(error instanceof NotKnownError)) throw error;
       }
+      // A server from before "none of the 14" does not know the word.
+      patch = beforeNone(patch);
     }
     // A shop server from before constraints takes the allergens alone.
-    const data = await this.withPhotos<{ updateItem: MenuItem }>(update, { id, patch: beforeConstraints(patch) }, 2);
+    const data = await this.withPhotos<{ updateItem: MenuItem }>(update, { id, patch: beforeConstraints(patch) }, 3);
     return withDraft(data.updateItem);
   }
 
   async setItemRemaining(id: string, remaining: number | null): Promise<MenuItem> {
-    const data = await this.run<{ setItemRemaining: MenuItem }>(
-      `mutation SetItemRemaining($id: ID!, $remaining: Int) { setItemRemaining(id: $id, remaining: $remaining) { ${MENU_ITEM_STOCK} } }`,
-      { id, remaining },
-    );
+    const set = (fields: string) =>
+      this.run<{ setItemRemaining: MenuItem }>(
+          `mutation SetItemRemaining($id: ID!, $remaining: Int) { setItemRemaining(id: $id, remaining: $remaining) { ${fields} } }`,
+          { id, remaining },
+        );
+    let data: { setItemRemaining: MenuItem };
+    try {
+      data = await set(MENU_ITEM_NONE);
+    } catch (error) {
+      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      data = await set(MENU_ITEM_STOCK);
+    }
     return withDraft(data.setItemRemaining);
   }
 

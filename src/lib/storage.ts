@@ -17,8 +17,10 @@ export type Persisted = {
   locale: Locale;
   /** Focus mode: this tablet locked to one position. */
   focus: Focus | null;
-  /** The ordering site address the Tools page last used for table QR codes. */
+  /** An ordering address somebody typed, from before DAN-258: nobody types one now. Read as null, so one left on a device is ignored and leaves storage with the next save. */
   orderingAddress: string | null;
+  /** This device has been told, once, that Dan closes a shop no screen has open for 5 minutes (DAN-211, text 41). */
+  keepOpenTold: boolean;
   /** The new-order sound is muted on this device (DAN-93). It is on until muted. */
   soundMuted: boolean;
   /** How this device shows the Orders page: the board, or the list. */
@@ -60,6 +62,7 @@ export const EMPTY_PERSISTED: Persisted = {
   locale: "en",
   focus: null,
   orderingAddress: null,
+  keepOpenTold: false,
   soundMuted: false,
   ordersLayout: "board",
   completed: null,
@@ -154,7 +157,9 @@ export function normalizePersisted(value: unknown): Persisted {
     signedOut: typeof record.signedOut === "string" && record.signedOut.length <= 200 ? record.signedOut : null,
     locale: isLocale(record.locale) ? record.locale : "en",
     focus: normalizeFocus(record.focus),
-    orderingAddress: typeof record.orderingAddress === "string" && record.orderingAddress.length <= 200 ? record.orderingAddress : null,
+    // A typed address from before is ignored and cleared: the cards carry the shop's own main address (DAN-258).
+    orderingAddress: null,
+    keepOpenTold: record.keepOpenTold === true,
     soundMuted: record.soundMuted === true,
     ordersLayout: record.ordersLayout === "list" ? "list" : "board",
     completed: record.completed === "shown" || record.completed === "hidden" ? record.completed : record.hideCompleted === true ? "hidden" : null,

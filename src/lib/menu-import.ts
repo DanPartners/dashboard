@@ -47,6 +47,8 @@ export type ImportRow = {
   includes: ImportPart[];
   /** Allergens printed on the menu, as the cloud names them (`gluten`, `soya`). Empty leaves a dish's own alone. */
   allergens: string[];
+  /** The file, or the owner in the draft, says the dish has none of the 14 allergens (DAN-211, text 55). With no allergens and this false, the line is not filled in. */
+  noAllergens?: boolean;
   matchState: MatchState;
   matchNumber: number | null;
   matchNameEn: string | null;
@@ -86,6 +88,7 @@ export type ImportPatch = {
   nameZh?: string;
   pricePence?: number;
   sizes?: ImportChoice[];
+  noAllergens?: boolean;
 };
 
 /** One file for the AI to read: base64 without the `data:` prefix. */
@@ -100,7 +103,7 @@ export const MAX_CSV_BYTES = 1_000_000;
 const CHOICE = "nameEn nameZh pricePence";
 export const IMPORT_FIELDS = `id createdAt sourceName status origin publishedAt
   items { id categoryEn categoryZh number nameEn nameZh description pricePence priceMissing confidence
-    sizes { ${CHOICE} } extras { ${CHOICE} } includes { number qty } allergens
+    sizes { ${CHOICE} } extras { ${CHOICE} } includes { number qty } allergens noAllergens
     matchState matchNumber matchNameEn changes { field before after } }
   notInImport { itemId number nameEn nameZh hide }
   undo { available reason editedSince }`;
@@ -204,6 +207,7 @@ function rowOf(raw: unknown): ImportRow | null {
     extras: choicesOf(row.extras),
     includes,
     allergens: Array.isArray(row.allergens) ? row.allergens.filter((name): name is string => typeof name === "string").map((name) => name.toLowerCase()) : [],
+    noAllergens: row.noAllergens === true,
     matchState: state === "changed" || state === "same" ? state : "new",
     matchNumber: whole(row.matchNumber),
     matchNameEn: typeof row.matchNameEn === "string" ? row.matchNameEn : null,
@@ -286,7 +290,7 @@ export function rowNeedsPrice(row: Pick<ImportRow, "pricePence" | "sizes">): boo
 // ---------------------------------------------------------------- the owner's edits
 
 /** A line as the owner is editing it: what is typed, prices in pounds. */
-export type ImportEdit = { number: string; nameEn: string; nameZh: string; price: string; sizes: string[] };
+export type ImportEdit = { number: string; nameEn: string; nameZh: string; price: string; sizes: string[]; none?: boolean };
 
 const money = (pence: number | null) => (pence == null ? "" : (pence / 100).toFixed(2));
 
@@ -297,6 +301,7 @@ export function editOf(row: ImportRow): ImportEdit {
     nameZh: row.nameZh,
     price: money(row.pricePence),
     sizes: row.sizes.map((size) => money(size.pricePence)),
+    none: row.noAllergens === true,
   };
 }
 
@@ -311,6 +316,8 @@ export function patchOf(row: ImportRow, edit: ImportEdit): ImportPatch | null {
   const nameZh = edit.nameZh.trim();
   if (nameEn && nameEn !== row.nameEn) patch.nameEn = nameEn;
   if (nameZh && nameZh !== row.nameZh) patch.nameZh = nameZh;
+  // "None of the 14" is the owner's to say, only of a line that lists no allergen.
+  if (edit.none !== undefined && row.allergens.length === 0 && edit.none !== (row.noAllergens === true)) patch.noAllergens = edit.none;
   if (row.sizes.length > 0) {
     const sizes: ImportChoice[] = row.sizes.map((size, index) => ({ ...size, pricePence: typedPence(edit.sizes[index] ?? "") ?? size.pricePence }));
     if (sizes.some((size, index) => size.pricePence !== row.sizes[index]?.pricePence)) patch.sizes = sizes;

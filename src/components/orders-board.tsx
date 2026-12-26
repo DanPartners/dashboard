@@ -21,7 +21,7 @@ import { isAccepting } from "@/lib/printing";
 import { Roll } from "@/stageshow/kit/motion/Roll";
 import { backStep, boardTracks, columnGloss, columnName, columnOf, completedCount, DEFAULT_BOARD, inWaitingOrder, nextStep, shownColumns, waitsToPay, type Board, type BoardColumn, type NextStep } from "@/lib/board";
 import type { Order } from "@/lib/types";
-import { billLines, lineDetails, PROMO_LINE } from "@/lib/ticket";
+import { billLines, discountLines, lineDetails, PROMO_LINE } from "@/lib/ticket";
 import { lineSignature } from "@/lib/pricing";
 import { BackOnSale } from "./back-on-sale";
 import { LineDetails, SetParts } from "./line-details";
@@ -773,6 +773,17 @@ function Slip({
                   {primaryName(line.nameEn, line.nameZh, locale)}
                   {line.rate ? <span className="text-ink-soft"> {line.rate}</span> : null}
                 </span>
+                <span className="shrink-0 tabular-nums">{line.amount}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {/* A ticket without its bill still names every discount that is not a promo code, with what it took off (DAN-211, text 88): staff see that one was claimed. */}
+        {!bill && discountLines(order).length > 0 ? (
+          <ul className="mt-3 space-y-0.5 text-sm" data-testid="docket-discounts">
+            {discountLines(order).map((line) => (
+              <li key={line.id} className="flex justify-between gap-3" data-testid="docket-discount">
+                <span className="min-w-0">{primaryName(line.nameEn, line.nameZh, locale)}</span>
                 <span className="shrink-0 tabular-nums">{line.amount}</span>
               </li>
             ))}
