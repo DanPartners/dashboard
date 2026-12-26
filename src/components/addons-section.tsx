@@ -2,9 +2,9 @@
 
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useId, useState } from "react";
-import { addonNotes, amountLabel, categoryExtras, checkAddons, MAX_ADDON_NAME, MAX_ADDONS, newId, startsTicked, type AddonNote } from "@/lib/addons";
+import { addonNotes, amountLabel, categoryExtras, checkAddons, MAX_ADDON_NAME, MAX_ADDONS, newId, reachOf, startsTicked, typedAmount, type AddonNote, type AddonReach } from "@/lib/addons";
 import { isDanError } from "@/lib/errors";
-import { parsePoundsToPence, primaryName, secondaryName } from "@/lib/format";
+import { primaryName, secondaryName } from "@/lib/format";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import type { Addon, Category, MenuItem } from "@/lib/types";
@@ -104,10 +104,32 @@ const COPY: Record<"bill" | "extras", { none: CopyKey; add: CopyKey; save: CopyK
 
 /** What a row's amount is in the server's units: pence, or hundredths of a percent. Null when it cannot be read. */
 function valueOf(row: Row): number | null {
-  const typed = row.amount.trim().replace(/%$/, "");
-  const size = row.kind === "fixed" ? parsePoundsToPence(typed) : /^\d{1,3}(\.\d{1,2})?$/.test(typed) ? Math.round(Number(typed) * 100) : null;
-  if (size === null || size <= 0) return null;
-  return row.minus ? -size : size;
+  const size = typedAmount(row.amount, row.kind).value;
+  return size === null ? null : row.minus ? -size : size;
+}
+
+/** The kind an amount is: the sign that was typed says so, whatever the box above it says (DAN-211, text 88). */
+const kindOf = (row: Row) => typedAmount(row.amount, row.kind).kind;
+
+/** The amount without its sign, once the box "Amount is" has taken the sign over. */
+const figuresOf = (amount: string) =>
+  amount
+    .normalize("NFKC")
+    .trim()
+    .replace(/^£\s*/, "")
+    .replace(/\s*%$/, "");
+
+/** A row that cannot be saved, with the sentence that says which and why. */
+class Wrong extends Error {}
+
+const WAY_WORDS: Record<"table" | "collection" | "delivery", CopyKey> = { table: "addonsWayTable", collection: "addonsWayCollection", delivery: "addonsWayDelivery" };
+const REACH_WORDS: Record<Exclude<AddonReach, "required">, CopyKey> = { auto: "addonsReachAuto", choice: "addonsReachChoice", local: "addonsReachLocal" };
+
+/** "at a table, collection and delivery" / 「枱邊落單、自取及外送」. */
+function listed(words: string[], locale: string): string {
+  if (words.length < 2) return words.join("");
+  const [last, ...before] = [...words].reverse();
+  return locale === "en" ? `${before.reverse().join(", ")} and ${last}` : `${before.reverse().join("、")}及${last}`;
 }
 
 /** How a charge is used, in the words of its editor. */
@@ -255,7 +277,7 @@ export function CategoryExtras({ category }: { category: Pick<Category, "id"> })
  * them (in a dialog), one under another where there is not (in the rail).
  */
 function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved?: () => void; onCancel?: () => void }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const shop = useShop();
   const all = shop.snapshot?.addons ?? [];
   const saved = all.filter((addon) => belongs(addon, place));
@@ -265,6 +287,12 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const notes = useId();
+  // The line under the boxes names only the ways to order that the shop has.
+  const ordering = shop.snapshot?.ordering.settings;
+  const ways = listed(
+    (["table", "collection", "delivery"] as const).filter((way) => !ordering || ordering[way]).map((way) => t(WAY_WORDS[way])),
+    locale,
+  );
 
   const edit = (change: (rows: Row[]) => Row[]) => {
     setMessage(null);
@@ -281,8 +309,11 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
       // A new add-on gets its id from its name here, once, and keeps it: orders name add-ons by it.
       const taken = [...all.map((addon) => addon.id), ...rows.map((row) => row.id).filter((id): id is string => id !== null)];
       const mine = rows.map((row): Addon => {
+        // The message names the row that is wrong (DAN-211, text 88).
+        const called = primaryName(row.nameEn.trim(), row.nameZh.trim(), locale);
+        if (!called) throw new Wrong(t("addonsNoName"));
         const value = valueOf(row);
-        if (value === null) throw new Error("amount");
+        if (value === null) throw new Wrong(t("addonsAmountOf").replace("{name}", called));
         let id = row.id;
         if (!id) {
           id = newId(row.nameEn || row.nameZh, taken, "addon");
@@ -295,7 +326,7 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
           scope: place.level === "bill" ? "bill" : "item",
           level: place.level,
           targets: targetsOf(row, place),
-          kind: row.kind,
+          kind: kindOf(row),
           value,
           auto: row.auto,
           required: row.required,
@@ -305,7 +336,7 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
       next = checkAddons(merged(all, mine, place));
     } catch (error) {
       if (isDanError(error)) failed(error);
-      else setMessage({ text: t(copy.invalid), failed: true });
+      else setMessage({ text: error instanceof Wrong ? error.message : t(copy.invalid), failed: true });
       return;
     }
     setBusy(true);
@@ -340,6 +371,7 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
           {rows.map((row, index) => {
             const name = row.nameEn || row.nameZh || t(copy.fresh);
             const value = valueOf(row);
+            const reach = reachOf(row);
             // Adds money and can be refused: the customer ticks it, never Dan (DAN-288).
             const paidChoice = !row.minus && !row.required;
             return (
@@ -388,7 +420,15 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
                     <span className={label}>
                       {t("addonsAmount")} ({row.kind === "fixed" ? "£" : "%"})
                     </span>
-                    <input value={row.amount} inputMode="decimal" placeholder={row.kind === "fixed" ? "0.00" : "10"} className={field} name="addon-amount" onChange={(event) => set(index, { amount: event.target.value })} />
+                    <input value={row.amount} inputMode="decimal" placeholder={row.kind === "fixed" ? "0.00" : "10"} className={field}
+                      name="addon-amount"
+                      onChange={(event) => set(index, { amount: event.target.value })}
+                      // A sign typed with the amount turns "Amount is" to its kind as soon as the box is left, where the owner sees it (DAN-211, text 88).
+                      onBlur={() => {
+                        const typed = typedAmount(row.amount, row.kind);
+                        if (typed.signed) set(index, { kind: typed.kind, amount: figuresOf(row.amount) });
+                      }}
+                    />
                   </label>
                   <label>
                     <span className={label}>{t("addonsChannels")}</span>
@@ -425,6 +465,12 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
                       <input type="checkbox" name="addon-required" checked={row.required} onChange={(event) => set(index, { required: event.target.checked, auto: row.auto || event.target.checked })} />
                       {t("addonsRequired")}
                     </label>
+                    {/* Who will meet it, before it is saved: it follows the boxes at once (DAN-211, text 88). Only for the bill's own. */}
+                    {place.level === "bill" ? (
+                      <p className="mt-1 type-hint text-ink-soft" role="status" data-testid="addon-reach" data-reach={reach}>
+                        {reach === "required" ? t(row.minus ? "addonsReachRequiredMinus" : "addonsReachRequired").replace("{ways}", ways) : t(REACH_WORDS[reach])}
+                      </p>
+                    ) : null}
                   </div>
                 </fieldset>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -459,7 +505,7 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
                   </Button>
                   {/* The amount as an order will show it, so a slip of the keys is seen before it is saved. */}
                   <span className="font-display text-ink-soft" data-testid="addon-amount-shown">
-                    {value === null ? "" : amountLabel({ kind: row.kind, value })}
+                    {value === null ? "" : amountLabel({ kind: kindOf(row), value })}
                   </span>
                 </div>
               </li>

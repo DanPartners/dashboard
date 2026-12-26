@@ -3,7 +3,8 @@
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { columnName, columnOf, DEFAULT_BOARD, type Board } from "@/lib/board";
 import { isDanError } from "@/lib/errors";
-import { dayKey, formatPence, fulfilmentLabel, orderLabel, paymentWords } from "@/lib/format";
+import { dayKey, formatPence, fulfilmentLabel, orderLabel, paymentWords, primaryName } from "@/lib/format";
+import { discountLines } from "@/lib/ticket";
 import { choiceFilter, listTime, mergeRows, STATUS_CHOICES, takenByName, withLive, type OrderHistoryFilter, type StatusChoice } from "@/lib/history";
 import { isToPay } from "@/lib/paying";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
@@ -268,6 +269,7 @@ function Row({
   // Still to pay stands out from the rest (DAN-191); a cancelled order has nothing to collect.
   const paid = paying?.paid !== false || order.status === "cancelled";
   const time = listTime(order.createdAt, now, locale);
+  const discounts = discountLines(order);
   const number = orderLabel(order.number, t("numberWaiting"));
   const takenBy = takenByName(order, shop.persisted.session?.staff);
 
@@ -310,6 +312,12 @@ function Row({
             <span className="order-3 text-right font-display tabular-nums @min-[30rem]:order-2 @min-[60.5rem]:order-none" data-testid="list-total">
               {formatPence(order.totalPence)}
             </span>
+            {/* Every discount on the bill that is not a promo code, with what it took off (DAN-211, text 88). */}
+            {discounts.length > 0 ? (
+              <span className="order-last col-span-full min-w-0 truncate text-left text-sm text-ink-soft" data-testid="list-discounts">
+                {discounts.map((line) => `${primaryName(line.nameEn, line.nameZh, locale)} ${line.amount}`).join(" · ")}
+              </span>
+            ) : null}
           </button>
           {/* The docket arrives whole from just above, and the rows below move down for it. */}
           <Collapse open={open} reveal="drop">

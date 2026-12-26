@@ -21,6 +21,15 @@ export const PROMO_LINE = "code:";
  * Then the promo code typed at checkout (DAN-67), after the add-ons as the
  * cloud works it out: "Code LUNCH10", with the id `code:LUNCH10`.
  */
+/**
+ * The discounts on a bill that are not a promo code, each with what it took
+ * off: "Student discount -£1.20" (DAN-211, text 88). A ticket and a row of
+ * the list name them above the total, so staff see that one was claimed.
+ */
+export function discountLines(order: Pick<Order, "addons">) {
+  return billLines({ addons: (order.addons ?? []).filter((addon) => addon.amountPence < 0) });
+}
+
 export function billLines(order: Pick<Order, "addons" | "promo">): { id: string; nameEn: string; nameZh: string; rate: string; amount: string }[] {
   const lines = (order.addons ?? []).map((addon) => ({
     id: addon.id,
