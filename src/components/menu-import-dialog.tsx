@@ -1,10 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { attachmentAllowed, attachmentType } from "@/lib/ai";
 import { aiMockOn } from "@/lib/ai-mode";
 import { DanError, isDanError } from "@/lib/errors";
-import { CSV_TYPE, forgetSent, importCsv, importCsvFile, importWithAi, MAX_CSV_BYTES, MAX_FILE_BYTES, noteImportsChanged, sendMenuFile, type ImportFile } from "@/lib/menu-import";
+import {
+  clearReading,
+  CSV_TYPE,
+  forgetSent,
+  idleReading,
+  importCsv,
+  importCsvFile,
+  importWithAi,
+  MAX_CSV_BYTES,
+  MAX_FILE_BYTES,
+  readingNow,
+  sendMenuFile,
+  sourceNames,
+  startReading,
+  subscribeReading,
+  type ImportFile,
+} from "@/lib/menu-import";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { shrinkPhoto } from "@/lib/photos";
 import { featureState } from "@/lib/plans";
@@ -120,35 +136,55 @@ export function MenuImportDialog({ open, onClose, onSaved }: { open: boolean; on
   const session = shop.persisted.session;
   const cloudUrl = session?.serverUrl ?? "";
   const token = session?.token ?? "";
-  const [source, setSource] = useState<Source>(pro ? "file" : "csv");
-  const [files, setFiles] = useState<File[]>([]);
-  const [link, setLink] = useState("");
-  const [text, setText] = useState("");
-  const [csv, setCsv] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  // The reading lives outside the window (DAN-211, text 85): closing it while Dan reads only puts it away.
+  const reading = useSyncExternalStore(subscribeReading, readingNow, idleReading);
+  const busy = reading.state === "reading";
+  // What was put in comes back with a reading that is under way or failed, also after another page of the dashboard.
+  const [kept] = useState(() => readingNow().input);
+  const [source, setSource] = useState<Source>((kept?.source as Source | undefined) ?? (pro ? "file" : "csv"));
+  const [files, setFiles] = useState<File[]>(kept?.files ?? []);
+  const [link, setLink] = useState(kept?.link ?? "");
+  const [text, setText] = useState(kept?.text ?? "");
+  const [csv, setCsv] = useState<File | null>(kept?.csv ?? null);
+  // How many files were chosen, when more than Dan reads at a time.
+  const [chosenCount, setChosenCount] = useState(0);
+  const [said, setSaid] = useState<string | null>(null);
   // The file boxes are made anew when the dialog is emptied, so the same file can be chosen again (DAN-211, text 40).
   const [round, setRound] = useState(0);
   const locked = SOURCES.find((entry) => entry.id === source)?.ai === true && !pro;
+
+  /** Why the reading failed, in the page's language. */
+  const failure = (error: unknown, from: string) => {
+    const big = isDanError(error) && error.code === "file_too_large";
+    return big ? t(from === "csv" ? "importCsvBig" : "importFileBig") : (csvRefusal(error, t) ?? cloudMessage(error, t));
+  };
+  const problem = said ?? (reading.state === "failed" ? failure(reading.error, reading.input?.source ?? source) : null);
+  const setProblem = (words: string | null) => {
+    setSaid(words);
+    // A new choice or a new try: the last reading's end has been read.
+    clearReading();
+  };
 
   const reset = () => {
     setFiles([]);
     setLink("");
     setText("");
     setCsv(null);
+    setChosenCount(0);
     setProblem(null);
     setRound((count) => count + 1);
   };
 
   const close = () => {
-    if (busy) return;
-    reset();
+    // The browser has closed the window by now, whatever Dan is doing: it counts as closed every time, and is emptied only when Dan is not reading.
+    if (!busy) reset();
     onClose();
   };
 
   const pickFiles = (list: FileList | null) => {
     setProblem(null);
     const chosen = Array.from(list ?? []).slice(0, MAX_FILES);
+    setChosenCount(list?.length ?? 0);
     // A photo is made smaller before it is sent; a PDF or a text file goes as it is.
     const wrong = chosen.some(isHeic)
       ? "importHeic"
@@ -186,49 +222,49 @@ export function MenuImportDialog({ open, onClose, onSaved }: { open: boolean; on
       return;
     }
     setProblem(null);
-    setBusy(true);
     const chosen = source === "csv" && csv ? [csv] : source === "file" ? files : [];
     let going: Blob[] = [];
-    try {
-      if ((await Promise.all(chosen.map(stillThere))).includes(false)) {
-        setFiles([]);
-        setCsv(null);
-        setRound((count) => count + 1);
-        setProblem(t("importFileChanged"));
-        return;
-      }
-      if (source === "csv" && csv) {
-        // The stand-in has no route for files.
-        if (aiMockOn()) await importCsv(cloudUrl, token, await csv.text(), csv.name);
-        else {
-          going = [csv];
-          await importCsvFile(cloudUrl, token, await sendMenuFile(cloudUrl, token, csv, CSV_TYPE), csv.name);
+    const saved = await startReading({ source, link, text, files, csv }, async () => {
+      try {
+        if ((await Promise.all(chosen.map(stillThere))).includes(false)) throw new DanError("file_changed", "This file has changed. Choose it again.");
+        if (source === "csv" && csv) {
+          // The stand-in has no route for files.
+          if (aiMockOn()) await importCsv(cloudUrl, token, await csv.text(), csv.name);
+          else {
+            going = [csv];
+            await importCsvFile(cloudUrl, token, await sendMenuFile(cloudUrl, token, csv, CSV_TYPE), csv.name);
+          }
+        } else if (source === "file") {
+          // The draft names every file it was made from (DAN-211, text 85).
+          const sourceName = sourceNames(files);
+          if (aiMockOn()) await importWithAi(cloudUrl, token, { attachments: await Promise.all(files.map(readBase64)), sourceName });
+          else {
+            // One after another, and each by itself: together they are more than a phone's line carries in one request.
+            const ready = [];
+            for (const file of files) ready.push(await prepare(file));
+            going = ready.map((entry) => entry.blob);
+            const fileIds = [];
+            for (const entry of ready) fileIds.push(await sendMenuFile(cloudUrl, token, entry.blob, entry.type));
+            await importWithAi(cloudUrl, token, { fileIds, sourceName });
+          }
+        } else if (source === "link") {
+          await importWithAi(cloudUrl, token, { link: link.trim() });
+        } else {
+          await importWithAi(cloudUrl, token, { text: text.trim() });
         }
-      } else if (source === "file") {
-        if (aiMockOn()) await importWithAi(cloudUrl, token, { attachments: await Promise.all(files.map(readBase64)) });
-        else {
-          // One after another, and each by itself: together they are more than a phone's line carries in one request.
-          const ready = [];
-          for (const file of files) ready.push(await prepare(file));
-          going = ready.map((entry) => entry.blob);
-          const fileIds = [];
-          for (const entry of ready) fileIds.push(await sendMenuFile(cloudUrl, token, entry.blob, entry.type));
-          await importWithAi(cloudUrl, token, { fileIds });
-        }
-      } else if (source === "link") {
-        await importWithAi(cloudUrl, token, { link: link.trim() });
-      } else {
-        await importWithAi(cloudUrl, token, { text: text.trim() });
+      } catch (error) {
+        forgetSent(going, error);
+        throw error;
       }
-      noteImportsChanged();
+    });
+    if (saved) {
       reset();
       onSaved();
-    } catch (error) {
-      forgetSent(going, error);
-      const big = isDanError(error) && error.code === "file_too_large";
-      setProblem(big ? t(source === "csv" ? "importCsvBig" : "importFileBig") : (csvRefusal(error, t) ?? cloudMessage(error, t)));
-    } finally {
-      setBusy(false);
+    } else if (isDanError(readingNow().error) && (readingNow().error as DanError).code === "file_changed") {
+      setFiles([]);
+      setCsv(null);
+      setChosenCount(0);
+      setRound((count) => count + 1);
     }
   };
 
@@ -246,6 +282,7 @@ export function MenuImportDialog({ open, onClose, onSaved }: { open: boolean; on
     event.currentTarget.value = "";
     setFiles([]);
     setCsv(null);
+    setChosenCount(0);
   };
 
   const ai = source !== "csv";
@@ -297,6 +334,11 @@ export function MenuImportDialog({ open, onClose, onSaved }: { open: boolean; on
                   data-testid="menu-import-file"
                 />
                 <span className="type-hint text-ink-soft">{t("importFileHint")}</span>
+                {chosenCount > MAX_FILES ? (
+                  <span className="type-hint text-accent-ink" role="status" data-testid="menu-import-first">
+                    {t("importFilesFirst").replaceAll("{read}", String(MAX_FILES)).replaceAll("{count}", String(chosenCount))}
+                  </span>
+                ) : null}
               </label>
             ) : null}
             {source === "link" ? (
@@ -360,7 +402,7 @@ export function MenuImportDialog({ open, onClose, onSaved }: { open: boolean; on
           <Button type="button" busy={busy} busyWords={t(ai ? "importReading" : "importMaking")} disabled={locked} onClick={() => void submit()} data-testid="menu-import-go">
             {t(ai ? "importRead" : "importMakeDraft")}
           </Button>
-          <Button type="button" variant="neutral" disabled={busy} onClick={close}>
+          <Button type="button" variant="neutral" onClick={close}>
             {t("aiClose")}
           </Button>
         </div>

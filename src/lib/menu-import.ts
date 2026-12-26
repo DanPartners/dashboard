@@ -297,13 +297,17 @@ export function readImport(raw: unknown): MenuImport | null {
 }
 
 /** The draft waiting for the owner, and the published import Undo can take back. */
-export type ImportsNow = { draft: MenuImport | null; undoable: MenuImport | null };
+export type ImportsNow = { draft: MenuImport | null; undoable: MenuImport | null; waiting: number };
 
-/** From the cloud's list, newest first: the newest draft, and the latest published import if Undo can run on it. */
+/**
+ * From the cloud's list, newest first: the newest draft, how many more drafts
+ * wait behind it (a menu imported page by page, DAN-211, text 85), and the
+ * latest published import if Undo can run on it.
+ */
 export function importsNow(list: MenuImport[]): ImportsNow {
-  const draft = list.find((entry) => entry.status === "draft") ?? null;
+  const drafts = list.filter((entry) => entry.status === "draft");
   const latest = list.find((entry) => entry.status === "published");
-  return { draft, undoable: latest?.undo?.available ? latest : null };
+  return { draft: drafts[0] ?? null, undoable: latest?.undo?.available ? latest : null, waiting: Math.max(0, drafts.length - 1) };
 }
 
 /** How many lines publishing adds and changes, and how many dishes it hides. */
@@ -709,4 +713,67 @@ export function noteImportsChanged(): void {
 /** For unit tests. */
 export function clearImportListeners(): void {
   listeners.clear();
+  readers.clear();
+  reading = IDLE;
+}
+
+// ---------------------------------------------------------------- a reading under way
+
+/** What was put into the Import a menu window, kept while Dan reads it. */
+export type ReadingInput = { source: string; link: string; text: string; files: File[]; csv: File | null };
+
+/**
+ * The reading of a menu and how it ended (DAN-211, text 85). Kept here and
+ * not in the window: Back or Escape puts the window away while Dan reads, and
+ * another page of the dashboard takes it off the page altogether. The window
+ * and the Menu page both read this, so the button brings the same reading
+ * back and a failure is told on the page.
+ */
+export type Reading = { state: "idle" | "reading" | "failed"; error?: unknown; input?: ReadingInput };
+
+const IDLE: Reading = { state: "idle" };
+let reading: Reading = IDLE;
+const readers = new Set<() => void>();
+
+function setReading(next: Reading): void {
+  reading = next;
+  readers.forEach((reader) => reader());
+}
+
+export function readingNow(): Reading {
+  return reading;
+}
+
+export function idleReading(): Reading {
+  return IDLE;
+}
+
+export function subscribeReading(reader: () => void): () => void {
+  readers.add(reader);
+  return () => readers.delete(reader);
+}
+
+/** Forgets a reading that failed, once the owner has read why. Not one under way. */
+export function clearReading(): void {
+  if (reading.state === "failed") setReading(IDLE);
+}
+
+/** Runs one reading. True when a draft was saved: then everyone showing drafts hears of it. One at a time. */
+export async function startReading(input: ReadingInput, run: () => Promise<unknown>): Promise<boolean> {
+  if (reading.state === "reading") return false;
+  setReading({ state: "reading", input });
+  try {
+    await run();
+    setReading(IDLE);
+    noteImportsChanged();
+    return true;
+  } catch (error) {
+    setReading({ state: "failed", error, input });
+    return false;
+  }
+}
+
+/** The names of the files a draft was made from, as the cloud keeps them: its first 120 characters. */
+export function sourceNames(files: { name: string }[]): string {
+  return files.map((file) => file.name).join(", ").slice(0, 120);
 }

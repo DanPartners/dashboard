@@ -60,7 +60,7 @@ const fill = (copy: string, values: Record<string, string | number>) =>
  * publishes, which merges the draft in. The latest published import can be
  * undone once. Customers see nothing until the owner publishes.
  */
-export function ImportedDraftReview({ notice }: { notice?: string | null }) {
+export function ImportedDraftReview({ notice, problem }: { notice?: string | null; problem?: string | null }) {
   const { t, locale } = useI18n();
   const shop = useShop();
   const session = shop.persisted.session;
@@ -69,6 +69,8 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
   const token = session?.token ?? "";
   const [draft, setDraft] = useState<MenuImport | null>(null);
   const [undoable, setUndoable] = useState<MenuImport | null>(null);
+  // Drafts behind the one shown: a menu imported page by page (DAN-211, text 85).
+  const [waiting, setWaiting] = useState(0);
   const [edits, setEdits] = useState<Record<string, ImportEdit>>({});
   const [busy, setBusy] = useState<"" | "publish" | "discard" | "hide" | "undo">("");
   const [asking, setAsking] = useState(false);
@@ -91,6 +93,7 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
         const now = importsNow(list === "unsupported" ? [] : list);
         setDraft(now.draft);
         setUndoable(now.undoable);
+        setWaiting(now.waiting);
         setEdits({});
         setDiscarding(false);
       })
@@ -104,7 +107,7 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
 
   if (visitor) return null;
 
-  const message = note ?? (notice ? { tone: "ok" as const, text: notice } : null);
+  const message = note ?? (problem ? { tone: "problem" as const, text: problem } : notice ? { tone: "ok" as const, text: notice } : null);
   const shownNote = message ? (
     <Notice tone={message.tone} className="mb-6 max-w-list" data-testid="imported-draft-note">
       {message.text}
@@ -289,6 +292,8 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
       setDraft(null);
       setUndoable(published.undo?.available ? published : null);
       setNote({ tone: "ok", text: t("aiImportPublished") });
+      // The next draft that waits shows at once, and whatever another device did meanwhile.
+      setChanged((count) => count + 1);
     } catch (error) {
       const told = refusalWords(error);
       if (told) stopAt([told]);
@@ -296,6 +301,8 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
         const text = cloudMessage(error, t);
         setNote({ tone: "problem", text });
         setBeside(text);
+        // Another device published or discarded it meanwhile: the page shows what is left.
+        if (isDanError(error) && (error.code === "import_closed" || error.code === "not_found")) setChanged((count) => count + 1);
       }
     } finally {
       setBusy("");
@@ -313,6 +320,7 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
       setEdits({});
       setDiscarding(false);
       setNote({ tone: "ok", text: t("aiImportDiscarded") });
+      setChanged((count) => count + 1);
     } catch (error) {
       setNote({ tone: "problem", text: cloudMessage(error, t) });
     } finally {
@@ -509,6 +517,11 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
           {draft.sourceName ? `${fill(t("importFromSource"), { name: draft.sourceName })}. ` : ""}
           {t("aiImportLede")}
         </p>
+        {waiting > 0 ? (
+          <p className="mt-2 type-hint text-accent-ink" data-testid="imported-draft-waiting">
+            {waiting === 1 ? t("importMoreOne") : fill(t("importMore"), { count: waiting })}
+          </p>
+        ) : null}
         <p className="mt-2 type-hint" data-testid="imported-draft-summary">
           {fill(t("importSummary"), counts)}
           {counts.hidden ? ` · ${fill(t("importWillHide"), { count: counts.hidden })}` : ""}

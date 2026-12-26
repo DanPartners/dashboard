@@ -2,6 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DanError } from "./errors";
 import {
   blankExtra,
+  clearImportListeners,
+  clearReading,
+  readingNow,
+  sourceNames,
+  startReading,
+  subscribeImports,
+  subscribeReading,
   blankPrice,
   checkDraft,
   editOf,
@@ -131,7 +138,7 @@ describe("reading an import", () => {
   it("offers the newest draft, and Undo only for a published import the cloud says can be undone", () => {
     const published = { ...draft({ id: "import-2", status: "published", undo: { available: true, reason: null, editedSince: ["300 Squid"] } }) };
     const older = { ...draft({ id: "import-0", status: "published", undo: { available: false, reason: "Only the latest", editedSince: [] } }) };
-    expect(importsNow([published, draft(), older])).toEqual({ draft: draft(), undoable: published });
+    expect(importsNow([published, draft(), older])).toEqual({ draft: draft(), undoable: published, waiting: 0 });
     expect(importsNow([older]).undoable).toBeNull();
     expect(importsNow([]).draft).toBeNull();
   });
@@ -267,6 +274,50 @@ describe("a file on its way (DAN-211, text 40)", () => {
       throw new TypeError("failed");
     }) as unknown as typeof fetch;
     await expect(sendMenuFile("https://cloud.test", "t", file(), "image/jpeg", down)).rejects.toMatchObject({ code: "unreachable" });
+  });
+});
+
+describe("a menu imported in parts (DAN-211, text 85)", () => {
+  afterEach(() => clearImportListeners());
+  const input = { source: "text", link: "", text: "12 Wings 7.80", files: [], csv: null };
+
+  it("shows the newest draft and counts the ones that wait behind it", () => {
+    const page = (id: string, status: string) => draft({ id, status });
+    expect(importsNow([page("p2", "draft"), page("p1", "draft")])).toMatchObject({ draft: { id: "p2" }, waiting: 1 });
+    // The newer one is discarded, or published: the older one shows.
+    expect(importsNow([page("p2", "discarded"), page("p1", "draft")])).toMatchObject({ draft: { id: "p1" }, waiting: 0 });
+    expect(importsNow([page("p2", "published"), page("p1", "draft")])).toMatchObject({ draft: { id: "p1" }, waiting: 0 });
+    expect(importsNow([])).toEqual({ draft: null, undoable: null, waiting: 0 });
+  });
+
+  it("keeps a reading and what was put in while the window is away, and tells the drafts when it ends well", async () => {
+    const seen: string[] = [];
+    subscribeReading(() => seen.push(readingNow().state));
+    const drafts = vi.fn();
+    subscribeImports(drafts);
+    let done: () => void = () => {};
+    const run = startReading(input, () => new Promise<void>((resolve) => (done = resolve)));
+    expect(readingNow()).toEqual({ state: "reading", input });
+    // A second press while Dan reads starts nothing.
+    expect(await startReading(input, async () => {})).toBe(false);
+    done();
+    expect(await run).toBe(true);
+    expect(readingNow().state).toBe("idle");
+    expect(drafts).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual(["reading", "idle"]);
+  });
+
+  it("keeps why a reading failed, with what was put in, until it is read", async () => {
+    const error = new Error("down");
+    expect(await startReading(input, async () => Promise.reject(error))).toBe(false);
+    expect(readingNow()).toEqual({ state: "failed", error, input });
+    clearReading();
+    expect(readingNow().state).toBe("idle");
+  });
+
+  it("names every file of a draft, in the cloud's 120 characters", () => {
+    expect(sourceNames([{ name: "page-1.png" }, { name: "page-2.png" }])).toBe("page-1.png, page-2.png");
+    expect(sourceNames([{ name: "a".repeat(200) }])).toHaveLength(120);
   });
 });
 

@@ -311,12 +311,14 @@ Where the page is narrower than 56rem (a tablet held upright, a phone, or a smal
 
 | From | Plan | What happens |
 |---|---|---|
-| Photo or PDF | Dan Pro | Up to 4 files, each up to 3.5 MB, read by the owner's own AI (`importMenu`) |
+| Photo or PDF | Dan Pro | Up to 4 files at a time, each up to 3.5 MB, read by the owner's own AI (`importMenu`). When more are chosen the window says that Dan reads the first 4 |
 | Web page | Dan Pro | The cloud fetches the page's text only, and the owner's AI reads it. A page that will not open is not worked around: save it as a PDF or a screenshot instead |
 | Text | Dan Pro | Pasted menu text, read by the owner's AI |
 | CSV file | Every plan | Dan's menu columns, up to 1 MB, read with no AI (`importMenuCsv`) |
 
 On Dan Basic the three AI ways show a lock and "Part of Dan Pro. Ask Dan to move your shop to Pro.", and the dialog opens on the CSV. Dan pays for no AI: reading uses the key and model the owner saved in Settings, AI assistant. Either way the result is a draft in the Dan cloud, and the Menu page shows it as **Imported menu draft**, the newest draft the cloud holds. A menu too long for the AI to read in one reply is refused with "That menu is too long to read in one go. Import it in parts, a page or a section at a time." (`import_too_long`).
+
+A menu imported in parts (DAN-211, text 85): the newest draft shows and says how many more wait behind it, the next one shows as soon as this one is published or discarded, and a draft names every file it was made from. Closing the window while Dan reads only puts it away: the button brings the same reading back, and one that failed meanwhile is told on the page.
 
 A file goes to the cloud by itself first (`POST /menu-files`, DAN-211, text 40), then the import names its id: so a photo of 3.5 MB and a CSV of 1 MB get through. A photo above 1.5 MB is made smaller on the device, a HEIC photo is refused with a sentence that names JPEG, and a CSV goes as its bytes, so one in Big5 is read. The file box is emptied at every press, so a corrected file under the same name can be chosen again, and "Download an example file" gives the columns. On the draft, each extra has a box for its price, a line can be left out and put back, and Publish checks every line first: it marks each wrong line with what is wrong, says the first beside the button and goes to it. A new dish on a number in use stops with "Replace".
 
