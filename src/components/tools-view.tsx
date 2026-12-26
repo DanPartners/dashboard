@@ -2,17 +2,16 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { sameAddress } from "@/lib/domain";
 import { isDanError } from "@/lib/errors";
 import { FLOOR_ROUTE, cardsOf, getFloorPlan, getTableCodes, onFloorPlan, type FloorPlan, type TableCode } from "@/lib/floor";
-import { tableFeatures } from "@/lib/flows";
+import { kindOf, tableFeatures } from "@/lib/flows";
 import { messageForError, useI18n } from "@/lib/i18n";
+import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
-import { writePersisted } from "@/lib/storage";
 import { normalizeOrderingAddress, shopAddressOf, tableCardLink } from "@/lib/tables";
 import type { Shop } from "@/lib/types";
 import { QrCode, qrModules } from "./qr-code";
-import { Button, TextField } from "./ui";
+import { Button } from "./ui";
 
 /** Settings, QR codes: the skip-the-queue card and table cards, to print or download. */
 export function TablesSettings() {
@@ -37,8 +36,10 @@ function TableQrCodes() {
   const session = shop.persisted.session;
   // Table cards only with table service on: a takeaway or a cafe has none (DAN-143).
   const tableService = tableFeatures(shop.snapshot?.ordering.settings ?? { table: false });
-  const suggested = shopAddressOf(session);
-  const [address, setAddress] = useState(() => shop.persisted.orderingAddress ?? suggested);
+  const kind = kindOf(shop.snapshot?.ordering.shopType, shop.snapshot?.ordering.settings ?? { table: false });
+  const tablesHint = !shop.snapshot || tableService ? null : kind === "cafe" ? "qrCafeTables" : kind === "restaurant" ? "qrTablesOff" : null;
+  // Always the main address of the shop that is signed in, as the cloud gives it (DAN-258): nobody types one, and none is kept from before.
+  const address = shopAddressOf(session);
   // The floor plan's tables and their codes (DAN-130): the owner's only.
   const [tables, setTables] = useState<{ plan: FloorPlan; codes: TableCode[] } | null>(null);
   const [tablesError, setTablesError] = useState<string | null>(null);
@@ -67,13 +68,6 @@ function TableQrCodes() {
       stop();
     };
   }, [tableService, cloudUrl, cloudToken]);
-  // The shop's main address changed (Settings, Domain): follow it, unless the owner typed their own.
-  const [seen, setSeen] = useState(suggested);
-  if (seen !== suggested) {
-    setSeen(suggested);
-    if (sameAddress(address, seen)) setAddress(suggested);
-  }
-
   let addressError: string | null = null;
   let origin = "";
   if (address.trim()) {
@@ -94,23 +88,30 @@ function TableQrCodes() {
         <p className="text-ink-soft">{t("qrShopLede")}</p>
         {tableService ? <p className="mt-1 text-ink-soft">{t("qrLede")}</p> : null}
         <div className="mb-4" />
-        <TextField
-          name="ordering-address"
-          label={t("qrAddress")}
-          value={address}
-          inputMode="url"
-          autoComplete="off"
-          placeholder="https://order.dan.partners/yourshop"
-          hint={address.trim() ? t("qrAddressHint") : t("qrAddressMissing")}
-          error={addressError ?? undefined}
-          onChange={(event) => setAddress(event.target.value)}
-          onBlur={() => {
-            if (origin) {
-              setAddress(origin);
-              writePersisted({ orderingAddress: origin });
-            }
-          }}
-        />
+        <div data-testid="qr-address">
+          <p className="type-hint text-ink-soft">{t("qrAddress")}</p>
+          <p className="break-all">{origin || address}</p>
+          {addressError ? (
+            <p className="notice-bad type-hint mt-1" role="alert">
+              {addressError}
+            </p>
+          ) : null}
+          <p className="type-hint text-ink-soft">
+            {t("qrAddressHint")}{" "}
+            <Link href="/shop/settings/domain" className="inline-flex min-h-control items-center underline underline-offset-2">
+              {t("qrAddressChange")}
+            </Link>
+          </p>
+        </div>
+        {/* A shop without table service is told how to get a card for each table (DAN-211, text 92): a cafe has to become a restaurant first. Not printed. */}
+        {tablesHint ? (
+          <p className="mt-3 text-ink-soft" data-testid="qr-want-tables" data-kind={kind}>
+            {t(tablesHint)}{" "}
+            <Link href={settingsRoute("ordering")} className="underline underline-offset-2">
+              {t("bookingsOpenOrdering")}
+            </Link>
+          </p>
+        ) : null}
         {tableService && tables && tables.plan.tables.length === 0 ? (
           <p className="mt-3 text-ink-soft" data-testid="qr-no-tables">
             {t("qrNoTables")}{" "}
@@ -128,10 +129,7 @@ function TableQrCodes() {
           <Button
             variant="accent"
             why={!ready && t("whyNoAddress")}
-            onClick={() => {
-              writePersisted({ orderingAddress: origin });
-              window.print();
-            }}
+            onClick={() => window.print()}
           >
             {t("qrPrint")}
           </Button>

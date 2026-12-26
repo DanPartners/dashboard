@@ -1,5 +1,5 @@
 import { DanError } from "./errors";
-import { graphql } from "./graphql-client";
+import { graphql, SLOW_LIMIT_MS } from "./graphql-client";
 
 /**
  * Card payments for the shop, through the Dan cloud (Stripe Connect). Owner
@@ -17,6 +17,13 @@ export type PaymentsStatus = {
   accountReady?: boolean;
   /** Stripe is paying the takings out to the shop's bank; false while it holds them. Missing from an older cloud. */
   payoutsEnabled?: boolean;
+  /**
+   * Where the shop's Stripe account stands (DAN-211, text 41): `unfinished`
+   * (Stripe still asks for something), `checking` (all was sent, Stripe has
+   * not said yes yet), `refused` or `ready`. Null with no Stripe account or
+   * for a Square shop; missing from an older cloud.
+   */
+  stripeStage?: "unfinished" | "checking" | "refused" | "ready" | string | null;
   /** Dan's deal with the shop now. */
   deal?: Deal;
   /** Orders paid online so far. */
@@ -128,11 +135,11 @@ export function dealSentences(deal: Deal, copy: (key: DealCopy) => string, offer
 export type DealCopy = "dealFirstFree" | "dealOfferUntil" | "dealOfferMonths" | "dealFee" | "dealFeeAfter" | "dealFeeOtherwise";
 
 const DEAL = "freeCardOrders percentBp fixedPence capPence offerOrdersPerMonth offerMonths";
-const PAYMENTS = `available connected cardPayments accountReady payoutsEnabled deal { ${DEAL} } cardOrdersPaid terms { version text } agreement { termsVersion deal { ${DEAL} } ownerName ownerEmail acceptedAt } needsAcceptance offer { ordersPerMonth endsAt monthUsed monthEndsAt } till squareAvailable squareConnected squareReady squareLocationId squareLocations { id name takesCards } squareProblem squareRevoked squareMappings { itemId squareId } squareEnvironment`;
+const PAYMENTS = `available connected cardPayments accountReady payoutsEnabled stripeStage deal { ${DEAL} } cardOrdersPaid terms { version text } agreement { termsVersion deal { ${DEAL} } ownerName ownerEmail acceptedAt } needsAcceptance offer { ordersPerMonth endsAt monthUsed monthEndsAt } till squareAvailable squareConnected squareReady squareLocationId squareLocations { id name takesCards } squareProblem squareRevoked squareMappings { itemId squareId } squareEnvironment`;
 
 /** One owner call to the cloud's one address (DAN-43): GraphQL, signed in. */
-function ask<T>(cloudUrl: string, token: string, query: string, variables: Record<string, unknown> = {}): Promise<T> {
-  return graphql<T>(cloudUrl, query, variables, { token });
+function ask<T>(cloudUrl: string, token: string, query: string, variables: Record<string, unknown> = {}, limitMs?: number): Promise<T> {
+  return graphql<T>(cloudUrl, query, variables, { token, limitMs });
 }
 
 /** The owner accepts the terms and deal they were shown. */
@@ -166,7 +173,7 @@ function stripeLink(url: string | null | undefined): string {
 
 /** Stripe's onboarding page for the shop; Stripe sends the owner back to `returnTo`. */
 export async function connectPayments(cloudUrl: string, token: string, returnTo: string): Promise<string> {
-  const data = await ask<{ connectStripe: string }>(cloudUrl, token, "mutation($returnTo: String!) { connectStripe(returnTo: $returnTo) }", { returnTo });
+  const data = await ask<{ connectStripe: string }>(cloudUrl, token, "mutation($returnTo: String!) { connectStripe(returnTo: $returnTo) }", { returnTo }, SLOW_LIMIT_MS);
   return stripeLink(data.connectStripe);
 }
 
@@ -176,7 +183,7 @@ export async function setTill(cloudUrl: string, token: string, till: "square" | 
 }
 
 export async function connectSquare(cloudUrl: string, token: string, returnTo: string): Promise<string> {
-  const data = await ask<{ connectSquare: string }>(cloudUrl, token, "mutation($returnTo: String!) { connectSquare(returnTo: $returnTo) }", { returnTo });
+  const data = await ask<{ connectSquare: string }>(cloudUrl, token, "mutation($returnTo: String!) { connectSquare(returnTo: $returnTo) }", { returnTo }, SLOW_LIMIT_MS);
   if (!data.connectSquare || !/^https:\/\//.test(data.connectSquare)) throw new DanError("bad_square_link", "Square’s link was not as expected. Try again.");
   return data.connectSquare;
 }
@@ -206,13 +213,13 @@ export function withoutSquareReturn(path: string, search: string): string {
 
 /** The signed-in owner finishes connecting the Square account they said yes for. */
 export async function finishSquare(cloudUrl: string, token: string, key: string): Promise<PaymentsStatus> {
-  const data = await ask<{ finishSquare: PaymentsStatus }>(cloudUrl, token, `mutation($key: String!) { finishSquare(key: $key) { ${PAYMENTS} } }`, { key });
+  const data = await ask<{ finishSquare: PaymentsStatus }>(cloudUrl, token, `mutation($key: String!) { finishSquare(key: $key) { ${PAYMENTS} } }`, { key }, SLOW_LIMIT_MS);
   return data.finishSquare;
 }
 
 /** The items on the shop's Square account. Asked for only to match the menu with them. */
 export async function getSquareItems(cloudUrl: string, token: string): Promise<SquareItem[]> {
-  return (await ask<{ squareItems: SquareItem[] }>(cloudUrl, token, "query { squareItems { id name } }")).squareItems;
+  return (await ask<{ squareItems: SquareItem[] }>(cloudUrl, token, "query { squareItems { id name } }", {}, SLOW_LIMIT_MS)).squareItems;
 }
 
 export async function setSquareLocation(cloudUrl: string, token: string, locationId: string): Promise<PaymentsStatus> {
@@ -221,12 +228,13 @@ export async function setSquareLocation(cloudUrl: string, token: string, locatio
     token,
     `mutation($locationId: String!) { setSquareLocation(locationId: $locationId) { ${PAYMENTS} } }`,
     { locationId },
+    SLOW_LIMIT_MS,
   );
   return data.setSquareLocation;
 }
 
 export async function disconnectSquare(cloudUrl: string, token: string): Promise<PaymentsStatus> {
-  const data = await ask<{ disconnectSquare: PaymentsStatus }>(cloudUrl, token, `mutation { disconnectSquare { ${PAYMENTS} } }`);
+  const data = await ask<{ disconnectSquare: PaymentsStatus }>(cloudUrl, token, `mutation { disconnectSquare { ${PAYMENTS} } }`, {}, SLOW_LIMIT_MS);
   return data.disconnectSquare;
 }
 
@@ -236,6 +244,7 @@ export async function mapSquareItem(cloudUrl: string, token: string, itemId: str
     token,
     `mutation($itemId: String!, $squareId: String) { mapSquareItem(itemId: $itemId, squareId: $squareId) { ${PAYMENTS} } }`,
     { itemId, squareId },
+    SLOW_LIMIT_MS,
   );
   return data.mapSquareItem;
 }

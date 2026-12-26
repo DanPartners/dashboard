@@ -1,7 +1,7 @@
 import { aiFieldMissing, aiMockOn } from "./ai-mode";
 import { FEATURES } from "./features";
 import { DanError } from "./errors";
-import { graphql } from "./graphql-client";
+import { AI_TEST_LIMIT_MS, graphql } from "./graphql-client";
 import { live } from "./live";
 import { tellSignInEnded } from "./sign-in-ended";
 import { clearImportListeners, holdMockImport, noteImportsChanged, resetMenuImportForTests, SAMPLE_IMPORT, type ImportRow } from "./menu-import";
@@ -402,7 +402,7 @@ export async function testAiKey(base: string, token: string, input: KeyInput | n
     return { ok: input.apiKey.trim().length >= 20 && input.model.trim().length > 0, message: "" };
   }
   const variables = input ? { provider: input.provider, apiKey: input.apiKey.trim(), model: input.model.trim() } : {};
-  const data = await graphql<{ testAiKey: { ok?: unknown; message?: unknown } }>(base, TEST_KEY, variables, { token, fetchImpl });
+  const data = await graphql<{ testAiKey: { ok?: unknown; message?: unknown } }>(base, TEST_KEY, variables, { token, fetchImpl, limitMs: AI_TEST_LIMIT_MS });
   return {
     ok: data.testAiKey?.ok === true,
     message: typeof data.testAiKey?.message === "string" ? data.testAiKey.message : "",

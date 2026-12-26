@@ -4,7 +4,9 @@ import Link from "next/link";
 import { ArrowLeft, Check, Eye, EyeOff, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, ViewTransition } from "react";
+import { OFFLINE_AFTER_MS } from "@/lib/cloud-light";
 import { isDanError } from "@/lib/errors";
+import { unanswered } from "@/lib/graphql-client";
 import { isToPay } from "@/lib/paying";
 import { FEATURES } from "@/lib/features";
 import { ago, formatPence, fulfilmentLabel, paymentBadge, orderLabel, phoneDigits, placedAt, primaryName, secondaryName } from "@/lib/format";
@@ -19,7 +21,7 @@ import { isAccepting } from "@/lib/printing";
 import { Roll } from "@/stageshow/kit/motion/Roll";
 import { backStep, boardTracks, columnGloss, columnName, columnOf, completedCount, DEFAULT_BOARD, inWaitingOrder, nextStep, shownColumns, waitsToPay, type Board, type BoardColumn, type NextStep } from "@/lib/board";
 import type { Order } from "@/lib/types";
-import { billLines, lineDetails, PROMO_LINE } from "@/lib/ticket";
+import { billLines, discountLines, lineDetails, PROMO_LINE } from "@/lib/ticket";
 import { lineSignature } from "@/lib/pricing";
 import { BackOnSale } from "./back-on-sale";
 import { LineDetails, SetParts } from "./line-details";
@@ -148,6 +150,12 @@ export function OrdersScreen() {
           {t("ordersVisitorNote")}
         </p>
       ) : null}
+      {/* Ordinary calls work and the live connection does not: said above the board, and gone by itself once it is live (DAN-266). */}
+      {shop.liveBlocked ? (
+        <p className="mb-4 max-w-form notice-bad text-sm" role="status" data-testid="live-blocked">
+          {t("ordersLiveBlocked")}
+        </p>
+      ) : null}
       <NewOrderSoundNotice sound={sound} />
       <ClosedShopLine open={lined} orders={toFinish} transfers={typeof transfers === "number" ? transfers : 0} />
       <AwaitingTransfers />
@@ -206,6 +214,28 @@ function OrdersBoard() {
   const focus = columns.some((column) => column.id === chosen) ? chosen : columns[0].id;
   const [now, setNow] = useState(() => Date.now());
   const [cardError, setCardError] = useState<string | null>(null);
+  // A red line about a lost line goes when the light in the corner is green again: at once when the light had left green,
+  // or after the 10 seconds the light itself takes to turn. Any other red line stays until the next press (DAN-211, text 66).
+  const [cardLost, setCardLost] = useState(false);
+  const sawDown = useRef(false);
+  const sayError = (message: string | null, lost = false) => {
+    sawDown.current = false;
+    setCardError(message);
+    setCardLost(message !== null && lost);
+  };
+  const link = shop.cloud;
+  useEffect(() => {
+    if (!cardLost) return;
+    if (link !== "connected") {
+      sawDown.current = true;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setCardError(null);
+      setCardLost(false);
+    }, sawDown.current ? 0 : OFFLINE_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [cardLost, link]);
   const guard = useTapGuard();
   // Tickets travel between columns, arrive and leave: nothing pops (DAN-57).
   const columnsRef = useRef<HTMLDivElement>(null);
@@ -246,10 +276,10 @@ function OrdersBoard() {
       const found = planFor(id, to);
       if (!found || found.plan.kind === "none") return;
       if (found.plan.kind === "refused") {
-        setCardError(t("dragOneStep"));
+        sayError(t("dragOneStep"));
         return;
       }
-      setCardError(null);
+      sayError(null);
       setAsking({ order: found.order, column: found.plan.column, by: found.plan.by });
     },
   });
@@ -265,7 +295,7 @@ function OrdersBoard() {
       .then((moved) => {
         if (printing) printOrder(moved);
       })
-      .catch((error: unknown) => setCardError(isDanError(error) ? error.message : t("errGeneric")))
+      .catch((error: unknown) => sayError(isDanError(error) ? error.message : t("errGeneric"), unanswered(error)))
       .finally(() => {
         setMoving(false);
         setAsking(null);
@@ -348,7 +378,7 @@ function OrdersBoard() {
               rewardReady={customers.some((customer) => customer.id === phoneDigits(order.phone) && customer.stamps >= 10)}
               locked={locked}
               guard={guard}
-              onError={setCardError}
+              onError={sayError}
               stations={progress.get(order.id)}
               carried={drag.carried === order.id}
             />
@@ -552,7 +582,8 @@ function Slip({
   /** In focus mode: where the food goes, big, at the top. */
   locked: boolean;
   guard: TapGuard;
-  onError: (message: string | null) => void;
+  /** `lost`: nobody answered the press, so the words go when the line is back (DAN-211, text 66). */
+  onError: (message: string | null, lost?: boolean) => void;
   /** False on the order's own page: everywhere else a tap on the ticket opens it (DAN-172). */
   detailsLink?: boolean;
   /** The bill's charges and discounts above the total: on the order's own page. */
@@ -747,6 +778,17 @@ function Slip({
             ))}
           </ul>
         ) : null}
+        {/* A ticket without its bill still names every discount that is not a promo code, with what it took off (DAN-211, text 88): staff see that one was claimed. */}
+        {!bill && discountLines(order).length > 0 ? (
+          <ul className="mt-3 space-y-0.5 text-sm" data-testid="docket-discounts">
+            {discountLines(order).map((line) => (
+              <li key={line.id} className="flex justify-between gap-3" data-testid="docket-discount">
+                <span className="min-w-0">{primaryName(line.nameEn, line.nameZh, locale)}</span>
+                <span className="shrink-0 tabular-nums">{line.amount}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <PaidDifference order={order} settle={onSettled ? { guard, onSettled } : undefined} className="mt-2" />
         <SquareFirstNote order={order} className="mt-2" />
         <RefundNote order={order} className="mt-2" />
@@ -762,7 +804,7 @@ function Slip({
               onError(null);
               void done
                 .then(() => setRejecting(false))
-                .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric")))
+                .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric"), unanswered(error)))
                 .finally(() => setBusy(false));
             }}
           />
@@ -806,7 +848,7 @@ function Slip({
                         if (printing) printOrder(order);
                       })
                       .catch((error: unknown) => {
-                        onError(isDanError(error) ? error.message : t("errGeneric"));
+                        onError(isDanError(error) ? error.message : t("errGeneric"), unanswered(error));
                       })
                       .finally(() => setBusy(false));
                   }}
@@ -824,7 +866,7 @@ function Slip({
                     if (!done) return;
                     setBusy(true);
                     onError(null);
-                    void done.catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric"))).finally(() => setBusy(false));
+                    void done.catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric"), unanswered(error))).finally(() => setBusy(false));
                   }}
                 >
                   <ArrowLeft className="size-4 shrink-0" aria-hidden />
@@ -842,7 +884,7 @@ function Slip({
                     onError(null);
                     void shop
                       .markOrderPaid(order.id)
-                      .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric")))
+                      .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric"), unanswered(error)))
                       .finally(() => setBusy(false));
                   }}
                 >
@@ -868,7 +910,7 @@ function Slip({
                       setBusy(true);
                       onError(null);
                       void shop.addStamp(order.phone).catch((error: unknown) => {
-                        onError(isDanError(error) ? error.message : t("errGeneric"));
+                        onError(isDanError(error) ? error.message : t("errGeneric"), unanswered(error));
                       }).finally(() => setBusy(false));
                     }}
                   >

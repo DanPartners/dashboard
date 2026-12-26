@@ -13,7 +13,8 @@ import { SETTINGS_ROUTE } from "./settings";
  * `pro`: a Dan Pro feature, with a lock while the plan does not include it.
  * `count`: a number beside it while above 0. Bookings: the online ones staff
  * have not seen (DAN-157) and the ones a guest cancelled (DAN-211, text 43). Orders: the orders in New and the bank transfers
- * that wait for the money (DAN-267, DAN-272).
+ * that wait for the money (DAN-267, DAN-272). Floor plan: the calls from
+ * tables that nobody has marked as seen (DAN-211, text 54).
  *
  * Floor plan shows only while table service is on (RK, 14 Dec 2026, DAN-155,
  * reversing 13 Dec), and so does Bookings (RK, 17 Dec 2026, DAN-162), which
@@ -35,12 +36,12 @@ export type NavItem = {
   tables?: boolean;
   kitchen?: boolean;
   loyalty?: boolean;
-  count?: "bookings" | "orders";
+  count?: "bookings" | "orders" | "calls";
 };
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/shop/orders", label: "navOrders", gloss: "navOrdersZh", count: "orders" },
-  { href: FLOOR_ROUTE, label: "navFloor", gloss: "navFloorZh", tables: true },
+  { href: FLOOR_ROUTE, label: "navFloor", gloss: "navFloorZh", tables: true, count: "calls" },
   { href: KITCHEN_ROUTE, label: "navKitchen", gloss: "navKitchenZh", kitchen: true },
   { href: "/shop/bookings", label: "navBookings", gloss: "navBookingsZh", pro: "BOOKINGS", tables: true, count: "bookings" },
   { href: "/shop/menu", label: "navMenu", gloss: "navMenuZh" },
@@ -70,8 +71,8 @@ export function navTag(item: NavItem): "pro" | null {
 }
 
 /** The number beside a link, or none while it is 0. */
-export function navCount(item: NavItem, counts: { bookings: number; orders: number }): number | null {
+export function navCount(item: NavItem, counts: { bookings: number; orders: number; calls?: number }): number | null {
   if (!item.count) return null;
-  const count = counts[item.count];
+  const count = counts[item.count] ?? 0;
   return count > 0 ? count : null;
 }

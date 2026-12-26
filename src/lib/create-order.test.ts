@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dishesFor } from "./create-order";
+import { dishesFor, mergeDraft, priceSlip } from "./create-order";
 import type { Category, MenuItem } from "./types";
 
 const categories: Category[] = [
@@ -36,5 +36,19 @@ describe("the menu picker", () => {
     expect(numbers(dishesFor(items, categories, null, "8"))).toEqual([8, 80, 81]);
     expect(numbers(dishesFor(items, categories, null, "81"))).toEqual([81]);
     expect(dishesFor(items, categories, null, "pizza")).toEqual([]);
+  });
+});
+
+describe("a line of the slip carries the dish's own id (DAN-211, text 81)", () => {
+  it("sends the id that was on the slip beside the number, also after the number went to another dish", () => {
+    const slip = mergeDraft([], { number: 81, itemId: "item-81", qty: 1, options: [], addons: [] });
+    const swapped = items.map((item) => (item.number === 81 ? { ...item, id: "prawns", nameEn: "King prawns" } : item));
+    expect(priceSlip(slip, null, swapped, []).input.lines).toEqual([{ number: 81, itemId: "item-81", qty: 1 }]);
+    // More of the same line keeps the id it was put on with.
+    expect(mergeDraft(slip, { number: 81, itemId: "prawns", qty: 1, options: [], addons: [] })).toEqual([{ number: 81, itemId: "item-81", qty: 2, options: [], addons: [] }]);
+  });
+
+  it("sends a line from before by its number alone", () => {
+    expect(priceSlip([{ number: 80, qty: 2, options: [], addons: [] }], null, items, []).input.lines).toEqual([{ number: 80, qty: 2 }]);
   });
 });

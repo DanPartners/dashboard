@@ -2,10 +2,12 @@
 
 import { Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { missedOrders, onArrival } from "@/lib/arrivals";
+import { usePathname } from "next/navigation";
+import { missedKey, missedOrders, onArrival, onMissed } from "@/lib/arrivals";
+import { KITCHEN_ROUTE } from "@/lib/focus";
 import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
-import { soundForArrival } from "@/lib/sound-queue";
+import { queueSound, soundForArrival } from "@/lib/sound-queue";
 import { audioUnlocked, playSound, unlockAudio } from "@/lib/sounds";
 import { writePersisted } from "@/lib/storage";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
@@ -25,22 +27,37 @@ export type NewOrderSound = {
 };
 
 /**
- * The new-order sound (RK, 1 Dec 2026, DAN-93): one 叮 on the Orders page
- * when an order reaches New for the first time (see `isNewOrder`). It is on
- * unless this device mutes it. Browsers keep sound off until a tap on the
- * page, so after a load a tap anywhere lets it play. Use it once, on
- * the Orders page: a new order sounds nowhere else. (A bank transfer that
- * starts to wait has a sound on every page but the kitchen's: see
- * `TransfersProvider`, DAN-272.)
+ * The new-order sound (RK, 1 Dec 2026, DAN-93): one 叮 when an order reaches
+ * New for the first time (see `isNewOrder`). It is on unless this device
+ * mutes it. Browsers keep sound off until a tap on the page, so after a load
+ * a tap anywhere lets it play.
+ *
+ * It plays on every page of the dashboard (DAN-267, which changes the
+ * decision of 1 Dec 2026 that it plays on Orders only), as a bank transfer
+ * that starts to wait does (`TransfersProvider`, DAN-272): not on the kitchen
+ * screen, where the 叮 is a ticket's (DAN-133). Used once, by the shop's
+ * layout. Orders that came while the line was down ring once for all of them.
  */
-export function useNewOrderSound(): NewOrderSound {
-  const sound = useSoundSetting();
-  const { snapshot } = useShop();
-  const latestMuted = useRef(sound.muted);
+export function NewOrderSoundEverywhere() {
+  const { snapshot, persisted } = useShop();
+  const pathname = usePathname();
+  const muted = persisted.soundMuted;
+  // A press anywhere allows the sound, on whatever page it is made.
+  useSoundAllowed(muted);
+  const quiet = muted || pathname === KITCHEN_ROUTE;
+  const latestMuted = useRef(quiet);
 
   useEffect(() => {
-    latestMuted.current = sound.muted;
-  }, [sound.muted]);
+    latestMuted.current = quiet;
+  }, [quiet]);
+
+  useEffect(
+    () =>
+      onMissed((orders) => {
+        if (!latestMuted.current) queueSound(missedKey(orders));
+      }),
+    [],
+  );
 
   useEffect(
     () =>
@@ -56,7 +73,12 @@ export function useNewOrderSound(): NewOrderSound {
     for (const arrival of missedOrders(snapshot.orders, snapshot.board)) soundForArrival(arrival, latestMuted.current);
   }, [snapshot]);
 
-  return sound;
+  return null;
+}
+
+/** The loudspeaker on Orders: the device's sound, muted or not. The sound itself is the layout's (`NewOrderSoundEverywhere`). */
+export function useNewOrderSound(): NewOrderSound {
+  return useSoundSetting();
 }
 
 /**

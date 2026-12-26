@@ -106,7 +106,7 @@ test("on Dan Pro the owner adds their own domain, adds the record shown, and Dan
 
   // Removed, it stops at once, and the main address is the one that always works again.
   await live.getByTestId("own-domain-remove").click();
-  await expect(live.getByTestId("own-domain-remove-ask")).toContainText("It stops working for your shop at once.");
+  await expect(live.getByTestId("own-domain-remove-ask")).toContainText("Customers can no longer open this address, and neither can those with an order in progress.");
   await live.getByTestId("own-domain-remove-confirm").click();
   await expect(live).toHaveCount(0);
   await expect(domain.getByTestId("domain-main-order")).toBeChecked();

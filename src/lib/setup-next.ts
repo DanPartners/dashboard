@@ -1,5 +1,6 @@
 import type { CopyKey } from "./i18n";
 import { byWay, wayOn, WAYS, type OrderingSettings, type Way, type WaysReady } from "./ordering";
+import { FLOOR_ROUTE } from "./floor";
 import { settingsRoute } from "./settings";
 
 /**
@@ -9,7 +10,7 @@ import { settingsRoute } from "./settings";
  * none of them says that customers can order when they cannot, or ticks
  * something nobody has done. Pure, so it can be tested without a screen.
  */
-export type NextStepId = "details" | "phone" | "ordering" | "publish" | "connect_card" | "bank" | "ways" | "link" | "tables" | "till";
+export type NextStepId = "details" | "phone" | "ordering" | "publish" | "connect_card" | "pay" | "bank" | "add_tables" | "ways" | "link" | "tables" | "till";
 
 export type NextStep = {
   id: NextStepId;
@@ -44,6 +45,14 @@ export type ShopNow = {
   catalogue: boolean;
   /** Open, and staying so. */
   open: boolean;
+  /**
+   * Dan can take cards for a shop today: it has terms and a fee to accept
+   * (DAN-211, text 41). False: connecting a card opens nothing, so the list
+   * names the way that does. Left out when not known: as before.
+   */
+  cardsCanStart?: boolean | null;
+  /** The tables on the floor plan, while table service is on. Left out when not known: as before. */
+  tables?: number | null;
 };
 
 export type FirstDay = {
@@ -66,7 +75,9 @@ export const PHONE_FIELD = `${settingsRoute("shop")}#shop-details-phone`;
 export function firstDay(now: ShopNow): FirstDay {
   const payments = byWay(now.settings);
   const on = WAYS.filter((way) => wayOn(now.settings, way));
-  const open = WAYS.some((way) => now.ways[way]);
+  // A table to order at: the cloud looks at how a table is paid, not whether there is one (DAN-211, text 41).
+  const noTables = now.settings.table && now.tables === 0;
+  const open = WAYS.some((way) => now.ways[way] && !(way === "table" && noTables));
   // A shop that sells food opens only with a phone number. One that is open already stays open, and is asked for it (DAN-273).
   const phoneBlocks = now.ways.phoneNeeded === true && !now.open;
   const canOrder = open && now.published > 0 && !phoneBlocks;
@@ -88,7 +99,10 @@ export function firstDay(now: ShopNow): FirstDay {
     // No way works without it, one still waits for it, or it only adds a way to pay.
     const waits = on.some((way) => !now.ways[way] && payments[way].card);
     if (now.ways.cards) steps.push(done("connect_card", "nextCardDone"));
-    else
+    else if (now.cardsCanStart === false) {
+      // Dan has no terms yet: a card cannot open the shop today, paying at the counter can. Nothing is asked of a shop that takes orders already.
+      if (!open) steps.push({ id: "pay", state: "todo", blocks: true, title: "nextPayTitle", body: "nextPayBody", action: "nextPayGo", href: settingsRoute("ordering") });
+    } else
       steps.push({
         id: "connect_card",
         state: "todo",
@@ -104,6 +118,8 @@ export function firstDay(now: ShopNow): FirstDay {
     // Card payments alone would open the shop, so it waits for one of the two.
     else steps.push({ id: "bank", state: "todo", blocks: !open && !(takesCard && !now.ways.cards), title: "nextBankTitle", body: "nextBankBody", action: "nextBankGo", href: settingsRoute("ordering") });
   }
+  // Table service with no table: nobody can sit down and order. It blocks when no other way works.
+  if (noTables) steps.push({ id: "add_tables", state: "todo", blocks: !open, title: "nextAddTablesTitle", body: "nextAddTablesBody", action: "nextAddTablesGo", href: FLOOR_ROUTE });
   // Nothing above would open a way: the owner is sent to look at the ways themselves.
   if (!open && !steps.some((step) => step.blocks && step.id !== "publish" && step.id !== "phone")) {
     steps.push({ id: "ways", state: "todo", blocks: true, title: "nextWaysTitle", body: "nextWaysBody", action: "nextWaysGo", href: settingsRoute("ordering") });
@@ -114,8 +130,9 @@ export function firstDay(now: ShopNow): FirstDay {
     steps.push(suggestion("link", canOrder ? "nextLinkTitle" : "nextLinkWaitTitle", canOrder ? "nextLinkBody" : "nextLinkWaitBody"));
   }
   // Its QR codes (DAN-89): table cards for table service, the "skip the queue" card for collection.
-  if (now.settings.table || now.settings.collection) {
-    steps.push(suggestion("tables", now.settings.table ? "nextTablesTitle" : "nextQrTitle", now.settings.table ? "nextTablesBody" : "nextQrBody", "nextQrGo", settingsRoute("tables")));
+  if (noTables ? now.settings.collection : now.settings.table || now.settings.collection) {
+    const cards = now.settings.table && !noTables;
+    steps.push(suggestion("tables", cards ? "nextTablesTitle" : "nextQrTitle", cards ? "nextTablesBody" : "nextQrBody", "nextQrGo", settingsRoute("tables")));
   }
   steps.push(suggestion("till", "nextTillTitle", "nextTillBody", "createOrder", "/shop/till"));
 
@@ -128,6 +145,8 @@ export function stepWords(step: NextStep): CopyKey {
   if (step.id === "publish") return step.title === "nextPublishTitle" ? "notYetPublish" : "notYetAdd";
   if (step.id === "connect_card") return "notYetCard";
   if (step.id === "phone") return "notYetPhone";
+  if (step.id === "pay") return "notYetPay";
+  if (step.id === "add_tables") return "notYetTables";
   return step.id === "bank" ? "notYetBank" : "notYetWays";
 }
 

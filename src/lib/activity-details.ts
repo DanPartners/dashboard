@@ -10,6 +10,8 @@ const DETAILS: Record<string, Record<string, CopyKey>> = {
   table_pays: { "at the end": "actPaysAtEnd", before: "actPaysBefore" },
   // How an order was paid before it reached the board (DAN-244).
   order_placed_online: { card: "paymentPaidCard", "bank app": "paymentPaidBankApp", online: "paymentPaidOnline", "bank transfer": "paymentPaidBank" },
+  // Why Dan closed a new shop that sells food at the end of its set-up (DAN-273).
+  shop_closed: { "no phone number": "actNoPhone" },
   table_calls: { off: "actCallsOff", none: "actCallsNone", ...CALL_WORDS },
 };
 

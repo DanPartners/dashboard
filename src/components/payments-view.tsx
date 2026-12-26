@@ -49,18 +49,39 @@ let squareBack: ReturnType<typeof backFromSquare> | null = null;
  * Busy from the tap until the next page. A browser may bring this page back
  * as it was when the owner presses Back: the button works again then.
  */
-export function useBusyUntilBack() {
-  const state = useState(false);
-  const setBusy = state[1];
+export function useBusyUntilBack(): [boolean, (busy: boolean) => void, () => void] {
+  const [busy, setBusy] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const back = (event: PageTransitionEvent) => {
       if (event.persisted) setBusy(false);
     };
     window.addEventListener("pageshow", back);
-    return () => window.removeEventListener("pageshow", back);
+    return () => {
+      window.removeEventListener("pageshow", back);
+      if (timer.current) clearTimeout(timer.current);
+    };
   }, [setBusy]);
-  return state;
+  /**
+   * Called as the browser is sent on. With the shop open the browser asks
+   * "Leave site?" first, and the owner may stay: a few seconds later the page
+   * is still here, and the button works again (DAN-211, text 41). The clock
+   * stands still while the browser's box is open.
+   */
+  const sentOn = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setBusy(false), STAYED_MS);
+  }, []);
+  return [busy, setBusy, sentOn];
 }
+
+/** How long after being sent on a page that is still here counts as stayed on. */
+const STAYED_MS = 3000;
+/** How often the page asks again while Stripe is checking the shop's details. */
+const CHECKING_MS = 10_000;
+
+/** Stripe did not answer the cloud: nothing the owner did, and nothing for them to put right. */
+const stripeDown = (error: unknown) => isDanError(error) && (error.code === "payment_unavailable" || error.code === "billing_unavailable");
 
 /**
  * The shop's card payments as the Dan cloud sees them. `why` says why there
@@ -78,6 +99,9 @@ export function usePaymentsStatus(fromSquare = false) {
   const cloudToken = visitor ? null : (session?.cloudToken ?? null);
   const [status, setStatus] = useState<PaymentsStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Stripe cannot be reached (DAN-211, text 41): said in the owner's words, with a way to try again.
+  const [down, setDown] = useState(false);
+  const [tries, setTries] = useState(0);
   const [squareReturned, setSquareReturned] = useState<SquareReturned | null>(null);
   // `t` is a new function on every render: asking again each time it changed would never stop.
   const copy = useRef(t);
@@ -96,24 +120,50 @@ export function usePaymentsStatus(fromSquare = false) {
         const next = square?.status ?? (await getPayments(cloudUrl, cloudToken));
         if (cancelled) return;
         setStatus(next);
+        setDown(false);
+        setError(null);
         setSquareReturned(square?.returned ?? null);
       })
       .catch((error: unknown) => {
-        if (!cancelled) setError(cloudMessage(error, copy.current));
+        if (cancelled) return;
+        setDown(stripeDown(error));
+        setError(stripeDown(error) ? copy.current("stripeDown") : cloudMessage(error, copy.current));
       });
     return () => {
       cancelled = true;
       if (window.location.pathname !== page) squareBack = null;
     };
-  }, [cloudUrl, cloudToken, fromSquare]);
+  }, [cloudUrl, cloudToken, fromSquare, tries]);
+
+  /** "Try again", after Stripe could not be reached. */
+  const retry = useCallback(() => {
+    setError(null);
+    setDown(false);
+    setTries((count) => count + 1);
+  }, []);
 
   /** Asks again, quietly: what is shown stays if the cloud cannot be reached. */
   const reload = useCallback(async () => {
     if (cloudUrl && cloudToken) await getPayments(cloudUrl, cloudToken).then(setStatus, () => undefined);
   }, [cloudUrl, cloudToken]);
 
+  // Stripe is checking the shop's details: the page follows when it says yes, every ten seconds and when it comes back into view.
+  const checking = status?.stripeStage === "checking";
+  useEffect(() => {
+    if (!checking) return;
+    const seen = () => {
+      if (document.visibilityState === "visible") void reload();
+    };
+    const timer = setInterval(seen, CHECKING_MS);
+    document.addEventListener("visibilitychange", seen);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", seen);
+    };
+  }, [checking, reload]);
+
   const why: CopyKey | null = !cloudUrl || !cloudToken ? "paymentsNeedCloud" : null;
-  return { status, setStatus, error, setError, why, cloudUrl, cloudToken, squareReturned, reload };
+  return { status, setStatus, error, setError, why, cloudUrl, cloudToken, squareReturned, reload, down, retry };
 }
 
 /**
@@ -172,30 +222,43 @@ function TermsSection({ status, cloudUrl, cloudToken, sub = false }: { /** Asked
  */
 export function StripeConnect({
   connected,
+  stage = null,
   cloudUrl,
   cloudToken,
   returnTo,
   onError,
 }: {
   connected: boolean;
+  /** Where the account stands at Stripe, where the cloud says: `checking` leaves the owner nothing to do. */
+  stage?: PaymentsStatus["stripeStage"];
   cloudUrl: string;
   cloudToken: string;
   returnTo: string;
   onError: (message: string | null) => void;
 }) {
   const { t } = useI18n();
-  const [busy, setBusy] = useBusyUntilBack();
+  const [busy, setBusy, sentOn] = useBusyUntilBack();
 
   async function connect() {
     setBusy(true);
     onError(null);
     try {
       const url = await connectPayments(cloudUrl, cloudToken, `${window.location.origin}${returnTo}`);
+      sentOn();
       window.location.assign(url);
     } catch (error) {
-      onError(cloudMessage(error, t));
+      onError(stripeDown(error) ? t("stripeDown") : cloudMessage(error, t));
       setBusy(false);
     }
+  }
+
+  // Everything was sent and Stripe has not said yes yet: no details are missing, and no button leads back to Stripe.
+  if (stage === "checking") {
+    return (
+      <p className="max-w-form notice" role="status" data-testid="stripe-checking">
+        {t("stripeChecking")}
+      </p>
+    );
   }
 
   return (
@@ -218,7 +281,7 @@ export function StripeConnect({
  */
 export function StripeIntegration() {
   const { t } = useI18n();
-  const { status, error, setError, why, cloudUrl, cloudToken } = usePaymentsStatus();
+  const { status, error, setError, why, cloudUrl, cloudToken, down, retry } = usePaymentsStatus();
 
   let body: React.ReactNode;
   if (why) {
@@ -246,6 +309,9 @@ export function StripeIntegration() {
             <dd data-testid="stripe-cards">
               {status.cardPayments ? (
                 t("stripeOn")
+              ) : !status.deal || !status.terms ? (
+                // Dan has no terms to accept yet: the owner has done their part.
+                <span data-testid="stripe-terms-wait">{t("termsNothingToDo")}</span>
               ) : (
                 <Link href={settingsRoute("account")} className="underline underline-offset-4">
                   {t("stripeAcceptTerms")}
@@ -276,7 +342,7 @@ export function StripeIntegration() {
       </>
     );
   } else {
-    body = cloudUrl && cloudToken ? <StripeConnect connected={status.connected} cloudUrl={cloudUrl} cloudToken={cloudToken} returnTo={STRIPE_RETURN} onError={setError} /> : null;
+    body = cloudUrl && cloudToken ? <StripeConnect connected={status.connected} stage={status.stripeStage} cloudUrl={cloudUrl} cloudToken={cloudToken} returnTo={STRIPE_RETURN} onError={setError} /> : null;
   }
 
   return (
@@ -286,6 +352,11 @@ export function StripeIntegration() {
         <p className="notice-bad type-hint" role="alert">
           {error}
         </p>
+      ) : null}
+      {down ? (
+        <Button variant="neutral" onClick={retry} data-testid="stripe-retry">
+          {t("retry")}
+        </Button>
       ) : null}
     </div>
   );
@@ -301,7 +372,7 @@ export function StripeIntegration() {
  */
 export function SubscriptionView() {
   const { t } = useI18n();
-  const { status, setStatus, error, why, cloudUrl, cloudToken, reload } = usePaymentsStatus();
+  const { status, setStatus, error, why, cloudUrl, cloudToken, reload, down, retry } = usePaymentsStatus();
   return (
     <div className="divide-y divide-rule-faint *:py-5 *:first:pt-0 *:last:pb-0" data-testid="subscription">
       <PlanSection />
@@ -314,7 +385,7 @@ export function SubscriptionView() {
           {status.accountReady && !status.cardPayments ? (
             <div>
               <p className="notice-strong" data-testid="payments-waiting-terms">
-                {t("dealCardsWait")}
+                {t(!status.deal || !status.terms ? "termsNothingToDo" : "dealCardsWait")}
               </p>
             </div>
           ) : null}
@@ -326,9 +397,16 @@ export function SubscriptionView() {
         {t("subscriptionNothingElse")}
       </p>
       {error ? (
-        <p className="notice-bad type-hint" role="alert">
-          {error}
-        </p>
+        <div className="space-y-stack">
+          <p className="notice-bad type-hint" role="alert">
+            {error}
+          </p>
+          {down ? (
+            <Button variant="neutral" onClick={retry} data-testid="stripe-retry">
+              {t("retry")}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

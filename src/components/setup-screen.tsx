@@ -31,6 +31,7 @@ import { forCount, StepButton, StepRow, StepsToOpen } from "./first-day";
 import { ItemsStep, OrderingStep, PaymentsStep } from "./setup-steps";
 import { StepFrame, type SetupFlow } from "./setup-frame";
 import { Button, buttonClass, Kicker, PageTitle, TextField } from "./ui";
+import { useTerms } from "./terms-provider";
 
 /** Where a step that was skipped is done later. */
 const LATER: Record<SetupStep, { href: string; label: CopyKey }> = {
@@ -143,7 +144,13 @@ export function SetupScreen() {
   };
 
   const open = async (next: SetupView, nextSkipped: SetupStep[]) => {
-    await saveSetup(access.cloudUrl, access.cloudToken, { done: false, step: savedStep(next), skipped: nextSkipped });
+    const saved = await saveSetup(access.cloudUrl, access.cloudToken, { done: false, step: savedStep(next), skipped: nextSkipped });
+    // Finished on another device: it stays finished, and this page goes to Orders (DAN-211, text 36).
+    if (saved.done) {
+      markSetupFinished(access.cloudToken, shop.persisted.session?.token);
+      router.replace("/shop/orders");
+      return;
+    }
     setMoved({ view: next, skipped: nextSkipped });
   };
 
@@ -254,8 +261,11 @@ function TypeStep({ flow }: { flow: SetupFlow }) {
     flow.run(async () => {
       let stripe: boolean | undefined;
       if (selected && selected !== current) {
-        stripe = (await applyShopType(cloudUrl, cloudToken, selected)).stripe;
+        const settings = await applyShopType(cloudUrl, cloudToken, selected);
+        stripe = settings.stripe;
         setCurrent(selected);
+        // What the kind starts with is on the page at once, also when the line drops before the shop is read again (DAN-211, text 36).
+        shop.shopTypeApplied(selected, settings);
         // The kind, the ordering settings and whether customers check allergens (DAN-199) changed: read them again, so the next steps show them.
         await shop.retryRemote().catch(() => undefined);
       }
@@ -356,15 +366,31 @@ function DoneStep({ flow, skipped }: { flow: SetupFlow; skipped: SetupStep[] }) 
   // After the heading has landed, one at a time.
   const delay = (index: number) => ({ animationDelay: `${380 + index * 90}ms` });
 
+  const [copyFailed, setCopyFailed] = useState(false);
   const copy = () => {
-    void navigator.clipboard
-      ?.writeText(address)
+    setCopyFailed(false);
+    // A browser that has no clipboard, or refuses: said, with what to do (DAN-211, text 36).
+    void Promise.resolve()
+      .then(() => navigator.clipboard.writeText(address))
       .then(() => {
         setCopied(true);
         announce(t("nextCopied"));
         window.setTimeout(() => setCopied(false), 2000);
       })
-      .catch(() => undefined);
+      .catch(() => setCopyFailed(true));
+  };
+  // Ready, and closed: the page says so, with the button that opens it (DAN-211, text 36).
+  const opening = shop.snapshot?.ordering.opening ?? null;
+  const closed = Boolean(day) && count === 0 && opening !== null && !opening.open;
+  const { openShop } = useTerms();
+  const [opens, setOpens] = useState(false);
+  const [openProblem, setOpenProblem] = useState<string | null>(null);
+  const openNow = () => {
+    setOpens(true);
+    setOpenProblem(null);
+    void openShop()
+      .catch((error: unknown) => setOpenProblem(cloudMessage(error, t)))
+      .finally(() => setOpens(false));
   };
 
   return (
@@ -383,7 +409,19 @@ function DoneStep({ flow, skipped }: { flow: SetupFlow; skipped: SetupStep[] }) 
           </span>
           <div className="done-words">
             <h2 className="type-section">{t(day ? "setupDoneNow" : "setupDoneSaved")}</h2>
-            <p className="mt-1 max-w-form type-lede text-ink-soft">{t(day ? "setupDoneLede" : "setupDoneSavedLede")}</p>
+            <p className="mt-1 max-w-form type-lede text-ink-soft" data-testid="setup-done-lede">
+              {t(closed ? "setupDoneClosedLede" : day ? "setupDoneLede" : "setupDoneSavedLede")}
+            </p>
+            {closed ? (
+              <Button type="button" variant="accent" className="mt-3" busy={opens} onClick={openNow} data-testid="setup-done-open">
+                {t("openShop")}
+              </Button>
+            ) : null}
+            {openProblem ? (
+              <p role="alert" className="mt-2 type-hint text-accent-ink" data-testid="setup-done-open-problem">
+                {openProblem}
+              </p>
+            ) : null}
           </div>
         </div>
       )}
@@ -413,6 +451,11 @@ function DoneStep({ flow, skipped }: { flow: SetupFlow; skipped: SetupStep[] }) 
                     <Button type="button" variant="neutral" onClick={copy} data-testid="next-link-copy">
                       <Roll variant="fade">{t(copied ? "nextCopied" : "nextCopy")}</Roll>
                     </Button>
+                    {copyFailed ? (
+                      <p role="alert" className="basis-full type-hint text-accent-ink" data-testid="next-link-copy-failed">
+                        {t("domainCopyFailed")}
+                      </p>
+                    ) : null}
                   </div>
                 ) : (
                   <StepButton step={step} filled={false} onGo={go} busy={flow.busy} />

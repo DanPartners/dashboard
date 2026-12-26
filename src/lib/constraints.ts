@@ -82,6 +82,40 @@ export function carried(thing: { constraints?: string[] | null; allergens?: Alle
   return [...new Set(all)];
 }
 
+/**
+ * Whether an item's or a choice's allergens are filled in (DAN-211, text 55):
+ * it lists one, or the owner said that it has none of the 14. Nothing turns
+ * into "none" by itself.
+ */
+export function allergensFilled(thing: { constraints?: string[] | null; allergens?: Allergen[] | null; noAllergens?: boolean | null }): boolean {
+  return thing.noAllergens === true || allergensOf(carried(thing)).length > 0;
+}
+
+type BlankCheck = { number: number; kind?: "item" | "set"; includes?: { number: number }[]; constraints?: string[] | null; allergens?: Allergen[] | null; noAllergens?: boolean | null };
+
+/**
+ * The items whose allergens are not filled in (DAN-211, text 55): none
+ * listed, and the owner has not said "none of the 14". A set meal takes over
+ * what its parts say, so it is blank only while it says nothing itself and a
+ * part is blank (or it has no parts).
+ */
+export function blankAllergens<T extends BlankCheck>(items: T[]): T[] {
+  const byNumber = new Map(items.map((item) => [item.number, item]));
+  return items.filter((item) => {
+    if (allergensFilled(item)) return false;
+    if (item.kind !== "set" || !item.includes?.length) return true;
+    return item.includes.some((part) => {
+      const dish = byNumber.get(part.number);
+      return !dish || !allergensFilled(dish);
+    });
+  });
+}
+
+/** What is carried without its allergens: what is left when the owner says "none of the 14". */
+export function withoutAllergens(refs: string[]): string[] {
+  return refs.filter((ref) => !ref.startsWith(`${ALLERGENS_GROUP}/`));
+}
+
 /** The allergens among what is carried: the older field, kept in step. */
 export function allergensOf(refs: string[]): Allergen[] {
   return refs

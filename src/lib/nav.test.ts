@@ -45,7 +45,12 @@ describe("the dashboard menu", () => {
   it("the Orders item shows how many need someone while above 0 (DAN-267, DAN-272)", () => {
     const orders = NAV_ITEMS.find((item) => item.href === "/shop/orders")!;
     expect(navCount(orders, { bookings: 0, orders: 3 })).toBe(3);
-    expect(NAV_ITEMS.filter((item) => item.count).map((item) => item.href)).toEqual(["/shop/orders", "/shop/bookings"]);
+    // Calls from tables that nobody has marked as seen, beside Floor plan (DAN-211, text 54).
+    const floor = NAV_ITEMS.find((item) => item.href === "/shop/floor")!;
+    expect(navCount(floor, { bookings: 3, orders: 3, calls: 2 })).toBe(2);
+    expect(navCount(floor, { bookings: 3, orders: 3, calls: 0 })).toBeNull();
+    expect(navCount(floor, { bookings: 3, orders: 3 })).toBeNull();
+    expect(NAV_ITEMS.filter((item) => item.count).map((item) => item.href)).toEqual(["/shop/orders", "/shop/floor", "/shop/bookings"]);
   });
 
   it("shows Bookings only while table service is on, as Floor plan (RK, 17 Dec 2026, DAN-162)", () => {

@@ -34,6 +34,8 @@ const EN: Record<string, string> = {
   notYetBank: "Save your bank details",
   notYetWays: "Check how customers order",
   notYetPhone: "Add your phone number",
+  notYetPay: "Choose how customers pay you",
+  notYetTables: "Add your tables",
 };
 const says = (now: ShopNow) => notYetWords(firstDay(now), (key) => EN[key] ?? key);
 
@@ -153,5 +155,41 @@ describe("what stands between a new shop and its first order (DAN-220)", () => {
     expect(step(shop(takeaway), "tables")?.title).toBe("nextQrTitle");
     expect(step(shop(restaurant), "tables")?.title).toBe("nextTablesTitle");
     expect(step(shop(takeaway, {}, { address: "" }), "link")).toBeUndefined();
+  });
+});
+
+describe("a new shop while Dan has no terms, and a restaurant with no table (DAN-211, text 41)", () => {
+  it("names paying at the counter, not a card that cannot open the shop today", () => {
+    const stall = shop(takeaway, {}, { published: 1, items: 1, cardsCanStart: false });
+    expect(step(stall, "connect_card")).toBeUndefined();
+    expect(step(stall, "pay")).toMatchObject({ state: "todo", blocks: true, title: "nextPayTitle", body: "nextPayBody", href: "/shop/settings/ordering" });
+    expect(step(stall, "ways")).toBeUndefined();
+    expect(says(stall)).toBe("Choose how customers pay you first.");
+    // With terms, or where the cloud does not say, the card step is as before.
+    expect(step({ ...stall, cardsCanStart: true }, "connect_card")).toMatchObject({ blocks: true });
+    expect(step({ ...stall, cardsCanStart: null }, "connect_card")).toMatchObject({ blocks: true });
+  });
+
+  it("asks nothing about cards of a shop that takes orders already", () => {
+    const counter = shop({ payments: { table: after, collection: { ...card, inPerson: true }, delivery: card } }, { collection: true }, { published: 1, items: 1, cardsCanStart: false });
+    expect(firstDay(counter).canOrder).toBe(true);
+    expect(firstDay(counter).steps.some((entry) => entry.id === "pay" || entry.id === "connect_card")).toBe(false);
+  });
+
+  it("does not say customers can order at a table that is not there", () => {
+    const diner = shop(restaurant, { table: true }, { published: 1, items: 1, tables: 0, cardsCanStart: true });
+    expect(firstDay(diner).canOrder).toBe(false);
+    expect(step(diner, "add_tables")).toMatchObject({ state: "todo", blocks: true, href: "/shop/floor" });
+    expect(says(diner)).toBe("Connect card payments and add your tables first.");
+    // One table, or a floor plan that is not known: as the cloud says.
+    expect(firstDay({ ...diner, tables: 1 }).canOrder).toBe(true);
+    expect(firstDay({ ...diner, tables: null }).canOrder).toBe(true);
+    expect(step({ ...diner, tables: 1 }, "add_tables")).toBeUndefined();
+  });
+
+  it("leaves the tables as something left when collection works", () => {
+    const both = shop({ table: true, collection: true, payments: { table: after, collection: after, delivery: card } }, { table: true, collection: true }, { published: 1, items: 1, tables: 0 });
+    expect(firstDay(both).canOrder).toBe(true);
+    expect(firstDay(both).left.map((entry) => entry.id)).toContain("add_tables");
   });
 });

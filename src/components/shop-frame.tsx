@@ -34,14 +34,15 @@ import { FocusFrame } from "./focus-frame";
 import { DashboardName } from "./brand-header";
 import { DanGlyph } from "./mark";
 import { LockIcon, usePlan } from "./pro-feature";
-import { ClosedBand, OpenSwitch, useClosedBandShown, useLeaveWarning, useOpenSwitchShown } from "./open-switch";
-import { NoShopYet } from "./no-shop-yet";
+import { ClosedBand, OpenSwitch, useClosedBandShown, useLeaveWarning, useScreenOnWhileOpen, useOpenSwitchShown } from "./open-switch";
+import { NoShopYet, ShopStopped } from "./no-shop-yet";
 import { SignOutButton } from "./sign-out";
 import { DEFAULT_BOARD, newOrders } from "@/lib/board";
 import { useTransfers } from "./transfers-provider";
 import { WithReference } from "./with-reference";
 import { BOOKINGS_ROUTE, tellBookingsPressed } from "@/lib/bookings";
 import { useBookingsAhead, useBookingsUnseen } from "./bookings-unseen";
+import { useTableCalls } from "./table-calls";
 import { NavCount, PhoneMenu, ProTag } from "./phone-menu";
 import { ReadingSizeButtons } from "./reading-size";
 import { QrCode } from "./qr-code";
@@ -148,6 +149,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const unseen = useBookingsUnseen();
   // With table service off, Bookings stays in the menu while one is still to come (DAN-211, text 43).
   const bookingsAhead = useBookingsAhead(!tableFeatures(shop.snapshot?.ordering?.settings ?? { table: false }));
+  // Calls from tables that nobody has marked as seen (DAN-211, text 54): a count beside Floor plan, and the two notes on every page.
+  const calls = useTableCalls();
   // What waits on Orders, beside it in the menu: the orders in New (DAN-267), and the bank transfers to check (DAN-272).
   const { waiting: transfers } = useTransfers();
   const inNew = newOrders(shop.snapshot?.board ?? DEFAULT_BOARD, shop.snapshot?.orders ?? []);
@@ -163,6 +166,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   // While the shop is open, leaving the dashboard is asked first (DAN-88).
   useLeaveWarning();
+  useScreenOnWhileOpen();
   // Whether the menu's foot has the Open switch: not for a demo's visitor.
   const openSwitch = useOpenSwitchShown();
   const closedBand = useClosedBandShown();
@@ -187,7 +191,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Until the shop loads, the splash; if the cloud has not answered for 10 seconds, the frame says so (DAN-154).
-  if (!ready || !session || (!shop.snapshot && !shop.remoteError && shop.cloud !== "offline")) {
+  if (!ready || !session || (!shop.snapshot && !shop.stopped && !shop.remoteError && shop.cloud !== "offline")) {
     return (
       <>
         <Splash />
@@ -256,9 +260,9 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
     locked: link.pro ? featureState(plan, link.pro) === "locked" : false,
     // The Pro tag on every plan; the lock too on Dan Basic (DAN-162).
     pro: navTag(link) === "pro",
-    count: navCount(link, { bookings: unseen, orders: inNew + (typeof transfers === "number" ? transfers : 0) }),
+    count: navCount(link, { bookings: unseen, orders: inNew + (typeof transfers === "number" ? transfers : 0), calls }),
     // Orders counts waiting transfers with the orders in New, so "new" alone would not say it (DAN-272).
-    said: link.count === "orders" ? "navOrdersCount" : "navUnseen",
+    said: link.count === "orders" ? "navOrdersCount" : link.count === "calls" ? "navCallsCount" : "navUnseen",
   }));
   const lock = (link: Shown) => (link.locked ? <LockIcon className="ml-1.5 align-[-1px]" /> : null);
   // Who is signed in: the owner, Dan support by name, or a demo's visitor.
@@ -495,6 +499,11 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                           reference={shop.notice.transfer.reference}
                         />
                       </span>
+                    ) : shop.notice.missed !== undefined ? (
+                      // What came while the line was down, all in one (DAN-267).
+                      <span className="min-w-0 leading-snug" data-testid="toast-missed">
+                        {t("noticeMissed").replace("{n}", String(shop.notice.missed))}
+                      </span>
                     ) : (
                       <>
                         <span className="shrink-0 type-tag text-ink-soft">{t("noticeOnline")}</span>
@@ -523,7 +532,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         <main id="main" className={`px-3 pt-2.5 pb-[calc(var(--float-top)+1rem)] ${closedBand || newTerms === "band" ? "[--corner:0px]" : ""} ${whole ? "md:px-4 md:pt-3 md:pb-4" : "md:px-8 md:pt-5 md:pb-10"}`}>
           {/* A page change crossfades the body, the new page rising 8px (DAN-113); the frame around it simply changes. */}
           <ViewTransition key={pathname} enter="dan-page" exit="dan-page" default="none">
-            {shop.snapshot ? children : <NoShopYet />}
+            {shop.stopped ? <ShopStopped /> : shop.snapshot ? children : <NoShopYet />}
           </ViewTransition>
         </main>
       </div>

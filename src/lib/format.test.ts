@@ -128,3 +128,16 @@ describe("one format for each kind of figure (DAN-304)", () => {
     expect(NO_VALUE).toBe("–");
   });
 });
+
+describe("a price as a person types it (DAN-211, text 36)", () => {
+  it("reads full-width figures, spaces, the pound sign and a comma before the pence", async () => {
+    const { parsePoundsToPence } = await import("./format");
+    expect(["7.50", "７.５０", "７．５", "3,50", "2,5", "£ 2.50", " £2.50 ", "0"].map(parsePoundsToPence)).toEqual([750, 750, 750, 350, 250, 250, 250, 0]);
+  });
+
+  it("never reads 1,000 as £1, and says no to what is not a price", async () => {
+    const { parsePoundsToPence } = await import("./format");
+    for (const typed of ["1,000", "7元", "7.", ".5", "2.505", "-1", "1000.01", "2.50 pounds", "10p", ""]) expect(parsePoundsToPence(typed), typed).toBeNull();
+    expect(parsePoundsToPence("1000")).toBe(100_000);
+  });
+});

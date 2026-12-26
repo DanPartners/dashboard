@@ -10,6 +10,21 @@ import { Button, CornerSpace } from "./ui";
  * says Disconnected too, in full on a phone, so the words leave room for it;
  * Retry asks again now.
  */
+/**
+ * In place of the page while Dan has stopped the shop (DAN-211, text 64). The
+ * device keeps its sign-in and asks again by itself: when Dan restores the
+ * shop, its pages are back.
+ */
+export function ShopStopped() {
+  const { t } = useI18n();
+  return (
+    <section className="flow-root py-6" data-testid="shop-stopped" role="status">
+      <CornerSpace className="h-6" />
+      <p className="max-w-form">{t("errShopStopped")}</p>
+    </section>
+  );
+}
+
 export function NoShopYet() {
   const { t } = useI18n();
   const shop = useShop();

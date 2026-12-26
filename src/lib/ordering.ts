@@ -238,7 +238,13 @@ export function composeOrdering(
   bank: BankDetails,
   uberReady: boolean,
 ): { settings: OrderingSettings; bank: BankDetails | null } {
-  const money = (text: string) => (text.trim() === "" ? null : parsePoundsToPence(text));
+  // A box that is filled in but cannot be read, or is above £100, is said so: it is not an empty box (DAN-211, text 36).
+  const money = (text: string) => {
+    if (text.trim() === "") return null;
+    const pence = parsePoundsToPence(text);
+    if (pence === null || pence > MAX_DELIVERY_PENCE) throw new DanError("delivery_unreadable", "Write the delivery fee and the minimum order like 2.50, from £0 to £100.");
+    return pence;
+  };
   // Uber Direct is parked (DAN-89): never switched on from here.
   const next: OrderingSettings = normalised({ ...settings, uberDirect: false, deliveryFeePence: money(feeText), deliveryMinimumPence: money(minimumText) });
   const checked = bankIsEmpty(bank) ? null : checkedBank(bank);

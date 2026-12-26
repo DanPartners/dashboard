@@ -26,7 +26,6 @@ import {
   movedWords,
   moveParty,
   moveTargets,
-  newCalls,
   newId,
   onFloorPlan,
   openCollection,
@@ -61,7 +60,6 @@ import { cloudMessage, messageForError, useI18n } from "@/lib/i18n";
 import { isToPay } from "@/lib/paying";
 import { getPrinting, type PrinterStatus } from "@/lib/printers";
 import { useShop } from "@/lib/shop-context";
-import { queueSound } from "@/lib/sound-queue";
 import type { Order } from "@/lib/types";
 import { useUnsaved } from "./leave-guard";
 import { BookingMenu, STATE_WORDS } from "./booking-menu";
@@ -194,20 +192,8 @@ export function FloorPlanView() {
     };
   }, [cloudUrl, cloudToken, tableService]);
 
-  // A call new since the page loaded rings, once per device, unless this device muted the sound.
+  // The two notes of a new call are the menu's, on every page (`useTableCalls`, DAN-211, text 54): here only the list.
   const calls = useMemo(() => waitingCalls(now), [now]);
-  const heard = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    if (plan === null) return;
-    if (heard.current === null) {
-      heard.current = new Set(calls.map((call) => call.id));
-      return;
-    }
-    for (const call of newCalls(heard.current, calls)) {
-      heard.current.add(call.id);
-      if (!muted) queueSound(`call:${call.id}`, "call");
-    }
-  }, [plan, calls, muted]);
 
   const see = async (call: WaitingCall) => {
     if (!cloudUrl || !cloudToken) return;
@@ -293,10 +279,13 @@ export function FloorPlanView() {
       </section>
     );
   }
+  // While an editor is open the calls stay in sight above it, with Seen: what was typed in the editor stays (DAN-211, text 54).
+  const callsPanel = <CallsPanel calls={calls} clock={clock} seeing={seeing} canSee={!visitor} onSee={(call) => void see(call)} />;
   if (editing && plan) {
     return (
       <section data-testid="floor-page">
         {title}
+        {callsPanel}
         <FloorEditor
           plan={plan}
           now={now}
@@ -316,6 +305,7 @@ export function FloorPlanView() {
     return (
       <section data-testid="floor-page">
         {title}
+        {callsPanel}
         <FloorLayoutEditor
           plan={plan}
           now={now}
@@ -340,7 +330,7 @@ export function FloorPlanView() {
           {t("floorCallsSound")}
         </p>
       ) : null}
-      <CallsPanel calls={calls} clock={clock} seeing={seeing} canSee={!visitor} onSee={(call) => void see(call)} />
+      {callsPanel}
       {error ? (
         <p className="mb-4 notice-bad" role="alert" data-testid="floor-error">
           {error}

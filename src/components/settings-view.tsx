@@ -191,8 +191,10 @@ export function IntegrationsList() {
   const cloud = Boolean(session?.cloudUrl);
   const payments = usePaymentsStatus();
   const signedIn = cloud && Boolean(session?.cloudToken);
-  const stripe: IntegrationState = payments.error ? "attention" : stripePosState(payments.status, signedIn);
-  const square: IntegrationState = payments.error ? "attention" : squareState(payments.status, signedIn);
+  // Stripe not answering is nothing for the owner to see to (DAN-211, text 41): it does not say "Needs attention".
+  const failed = Boolean(payments.error) && !payments.down;
+  const stripe: IntegrationState = failed ? "attention" : stripePosState(payments.status, signedIn);
+  const square: IntegrationState = failed ? "attention" : squareState(payments.status, signedIn);
   const rows: { id: PosChoice; name: CopyKey; what: CopyKey; state: IntegrationState }[] = [
     { id: "stripe", name: "stripeName", what: "stripeWhat", state: stripe },
     ...(showsSquarePos(payments.status) ? [{ id: "square" as const, name: "squareName" as CopyKey, what: "squareWhat" as CopyKey, state: square }] : []),

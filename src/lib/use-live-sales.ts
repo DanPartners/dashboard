@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_BOARD } from "./board";
 import { dayKey } from "./format";
-import { coversRange, fetchRangeOrders, liveSales, mergeOrders, rangeDays, type LiveSales } from "./sales";
+import { coversRange, fetchRangeOrders, mergeOrders, periodSales, periodWindow, rangeDays, type LiveSales, type SalesPeriod } from "./sales";
 import { useShop } from "./shop-context";
 import type { Order, SalesLastWeek, SalesRange } from "./types";
 import { isVisitor } from "./visitor";
@@ -30,15 +30,17 @@ type Fetched = { days: string; orders: Order[] | null };
  * shop with more orders in the range than the board's newest 200 has the
  * rest from the order list once, with the live copies on top.
  */
-export function useLiveSales(range: SalesRange): { sales: LiveSales | null; failed: boolean; updatedAt: Date | null } {
+export function useLiveSales(period: SalesPeriod): { sales: LiveSales | null; failed: boolean; updatedAt: Date | null; now: Date } {
   const shop = useShop();
   const now = useNow();
+  // Yesterday and last week are seen from their last second (DAN-211, text 58): the same rules then give the whole of them.
+  const { range, at } = periodWindow(period, now);
   const boardOrders = shop.snapshot?.orders ?? null;
   const board = shop.snapshot?.board ?? DEFAULT_BOARD;
   const tablesPayAtEnd = shop.snapshot?.ordering.tablePaysAtEnd ?? false;
   const ready = boardOrders !== null;
-  const covered = boardOrders ? coversRange(boardOrders, range, now) : true;
-  const days = rangeDays(range, now).join(",");
+  const covered = boardOrders ? coversRange(boardOrders, range, at) : true;
+  const days = rangeDays(range, at).join(",");
 
   const load = useRef(shop.loadOrderHistory);
   useEffect(() => {
@@ -69,7 +71,7 @@ export function useLiveSales(range: SalesRange): { sales: LiveSales | null; fail
     return fetchedHere?.orders ? mergeOrders(fetchedHere.orders, boardOrders) : null;
   }, [boardOrders, covered, fetchedHere]);
 
-  const sales = useMemo(() => (orders ? liveSales(orders, range, now, board, tablesPayAtEnd) : null), [orders, range, now, board, tablesPayAtEnd]);
+  const sales = useMemo(() => (orders ? periodSales(orders, period, now, board, tablesPayAtEnd) : null), [orders, period, now, board, tablesPayAtEnd]);
 
   // When the figures last changed, said beside the live light.
   const signature = sales ? JSON.stringify([sales.summary.totalPence, sales.summary.orderCount, sales.status, sales.payment]) : null;
@@ -80,7 +82,7 @@ export function useLiveSales(range: SalesRange): { sales: LiveSales | null; fail
     return () => window.clearTimeout(timer);
   }, [signature]);
 
-  return { sales, failed, updatedAt };
+  return { sales, failed, updatedAt, now };
 }
 
 /** How often last week's figures are asked for again: they grow through the day, as today's do. */

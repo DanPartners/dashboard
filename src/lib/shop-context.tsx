@@ -13,11 +13,11 @@ import type { OrderEdit, OrderEditInput } from "./order-edit";
 import { GraphQLDanClient, orderFields, pingServer, uploadLogo, uploadMenuPhoto, type CourierAction } from "./graphql-client";
 import { same } from "./own-changes";
 import { shrinkPhoto } from "./photos";
-import { expectMine, noteBoard, seeOrder, signedInAgain } from "./arrivals";
+import { expectMine, missedKey, noteBoard, seeOrder, signedInAgain, tellMissed, unseenNew } from "./arrivals";
 import { backStep, columnOf, DEFAULT_BOARD, nextAfter, statusAfter, type Board } from "./board";
 import type { BankDetails, Opening, OrderingSettings, OrderingSetup, ShopType } from "./ordering";
 import { live, type LiveHandle, type LiveStatus } from "./live";
-import { onSignInEnded, tellSignInEnded } from "./sign-in-ended";
+import { onShopStopped, onSignInEnded, tellSignInEnded } from "./sign-in-ended";
 import { SUPPORT_END } from "./support";
 import { CHECK_SOON_MS, useCloudPing, useLink, type Link } from "./cloud-light";
 import {
@@ -37,6 +37,7 @@ import type {
   CreateOrderInput,
   Customer,
   DanClient,
+  MenuItem,
   MenuItemPatch,
   Order,
   OrderStatus,
@@ -59,9 +60,15 @@ import { tellKitchen } from "./kitchen";
 import { tellPrinting } from "./printers";
 import { reloadFor, type ShopEventKind } from "./shop-events";
 import { tellTransfers } from "./transfers";
+import { followMainAddress, getAddresses } from "./domain";
 
 /** The banner across the top: a new online order, or a bank transfer that has started to wait (DAN-272), worded where it is shown. */
-export type Notice = { id: string; href?: string } & ({ title: string; detail: string; transfer?: undefined } | { transfer: Pick<AwaitingPayment, "reference" | "totalPence" | "expiresAt"> });
+export type Notice = { id: string; href?: string } & (
+  | { title: string; detail: string; transfer?: undefined; missed?: undefined }
+  | { transfer: Pick<AwaitingPayment, "reference" | "totalPence" | "expiresAt">; missed?: undefined }
+  /** How many new orders came while the connection was down (DAN-267). */
+  | { missed: number; transfer?: undefined }
+);
 
 type ShopContextValue = {
   ready: boolean;
@@ -69,6 +76,10 @@ type ShopContextValue = {
   snapshot: ShopSnapshot | null;
   /** The shop's last load failed, with why. The light in the corner counts it as not connected. */
   remoteError: string | null;
+  /** Dan has stopped the shop (DAN-211, text 64): the device stays signed in and says so in place of the shop, until the cloud answers it again. */
+  stopped: boolean;
+  /** Ordinary calls work but the live connection has not been open for 30 seconds: this network blocks live updates (DAN-266). */
+  liveBlocked: boolean;
   /** The Dan cloud light (DAN-94, DAN-154): connected, or for how long it has not been. */
   cloud: Link;
   notice: Notice | null;
@@ -116,6 +127,8 @@ type ShopContextValue = {
   saveOrdering: (settings: OrderingSettings, bank?: BankDetails | null) => Promise<OrderingSetup>;
   /** Owner only. The kind of shop, and nothing else (DAN-143). */
   setShopType: (type: ShopType) => Promise<ShopType>;
+  /** The set-up chose the kind of shop, and the cloud answered with the settings it starts with: held here at once, before the shop is read again (DAN-211, text 36). */
+  shopTypeApplied: (type: ShopType, settings: OrderingSettings) => void;
   /** Owner only: opens or closes the shop (DAN-88). */
   setOpen: (open: boolean) => Promise<Opening>;
   /** Owner only: whether customers see the estimated wait on their order's page (DAN-58). Saved at once. */
@@ -204,6 +217,12 @@ function endpointFor(session: Session | null | undefined): { url: string; token:
   if (session?.mode !== "remote" || !session.serverUrl || !session.token) return null;
   return { url: session.serverUrl, token: session.token };
 }
+
+/** How often a shop that Dan has stopped is asked for again. */
+const STOPPED_ASK_MS = 20_000;
+
+/** How long ordinary calls may work without the live channel before the board says that the network blocks it (DAN-266). */
+const LIVE_BLOCKED_AFTER_MS = 30_000;
 
 /** What the Dan cloud's live channel sends about the shop. */
 type ShopEvent = { kind: ShopEventKind; order: Order | null };
@@ -330,6 +349,24 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   );
 
   /*
+   * A break in the line, for telling what came in it (DAN-267): `loaded` once this sign-in's shop has been loaded here, since
+   * the first load of a page tells nothing; `gap` from when the live channel closes or a load fails until a load has worked
+   * with the channel open again.
+   */
+  const line = useRef({ key: "", loaded: false, gap: false, live: false });
+  // Dan has stopped the shop of this sign-in (DAN-211, text 64). Whatever was asked says so; a load that works again takes it back.
+  const [stoppedFor, setStoppedFor] = useState<string | null>(null);
+  useEffect(
+    () =>
+      onShopStopped((token) => {
+        const now = getSnapshot().session;
+        if (now?.token === token && now.serverUrl) setStoppedFor(`${now.serverUrl} ${token}`);
+      }),
+    [],
+  );
+  const stopped = signInKey !== null && stoppedFor === signInKey;
+
+  /*
    * The shop's name, address and phone as the cloud has them now (DAN-211,
    * text 35): read with every load and at every change of the settings, not
    * kept from the sign-in, so a device signed in weeks ago does not show, or
@@ -351,6 +388,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     const end = endpointFor(current);
     if (!current || !end) return;
     void loadShop();
+    const key = `${end.url} ${end.token}`;
+    if (line.current.key !== key) line.current = { key, loaded: false, gap: false, live: false };
+    const tale = line.current;
     try {
       const startedAt = liveOrders.tick;
       const visitor = isVisitor(current);
@@ -360,11 +400,21 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       next.orders = afterFetch(liveOrders, next.orders, startedAt);
       remoteOrders = next.orders;
       boardNow = next.board;
-      // What a load brings is noted, never sounded: a refresh or reconnect replays nothing.
+      // After a break in the line, the orders in New that this device has never shown are news: one banner and one sound for all of them (DAN-267).
+      const missed = tale.loaded && tale.gap ? unseenNew(next.orders, next.board) : [];
+      // Anything else a load brings is noted, never sounded: a refresh replays nothing.
       noteBoard(next.orders, next.board);
+      tale.loaded = true;
+      if (tale.live) tale.gap = false;
+      if (missed.length > 0) {
+        setNotice({ id: missedKey(missed), missed: missed.length, href: "/shop/orders" });
+        tellMissed(missed);
+      }
       setRemote({ ...next, shop: getSnapshot().session?.shop ?? current.shop });
       setRemoteError(null);
+      setStoppedFor(null);
     } catch (error) {
+      tale.gap = true;
       // The sign-in has ended, and whoever is here has been told (onSignInEnded).
       if (isDanError(error) && error.code === "unauthorized") return;
       setRemoteError(error instanceof Error ? error.message : english("serverDown"));
@@ -398,12 +448,32 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         .getConstraintGroups()
         .then((constraints) => setRemote((current) => (current ? { ...current, constraints } : current)))
         .catch(() => undefined);
+    /**
+     * The shop's main address, from the cloud (DAN-258): the one kept with the
+     * sign-in is only a copy, and the cards, the side menu's code and the links
+     * on every open device follow it. Owners only: a demo's visitor and staff
+     * keep the address they signed in with.
+     */
+    const followAddresses = () => {
+      const now = getSnapshot().session;
+      if (!now?.cloudUrl || !now.cloudToken || isVisitor(now)) return;
+      void getAddresses(now.cloudUrl, now.cloudToken)
+        .then((addresses) => {
+          const kept = getSnapshot();
+          // Another shop signed in meanwhile: its address is not this one's.
+          if (kept.session?.cloudToken !== now.cloudToken) return;
+          const patch = followMainAddress(kept, addresses);
+          if (patch) writePersisted(patch);
+        })
+        .catch(() => undefined);
+    };
     const stop = live<{ shopEvents: ShopEvent }>({
       base: serverUrl,
       payload: { token },
       query: shopEvents(),
       endless: true,
       onOpen: () => {
+        followAddresses();
         // The floor plan and the kitchen's stations may have changed while the channel was closed (DAN-81, DAN-133).
         tellFloorPlan();
         tellKitchen();
@@ -418,7 +488,13 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           .catch(() => undefined);
       },
       // Told by the light in the corner, not a notice across the top (RK, 14 Dec 2026, DAN-154).
-      onStatus: (status) => setLiveNow({ key, status }),
+      onStatus: (status) => {
+        // The channel has closed: what comes until it is open again and the shop is loaded came in a gap (DAN-267).
+        if (line.current.key !== key) line.current = { key, loaded: false, gap: false, live: false };
+        if (status !== "live" && line.current.live) line.current.gap = true;
+        line.current.live = status === "live";
+        setLiveNow({ key, status });
+      },
       onRefused: (code) => {
         if (code === "unauthorized") tellSignInEnded(token);
       },
@@ -468,6 +544,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           // Table bookings and the shop's own details follow every device's change (DAN-211, text 35).
           tellBookingSettings();
           void loadShop();
+          // The addresses, the plan or an own domain changed, or an own main address stopped or came back (DAN-258).
+          followAddresses();
           void client
             .getOrderingSettings()
             .then((ordering) => setRemote((current) => (current ? { ...current, ordering } : current)))
@@ -507,12 +585,48 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     };
   }, [ready, liveMode, liveServer, liveToken, refreshRemote, loadShop]);
 
-  // A load that failed while the cloud is otherwise there is tried again every few seconds.
+  // A stopped shop is asked for again every 20 seconds: when Dan restores it, the board is back without signing in anew (DAN-211, text 64).
   useEffect(() => {
-    if (!remoteError || !liveOpen) return;
+    if (!stopped) return;
+    const timer = window.setInterval(() => void refreshRemote().catch(() => undefined), STOPPED_ASK_MS);
+    return () => window.clearInterval(timer);
+  }, [stopped, refreshRemote]);
+
+  // The shop loads once at the start without waiting for the live channel: a network that blocks live connections still shows the board (DAN-266).
+  useEffect(() => {
+    if (!ready || !signInKey) return;
+    const timer = window.setTimeout(() => void refreshRemote().catch(() => undefined), 0);
+    return () => window.clearTimeout(timer);
+  }, [ready, signInKey, refreshRemote]);
+
+  // Back in view after sleep: a live connection that went silent meanwhile is dropped and opened again (DAN-266).
+  useEffect(() => {
+    const seen = () => {
+      if (document.visibilityState === "visible") liveChannel.current?.check();
+    };
+    document.addEventListener("visibilitychange", seen);
+    return () => document.removeEventListener("visibilitychange", seen);
+  }, []);
+
+  // The cloud answers ordinary calls and the live channel is not open: once that has lasted 30 seconds, the board says so (DAN-266).
+  const blockedNow = signInKey !== null && ping === true && !liveOpen;
+  const [blockedFor, setBlockedFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!blockedNow) return;
+    const timer = window.setTimeout(() => setBlockedFor(signInKey), LIVE_BLOCKED_AFTER_MS);
+    return () => {
+      window.clearTimeout(timer);
+      setBlockedFor(null);
+    };
+  }, [blockedNow, signInKey]);
+  const liveBlocked = blockedNow && blockedFor === signInKey;
+
+  // A load that failed while the cloud is otherwise there is tried again every few seconds: while the live channel is open, or the ordinary ping answers (DAN-266).
+  useEffect(() => {
+    if (!remoteError || !(liveOpen || ping === true)) return;
     const timer = window.setInterval(() => void refreshRemote().catch(() => undefined), CHECK_SOON_MS);
     return () => window.clearInterval(timer);
-  }, [remoteError, liveOpen, refreshRemote]);
+  }, [remoteError, liveOpen, ping, refreshRemote]);
 
   useEffect(() => {
     if (!notice) return;
@@ -551,15 +665,37 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   }, [remote, session?.mode, visitorSamples]);
 
   const value = useMemo<ShopContextValue>(() => {
+    /*
+     * Once the cloud has answered a change, the change has worked (DAN-211, text 66). The shop is read again, but a read that
+     * fails just then is not the change failing: nothing is said in that place, the light in the corner shows the line, and the
+     * page reads again by itself every few seconds until it can.
+     */
+    const reread = () => refreshRemote().catch(() => undefined);
+    /** The order as the cloud answered a change with, on the board at once: right even before the next read works. */
+    const showOrder = (order: Order) => {
+      tellOrder(liveOrders, order);
+      setRemote((current) => (current ? { ...current, orders: [order, ...current.orders.filter((entry) => entry.id !== order.id)] } : current));
+      return order;
+    };
+    /** The same for a stamp card. */
+    const showCustomer = (customer: Customer) => {
+      setRemote((current) => (current ? { ...current, customers: [customer, ...current.customers.filter((entry) => entry.id !== customer.id)] } : current));
+      return customer;
+    };
+    /** And for an item of the menu. */
+    const showItem = (item: MenuItem) => {
+      setRemote((current) => (current ? { ...current, items: current.items.map((entry) => (entry.id === item.id ? { ...entry, ...item } : entry)) } : current));
+      return item;
+    };
     /** Turns an order down, and notes what was sold out before that: the cloud puts its portions back. */
     const turnDown = async (work: (client: GraphQLDanClient) => Promise<Order>) => {
       const end = endpointFor(getSnapshot().session);
       if (!end) throw new Error("Sign in first.");
       const before = snapshot?.items ?? [];
-      const order = await work(new GraphQLDanClient(end.url, end.token));
+      const order = showOrder(await work(new GraphQLDanClient(end.url, end.token)));
       const ids = soldOutOn(order, before);
       if (ids.length > 0) setGaveBack((current) => [...current.filter((entry) => !ids.includes(entry.id)), ...ids.map((id) => ({ id, known: false }))]);
-      await refreshRemote();
+      await reread();
       // The menu has been read since: what is sold out now stayed so.
       if (ids.length > 0) setGaveBack((current) => current.map((entry) => (ids.includes(entry.id) ? { ...entry, known: true } : entry)));
       return order;
@@ -569,6 +705,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       persisted,
       snapshot,
       remoteError,
+      stopped,
+      liveBlocked,
       cloud,
       notice,
       tellNotice: setNotice,
@@ -588,7 +726,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const result = await work(new GraphQLDanClient(end.url, end.token));
-        await refreshRemote();
+        await reread();
         return result;
       },
       async loadActivity(query) {
@@ -649,13 +787,13 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const saved = await new GraphQLDanClient(end.url, end.token).updateMenuItem(id, patch);
         setRemote((current) => (current ? { ...current, items: current.items.map((item) => (item.id === id ? { ...item, ...saved } : item)) } : current));
         // It is saved: a menu that could not be read again just now does not undo it, and the light in the corner says so (DAN-211, text 39).
-        await refreshRemote().catch(() => undefined);
+        await reread();
       },
       async setItemRemaining(id, remaining) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        await new GraphQLDanClient(end.url, end.token).setItemRemaining(id, remaining);
-        await refreshRemote();
+        showItem(await new GraphQLDanClient(end.url, end.token).setItemRemaining(id, remaining));
+        await reread();
       },
       async saveOrdering(settings, bank) {
         const end = endpointFor(getSnapshot().session);
@@ -693,6 +831,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const constraints = await client.getConstraintGroups().catch(() => null);
         setRemote((current) => (current ? { ...current, ordering: { ...current.ordering, shopType, waysReady: waysReady ?? current.ordering.waysReady }, constraints: constraints ?? current.constraints } : current));
         return shopType;
+      },
+      shopTypeApplied(type, settings) {
+        setRemote((current) => (current ? { ...current, ordering: { ...current.ordering, settings, shopType: type } } : current));
       },
       async setOpen(open) {
         const end = endpointFor(getSnapshot().session);
@@ -754,15 +895,15 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       async removeItemPhoto(id) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        await new GraphQLDanClient(end.url, end.token).removeMenuItemPhoto(id);
-        await refreshRemote();
+        showItem(await new GraphQLDanClient(end.url, end.token).removeMenuItemPhoto(id));
+        await reread();
       },
       async placeOrder(input) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const order = await new GraphQLDanClient(end.url, end.token).createOrder(input);
+        const order = showOrder(await new GraphQLDanClient(end.url, end.token).createOrder(input));
         // The order is placed: a board that could not be read again just now does not undo it, and the light in the corner says so (DAN-257).
-        await refreshRemote().catch(() => undefined);
+        await reread();
         return order;
       },
       async loadOrder(id) {
@@ -779,12 +920,14 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       async editOrder(id, input) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const edited = await new GraphQLDanClient(end.url, end.token).editOrder(id, input).catch(async (error: unknown) => {
-          // This screen was behind (DAN-211, text 87): the order is asked for in the ordinary way, as the live line may be the very thing that is behind.
-          if (isDanError(error) && error.code === "edit_conflict") await refreshRemote().catch(() => undefined);
-          throw error;
-        });
-        await refreshRemote();
+        const edited = showOrder(
+          await new GraphQLDanClient(end.url, end.token).editOrder(id, input).catch(async (error: unknown) => {
+            // This screen was behind (DAN-211, text 87): the order is asked for in the ordinary way, as the live line may be the very thing that is behind.
+            if (isDanError(error) && error.code === "edit_conflict") await refreshRemote().catch(() => undefined);
+            throw error;
+          }),
+        );
+        await reread();
         return edited;
       },
       async settleDifference(id, differencePence) {
@@ -794,7 +937,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           return await new GraphQLDanClient(end.url, end.token).settleDifference(id, differencePence);
         } finally {
           // Settled, or refused because the order is another by now: either way the page shows it as it stands. A board that cannot be read just now does not undo it.
-          await refreshRemote().catch(() => undefined);
+          await reread();
         }
       },
       async moveOrderTo(order, column) {
@@ -802,8 +945,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         expectMine(order.id, column);
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const moved = await new GraphQLDanClient(end.url, end.token).moveOrderTo(order.id, column);
-        await refreshRemote();
+        const moved = showOrder(await new GraphQLDanClient(end.url, end.token).moveOrderTo(order.id, column));
+        await reread();
         return moved;
       },
       async cancelOrder(id) {
@@ -822,15 +965,15 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         }
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const paid = await new GraphQLDanClient(end.url, end.token).markOrderPaid(id);
-        await refreshRemote();
+        const paid = showOrder(await new GraphQLDanClient(end.url, end.token).markOrderPaid(id));
+        await reread();
         return paid;
       },
       async markOrderUnpaid(id) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const due = await new GraphQLDanClient(end.url, end.token).markOrderUnpaid(id);
-        await refreshRemote();
+        const due = showOrder(await new GraphQLDanClient(end.url, end.token).markOrderUnpaid(id));
+        await reread();
         return due;
       },
       async loadOrderEdits(orderId) {
@@ -858,8 +1001,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       async setOrderStatus(id, status) {
         const end = endpointFor(getSnapshot().session);
         if (!end) return;
-        await new GraphQLDanClient(end.url, end.token).updateOrder(id, { status });
-        await refreshRemote();
+        showOrder(await new GraphQLDanClient(end.url, end.token).updateOrder(id, { status }));
+        await reread();
       },
       async advanceOrder(order) {
         const board = snapshot?.board ?? DEFAULT_BOARD;
@@ -875,8 +1018,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         }
         const end = endpointFor(getSnapshot().session);
         if (!end) return;
-        await new GraphQLDanClient(end.url, end.token).moveOrder(order.id, next.id, status);
-        await refreshRemote();
+        showOrder(await new GraphQLDanClient(end.url, end.token).moveOrder(order.id, next.id, status));
+        await reread();
       },
       async sendBack(order) {
         const board = snapshot?.board ?? DEFAULT_BOARD;
@@ -889,34 +1032,34 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         }
         const end = endpointFor(getSnapshot().session);
         if (!end) return;
-        await new GraphQLDanClient(end.url, end.token).moveOrder(order.id, back.id, order.status);
-        await refreshRemote();
+        showOrder(await new GraphQLDanClient(end.url, end.token).moveOrder(order.id, back.id, order.status));
+        await reread();
       },
       async courierAction(action, id) {
         const end = endpointFor(getSnapshot().session);
         if (!end) return;
-        await new GraphQLDanClient(end.url, end.token).courierAction(action, id);
-        await refreshRemote();
+        showOrder(await new GraphQLDanClient(end.url, end.token).courierAction(action, id));
+        await reread();
       },
       async createCustomer(input) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const customer = await new GraphQLDanClient(end.url, end.token).createCustomer(input);
-        await refreshRemote();
+        const customer = showCustomer(await new GraphQLDanClient(end.url, end.token).createCustomer(input));
+        await reread();
         return customer;
       },
       async addStamp(phone) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const customer = await new GraphQLDanClient(end.url, end.token).addStamp(phone);
-        await refreshRemote();
+        const customer = showCustomer(await new GraphQLDanClient(end.url, end.token).addStamp(phone));
+        await reread();
         return customer;
       },
       async redeemReward(phone) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const customer = await new GraphQLDanClient(end.url, end.token).redeemReward(phone);
-        await refreshRemote();
+        const customer = showCustomer(await new GraphQLDanClient(end.url, end.token).redeemReward(phone));
+        await reread();
         return customer;
       },
       retryRemote() {
@@ -925,7 +1068,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         return refreshRemote();
       },
     };
-  }, [cloud, dropShop, gaveBack, notice, openCloudSession, persisted, ready, refreshRemote, remoteError, snapshot]);
+  }, [cloud, dropShop, gaveBack, liveBlocked, stopped, notice, openCloudSession, persisted, ready, refreshRemote, remoteError, snapshot]);
 
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;
 }
