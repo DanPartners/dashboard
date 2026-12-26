@@ -1,6 +1,7 @@
 import { dayKey, formatClock } from "./format";
 import { graphql } from "./graphql-client";
 import type { CopyKey } from "./i18n";
+import type { Sitting } from "./floor";
 
 /**
  * Table bookings (RK, 15 Dec 2026, DAN-157), on Dan Pro with table service
@@ -143,7 +144,11 @@ export function makeBooking(cloud: Cloud, input: BookingInput): Promise<Booking>
 }
 
 /** Seated now at a free table (Dan's pick, or `tableId`), which opens. */
-export function walkIn(cloud: Cloud, party: number, name?: string | null, tableId?: string | null): Promise<Booking> {
+export function walkIn(cloud: Cloud, party: number, name?: string | null, tableId?: string | null, sitting?: Sitting): Promise<Booking> {
+  // At a table that is still open the party keeps its bill or starts a new one (DAN-275); nothing said is as before.
+  if (sitting) {
+    return act(cloud, "walkIn", "party: $party, name: $name, tableId: $tableId, sitting: $sitting", "$party: Int!, $name: String, $tableId: ID, $sitting: Sitting", { party, name: name ?? null, tableId: tableId ?? null, sitting });
+  }
   return act(cloud, "walkIn", "party: $party, name: $name, tableId: $tableId", "$party: Int!, $name: String, $tableId: ID", { party, name: name ?? null, tableId: tableId ?? null });
 }
 
@@ -155,7 +160,8 @@ export function moveBooking(cloud: Cloud, id: string, tableId: string): Promise<
   return act(cloud, "moveBooking", "id: $id, tableId: $tableId", "$id: ID!, $tableId: ID!", { id, tableId });
 }
 
-export function seatBooking(cloud: Cloud, id: string): Promise<Booking> {
+export function seatBooking(cloud: Cloud, id: string, sitting?: Sitting): Promise<Booking> {
+  if (sitting) return act(cloud, "seatBooking", "id: $id, sitting: $sitting", "$id: ID!, $sitting: Sitting", { id, sitting });
   return act(cloud, "seatBooking", "id: $id", "$id: ID!", { id });
 }
 

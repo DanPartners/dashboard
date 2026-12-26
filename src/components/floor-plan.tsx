@@ -204,6 +204,21 @@ export function FloorPlanView() {
     }
   }, [plan, calls, muted]);
 
+  // Close table, from the question under the calls (DAN-275).
+  const [closing, setClosing] = useState<string | null>(null);
+  const closeNow = async (tableId: string) => {
+    if (!cloudUrl || !cloudToken) return;
+    setClosing(tableId);
+    try {
+      await closeTable({ url: cloudUrl, token: cloudToken }, tableId);
+    } catch (caught) {
+      // Another tablet closed it first: one answer is enough.
+      if (!isDanError(caught) || caught.code !== "table_not_open") setError(cloudMessage(caught, t));
+    } finally {
+      setClosing(null);
+      void load();
+    }
+  };
   const see = async (call: WaitingCall) => {
     if (!cloudUrl || !cloudToken) return;
     setSeeing(call.id);
@@ -336,6 +351,24 @@ export function FloorPlanView() {
         </p>
       ) : null}
       <CallsPanel calls={calls} clock={clock} seeing={seeing} canSee={!visitor} onSee={(call) => void see(call)} />
+      {/* A table where everything is paid and finished: asked to be closed, so that the next guests start a new bill (DAN-275). */}
+      {visitor
+        ? null
+        : now
+            .filter((table) => table.allPaid && table.session && table.tableId)
+            .map((table) => (
+              <p key={table.tableId} className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 notice" role="status" data-testid="floor-all-paid" data-table={table.name}>
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium">
+                    {t("table")} {table.name}
+                  </span>{" "}
+                  · {t("floorAllPaid")}
+                </span>
+                <Button variant="neutral" busy={closing === table.tableId} onClick={() => void closeNow(table.tableId ?? "")} data-testid="floor-all-paid-close">
+                  {t("floorCloseTable")}
+                </Button>
+              </p>
+            ))}
       {error ? (
         <p className="mb-4 notice-bad" role="alert" data-testid="floor-error">
           {error}
@@ -1027,6 +1060,11 @@ function TableMenu({
               ))}
             </ul>
           </div>
+        ) : null}
+        {step.kind === "options" && !visitor && tableId && table.session && table.allPaid ? (
+          <p className="mx-1 mt-1 mb-2 notice type-hint" role="status" data-testid="floor-menu-all-paid">
+            {t("floorAllPaid")}
+          </p>
         ) : null}
         {step.kind === "options" ? (
           <div className="mt-1 grid gap-1.5">
