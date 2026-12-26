@@ -523,13 +523,15 @@ export class GraphQLDanClient implements DanClient {
 
   /** Owner only. */
   async editOrder(id: string, input: OrderEditInput): Promise<Order> {
-    const data = await this.run<{ editOrder: Order }>(`mutation EditOrder($id: ID!, $input: OrderEditInput!) { editOrder(id: $id, input: $input) { ${orderFields()} } }`, { id, input });
+    // Only this answer says whether a kitchen printer prints a ticket for the change (DAN-211, text 38).
+    const data = await this.run<{ editOrder: Order }>(`mutation EditOrder($id: ID!, $input: OrderEditInput!) { editOrder(id: $id, input: $input) { ${orderFields()} newTicketPrinting } }`, { id, input });
     return data.editOrder;
   }
 
   /** Owner only. */
-  async moveOrderTo(id: string, column: string): Promise<Order> {
-    const data = await this.run<{ moveOrderTo: Order }>(`mutation MoveOrderTo($id: ID!, $column: ID!) { moveOrderTo(id: $id, column: $column) { ${orderFields()} } }`, { id, column });
+  async moveOrderTo(id: string, column: string, key?: string): Promise<Order> {
+    // The press's own key (DAN-211, text 38): the same key again answers with the order as it stands.
+    const data = await this.run<{ moveOrderTo: Order }>(`mutation MoveOrderTo($id: ID!, $column: ID!, $key: String) { moveOrderTo(id: $id, column: $column, key: $key) { ${orderFields()} } }`, { id, column, key: key ?? null });
     return data.moveOrderTo;
   }
 
@@ -706,11 +708,12 @@ export class GraphQLDanClient implements DanClient {
   }
 
   /** Moves a ticket to the next column. A shop server from before columns: by status. */
-  async moveOrder(id: string, column: string, status: OrderStatus): Promise<Order> {
+  async moveOrder(id: string, column: string, status: OrderStatus, key?: string): Promise<Order> {
     try {
+      // The press's own key (DAN-211, text 38): the same key again answers with the order as it stands.
       const data = await this.run<{ moveOrder: Order }>(
-        `mutation MoveOrder($id: ID!, $column: ID!) { moveOrder(id: $id, column: $column) { ${orderFields()} } }`,
-        { id, column },
+        `mutation MoveOrder($id: ID!, $column: ID!, $key: String) { moveOrder(id: $id, column: $column, key: $key) { ${orderFields()} } }`,
+        { id, column, key: key ?? null },
       );
       return data.moveOrder;
     } catch (error) {

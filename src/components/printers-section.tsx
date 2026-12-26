@@ -224,7 +224,8 @@ function PrinterRow({ printer, status, tested, onEdit, onTest }: { printer: Prin
         <span className="block type-hint text-ink-soft">{details.join(" · ")}</span>
         {tested ? (
           <span className="block type-hint" role="status" data-testid="printer-test-sent">
-            {t("printerTestSent")}
+            {/* A test on a printer that has never asked Dan for anything prints nowhere (DAN-211, text 38). */}
+            {t(state === "not_connected" ? "printerTestNotConnected" : "printerTestSent")}
           </span>
         ) : null}
       </span>

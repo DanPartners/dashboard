@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { orderLabel } from "@/lib/format";
 import { cloudMessage, useI18n } from "@/lib/i18n";
-import { CHECK_EVERY_MS, dismissPrintJob, getPrinting, needsSomeone, onPrinting, retryPrintJob, STATE_WORDS, type FailedTicket, type Printing } from "@/lib/printers";
+import { CHECK_EVERY_MS, dismissPrintJob, getPrinting, needsSomeone, neverConnected, onPrinting, retryPrintJob, STATE_WORDS, type FailedTicket, type Printing } from "@/lib/printers";
 import { useShop } from "@/lib/shop-context";
 import type { Session } from "@/lib/types";
 import { printOrder } from "./print-ticket";
@@ -83,8 +83,19 @@ export function PrintingStrip({ session }: { session: Session }) {
     <div className="no-print space-y-1 bg-accent-soft px-4 py-2 md:px-8" role="status" aria-label={t("printingStrip")} data-testid="printing-strip">
       {down.map((status) => (
         <p key={status.printerId} className="type-hint" data-testid="printing-down" data-printer={status.printerId} data-state={status.state}>
-          <span className="font-medium">{status.name}</span> · {t(STATE_WORDS[status.state])}
-          {status.waiting > 0 ? <> · {t("printerWaiting").replace("{n}", String(status.waiting))}</> : null}
+          {neverConnected(status) ? (
+            // An order waits for a printer that has never been in touch (DAN-211, text 38): said in a sentence, from the first one on.
+            <span className="font-medium">
+              {t(status.waitingOrders === 1 ? "printingNotConnectedOne" : "printingNotConnectedMany")
+                .replace("{printer}", () => status.name)
+                .replace("{n}", String(status.waitingOrders))}
+            </span>
+          ) : (
+            <>
+              <span className="font-medium">{status.name}</span> · {t(STATE_WORDS[status.state])}
+              {status.waiting > 0 ? <> · {t("printerWaiting").replace("{n}", String(status.waiting))}</> : null}
+            </>
+          )}
         </p>
       ))}
       {failed.slice(0, SHOWN).map((ticket) => {
@@ -106,10 +117,8 @@ export function PrintingStrip({ session }: { session: Session }) {
               {order ? (
                 <StripButton
                   disabled={busy === ticket.id}
-                  onClick={() => {
-                    printOrder(order);
-                    void act(ticket, () => dismissPrintJob(cloudUrl, cloudToken, ticket.id));
-                  }}
+                  // Only prints (DAN-211, text 38): if the print box is closed again, the line still says that the kitchen has no ticket.
+                  onClick={() => printOrder(order)}
                   testId="printing-here"
                 >
                   {t("printingHere")}

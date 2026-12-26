@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { READING_STANDARD, readingScale } from "./reading-size";
 import { useRouter } from "next/navigation";
 import { DanError, isDanError } from "./errors";
+import { pressOnce } from "./press-again";
 import { settle, soldOutOn, type GaveBack } from "./back-on-sale";
 import { formatPence, fulfilmentLabel, orderLabel } from "./format";
 import { english } from "./i18n";
@@ -151,7 +152,8 @@ type ShopContextValue = {
   loadLastWeek: () => Promise<Record<SalesRange, SalesLastWeek | null>>;
   setOrderStatus: (id: string, status: OrderStatus) => Promise<void>;
   /** Moves a ticket to the next column on the owner's board. */
-  advanceOrder: (order: Order) => Promise<void>;
+  /** Answers the order as it stands after the move, where the cloud moved it. */
+  advanceOrder: (order: Order) => Promise<Order | void>;
   /** Sends a ticket back one column, within the same stage. */
   sendBack: (order: Order) => Promise<void>;
   /** Courier requests and changes to a delivery; cancelling an order. */
@@ -803,7 +805,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         expectMine(order.id, column);
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
-        const moved = await new GraphQLDanClient(end.url, end.token).moveOrderTo(order.id, column);
+        // One press, one key: sent again by itself when the answer was lost (DAN-211, text 38).
+        const moved = await pressOnce((key) => new GraphQLDanClient(end.url, end.token).moveOrderTo(order.id, column, key));
         await refreshRemote();
         return moved;
       },
@@ -876,8 +879,10 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         }
         const end = endpointFor(getSnapshot().session);
         if (!end) return;
-        await new GraphQLDanClient(end.url, end.token).moveOrder(order.id, next.id, status);
+        // One press, one key: sent again by itself when the answer was lost (DAN-211, text 38).
+        const moved = await pressOnce((key) => new GraphQLDanClient(end.url, end.token).moveOrder(order.id, next.id, status, key));
         await refreshRemote();
+        return moved;
       },
       async sendBack(order) {
         const board = snapshot?.board ?? DEFAULT_BOARD;

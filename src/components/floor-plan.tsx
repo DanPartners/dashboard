@@ -58,7 +58,7 @@ import { growFrom, useSurface } from "@/lib/surface";
 import { formatClock, formatPence, orderLabel, primaryName } from "@/lib/format";
 import { cloudMessage, messageForError, useI18n } from "@/lib/i18n";
 import { isToPay } from "@/lib/paying";
-import { getPrinting, type PrinterStatus } from "@/lib/printers";
+import { CHECK_EVERY_MS as PRINTERS_CHECK_MS, getPrinting, onPrinting, STATE_WORDS as PRINTER_WORDS, type PrinterStatus } from "@/lib/printers";
 import { useShop } from "@/lib/shop-context";
 import { queueSound } from "@/lib/sound-queue";
 import type { Order } from "@/lib/types";
@@ -795,6 +795,25 @@ function TableMenu({
       setStep({ kind: "print", printers: [] });
     }
   };
+  // The list of printers follows while it is open (DAN-211, text 38): paper goes in, a printer comes back.
+  const choosing = step.kind === "print";
+  useEffect(() => {
+    if (!choosing) return;
+    let gone = false;
+    const tick = () =>
+      void getPrinting(cloud.url, cloud.token)
+        .then((printing) => {
+          if (!gone) setStep((current) => (current.kind === "print" ? { kind: "print", printers: printing.printers } : current));
+        })
+        .catch(() => undefined);
+    const stop = onPrinting(tick);
+    const timer = window.setInterval(tick, PRINTERS_CHECK_MS);
+    return () => {
+      gone = true;
+      stop();
+      window.clearInterval(timer);
+    };
+  }, [choosing, cloud.url, cloud.token]);
   useEffect(() => {
     onTransferring(step.kind === "move");
     return () => onTransferring(false);
@@ -1183,6 +1202,12 @@ function TableMenu({
                   data-printer={printer.printerId}
                 >
                   {printer.name}
+                  {/* How it is, in the words of Settings (DAN-211, text 38). Every printer can still be chosen: one that takes no orders prints a bill well. */}
+                  {printer.state !== "online" ? (
+                    <span className="type-tag text-ink-soft" data-testid="floor-printer-state">
+                      {t(PRINTER_WORDS[printer.state])}
+                    </span>
+                  ) : null}
                   {!printer.enabled ? <span className="type-tag text-ink-soft">{t("floorPrinterOff")}</span> : null}
                 </Button>
               ))}
