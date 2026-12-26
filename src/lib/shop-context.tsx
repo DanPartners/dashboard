@@ -16,7 +16,7 @@ import { expectMine, missedKey, noteBoard, seeOrder, signedInAgain, tellMissed, 
 import { backStep, columnOf, DEFAULT_BOARD, nextAfter, statusAfter, type Board } from "./board";
 import type { BankDetails, Opening, OrderingSettings, OrderingSetup, ShopType } from "./ordering";
 import { live, type LiveHandle, type LiveStatus } from "./live";
-import { onSignInEnded, tellSignInEnded } from "./sign-in-ended";
+import { onShopStopped, onSignInEnded, tellSignInEnded } from "./sign-in-ended";
 import { SUPPORT_END } from "./support";
 import { CHECK_SOON_MS, useCloudPing, useLink, type Link } from "./cloud-light";
 import {

@@ -2,7 +2,7 @@ import { BASIC_PLAN, readPlan, type ShopPlan } from "./plans";
 import { allergensOf, carried, groupsInput, normalizeGroups, type ConstraintGroup, type GroupDraft } from "./constraints";
 import { normalizeAddons } from "./addons";
 import { asDanError, DanError, type Short } from "./errors";
-import { tellSignInEnded } from "./sign-in-ended";
+import { SHOP_STOPPED, tellShopStopped, tellSignInEnded } from "./sign-in-ended";
 import { normalizeServerUrl } from "./url";
 import type {
   ActivityPage,
@@ -249,6 +249,7 @@ function errorFrom(error: GraphQLError | undefined, status: number): DanError {
 /** The error to throw. One that says the sign-in has ended is told on the way, whatever was asked (DAN-256). */
 function refusal(error: DanError, token?: string | null): DanError {
   if (token && error.code === "unauthorized") tellSignInEnded(token);
+  if (token && error.code === SHOP_STOPPED) tellShopStopped(token);
   return error;
 }
 

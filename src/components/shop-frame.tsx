@@ -34,7 +34,7 @@ import { DashboardName } from "./brand-header";
 import { DanGlyph } from "./mark";
 import { LockIcon, usePlan } from "./pro-feature";
 import { ClosedBand, OpenSwitch, useClosedBandShown, useLeaveWarning, useOpenSwitchShown } from "./open-switch";
-import { NoShopYet } from "./no-shop-yet";
+import { NoShopYet, ShopStopped } from "./no-shop-yet";
 import { SignOutButton } from "./sign-out";
 import { DEFAULT_BOARD, newOrders } from "@/lib/board";
 import { useTransfers } from "./transfers-provider";
@@ -183,7 +183,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Until the shop loads, the splash; if the cloud has not answered for 10 seconds, the frame says so (DAN-154).
-  if (!ready || !session || (!shop.snapshot && !shop.remoteError && shop.cloud !== "offline")) {
+  if (!ready || !session || (!shop.snapshot && !shop.stopped && !shop.remoteError && shop.cloud !== "offline")) {
     return (
       <>
         <Splash />
@@ -520,7 +520,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         <main id="main" className={`px-3 pt-2.5 pb-[calc(var(--float-top)+1rem)] ${closedBand || newTerms === "band" ? "[--corner:0px]" : ""} ${whole ? "md:px-4 md:pt-3 md:pb-4" : "md:px-8 md:pt-5 md:pb-10"}`}>
           {/* A page change crossfades the body, the new page rising 8px (DAN-113); the frame around it simply changes. */}
           <ViewTransition key={pathname} enter="dan-page" exit="dan-page" default="none">
-            {shop.snapshot ? children : <NoShopYet />}
+            {shop.stopped ? <ShopStopped /> : shop.snapshot ? children : <NoShopYet />}
           </ViewTransition>
         </main>
       </div>
