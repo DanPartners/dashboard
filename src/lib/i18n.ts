@@ -4599,7 +4599,8 @@ export function useI18n() {
   const persisted = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const locale: Locale = persisted.locale;
   const t = (key: CopyKey) => copyFor(locale, key);
-  const setLocale = (next: Locale) => writePersisted({ locale: next });
+  // A choice made by hand always wins over the device's language and a link's (DAN-231).
+  const setLocale = (next: Locale) => writePersisted({ locale: next, localeChosen: true });
   return { t, locale, setLocale };
 }
 

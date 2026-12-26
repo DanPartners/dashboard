@@ -20,7 +20,7 @@ import { live, type LiveHandle, type LiveStatus } from "./live";
 import { onShopStopped, onSignInEnded, tellSignInEnded } from "./sign-in-ended";
 import { SUPPORT_END } from "./support";
 import { CHECK_SOON_MS, useCloudPing, useLink, type Link } from "./cloud-light";
-import {
+import { adoptLinkLanguage,
   getServerSnapshot,
   getSnapshot,
   startSupport,
@@ -269,6 +269,8 @@ function sampleKey(session: Session): string {
 export function ShopProvider({ children }: { children: React.ReactNode }) {
   const persisted = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const ready = useReady();
+  // The language a link from the website brought is kept, and its mark goes out of the address (DAN-231).
+  useEffect(() => adoptLinkLanguage(), []);
   const [remote, setRemote] = useState<ShopSnapshot | null>(null);
   const [remoteError, setRemoteError] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
