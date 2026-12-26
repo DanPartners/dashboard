@@ -33,7 +33,7 @@ import { FocusFrame } from "./focus-frame";
 import { DashboardName } from "./brand-header";
 import { DanGlyph } from "./mark";
 import { LockIcon, usePlan } from "./pro-feature";
-import { ClosedBand, OpenSwitch, useClosedBandShown, useLeaveWarning, useOpenSwitchShown } from "./open-switch";
+import { ClosedBand, OpenSwitch, useClosedBandShown, useLeaveWarning, useScreenOnWhileOpen, useOpenSwitchShown } from "./open-switch";
 import { NoShopYet } from "./no-shop-yet";
 import { SignOutButton } from "./sign-out";
 import { DEFAULT_BOARD, newOrders } from "@/lib/board";
@@ -159,6 +159,7 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   // While the shop is open, leaving the dashboard is asked first (DAN-88).
   useLeaveWarning();
+  useScreenOnWhileOpen();
   // Whether the menu's foot has the Open switch: not for a demo's visitor.
   const openSwitch = useOpenSwitchShown();
   const closedBand = useClosedBandShown();

@@ -17,6 +17,13 @@ export type PaymentsStatus = {
   accountReady?: boolean;
   /** Stripe is paying the takings out to the shop's bank; false while it holds them. Missing from an older cloud. */
   payoutsEnabled?: boolean;
+  /**
+   * Where the shop's Stripe account stands (DAN-211, text 41): `unfinished`
+   * (Stripe still asks for something), `checking` (all was sent, Stripe has
+   * not said yes yet), `refused` or `ready`. Null with no Stripe account or
+   * for a Square shop; missing from an older cloud.
+   */
+  stripeStage?: "unfinished" | "checking" | "refused" | "ready" | string | null;
   /** Dan's deal with the shop now. */
   deal?: Deal;
   /** Orders paid online so far. */
@@ -128,7 +135,7 @@ export function dealSentences(deal: Deal, copy: (key: DealCopy) => string, offer
 export type DealCopy = "dealFirstFree" | "dealOfferUntil" | "dealOfferMonths" | "dealFee" | "dealFeeAfter" | "dealFeeOtherwise";
 
 const DEAL = "freeCardOrders percentBp fixedPence capPence offerOrdersPerMonth offerMonths";
-const PAYMENTS = `available connected cardPayments accountReady payoutsEnabled deal { ${DEAL} } cardOrdersPaid terms { version text } agreement { termsVersion deal { ${DEAL} } ownerName ownerEmail acceptedAt } needsAcceptance offer { ordersPerMonth endsAt monthUsed monthEndsAt } till squareAvailable squareConnected squareReady squareLocationId squareLocations { id name takesCards } squareProblem squareRevoked squareMappings { itemId squareId } squareEnvironment`;
+const PAYMENTS = `available connected cardPayments accountReady payoutsEnabled stripeStage deal { ${DEAL} } cardOrdersPaid terms { version text } agreement { termsVersion deal { ${DEAL} } ownerName ownerEmail acceptedAt } needsAcceptance offer { ordersPerMonth endsAt monthUsed monthEndsAt } till squareAvailable squareConnected squareReady squareLocationId squareLocations { id name takesCards } squareProblem squareRevoked squareMappings { itemId squareId } squareEnvironment`;
 
 /** One owner call to the cloud's one address (DAN-43): GraphQL, signed in. */
 function ask<T>(cloudUrl: string, token: string, query: string, variables: Record<string, unknown> = {}): Promise<T> {
