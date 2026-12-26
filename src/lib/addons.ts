@@ -1,4 +1,4 @@
-import { allergensOf } from "./constraints";
+import { allergensFilled, allergensOf, carried } from "./constraints";
 import { DanError } from "./errors";
 import { formatPence, parsePoundsToPence } from "./format";
 import { ALLERGENS, type Addon, type AddonLevel, type AppliedAddon, type Category, type MenuItem, type OptionGroup } from "./types";
@@ -58,6 +58,10 @@ export function checkAddons(list: Addon[]): Addon[] {
     }
     const required = Boolean(addon.required);
     const channels = addon.channels === "online" || addon.channels === "local" ? addon.channels : "both";
+    // A cloud from before an extra's allergens says nothing of them, and neither does this (DAN-310).
+    const says = addon.constraints !== undefined || addon.allergens !== undefined || addon.noAllergens !== undefined;
+    const brings = says && bringsSomething({ level, value: addon.value }) ? carried(addon) : [];
+    const allergens = allergensOf(brings);
     return {
       id,
       nameEn: named[0],
@@ -70,8 +74,31 @@ export function checkAddons(list: Addon[]): Addon[] {
       auto: startsTicked({ value: addon.value, auto: Boolean(addon.auto), required }),
       required,
       channels,
+      ...(says ? { constraints: brings, allergens, noAllergens: addon.noAllergens === true && allergens.length === 0 && bringsSomething({ level, value: addon.value }) } : {}),
     } satisfies Addon;
   });
+}
+
+/**
+ * Whether an add-on puts something on an item (DAN-310): an extra that costs
+ * money does. Money off ("no egg") and a charge on the bill bring nothing, so
+ * they have no allergens to fill in.
+ */
+export function bringsSomething(addon: Pick<Addon, "level" | "value">): boolean {
+  return addon.level !== "bill" && addon.value > 0;
+}
+
+/**
+ * The extras customers can add whose allergens are not filled in (DAN-310):
+ * the ordering site names each one at the check, and on the order.
+ */
+export function blankExtras(all: Addon[]): Addon[] {
+  return all.filter((addon) => addon.channels !== "local" && bringsSomething(addon) && !allergensFilled(addon));
+}
+
+/** The choices customers see whose allergens are not filled in, each with its item: "Large" alone does not say where to look. */
+export function blankChoices<T extends { options?: OptionGroup[]; draft?: boolean }>(items: T[]): { item: T; choice: OptionGroup["choices"][number] }[] {
+  return items.filter((item) => !item.draft).flatMap((item) => (item.options ?? []).flatMap((group) => group.choices.filter((choice) => !allergensFilled(choice)).map((choice) => ({ item, choice }))));
 }
 
 /**

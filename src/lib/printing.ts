@@ -2,7 +2,7 @@ import { columnOf, type Board } from "./board";
 import { isToPay } from "./paying";
 import { lineTotal } from "./pricing";
 import { billLines, lineDetails, type TicketDetail } from "./ticket";
-import type { Order } from "./types";
+import type { KeptAllergens, Order } from "./types";
 
 /**
  * Printing an order (RK, 2 Dec 2026, DAN-107). There is no machine in the
@@ -25,6 +25,8 @@ export type TicketLine = {
   parts: { nameEn: string; nameZh: string; qty: number }[];
   /** The options chosen, then the extras on the item. */
   details: TicketDetail[];
+  /** As the order kept them (DAN-308), for the words under the line. Null: nothing was kept. */
+  allergens: KeptAllergens | null;
   /** What the line came to, its extras included. */
   totalPence: number;
 };
@@ -59,6 +61,7 @@ export function printedOrder(order: Order): PrintedOrder {
       qty: line.qty,
       parts: line.components.map((part) => ({ nameEn: part.nameEn, nameZh: part.nameZh, qty: part.qty })),
       details: lineDetails(line),
+      allergens: line.allergens ?? null,
       totalPence: lineTotal(line),
     })),
     charges: billLines(order),

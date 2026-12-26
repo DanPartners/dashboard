@@ -183,6 +183,9 @@ test("each kitchen station sees its own items of an accepted order, late tickets
   await expect(ticket(wok).getByTestId("kitchen-other")).toHaveText(["Fryer"]);
   // Every station's ticket says to check the customer's ID, as any of them may hand the order over (DAN-296).
   for (const screen of [wok, fryer]) await expect(ticket(screen).getByTestId("kitchen-age")).toHaveText("18+ CHECK ID");
+  // Each item says the allergens that the order kept for it (DAN-308).
+  await expect(ticket(wok).getByTestId("line-allergens")).toHaveText(["Allergens: Cereals containing gluten, Eggs, Soya"]);
+  await expect(ticket(fryer).getByTestId("line-allergens")).toHaveText(["Allergens: Cereals containing gluten, Soya"]);
   await expect(ticket(wok)).toHaveAttribute("data-late", "false");
   await expect.poll(() => chimes(wok)).toBe(1);
   await expect.poll(() => chimes(fryer)).toBe(1);

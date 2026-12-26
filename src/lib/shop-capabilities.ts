@@ -9,9 +9,9 @@ import { SHOP_TYPES } from "./ordering";
  * cloud still shows, so an older shop does not lose a live way of ordering
  * or its orders. So do Printers and Menus by time of day while the shop has
  * any (RK, 22 Dec 2026, DAN-201): the cloud goes on using them, so the owner
- * needs the page to change or remove them. Allergens stay available for every kind: whether customers
- * are asked about them is the cloud's to say, until the owner switches them
- * (DAN-199).
+ * needs the page to change or remove them. Allergens stay available for every kind: customers are
+ * asked about them on every order in a shop that sells food or drink, which
+ * is the cloud's to say (DAN-309).
  */
 export type ShopCapabilities = {
   /** Table service, the floor plan, table cards and table bookings. */
@@ -91,12 +91,13 @@ export function shopTypeSwitchNeedsConfirm(current: ShopType, next: ShopType): b
 }
 
 /**
- * Whether a change of kind brings allergens back on (RK, 22 Dec 2026,
- * DAN-199): an e-commerce shop that does not ask about them, about to become
- * a kind that sells food. The cloud switches them on; Settings says so first.
+ * Whether a change of kind brings the allergen question to every order (RK,
+ * 22 Dec 2026, DAN-199; DAN-309): an e-commerce shop that may still choose,
+ * about to become a kind that sells food. The cloud does it; Settings says so
+ * first.
  */
 export function allergensComeBackOn(current: ShopType, next: ShopType, groups: ConstraintGroup[]): boolean {
-  return !sellsFood(current) && sellsFood(next) && groups.some((group) => group.id === ALLERGENS_GROUP && !group.on);
+  return !sellsFood(current) && sellsFood(next) && groups.some((group) => group.id === ALLERGENS_GROUP && !group.askFixed);
 }
 
 /** The ordering switches this kind shows, keeping a leftover way that is already on. */

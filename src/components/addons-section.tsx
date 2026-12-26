@@ -5,11 +5,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import { askLeave, type Held } from "@/lib/unsaved";
 import { rowsOnTop } from "@/lib/own-changes";
 import { addonNotes, amountLabel, categoryExtras, checkAddons, MAX_ADDON_NAME, MAX_ADDONS, newId, reachOf, startsTicked, typedAmount, type AddonNote, type AddonReach } from "@/lib/addons";
+import { ALLERGENS_GROUP, allergensOf, carried, labels } from "@/lib/constraints";
 import { isDanError } from "@/lib/errors";
 import { primaryName, secondaryName } from "@/lib/format";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import type { Addon, Category, MenuItem } from "@/lib/types";
+import { ConstraintPicker } from "./constraint-picker";
 import { useUnsaved } from "./leave-guard";
 import { Button, IconButton, OtherName } from "./ui";
 
@@ -48,6 +50,9 @@ type Row = {
   channels: Addon["channels"];
   where: "this" | "every" | "several";
   targets: string[];
+  /** What an extra brings to its item (DAN-310), and whether the owner says that it has none of the 14 allergens. */
+  constraints: string[];
+  none: boolean;
 };
 
 const toRows = (addons: Addon[]): Row[] =>
@@ -64,6 +69,8 @@ const toRows = (addons: Addon[]): Row[] =>
     channels: addon.channels,
     where: addon.targets.length === 0 ? "every" : addon.targets.length === 1 ? "this" : "several",
     targets: addon.targets,
+    constraints: carried(addon),
+    none: addon.noAllergens === true,
   }));
 
 /** The items or categories a row names once saved. */
@@ -292,6 +299,9 @@ function AddonsEditor({ place, onSaved, onCancel, held }: { place: AddonPlace; o
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const notes = useId();
+  const groups = shop.snapshot?.constraints ?? [];
+  // Only where the shop asks about allergens is an extra left blank worth a word.
+  const asksAllergens = groups.some((group) => group.id === ALLERGENS_GROUP && group.on !== false);
   // The line under the boxes names only the ways to order that the shop has.
   const ordering = shop.snapshot?.ordering.settings;
   const ways = listed(
@@ -338,6 +348,8 @@ function AddonsEditor({ place, onSaved, onCancel, held }: { place: AddonPlace; o
           auto: row.auto,
           required: row.required,
           channels: row.channels,
+          constraints: row.constraints,
+          noAllergens: row.none && allergensOf(row.constraints).length === 0,
         };
       };
       const typed = rows.map(asAddon);
@@ -505,6 +517,27 @@ function AddonsEditor({ place, onSaved, onCancel, held }: { place: AddonPlace; o
                       </p>
                     ) : null}
                   </div>
+                  {/* What it adds to its item, as an option's choice says it (DAN-310). Money off, and a charge on the whole bill, bring nothing. */}
+                  {place.level === "bill" || row.minus ? null : (
+                    <details className="@md:col-span-2" data-testid="extra-brings">
+                      <summary className="min-h-control cursor-pointer py-2 type-hint text-ink-soft">
+                        {t("extraBrings")}
+                        {row.constraints.length > 0 ? `: ${labels(row.constraints, groups, locale).join(", ")}` : ""}
+                        {asksAllergens && allergensOf(row.constraints).length === 0 ? ` · ${t(row.none ? "allergensNone" : "allergensChoiceBlank")}` : ""}
+                      </summary>
+                      <div className="space-y-2">
+                        <ConstraintPicker
+                          groups={groups}
+                          value={row.constraints}
+                          onChange={(constraints) => set(index, { constraints })}
+                          legendClass={label}
+                          idPrefix="extra-constraints"
+                          none={row.none}
+                          onNone={(none, constraints) => set(index, { none, constraints })}
+                        />
+                      </div>
+                    </details>
+                  )}
                 </fieldset>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <IconButton
@@ -553,7 +586,7 @@ function AddonsEditor({ place, onSaved, onCancel, held }: { place: AddonPlace; o
           variant="neutral"
           disabled={busy}
           why={all.length - saved.length + rows.length >= MAX_ADDONS && t("whyMost").replace("{n}", String(MAX_ADDONS))}
-          onClick={() => edit((list) => [...list, { id: null, nameEn: "", nameZh: "", kind: "fixed", minus: false, amount: "", auto: false, required: false, channels: "both", where: "this", targets: [] }])}
+          onClick={() => edit((list) => [...list, { id: null, nameEn: "", nameZh: "", kind: "fixed", minus: false, amount: "", auto: false, required: false, channels: "both", where: "this", targets: [], constraints: [], none: false }])}
           data-testid="addons-add"
         >
           {t(copy.add)}

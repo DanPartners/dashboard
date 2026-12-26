@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TYPE_CARDS } from "./flows";
-import { copyFor, english } from "./i18n";
+import { copyFor, english, messageForError } from "./i18n";
 
 describe("changing the kind of shop", () => {
   it("warns in English that the dashboard and its features will change", () => {
@@ -18,11 +18,18 @@ describe("changing the kind of shop", () => {
     expect(copyFor("zh-Hant", "shopTypeChangeConfirm")).toBe("更改店舖類型");
   });
 
-  it("says allergens go back on, and where to switch them off again (DAN-199)", () => {
-    expect(english("shopTypeChangeAllergens")).toContain("Allergens will go back on");
-    expect(english("shopTypeChangeAllergens")).toContain("Settings, Shop, Constraints");
-    expect(copyFor("zh-Hant", "shopTypeChangeAllergens")).toContain("致敏原會重新開啟");
-    expect(copyFor("zh-Hant", "shopTypeChangeAllergens")).toContain("「設定、店舖、限制事項」");
+  it("says that customers are asked about allergens on every order, and that a shop of food cannot switch it off (DAN-309)", () => {
+    expect(english("shopTypeChangeAllergens")).toBe("Customers will be asked about allergens on every order. A shop that sells food or drink cannot switch that off.");
+    expect(copyFor("zh-Hant", "shopTypeChangeAllergens")).toBe("每張訂單都會請顧客核對致敏原。售賣食物或飲品的店舖不能關閉這項核對。");
+    // The e-commerce card says when they are asked there.
+    expect(english("typeRetailStarts")).toContain("Customers are not asked about allergens until an item has them filled in.");
+    expect(copyFor("zh-Hant", "typeRetailStarts")).toContain("有項目填寫了致敏原，才會請顧客核對。");
+  });
+
+  it("says the same when the cloud refuses to switch it off (DAN-309)", () => {
+    const words = (locale: "en" | "zh-Hant") => messageForError("allergens_always", (key) => copyFor(locale, key), "The cloud's own words.");
+    expect(words("en")).toBe("A shop that sells food or drink asks customers about allergens on every order. This cannot be switched off.");
+    expect(words("zh-Hant")).toBe("售賣食物或飲品的店舖，每張訂單都會請顧客核對致敏原，不能關閉。");
   });
 
   it("says each kind tailors the dashboard to the features that fit it", () => {

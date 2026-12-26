@@ -18,7 +18,7 @@ import { offSale, setsWith } from "@/lib/short";
 import { useShop } from "@/lib/shop-context";
 import { changedFields, entriesOnTop, same } from "@/lib/own-changes";
 import type { Category, DanClient, MenuItem, MenuItemPatch } from "@/lib/types";
-import { categoryExtras, checkOptions } from "@/lib/addons";
+import { blankChoices, blankExtras, categoryExtras, checkOptions } from "@/lib/addons";
 import { useUnsaved } from "./leave-guard";
 import { AddonsSection, CategoryExtras, ItemExtras } from "./addons-section";
 import { ConstraintPicker } from "./constraint-picker";
@@ -60,6 +60,9 @@ const ROW = {
     switches: "@min-[20rem]:@max-[34rem]:pl-[3.25rem] @min-[34rem]:shrink-0 @min-[34rem]:flex-nowrap @min-[34rem]:gap-3",
   },
 };
+
+/** How many of the extras and choices left blank the note over the menu names; the rest are counted. */
+const BLANK_NAMED = 5;
 
 export function MenuBoard() {
   const { t, locale } = useI18n();
@@ -143,6 +146,18 @@ export function MenuBoard() {
   const [onlyBlank, setOnlyBlank] = useState(false);
   const blank = useMemo(() => (asksAllergens ? blankAllergens(shop.snapshot?.items ?? []) : []), [asksAllergens, shop.snapshot?.items]);
   const showBlank = onlyBlank && blank.length > 0;
+  // The extras and the choices left blank, by name: a customer reads "not given" for one they take (DAN-310).
+  const blankParts = asksAllergens
+    ? [
+        ...blankExtras(shop.snapshot?.addons ?? []).map((addon) => primaryName(addon.nameEn, addon.nameZh, locale)),
+        ...blankChoices(items).map(({ item, choice }) => {
+          const on = primaryName(item.nameEn, item.nameZh, locale);
+          return `${primaryName(choice.nameEn, choice.nameZh, locale)}${locale === "en" ? ` (${on})` : `（${on}）`}`;
+        }),
+      ]
+    : [];
+  const moreParts = blankParts.length - BLANK_NAMED;
+  const blankNames = `${blankParts.slice(0, BLANK_NAMED).join(t("langListJoin"))}${moreParts > 0 ? `${locale === "en" ? " " : "，"}${t("actMore").replace("{n}", String(moreParts))}` : ""}`;
   const sections = useMemo(
     () => menuSections(shop.snapshot?.categories ?? [], showBlank ? blank : (shop.snapshot?.items ?? []), showBlank ? ALL_CATEGORIES : tab),
     [tab, showBlank, blank, shop.snapshot?.categories, shop.snapshot?.items],
@@ -169,6 +184,11 @@ export function MenuBoard() {
             {t(showBlank ? "menuAllergensBlankAll" : "menuAllergensBlankShow")}
           </Button>
         </div>
+      ) : null}
+      {blankParts.length > 0 && !visitor ? (
+        <p className="mb-4 max-w-form notice type-hint" role="status" data-testid="menu-extras-blank">
+          {withCount(t(blankParts.length === 1 ? "menuExtrasBlankOne" : "menuExtrasBlank"), blankParts.length).replace("{names}", () => blankNames)}
+        </p>
       ) : null}
       {visitor ? null : <ImportedDraftReview notice={importNote} problem={readFailedAway ? t("importReadFailed") : null} />}
       {visitor ? null : (

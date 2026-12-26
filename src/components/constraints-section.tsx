@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { AGE_GROUP, draftOf, isFixed, isOwn, MAX_ENTRIES, MAX_GROUPS, MAX_NAME, MAX_SENTENCE, nameOf, newDraft, problemOf, type AskWhen, type ConstraintGroup, type GroupDraft, type GroupProblem } from "@/lib/constraints";
+import { AGE_GROUP, ALLERGENS_GROUP, draftOf, isFixed, isOwn, MAX_ENTRIES, MAX_GROUPS, MAX_NAME, MAX_SENTENCE, nameOf, newDraft, problemOf, type AskWhen, type ConstraintGroup, type GroupDraft, type GroupProblem } from "@/lib/constraints";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
+import { kindOf } from "@/lib/flows";
+import { sellsFood } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
 import { Button, Switch, TextField } from "./ui";
 
@@ -19,10 +21,11 @@ const PROBLEM: Record<GroupProblem, CopyKey> = {
 /**
  * Settings, Shop, Constraints (DAN-69): the groups of things a
  * customer reads and confirms before ordering. Allergens are every shop's,
- * with a fixed list: the owner says whether and when they are asked. Any
- * other group the cloud has fixed is shown with nothing to change. The
- * owner's own groups (an age limit, the shop's terms) are made here, and
- * items are tagged with their entries on the menu.
+ * with a fixed list. A shop that sells food or drink asks about them on every
+ * order, and the page says so in place of a switch (DAN-309); in a shop of
+ * goods the owner says whether and when. Any other group the cloud has fixed
+ * is shown with nothing to change. The owner's own groups (the shop's terms)
+ * are made here, and items are tagged with their entries on the menu.
  */
 export function ConstraintsSection() {
   const shop = useShop();
@@ -45,6 +48,9 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
   const [keys, setKeys] = useState<string[]>(() => groups.map((group) => group.id));
   const [busy, setBusy] = useState(false);
   const own = drafts.filter(isOwn).length;
+  const ordering = shop.snapshot?.ordering;
+  // Why every order is asked about allergens: the kind of shop, or in a shop of goods what it sells.
+  const always: CopyKey = sellsFood(kindOf(ordering?.shopType, ordering?.settings ?? { table: false })) ? "constraintsAlways" : "constraintsAlwaysGoods";
   const label = "type-label text-ink-soft";
   const field = "mt-1 field";
 
@@ -93,7 +99,12 @@ function ConstraintsForm({ groups, note, setNote }: { groups: ConstraintGroup[];
             <fieldset key={keys[at]} className="min-w-0 tile p-4 sm:p-5" data-testid="constraint-group" data-group={draft.id}>
               {/* Floated, so the tile starts above its name and not half way down it, as a legend's box does. */}
               <legend className="float-left w-full type-sub">{nameOf(draft, locale)}</legend>
-              <p className="clear-both pt-1 type-hint text-ink-soft">{t(isFixed(draft) ? "constraintsFixed" : "constraintsLocked")}</p>
+              <p className="clear-both pt-1 type-hint text-ink-soft">{t(draft.id === ALLERGENS_GROUP ? "constraintsLocked" : "constraintsFixed")}</p>
+              {draft.id === ALLERGENS_GROUP && isFixed(draft) ? (
+                <p className="mt-2 type-hint text-ink-soft" data-testid="constraints-always">
+                  {t(always)}
+                </p>
+              ) : null}
               {draft.id === AGE_GROUP ? <p className="mt-2 type-hint text-ink-soft">{t("constraintsAgeCheck")}</p> : null}
               <p className="mt-2 type-hint">{draft.entries.map((entry) => nameOf(entry, locale)).join(" · ")}</p>
               {isFixed(draft) ? null : (

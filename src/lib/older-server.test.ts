@@ -318,13 +318,13 @@ describe("a shop server from before dish options and add-ons", () => {
     const { orders } = await client.getOrders();
     expect(orders[0].editCount).toBe(2);
     // With the age check (DAN-296), with a bank transfer's reference (DAN-272), with whether Square shows the first items (DAN-253), with the way it was paid online (DAN-244), with card payments on Square, with promo codes (DAN-67), with who took it (DAN-44), with options, then without. How it was paid in person is no longer asked (DAN-91).
-    expect(asked).toHaveLength(10);
-    expect(asked[6]).toContain("promo");
-    expect(asked[7]).toContain("takenBy");
-    expect(asked[7]).not.toContain("promo");
-    expect(asked[6]).not.toContain("paidWith");
-    expect(asked[8]).toContain("amountPence");
-    expect(asked[9]).toContain("paidPence");
+    expect(asked).toHaveLength(11);
+    expect(asked[7]).toContain("promo");
+    expect(asked[8]).toContain("takenBy");
+    expect(asked[8]).not.toContain("promo");
+    expect(asked[7]).not.toContain("paidWith");
+    expect(asked[9]).toContain("amountPence");
+    expect(asked[10]).toContain("paidPence");
     const menu = await client.getMenu();
     expect(menu.items[0].photo).toBe("images/abc");
     expect(asked.at(-1)).toContain("photo");
@@ -346,6 +346,46 @@ describe("a shop server from before dish options and add-ons", () => {
     const record = await client.getOrderEdits("o1");
     expect(record[0].lines[0].afterQty).toBe(2);
     expect(asked.at(-1)).not.toContain("detail");
+  });
+});
+
+describe("a cloud from before an extra's allergens (DAN-310)", () => {
+  const cheese: Addon = { id: "cheese", nameEn: "Extra cheese", nameZh: "加芝士", scope: "item", level: "item", targets: ["item-81"], kind: "fixed", value: 120, auto: false, required: false, channels: "both" };
+  const milk: Addon = { ...cheese, constraints: ["allergens/milk"], allergens: ["milk"], noAllergens: false };
+  function server(knows: boolean) {
+    const asked: { query: string; variables: { addons?: Record<string, unknown>[] } }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as { query: string; variables: { addons?: Record<string, unknown>[] } };
+        asked.push(body);
+        if (!knows && /noAllergens/.test(JSON.stringify(body))) return reply({ data: null, errors: [{ message: 'Unknown field "noAllergens" on type "Addon".' }] });
+        return reply({ data: body.query.includes("updateAddons") ? { updateAddons: knows ? [milk] : [cheese] } : { addons: knows ? [milk] : [cheese] } });
+      }),
+    );
+    return asked;
+  }
+
+  it("asks what each extra brings, and sends it back as it is ticked", async () => {
+    const asked = server(true);
+    const client = new GraphQLDanClient("http://shop.test", "token");
+    expect(await client.getAddons()).toEqual([milk]);
+    await client.updateAddons([milk]);
+    // The constraints say the allergens too, so those alone are sent.
+    expect(asked.at(-1)!.variables.addons![0]).toMatchObject({ constraints: ["allergens/milk"], noAllergens: false });
+    expect(asked.at(-1)!.variables.addons![0]).not.toHaveProperty("allergens");
+    expect(asked).toHaveLength(2);
+  });
+
+  it("reads and saves the extras of an older one, and never drops what the owner ticked without a word", async () => {
+    const asked = server(false);
+    const client = new GraphQLDanClient("http://shop.test", "token");
+    expect(await client.getAddons()).toEqual([cheese]);
+    expect(await client.updateAddons([cheese])).toEqual([cheese]);
+    expect(asked.at(-1)!.variables.addons![0]).not.toHaveProperty("constraints");
+    expect(asked.at(-1)!.variables.addons![0]).toMatchObject({ level: "item", targets: ["item-81"] });
+    await expect(client.updateAddons([milk])).rejects.toMatchObject({ code: "server_too_old" });
+    await expect(client.updateAddons([{ ...cheese, constraints: [], noAllergens: true }])).rejects.toMatchObject({ code: "server_too_old" });
   });
 });
 
@@ -371,8 +411,9 @@ describe("a shop server from before add-on levels (DAN-86)", () => {
     const addons = await client.getAddons();
     expect(addons).toHaveLength(1);
     expect([addons[0].scope, addons[0].level, addons[0].targets]).toEqual(["item", "category", []]);
-    expect(asked).toHaveLength(2);
-    expect(asked[1].query).not.toContain("level");
+    // With what each brings, then without that, then without the levels.
+    expect(asked).toHaveLength(3);
+    expect(asked[2].query).not.toContain("level");
   });
 
   it("saves what that server understands, and says so for an extra on one item", async () => {
@@ -384,8 +425,8 @@ describe("a shop server from before add-on levels (DAN-86)", () => {
     expect(asked.at(-1)!.variables.addons![0]).not.toHaveProperty("level");
     const before = asked.length;
     await expect(client.updateAddons([{ ...every, level: "item", targets: ["item-81"] }])).rejects.toMatchObject({ code: "server_too_old" });
-    // Asked once the new way, and not again.
-    expect(asked.length).toBe(before + 1);
+    // Asked with what each brings and with the levels, and not a third time.
+    expect(asked.length).toBe(before + 2);
   });
 });
 
@@ -406,9 +447,9 @@ describe("a shop server from before the owner could change an order", () => {
     const { orders } = await new Fresh("http://shop.test", "token").getOrders();
     expect(orders[0].column).toBe("ready");
     // Asked with a bank transfer's reference (DAN-272), with whether Square shows the first items (DAN-253), with the way it was paid online (DAN-244), with card payments on Square, with promo codes, with who took it, with options and add-ons, then with the owner's changes, then without any of them.
-    expect(asked).toHaveLength(11);
-    expect(asked[10]).toContain("columnRemap");
-    expect(asked[10]).not.toContain("paidPence");
+    expect(asked).toHaveLength(12);
+    expect(asked[11]).toContain("columnRemap");
+    expect(asked[11]).not.toContain("paidPence");
   });
 });
 
@@ -429,9 +470,9 @@ describe("a shop server from before Uber couriers", () => {
     const { orders } = await new GraphQLDanClient("http://shop.test", "token").getOrders();
     expect(orders[0].deliveryBy).toBe("shop");
     // Asked with a bank transfer's reference (DAN-272), with whether Square shows the first items (DAN-253), with the way it was paid online (DAN-244), with card payments on Square, with promo codes, with who took it, with options and add-ons, then with the owner's changes, then with board columns, then with couriers, then with none of them.
-    expect(asked).toHaveLength(13);
-    expect(asked[12]).toContain("deliveryBy");
-    expect(asked[12]).not.toContain("courier");
+    expect(asked).toHaveLength(14);
+    expect(asked[13]).toContain("deliveryBy");
+    expect(asked[13]).not.toContain("courier");
   });
 
   it("says Uber is not connected rather than failing", async () => {
@@ -461,9 +502,9 @@ describe("a shop server from before who took each order (DAN-44)", () => {
     const { orders } = await new Fresh("http://shop.test", "token").getOrders();
     expect(orders[0].paidPence).toBe(900);
     // With the age check (DAN-296), with a bank transfer's reference (DAN-272), with whether Square shows the first items (DAN-253), with the way it was paid online (DAN-244), with card payments on Square, with promo codes and who took it, with who took it, then without.
-    expect(asked).toHaveLength(9);
-    expect(asked[8]).toContain("paidPence");
-    expect(asked[8]).not.toContain("takenBy");
+    expect(asked).toHaveLength(10);
+    expect(asked[9]).toContain("paidPence");
+    expect(asked[9]).not.toContain("takenBy");
   });
 });
 
@@ -483,11 +524,11 @@ describe("a cloud from before promo codes (DAN-67)", () => {
     );
     const { orders } = await new Fresh("http://shop.test", "token").getOrders();
     expect(orders[0].takenBy?.name).toBe("Owner");
-    expect(asked).toHaveLength(8);
-    expect(asked[1]).toContain("promo { codeId code kind value amountPence }");
-    expect(asked[1]).toContain("payment { free }");
-    expect(asked[7]).toContain("takenBy");
-    expect(asked[7]).not.toMatch(/\bpromo\b|\bfree\b/);
+    expect(asked).toHaveLength(9);
+    expect(asked[2]).toContain("promo { codeId code kind value amountPence }");
+    expect(asked[2]).toContain("payment { free }");
+    expect(asked[8]).toContain("takenBy");
+    expect(asked[8]).not.toMatch(/\bpromo\b|\bfree\b/);
   });
 });
 
@@ -507,8 +548,8 @@ describe("a cloud from before card payments on Square were told apart (DAN-243)"
     );
     const { orders } = await new Fresh("http://shop.test", "token").getOrders();
     expect(orders[0].refund).toBe("failed");
-    expect(asked).toHaveLength(7);
-    expect(asked[6]).toContain("promo {");
+    expect(asked).toHaveLength(8);
+    expect(asked[7]).toContain("promo {");
   });
 });
 
@@ -528,9 +569,9 @@ describe("a cloud from before the way an order was paid online was kept (DAN-244
     );
     const { orders } = await new Fresh("http://shop.test", "token").getOrders();
     expect(orders[0].payment).toEqual({ method: "card", status: "paid" });
-    expect(asked).toHaveLength(6);
-    expect(asked[4]).toContain("payment { onlineWay }");
-    expect(asked[5]).toContain("paidOnSquare");
+    expect(asked).toHaveLength(7);
+    expect(asked[5]).toContain("payment { onlineWay }");
+    expect(asked[6]).toContain("paidOnSquare");
   });
 });
 
@@ -550,8 +591,8 @@ describe("a cloud from before Square was told of changes (DAN-253)", () => {
     );
     const { orders } = await new Fresh("http://shop.test", "token").getOrders();
     expect(orders[0].paidOnSquare).toBe(true);
-    expect(asked).toHaveLength(5);
-    expect(asked[4]).toContain("payment { onlineWay }");
+    expect(asked).toHaveLength(6);
+    expect(asked[5]).toContain("payment { onlineWay }");
   });
 });
 
@@ -571,8 +612,8 @@ describe("a cloud from before it kept a bank transfer's reference (DAN-272)", ()
     );
     const { orders } = await new Fresh("http://shop.test", "token").getOrders();
     expect(orders).toHaveLength(1);
-    expect(asked).toHaveLength(4);
-    expect(asked[3]).toContain("squareShowsFirst");
+    expect(asked).toHaveLength(5);
+    expect(asked[4]).toContain("squareShowsFirst");
   });
 });
 
@@ -592,8 +633,32 @@ describe("a cloud from before it said whose ID to check (DAN-296)", () => {
     );
     const { orders } = await new Fresh("http://shop.test", "token").getOrders();
     expect(orders).toHaveLength(1);
-    expect(asked).toHaveLength(3);
-    expect(asked[2]).toContain("bankReference");
+    expect(asked).toHaveLength(4);
+    expect(asked[3]).toContain("bankReference");
+  });
+});
+
+describe("a cloud from before an order kept its allergens (DAN-308)", () => {
+  it("still gives the board, asked again without them", async () => {
+    vi.resetModules();
+    const { GraphQLDanClient: Fresh } = await import("./graphql-client");
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const { query } = JSON.parse(String(init.body)) as { query: string };
+        asked.push(query);
+        if (query.includes("notGivenFor")) return reply({ data: null, errors: [{ message: 'Unknown field "allergens" on type "OrderLine".' }] });
+        return reply({ data: { orders: [{ id: "o1", ageCheck: false }] } });
+      }),
+    );
+    const { orders } = await new Fresh("http://shop.test", "token").getOrders();
+    expect(orders).toHaveLength(1);
+    expect(asked).toHaveLength(2);
+    expect(asked[0]).toContain("lines { allergens { listed { id nameEn nameZh } notGivenFor { nameEn nameZh } } }");
+    // Everything else is asked for as before.
+    expect(asked[1]).toContain("orders(olderOpen: true) {");
+    expect(asked[1]).toContain("ageCheck");
   });
 });
 
@@ -628,6 +693,26 @@ describe("a shop server from before constraints", () => {
     expect(saved.constraints).toEqual(["allergens/soya"]);
   });
 
+  it("that has groups and does not say whether the owner has a choice is asked once more without it, and keeps the shop's own groups (DAN-309)", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const { query } = JSON.parse(String(init.body)) as { query: string };
+        asked.push(query);
+        if (query.includes("askFixed")) return reply({ data: null, errors: [{ message: 'Unknown field "askFixed" on type "ConstraintGroup".' }] });
+        const group = { nameEn: "", nameZh: "", entries: [], confirmEn: "", confirmZh: "", ask: "when_tagged", on: true };
+        return reply({ data: { constraintGroups: [{ ...group, id: "allergens", locked: true }, { ...group, id: "g-legal", locked: false }] } });
+      }),
+    );
+    const groups = await new GraphQLDanClient("http://shop.test", "token").getConstraintGroups();
+    expect(groups.map((group) => [group.id, group.askFixed])).toEqual([
+      ["allergens", false],
+      ["g-legal", false],
+    ]);
+    expect(asked).toHaveLength(2);
+  });
+
   it("has the allergens group alone, asked, without asking for anything else", async () => {
     const asked: string[] = [];
     vi.stubGlobal(
@@ -640,7 +725,7 @@ describe("a shop server from before constraints", () => {
     );
     const groups = await new GraphQLDanClient("http://shop.test", "token").getConstraintGroups();
     expect(groups.map((group) => [group.id, group.on, group.locked])).toEqual([["allergens", true, true]]);
-    expect(asked).toHaveLength(1);
+    expect(asked).toHaveLength(2);
   });
 });
 
@@ -817,10 +902,10 @@ describe("a cloud from before the board held every older open order (DAN-211, te
     vi.resetModules();
     const { GraphQLDanClient: Fresh } = await import("./graphql-client");
     await new Fresh("http://shop.test", "token").getOrders();
-    expect(asked).toHaveLength(2);
+    expect(asked).toHaveLength(3);
     expect(asked[0]).toContain("orders(olderOpen: true) {");
-    expect(asked[1]).toContain("orders {");
-    expect(asked[1]).toContain("ageCheck");
+    expect(asked[2]).toContain("orders {");
+    expect(asked[2]).toContain("ageCheck");
   });
 });
 

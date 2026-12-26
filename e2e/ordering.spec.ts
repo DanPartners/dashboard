@@ -21,7 +21,8 @@ async function turn(page: Page, key: string, on: boolean) {
 const pay = (page: Page, way: "table" | "collection" | "delivery", kind: "inPerson" | "card" | "bankTransfer") => page.getByTestId(`ordering-${way}-${kind}`).filter({ visible: true });
 
 async function save(page: Page) {
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  // The form's own button: the bar of changes not saved has another.
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
   return page.getByTestId("ordering-message");
 }
 
@@ -248,10 +249,14 @@ async function customersAsked(browser: Browser, shop: CloudShop) {
   return asked;
 }
 
-/** Settings, Shop, Constraints: the switch that asks customers to check allergens. */
-const askAllergens = (page: Page) => page.locator('[data-testid="constraint-group"][data-group="allergens"]').getByTestId("constraint-on").filter({ visible: true });
+/** Settings, Shop, Constraints: the allergens, with a switch where the owner may choose, and a sentence where every order is asked (DAN-309). */
+const allergenGroup = (page: Page) => page.locator('[data-testid="constraint-group"][data-group="allergens"]').filter({ visible: true });
+const askAllergens = (page: Page) => allergenGroup(page).getByTestId("constraint-on");
+const askedAlways = (page: Page) => allergenGroup(page).getByTestId("constraints-always");
+const ALWAYS = "A shop that sells food or drink asks customers about allergens on every order. This cannot be switched off.";
+const ALWAYS_GOODS = "Something customers can order here has its allergens filled in, so they are asked about allergens on every order. This cannot be switched off while that is so.";
 
-test("an e-commerce shop of goods has no allergens to check; changing to a takeaway says they go back on, and customers are asked (DAN-199)", async ({ page, browser }) => {
+test("an e-commerce shop of goods has no allergens to check; changing to a takeaway says every order is asked, and customers are (DAN-199, DAN-309)", async ({ page, browser }) => {
   test.setTimeout(150_000);
   const shop = await makeCloudShop(page.request, "goods", { allergens: false });
   // The live channel opens and says nothing, so what this page shows is what it read itself.
@@ -263,9 +268,11 @@ test("an e-commerce shop of goods has no allergens to check; changing to a takea
   await openAsOwner(page, shop);
   const backOn = page.getByTestId("shop-type-change-allergens").filter({ visible: true });
 
-  // A takeaway asks. Changed to e-commerce, with nothing on sale that carries an allergen, it does not.
+  // A takeaway asks, and has no switch for it. Changed to e-commerce, with nothing on sale that carries an allergen, it does not.
   await openSettings(page, "shop");
-  await expect(askAllergens(page)).toHaveAttribute("aria-checked", "true");
+  await expect(askedAlways(page)).toHaveText(ALWAYS);
+  await expect(askAllergens(page)).toHaveCount(0);
+  await expect(allergenGroup(page).getByTestId("constraint-ask")).toHaveCount(0);
   expect(await customersAsked(browser, shop)).toBe(true);
   await openSettings(page, "ordering");
   await page.getByTestId("shop-type-retail").click();
@@ -280,11 +287,12 @@ test("an e-commerce shop of goods has no allergens to check; changing to a takea
   // Back to a takeaway: said before the change, then done.
   await openSettings(page, "ordering");
   await page.getByTestId("shop-type-takeaway").click();
-  await expect(backOn).toHaveText("Allergens will go back on: customers check them before they order. You can switch them off again in Settings, Shop, Constraints.");
+  await expect(backOn).toHaveText("Customers will be asked about allergens on every order. A shop that sells food or drink cannot switch that off.");
   await page.getByTestId("shop-type-change-confirm").click();
   await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
   await openSettings(page, "shop");
-  await expect(askAllergens(page)).toHaveAttribute("aria-checked", "true");
+  await expect(askedAlways(page)).toHaveText(ALWAYS);
+  await expect(askAllergens(page)).toHaveCount(0);
   expect(await customersAsked(browser, shop)).toBe(true);
 });
 
@@ -325,7 +333,7 @@ test("an e-commerce shop's items are Available, not on a menu, on its Catalogue 
   await expect(rail).toContainText("可減免項目金額");
 });
 
-test("an item that brings an allergen into an e-commerce shop switches the check on in Settings on another device, and a save there keeps it on (DAN-199)", async ({ page }) => {
+test("an item that brings an allergen into an e-commerce shop has every order asked, in Settings on another device too, and a save there keeps it so (DAN-199, DAN-309)", async ({ page }) => {
   test.setTimeout(120_000);
   const shop = await ownerShop(page, "biscuits", { allergens: false });
   await changeShopType(page, "retail");
@@ -333,13 +341,19 @@ test("an item that brings an allergen into an e-commerce shop switches the check
   await expect(askAllergens(page)).toHaveAttribute("aria-checked", "false");
 
   await setItemAllergens(page.request, shop, 81, ["gluten"]);
-  await expect(askAllergens(page)).toHaveAttribute("aria-checked", "true", { timeout: 15_000 });
+  await expect(askedAlways(page)).toHaveText(ALWAYS_GOODS, { timeout: 15_000 });
+  await expect(askAllergens(page)).toHaveCount(0);
 
-  // Something else on the page is saved: the check stays on, as the page shows it.
-  await page.getByTestId("constraint-ask").filter({ visible: true }).first().selectOption("when_tagged");
+  // Something else on the page is saved, a group of the shop's own: the allergens stay asked, on every order.
+  await page.getByTestId("constraint-add-group").filter({ visible: true }).click();
+  const own = page.locator('[data-testid="constraint-group"][data-group="new"]').filter({ visible: true });
+  await own.locator('input[name^="constraint-name-"]').first().fill("Terms");
+  if ((await own.getByTestId("constraint-entry").count()) === 0) await own.getByTestId("constraint-add-entry").click();
+  await own.locator('input[name="constraint-entry"]').fill("Made to order");
+  await own.locator('input[name^="constraint-sentence-"]').first().fill("I have read the terms.");
   await page.getByTestId("constraints-save").filter({ visible: true }).click();
   await expect(page.getByTestId("constraints-status").filter({ visible: true })).toHaveText("Saved.");
-  expect(await allergensAsked(page.request, shop.address)).toEqual({ on: true, ask: "when_tagged" });
+  expect(await allergensAsked(page.request, shop.address)).toEqual({ on: true, ask: "every_order" });
 });
 
 test("a customer's delivery paid by bank transfer waits until the owner marks it paid; a table link falls back to collection", async ({ page, browser, request }) => {

@@ -31,7 +31,7 @@ import { queueSound } from "@/lib/sound-queue";
 import { writePersisted } from "@/lib/storage";
 import { lineDetails } from "@/lib/ticket";
 import { useKitchen } from "@/lib/use-kitchen";
-import { LineDetails, SetParts } from "./line-details";
+import { LineAllergens, LineDetails, SetParts } from "./line-details";
 import { NewOrderSoundNotice, NewOrderSoundToggle, useSoundSetting } from "./new-order-sound";
 import { Button, OtherName, PageTitle, Pill, Toggle } from "./ui";
 
@@ -384,6 +384,7 @@ function TicketCard({
               <OtherName className="text-base text-ink-soft">{secondaryName(line.nameEn, line.nameZh, locale)}</OtherName>
               <SetParts parts={line.components} className="text-base text-ink-soft" />
               <LineDetails details={lineDetails(line)} className="text-base text-ink-soft" />
+              <LineAllergens line={line} className="text-base text-ink-soft" />
             </span>
           </li>
         ))}

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { cloudShopOn, cloudShopSkip, makeCloudShop, nameShop, openAsOwner, signInOwner } from "./cloud-shop";
+import { cloudGraphql, cloudShopOn, cloudShopSkip, makeCloudShop, nameShop, openAsOwner, signInOwner } from "./cloud-shop";
 import { placeOrder } from "./create-order";
 
 /**
@@ -347,6 +347,89 @@ test("an extra is set on an item or on a category, and is offered there and nowh
   // 3.90 and 0.80.
   await expect(order.getByTestId("slip-total")).toHaveText("£4.70");
   await expect(order.getByTestId("line-details")).toHaveText("+ Fried egg");
+});
+
+test("the owner fills in what an extra brings, or says that it has none of the 14, and the menu names what is left blank (DAN-310)", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  const shop = await makeCloudShop(page.request, "brings");
+  const kept = () => cloudGraphql<{ addons: unknown[] }>(page.request, "{ addons { id allergens noAllergens } }", {}, shop.token);
+  await openAsOwner(page, shop);
+  await nav(page, /^Menu/);
+  const extras = await openRiceExtras(page);
+  await addAddon(extras, { name: "Extra cheese", amount: "0.80" });
+  await addAddon(extras, { name: "Lemon", amount: "0.20" });
+  await addAddon(extras, { name: "No egg", minus: true, amount: "0.30" });
+  // Money off brings nothing to the item, so it has nothing to fill in.
+  const brings = extras.getByTestId("extra-brings");
+  await expect(brings.locator("summary")).toHaveText(["What this extra adds · allergens not filled in", "What this extra adds · allergens not filled in"]);
+  await extras.getByTestId("addons-save").click();
+  await expect(extras.getByTestId("addons-status")).toHaveText("Saved.");
+  // Nothing turns into "none" by itself.
+  expect((await kept()).addons).toEqual([
+    { id: "extra-cheese", allergens: [], noAllergens: false },
+    { id: "lemon", allergens: [], noAllergens: false },
+    { id: "no-egg", allergens: [], noAllergens: false },
+  ]);
+  await page.getByTestId("dish-form").getByRole("button", { name: "Cancel" }).click();
+  const blank = page.getByTestId("menu-extras-blank");
+  await expect(blank).toHaveText(
+    "2 extras or choices have no allergens filled in: Extra cheese, Lemon. Customers read that they are not given. To fill them in, open the item or the category, then Extras or Options.",
+  );
+
+  await openRiceExtras(page);
+  await brings.first().locator("summary").click();
+  await brings.first().locator('[data-ref="allergens/milk"]').check();
+  await expect(brings.first().locator("summary")).toHaveText("What this extra adds: Milk");
+  await extras.getByTestId("addons-save").click();
+  await expect(extras.getByTestId("addons-status")).toHaveText("Saved.");
+  await page.getByTestId("dish-form").getByRole("button", { name: "Cancel" }).click();
+  await expect(blank).toContainText("1 extra or choice has no allergens filled in: Lemon. ");
+
+  await openRiceExtras(page);
+  await brings.nth(1).locator("summary").click();
+  await brings.nth(1).getByTestId("extra-constraints-none").check();
+  await expect(brings.nth(1).locator("summary")).toHaveText("What this extra adds · None of the 14");
+  await extras.getByTestId("addons-save").click();
+  await expect(extras.getByTestId("addons-status")).toHaveText("Saved.");
+  expect((await kept()).addons).toEqual([
+    { id: "extra-cheese", allergens: ["milk"], noAllergens: false },
+    { id: "lemon", allergens: [], noAllergens: true },
+    { id: "no-egg", allergens: [], noAllergens: false },
+  ]);
+  await page.getByTestId("dish-form").getByRole("button", { name: "Cancel" }).click();
+  await expect(blank).toHaveCount(0);
+
+  // Another change to an extra leaves what it brings as it was, on a page opened anew.
+  await page.reload();
+  await openRiceExtras(page);
+  await expect(brings.locator("summary")).toHaveText(["What this extra adds: Milk", "What this extra adds · None of the 14"]);
+  await extras.locator('input[name="addon-amount"]').first().fill("0.90");
+  await extras.getByTestId("addons-save").click();
+  await expect(extras.getByTestId("addons-status")).toHaveText("Saved.");
+  expect((await kept()).addons[0]).toEqual({ id: "extra-cheese", allergens: ["milk"], noAllergens: false });
+  await page.getByTestId("dish-form").getByRole("button", { name: "Cancel" }).click();
+
+  // A choice left blank is named with its item: "Large" alone says nothing.
+  await expect(blank).toHaveCount(0);
+  await giveRiceSizes(page);
+  await expect(blank).toContainText("2 extras or choices have no allergens filled in: Regular (Egg fried rice), Large (Egg fried rice). ");
+});
+
+test("in a shop that sells only goods, an extra with nothing filled in is not named (DAN-310)", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  const shop = await makeCloudShop(page.request, "giftbox", { allergens: false });
+  await cloudGraphql(page.request, "mutation { setShopType(type: retail) }", {}, shop.token);
+  await openAsOwner(page, shop);
+  await nav(page, /^(Menu|Catalogue)/);
+  const extras = await openRiceExtras(page);
+  await addAddon(extras, { name: "Gift box", amount: "3.00" });
+  await expect(extras.getByTestId("extra-brings").locator("summary")).toHaveText("What this extra adds");
+  await extras.getByTestId("addons-save").click();
+  await expect(extras.getByTestId("addons-status")).toHaveText("Saved.");
+  await page.getByTestId("dish-form").getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByTestId("menu-extras-blank")).toHaveCount(0);
 });
 
 test("signed in with the form: the bill New order showed is the bill the cloud made", async ({ page, request }) => {

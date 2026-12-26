@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { formatPence, formatStamp, fulfilmentLabel, orderLabel, paymentLabel, primaryName, secondaryName } from "@/lib/format";
 import { copyFor, useI18n } from "@/lib/i18n";
+import { allergensOnPaper, askOnPaper } from "@/lib/kept-allergens";
 import { billTotals, onPrintingChange, ordersNotPrinted, printedOrder, printingBill, printingOrder, setNotPrinted, setPrintingBill, setPrintingOrder, type TableBill } from "@/lib/printing";
 import { useShop } from "@/lib/shop-context";
 import { writePersisted } from "@/lib/storage";
@@ -267,6 +268,12 @@ function TicketSlip({ order }: { order: Order }) {
                 {name(detail.nameEn, detail.nameZh)}
               </span>
             ))}
+            {/* The allergens the order kept for it (DAN-308): the ticket goes with the food. */}
+            {allergensOnPaper(line, locale).map((row) => (
+              <span key={row} className={`ticket-sub ${line.allergens?.notGivenFor.length ? "ticket-note" : ""}`} data-testid="ticket-allergens">
+                {row}
+              </span>
+            ))}
           </li>
         ))}
       </ul>
@@ -305,6 +312,12 @@ function TicketSlip({ order }: { order: Order }) {
           {printed.paid ? payment?.text : printed.cashOnDelivery ? `${t("newOrderNotPaid")} · ${t("paymentCashOnDelivery")}` : t("newOrderNotPaid")}
         </p>
       )}
+      {/* Whom to ask of what is not given, once. Nobody eats a cancelled order. */}
+      {(printed.cancelled ? [] : askOnPaper(printed.lines, { table: order.fulfilment === "eat_in", phone: info?.phone ?? "" }, locale)).map((row) => (
+        <p key={row} className="ticket-note" data-testid="ticket-ask">
+          {row}
+        </p>
+      ))}
     </article>
   );
 }

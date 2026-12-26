@@ -47,6 +47,14 @@ describe("a printed ticket (DAN-107)", () => {
     expect(printed.totalPence).toBe(1980);
   });
 
+  it("keeps with each line the allergens the order kept, for the words under it (DAN-308)", () => {
+    const allergens = { listed: [{ id: "eggs", nameEn: "Eggs", nameZh: "蛋" }], notGivenFor: [] };
+    const line = order().lines[0];
+    expect(printedOrder(order({ lines: [{ ...line, allergens }] })).lines[0].allergens).toEqual(allergens);
+    // An order from before the cloud kept them has none to say.
+    expect(printedOrder(order()).lines[0].allergens).toBeNull();
+  });
+
   it("says paid, not paid yet, or nothing for an old order without a payment", () => {
     expect(printedOrder(order()).paid).toBe(true);
     expect(printedOrder(order({ payment: { method: "at_shop", status: "due" } })).paid).toBe(false);

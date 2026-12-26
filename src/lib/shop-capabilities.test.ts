@@ -78,10 +78,13 @@ describe("what each kind of shop shows", () => {
     expect(showsTimedMenus("retail", true)).toBe(true);
   });
 
-  it("knows when a change of kind brings allergens back on: from e-commerce, while they are off (RK, 22 Dec 2026, DAN-199)", () => {
+  it("knows when a change of kind brings the allergen question to every order: from e-commerce, while it is the owner's to choose (DAN-199, DAN-309)", () => {
     for (const next of ["stall", "takeaway", "cafe", "restaurant"] as const) expect(allergensComeBackOn("retail", next, [allergensGroup(false)]), next).toBe(true);
     // Already asked, or still an e-commerce shop: nothing changes.
-    expect(allergensComeBackOn("retail", "takeaway", [allergensGroup(true)])).toBe(false);
+    // Asked already, and yet only when something is tagged: a shop that sells food asks on every order.
+    expect(allergensComeBackOn("retail", "takeaway", [allergensGroup(true, "when_tagged")])).toBe(true);
+    // Nothing changes where the cloud asks on every order already.
+    expect(allergensComeBackOn("retail", "takeaway", [{ ...allergensGroup(true), askFixed: true }])).toBe(false);
     expect(allergensComeBackOn("retail", "retail", [allergensGroup(false)])).toBe(false);
     // Switched off by hand in a shop that sells food: the owner's choice stays.
     expect(allergensComeBackOn("takeaway", "cafe", [allergensGroup(false)])).toBe(false);

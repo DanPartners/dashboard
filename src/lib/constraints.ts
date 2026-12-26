@@ -10,9 +10,11 @@ import { ALLERGENS, type Allergen } from "./types";
  * carry entries from any group, as `group/entry`.
  *
  * Allergens are one group, with the fourteen entries UK law names. That list
- * is fixed (`locked`): the owner switches it on or off and says when it is
- * asked, nothing more. Any other group the cloud marks as fixed is only
- * shown, and never sent back (DAN-288). The rest are the owner's own.
+ * is fixed (`locked`), and in a shop that sells food or drink so is that every
+ * order is asked (`askFixed`, DAN-309): there the group is only shown. In a
+ * shop of goods the owner switches it on or off and says when it is asked,
+ * nothing more. Any other group the cloud marks as fixed is only shown too,
+ * and never sent back (DAN-288). The rest are the owner's own.
  */
 export type AskWhen = "every_order" | "when_tagged";
 export type ConstraintEntry = { id: string; nameEn: string; nameZh: string };
@@ -28,6 +30,8 @@ export type ConstraintGroup = {
   /** Off: customers are not asked to confirm it. What items carry still shows on them. */
   on: boolean;
   locked: boolean;
+  /** Whether and when it is asked is not the owner's to choose (DAN-309). The cloud decides that. */
+  askFixed: boolean;
 };
 
 /** A group as the form holds it: one not yet saved has no id, and neither has a new entry. */
@@ -41,21 +45,22 @@ export const MAX_ENTRIES = 30;
 export const MAX_NAME = 40;
 export const MAX_SENTENCE = 200;
 
-const ALLERGEN_ZH: Record<Allergen, string> = {
-  celery: "芹菜",
-  gluten: "麩質",
-  crustaceans: "甲殼類",
-  eggs: "蛋",
-  fish: "魚",
-  lupin: "羽扇豆",
-  milk: "奶",
-  molluscs: "軟體動物",
-  mustard: "芥末",
-  nuts: "堅果",
-  peanuts: "花生",
-  sesame: "芝麻",
-  soya: "大豆",
-  sulphites: "二氧化硫",
+/** The fourteen by the names UK law gives them, English then Chinese, as the cloud sends them (DAN-309). */
+const ALLERGEN_NAMES: Record<Allergen, readonly [string, string]> = {
+  celery: ["Celery", "芹菜"],
+  gluten: ["Cereals containing gluten", "含麩質穀物"],
+  crustaceans: ["Crustaceans", "甲殼類"],
+  eggs: ["Eggs", "蛋"],
+  fish: ["Fish", "魚"],
+  lupin: ["Lupin", "羽扇豆"],
+  milk: ["Milk", "奶"],
+  molluscs: ["Molluscs", "軟體動物"],
+  mustard: ["Mustard", "芥末"],
+  nuts: ["Nuts", "堅果"],
+  peanuts: ["Peanuts", "花生"],
+  sesame: ["Sesame", "芝麻"],
+  soya: ["Soya", "大豆"],
+  sulphites: ["Sulphur dioxide and sulphites", "二氧化硫及亞硫酸鹽"],
 };
 
 /** The allergens group, as every shop has it. Used where the server does not send it (the demo, a server from before). */
@@ -64,12 +69,13 @@ export function allergensGroup(on: boolean, ask: AskWhen = "every_order"): Const
     id: ALLERGENS_GROUP,
     nameEn: "Allergens",
     nameZh: "致敏原",
-    entries: ALLERGENS.map((allergen) => ({ id: allergen, nameEn: allergen.charAt(0).toUpperCase() + allergen.slice(1), nameZh: ALLERGEN_ZH[allergen] })),
+    entries: ALLERGENS.map((allergen) => ({ id: allergen, nameEn: ALLERGEN_NAMES[allergen][0], nameZh: ALLERGEN_NAMES[allergen][1] })),
     confirmEn: "I have checked the allergens. If I have an allergy, I will call the shop before ordering.",
     confirmZh: "我已查看致敏原。如有過敏，我會在點餐前致電店舖。",
     ask,
     on,
     locked: true,
+    askFixed: false,
   };
 }
 
@@ -154,6 +160,7 @@ export function normalizeGroups(raw: unknown): ConstraintGroup[] {
         ask: group.ask === "when_tagged" ? "when_tagged" : "every_order",
         on: group.on !== false,
         locked: group.locked === true,
+        askFixed: group.askFixed === true,
       }),
     );
   if (groups.some((group) => group.id === ALLERGENS_GROUP)) return groups;
@@ -171,7 +178,7 @@ export function draftOf(group: ConstraintGroup): GroupDraft {
     entries: group.entries.map((entry) => ({ ...entry, nameZh: zh(entry.nameEn, entry.nameZh) })),
   };
 }
-export const newDraft = (): GroupDraft => ({ id: null, nameEn: "", nameZh: "", entries: [{ id: null, nameEn: "", nameZh: "" }], confirmEn: "", confirmZh: "", ask: "when_tagged", on: true, locked: false });
+export const newDraft = (): GroupDraft => ({ id: null, nameEn: "", nameZh: "", entries: [{ id: null, nameEn: "", nameZh: "" }], confirmEn: "", confirmZh: "", ask: "when_tagged", on: true, locked: false, askFixed: false });
 
 /** What is wrong with a group before it is sent, as the server would say it; null when nothing is. */
 export type GroupProblem = "name" | "entry_name" | "sentence" | "entries" | "too_many_entries";
@@ -185,8 +192,8 @@ export function problemOf(draft: GroupDraft): GroupProblem | null {
   return null;
 }
 
-/** A group with nothing for the owner to say: fixed, and not the allergens. */
-export const isFixed = (draft: Pick<GroupDraft, "id" | "locked">) => draft.locked && draft.id !== ALLERGENS_GROUP;
+/** A group with nothing for the owner to say: fixed, and not the allergens of a shop that may choose whether they are asked. */
+export const isFixed = (draft: Pick<GroupDraft, "id" | "locked" | "askFixed">) => draft.askFixed || (draft.locked && draft.id !== ALLERGENS_GROUP);
 /** A group the owner made, or is making. */
 export const isOwn = (draft: Pick<GroupDraft, "id" | "locked">) => !draft.locked && draft.id !== ALLERGENS_GROUP;
 
@@ -224,11 +231,11 @@ export function checkGroups(drafts: GroupDraft[], before: ConstraintGroup[]): { 
   const own: ConstraintGroup[] = [];
   let allergens: { on: boolean; ask: AskWhen } | null = null;
   for (const draft of drafts) {
+    if (isFixed(draft)) continue;
     if (draft.id === ALLERGENS_GROUP) {
       allergens = { on: draft.on, ask: draft.ask };
       continue;
     }
-    if (isFixed(draft)) continue;
     if (own.length >= MAX_GROUPS) throw new DanError("too_many_constraints", `A shop has up to ${MAX_GROUPS} groups of its own.`);
     const problem = problemOf(draft);
     if (problem === "name" || problem === "entry_name") throw new DanError("constraint_name", "Give each group and each entry a name.");
@@ -254,6 +261,7 @@ export function checkGroups(drafts: GroupDraft[], before: ConstraintGroup[]): { 
       ask: draft.ask,
       on: draft.on,
       locked: false,
+      askFixed: false,
     });
   }
   return { own, allergens };

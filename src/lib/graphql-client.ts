@@ -65,7 +65,9 @@ const MENU_ITEM_NONE = MENU_ITEM_STOCK.replace("allergens constraints soldOut", 
 const MENU_ITEM_LEVELS = [MENU_ITEM_NONE, MENU_ITEM_STOCK, MENU_ITEM_CONSTRAINTS, MENU_ITEM, MENU_ITEM_OPTIONS, MENU_ITEM_PHOTO, MENU_ITEM_BASE];
 /** A set that cannot be made now, and the dish it is short of (DAN-261). */
 const SHORT_SET = "number short reason";
-const CONSTRAINT_GROUP = "id nameEn nameZh entries { id nameEn nameZh } confirmEn confirmZh ask on locked";
+const CONSTRAINT_GROUP_BEFORE = "id nameEn nameZh entries { id nameEn nameZh } confirmEn confirmZh ask on locked";
+/** With whether asking about it is the owner's to choose (DAN-309). */
+const CONSTRAINT_GROUP = `${CONSTRAINT_GROUP_BEFORE} askFixed`;
 
 /**
  * A shop server from before drafts does not say: every item it has is for
@@ -117,7 +119,9 @@ function withConstraints<T extends { options?: MenuItem["options"] }>(sent: T): 
 }
 const ADDON_BEFORE_LEVELS = "id nameEn nameZh scope kind value auto required channels";
 // What each is on, and which items or categories (DAN-86).
-const ADDON = `${ADDON_BEFORE_LEVELS} level targets`;
+const ADDON_BEFORE_ALLERGENS = `${ADDON_BEFORE_LEVELS} level targets`;
+/** What an extra brings to an item (DAN-310). */
+const ADDON = `${ADDON_BEFORE_ALLERGENS} allergens constraints noAllergens`;
 const APPLIED_ADDON = "id nameEn nameZh kind value amountPence";
 /** A shop server from before payment per way (DAN-63): the shop-wide switches only. */
 const ORDERING_BEFORE =
@@ -142,6 +146,8 @@ const WAYS_READY_STRIPE = `${WAYS_READY} cardsState payoutsHeld`;
 /** The order fields a shop server from before delivery and bank transfer knows. */
 const ORDER_HEAD = "id number createdAt source fulfilment status customerName phone address notes table totalPence payment { method status }";
 const LINE_FIELDS = "itemId number nameEn nameZh qty unitPricePence kind components { number nameEn nameZh qty }";
+/** What a line kept of its allergens (DAN-308), on an order and on a kitchen's ticket. */
+export const KEPT_ALLERGENS = "allergens { listed { id nameEn nameZh } notGivenFor { nameEn nameZh } }";
 const ORDER_FIELDS_BASE = `${ORDER_HEAD}
   lines { ${LINE_FIELDS} }`;
 /** With the options chosen for each item, and the add-ons on items and on the bill (DAN-32). */
@@ -164,17 +170,20 @@ const TRANSFER_REFERENCE = "bankReference";
 const MONEY_DUE = "settledPence differencePence giveBack { paymentPence counterPence }";
 /** Whether something on it is only for people aged 18 or over (DAN-296). */
 const AGE_CHECK = "ageCheck";
+/** The allergens of each line, as the order kept them (DAN-308). The same `lines` again: GraphQL merges the two. */
+const LINE_ALLERGENS = `lines { ${KEPT_ALLERGENS} }`;
 /**
  * What the server knows: 12 with the age check (DAN-296), 11 with a bank transfer's reference (DAN-272) and what is due after a change (DAN-273), 10 with whether Square still shows the first items (DAN-253), 9 with which way an order was paid online (DAN-244), 8 with card payments on Square (DAN-243), 7 with promo codes (DAN-67), 6 with who took it (DAN-44), 5 with options and add-ons (DAN-32), 4 with the owner's changes (DAN-31),
  * 3 with board columns (DAN-25), 2 with couriers (DAN-23), 1 with delivery fees, 0 before them. How an order was paid in person
  * (`paidWith`, DAN-75) is no longer asked: an order is Paid or Not paid yet (DAN-91).
  */
 // 13: the board is asked for every older order that is still open, too (DAN-211, text 67). Its fields are those of 12.
-let orderLevel = 13;
+// 14: with the allergens that each line kept (DAN-308).
+let orderLevel = 14;
 /** The order fields the dashboard uses, for queries and the live channel alike. */
 export function orderFields(): string {
   const taken = `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence takenBy { id name } ${REJECTED}`;
-  if (orderLevel >= 12) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY} ${SQUARE_FIRST} ${TRANSFER_REFERENCE} ${MONEY_DUE} ${AGE_CHECK}`;
+  if (orderLevel >= 12) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY} ${SQUARE_FIRST} ${TRANSFER_REFERENCE} ${MONEY_DUE} ${AGE_CHECK}${orderLevel >= 14 ? ` ${LINE_ALLERGENS}` : ""}`;
   if (orderLevel === 11) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY} ${SQUARE_FIRST} ${TRANSFER_REFERENCE} ${MONEY_DUE}`;
   if (orderLevel === 10) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY} ${SQUARE_FIRST}`;
   if (orderLevel === 9) return `${taken} ${PROMO} ${ON_SQUARE} ${PAID_WAY}`;
@@ -492,13 +501,15 @@ export class GraphQLDanClient implements DanClient {
    * does not know the field: it has the allergens alone, asked.
    */
   async getConstraintGroups(): Promise<ConstraintGroup[]> {
-    try {
-      const data = await this.run<{ constraintGroups: ConstraintGroup[] }>(`query ConstraintGroups { constraintGroups { ${CONSTRAINT_GROUP} } }`);
-      return normalizeGroups(data.constraintGroups);
-    } catch (error) {
-      if (!(error instanceof NotKnownError)) throw error;
-      return normalizeGroups(undefined);
+    for (const fields of [CONSTRAINT_GROUP, CONSTRAINT_GROUP_BEFORE]) {
+      try {
+        const data = await this.run<{ constraintGroups: ConstraintGroup[] }>(`query ConstraintGroups { constraintGroups { ${fields} } }`);
+        return normalizeGroups(data.constraintGroups);
+      } catch (error) {
+        if (!(error instanceof NotKnownError)) throw error;
+      }
     }
+    return normalizeGroups(undefined);
   }
 
   async saveConstraintGroups(groups: GroupDraft[]): Promise<ConstraintGroup[]> {
@@ -510,11 +521,13 @@ export class GraphQLDanClient implements DanClient {
   }
 
   async getAddons(): Promise<Addon[]> {
-    try {
-      const data = await this.run<{ addons: Addon[] }>(`query Addons { addons { ${ADDON} } }`);
-      return data.addons;
-    } catch (error) {
-      if (!(error instanceof NotKnownError)) throw error;
+    for (const fields of [ADDON, ADDON_BEFORE_ALLERGENS]) {
+      try {
+        const data = await this.run<{ addons: Addon[] }>(`query Addons { addons { ${fields} } }`);
+        return data.addons;
+      } catch (error) {
+        if (!(error instanceof NotKnownError)) throw error;
+      }
     }
     // A shop server from before levels: an add-on on items is on every one of them.
     try {
@@ -528,13 +541,21 @@ export class GraphQLDanClient implements DanClient {
 
   /** Owner only. */
   async updateAddons(addons: Addon[]): Promise<Addon[]> {
-    try {
-      const data = await this.run<{ updateAddons: Addon[] }>(`mutation UpdateAddons($addons: [AddonInput!]!) { updateAddons(addons: $addons) { ${ADDON} } }`, {
-        addons: addons.map(({ id, nameEn, nameZh, scope, level, targets, kind, value, auto, required, channels }) => ({ id, nameEn, nameZh, scope, level, targets, kind, value, auto, required, channels })),
-      });
-      return data.updateAddons;
-    } catch (error) {
-      if (!(error instanceof NotKnownError)) throw error;
+    // What each is and what it is on, for every cloud since levels; one that knows what an extra brings is told that too (DAN-310).
+    const before = ({ id, nameEn, nameZh, scope, level, targets, kind, value, auto, required, channels }: Addon) => ({ id, nameEn, nameZh, scope, level, targets, kind, value, auto, required, channels });
+    // Its allergens are among what it carries, so those are not sent beside them.
+    const now = (addon: Addon) => (addon.constraints ? { ...before(addon), constraints: addon.constraints, noAllergens: addon.noAllergens === true } : before(addon));
+    for (const [fields, sent] of [[ADDON, now], [ADDON_BEFORE_ALLERGENS, before]] as const) {
+      // An older cloud would drop what the owner has ticked without a word.
+      if (sent === before && addons.some((addon) => addon.constraints?.length || addon.noAllergens)) {
+        throw new DanError("server_too_old", "This shop's server is older than allergens on an extra. Update it, then save again.");
+      }
+      try {
+        const data = await this.run<{ updateAddons: Addon[] }>(`mutation UpdateAddons($addons: [AddonInput!]!) { updateAddons(addons: $addons) { ${fields} } }`, { addons: addons.map(sent) });
+        return data.updateAddons;
+      } catch (error) {
+        if (!(error instanceof NotKnownError)) throw error;
+      }
     }
     // A shop server from before levels knows the bill and every item, and nothing between.
     if (addons.some((addon) => addon.level === "item" || (addon.level === "category" && addon.targets.length > 0))) {

@@ -1,7 +1,7 @@
 import { KITCHEN_ROUTE } from "./focus";
-import { graphql } from "./graphql-client";
+import { graphql, KEPT_ALLERGENS } from "./graphql-client";
 import type { CopyKey } from "./i18n";
-import type { AppliedAddon, Category, ChosenOption, Fulfilment, MenuItem, OrderSource, TicketComponent } from "./types";
+import type { AppliedAddon, Category, ChosenOption, Fulfilment, KeptAllergens, MenuItem, OrderSource, TicketComponent } from "./types";
 
 /**
  * Kitchen screens by station (RK, 8 Dec 2026, DAN-133), on Dan Pro. The
@@ -56,6 +56,8 @@ export type KitchenLine = {
   made: number;
   /** How many came with a change after the order reached the kitchen, and are still to make. */
   added: number;
+  /** As the order kept them (DAN-308): of what this station makes, where a set is split. Null: nothing was kept. */
+  allergens: KeptAllergens | null;
 };
 
 /** A station with something on an order, and whether it is done. */
@@ -95,7 +97,7 @@ type Cloud = { url: string; token: string };
 const STATION = "id name categories";
 const KITCHEN = `stations { ${STATION} } delayMinutes on`;
 const PART = "stationId name done";
-const LINE = "qty number nameEn nameZh options { groupId choiceId groupEn groupZh nameEn nameZh pricePence } addons { id nameEn nameZh kind value amountPence } components { number nameEn nameZh qty } made added";
+const LINE = "qty number nameEn nameZh options { groupId choiceId groupEn groupZh nameEn nameZh pricePence } addons { id nameEn nameZh kind value amountPence } components { number nameEn nameZh qty } made added " + KEPT_ALLERGENS;
 const TICKET = `orderId number stationId since source fulfilment table notes changed dishesChanged noteChanged tableChanged ageCheck lines { ${LINE} } stations { ${PART} }`;
 
 export async function getKitchen(cloud: Cloud): Promise<Kitchen> {

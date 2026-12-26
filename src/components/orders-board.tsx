@@ -25,7 +25,7 @@ import type { Order } from "@/lib/types";
 import { billLines, discountLines, lineDetails, PROMO_LINE } from "@/lib/ticket";
 import { lineSignature } from "@/lib/pricing";
 import { BackOnSale } from "./back-on-sale";
-import { LineDetails, SetParts } from "./line-details";
+import { LineAllergens, LineDetails, SetParts } from "./line-details";
 import { CollectedAsk } from "./collected-ask";
 import { Button, buttonClass, Dialog, OtherName, PageTitle, Pill, Segment, Segmented } from "./ui";
 import { AwaitingTransfers } from "./awaiting-transfers";
@@ -802,6 +802,8 @@ function Slip({
                 <OtherName>{secondaryName(line.nameEn, line.nameZh, locale)}</OtherName>
                 <SetParts parts={line.components} className="text-ink-soft" />
                 <LineDetails details={lineDetails(line)} className="text-ink-soft" />
+                {/* On the order's own page: the board's small dockets have no room for them. */}
+                {details ? null : <LineAllergens line={line} className="text-ink-soft" />}
               </span>
               <span className="text-right tabular-nums">×{line.qty}</span>
             </li>

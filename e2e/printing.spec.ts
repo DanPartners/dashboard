@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import crypto from "node:crypto";
-import { adultsOnly, boardOrders, cloudShopOn, cloudShopSkip, customerOrder, deliveryToo, makeCloudShop, openAsOwner, paidCardOrder, type CloudShop } from "./cloud-shop";
+import { adultsOnly, boardOrders, cloudShopOn, cloudShopSkip, customerOrder, deliveryToo, makeCloudShop, noneOfThe14, openAsOwner, paidCardOrder, setItemAllergens, SHOP_PHONE, type CloudShop } from "./cloud-shop";
 import { addDish, backToOrders, openTill, placeOrder } from "./create-order";
 import { orderLabel } from "../src/lib/format";
 
@@ -30,6 +30,9 @@ type Printed = {
   cancelled: string | null;
   /** Whose ID to check (DAN-296); nothing on an order that anyone may have. */
   age: string | null;
+  /** The allergens the order kept (DAN-308): a row under each item in each language, and whom to ask, at the foot. */
+  allergens: (string | null)[];
+  ask: (string | null)[];
 };
 
 function recordPrints() {
@@ -52,6 +55,8 @@ function recordPrints() {
       paid: text("ticket-paid"),
       cancelled: text("ticket-cancelled"),
       age: text("ticket-age"),
+      allergens: Array.from(ticket?.querySelectorAll('[data-testid="ticket-allergens"]') ?? [], (row) => row.textContent),
+      ask: Array.from(ticket?.querySelectorAll('[data-testid="ticket-ask"]') ?? [], (row) => row.textContent),
     });
   };
 }
@@ -117,6 +122,9 @@ test("Print on an order prints its ticket alone, with prices, and a phone number
       paid: "Paid by card",
       cancelled: null,
       age: null,
+      allergens: ["Allergens: Cereals containing gluten, Eggs, Soya"],
+      // Everything on it lists its allergens: there is nothing to ask.
+      ask: [],
     },
   ]);
   // Never on screen; out of the page with the next tap.
@@ -138,6 +146,50 @@ test("Print on an order prints its ticket alone, with prices, and a phone number
     phone: "07700 900123",
     total: "£6.40",
     paid: "Paid by card",
+  });
+});
+
+test("an order says the allergens it kept for each item: on its own page and on paper, whatever the menu says since", async ({ context }) => {
+  test.setTimeout(120_000);
+  const orders = await context.newPage();
+  const shop = await openOrders(orders, "allergens");
+  // The three things an item can say: its allergens, that nobody filled them in, and that there are none of the 14.
+  await noneOfThe14(orders.request, shop, 2);
+  await customerOrder(orders.request, shop.address, { name: "Kim", lines: [{ number: 81, qty: 1 }, { number: 80, qty: 1 }, { number: 2, qty: 1 }] });
+  const id = (await boardOrders(orders.request, shop)).find((order) => order.customerName === "Kim")!.id;
+  // On the board the ticket stays small; the order's own page says them.
+  await expect(docket(orders, id)).toBeVisible();
+  await expect(docket(orders, id).getByTestId("line-allergens")).toHaveCount(0);
+  await orders.goto(`/shop/orders/${id}`);
+  const own = orders.getByTestId("order-screen").filter({ visible: true });
+  const said = ["Allergens: Cereals containing gluten, Eggs, Soya", "Allergens not filled in", "Allergens: none of the 14"];
+  await expect(own.getByTestId("line-allergens")).toHaveText(said);
+
+  // The menu changes afterwards; the order that is placed does not.
+  await setItemAllergens(orders.request, shop, 81, ["milk"]);
+  await orders.reload();
+  await expect(own.getByTestId("line-allergens")).toHaveText(said, { timeout: 20_000 });
+
+  await own.getByTestId("order-print").click();
+  const paper = {
+    allergens: ["Allergens: Cereals containing gluten, Eggs, Soya", "Allergens: NOT GIVEN BY THE SHOP", "Allergens: checked by the shop, none of the 14 to declare"],
+    ask: [`Some allergens are not given. Ask the shop before eating: ${SHOP_PHONE}. If you have an allergy, ask about traces too.`],
+  };
+  expect((await printed(orders))[0]).toMatchObject({ order: id, ...paper });
+
+  // In Chinese: the page's words, and on paper the English still, with the Chinese under it. On the narrowest phone too.
+  await orders.setViewportSize({ width: 320, height: 720 });
+  await orders.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem("dan.v1") ?? "{}") as object;
+    localStorage.setItem("dan.v1", JSON.stringify({ ...saved, locale: "zh-Hant" }));
+  });
+  await orders.reload();
+  await expect(own.getByTestId("line-allergens")).toHaveText(["致敏原：含麩質穀物、蛋、大豆", "未填寫致敏原", "致敏原：十四種都沒有"], { timeout: 20_000 });
+  expect(await orders.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await own.getByTestId("order-print").click();
+  expect((await printed(orders))[0]).toMatchObject({
+    allergens: [paper.allergens[0], "致敏原：含麩質穀物、蛋、大豆", paper.allergens[1], "致敏原：店舖未有提供", paper.allergens[2], "致敏原：店舖已核對，並無 14 種法定致敏原中任何須申報的成分"],
+    ask: [...paper.ask, `部分致敏原資料未有提供，食用前請先向店舖查詢：${SHOP_PHONE}。如有過敏，亦請先查詢。`],
   });
 });
 

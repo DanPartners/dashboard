@@ -15,6 +15,7 @@ const legal: ConstraintGroup = {
   ask: "when_tagged",
   on: true,
   locked: false,
+  askFixed: false,
 };
 const groups = [allergensGroup(true), legal];
 
@@ -44,6 +45,32 @@ describe("the shop's groups", () => {
       ["allergens", false, "when_tagged"],
       ["g-legal", true, "when_tagged"],
     ]);
+  });
+
+  it("name the fourteen as the law does (DAN-309)", () => {
+    const named = Object.fromEntries(allergensGroup(true).entries.map((entry) => [entry.id, [entry.nameEn, entry.nameZh]]));
+    expect(named.gluten).toEqual(["Cereals containing gluten", "含麩質穀物"]);
+    expect(named.nuts).toEqual(["Nuts", "堅果"]);
+    expect(named.sulphites).toEqual(["Sulphur dioxide and sulphites", "二氧化硫及亞硫酸鹽"]);
+    expect(named.celery).toEqual(["Celery", "芹菜"]);
+  });
+
+  it("say whether the owner has a choice about asking: only the cloud says that there is none (DAN-309)", () => {
+    expect(normalizeGroups([{ ...allergensGroup(true), askFixed: true }])[0].askFixed).toBe(true);
+    const older: Partial<ConstraintGroup> = allergensGroup(true);
+    delete older.askFixed;
+    expect(normalizeGroups([older])[0].askFixed).toBe(false);
+  });
+
+  it("with no choice about the allergens send nothing of them, so a save of the shop's own groups is not refused for it (DAN-309)", () => {
+    const always = { ...allergensGroup(true), askFixed: true };
+    const drafts = normalizeGroups([always, legal]).map(draftOf);
+    expect(drafts.map((draft) => [isFixed(draft), isOwn(draft)])).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+    expect(groupsInput(drafts).map((group) => group.id)).toEqual(["g-legal"]);
+    expect(checkGroups(drafts, [always, legal]).allergens).toBeNull();
   });
 
   it("say what is wrong before they are sent", () => {

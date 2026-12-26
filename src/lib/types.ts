@@ -1,5 +1,5 @@
 import type { StaffPay } from "./paying";
-import type { ConstraintGroup, GroupDraft } from "./constraints";
+import type { ConstraintEntry, ConstraintGroup, GroupDraft } from "./constraints";
 import type { OrderHistoryFilter, OrderPage } from "./history";
 import type { OrderEdit, OrderEditInput } from "./order-edit";
 import type { Board } from "./board";
@@ -183,6 +183,14 @@ export type Addon = {
   required: boolean;
   /** Orders customers place online, the shop's own orders, or both. */
   channels: "online" | "local" | "both";
+  /**
+   * What it brings to an item, from the shop's groups of constraints, its
+   * allergens among it (DAN-310). Not there in a cloud from before.
+   */
+  constraints?: string[];
+  allergens?: Allergen[];
+  /** The owner says it has none of the 14 allergens. Nothing filled in is not that. */
+  noAllergens?: boolean;
 };
 
 /** An add-on as it was applied to an order or to one of its lines. */
@@ -306,6 +314,18 @@ export type TicketComponent = {
   qty: number;
 };
 
+/**
+ * The allergens of a line, as the order kept them when it was put on
+ * (DAN-308). Both lists empty: the shop checked everything on it, and there
+ * is none of the 14 to declare.
+ */
+export type KeptAllergens = {
+  /** Every allergen listed for something on the line, in the order of the shop's group. */
+  listed: ConstraintEntry[];
+  /** What on the line has nothing filled in, by its name: the item, an item of a set, a choice or an extra. */
+  notGivenFor: { nameEn: string; nameZh: string }[];
+};
+
 export type OrderLine = {
   itemId: string;
   number: number;
@@ -319,6 +339,8 @@ export type OrderLine = {
   options?: ChosenOption[];
   /** Add-ons on this item, with what each came to for the whole line. */
   addons?: AppliedAddon[];
+  /** Null on an order from before the cloud kept them, and in a shop that sells no food: then nothing is said of them (DAN-308). */
+  allergens?: KeptAllergens | null;
 };
 
 export type Order = {
