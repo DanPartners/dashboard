@@ -92,6 +92,48 @@ export function formatPence(pence: number): string {
   return gbp.format(pence / 100);
 }
 
+/**
+ * One format for each kind of figure (DAN-304). Each is made once and kept:
+ * the pages write a figure through these and never by hand, so a count, a
+ * share, a change, a day and an hour read the same wherever they stand.
+ * They only write what they are given: no sum is worked out again here.
+ */
+const counts = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
+const shares = new Intl.NumberFormat("en-GB", { style: "percent", maximumFractionDigits: 0 });
+const gbpChange = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", signDisplay: "exceptZero" });
+const shareChange = new Intl.NumberFormat("en-GB", { style: "percent", maximumFractionDigits: 0, signDisplay: "exceptZero" });
+
+/** The mark for a value that is not there, as the menu import's changes already have it. Nothing is never written as 0. */
+export const NO_VALUE = "–";
+
+/** A fall has a true minus, as wide as the plus of a rise; a hyphen is a third narrower. */
+const trueMinus = (text: string) => text.replace(/-/g, "\u2212");
+
+/** A count, its digits grouped: 1,234. */
+export function formatCount(count: number): string {
+  return counts.format(count);
+}
+
+/** A whole percentage as it was worked out (the rings' shares add up to 100): 57%. */
+export function formatPercent(percent: number): string {
+  return shares.format(percent / 100);
+}
+
+/** A change of money with its sign: +£1.50, \u2212£1.50, and £0.00 for none. */
+export function formatChange(pence: number): string {
+  return trueMinus(gbpChange.format(pence / 100));
+}
+
+/** A change as a share of what was before (0.08 is 8%): +8%, \u22123%, and 0% for one too small to show, never "-0%". */
+export function formatPercentChange(ratio: number): string {
+  return trueMinus(shareChange.format(Math.round(ratio * 100) / 100));
+}
+
+/** An hour of the shop's day, as its clock writes it: 09:00. */
+export function formatHour(hour: number): string {
+  return `${String(hour).padStart(2, "0")}:00`;
+}
+
 export function parsePoundsToPence(input: string): number | null {
   const cleaned = input.trim().replace(/£/g, "");
   if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
@@ -163,13 +205,43 @@ export function weekStartKey(date: Date): string {
   return utc.toISOString().slice(0, 10);
 }
 
+const clock = new Intl.DateTimeFormat("en-GB", {
+  timeZone: LONDON,
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
 export function formatClock(date: Date): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone: LONDON,
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(date);
+  return clock.format(date);
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * A day by London's calendar, the month as a word and the year only when it
+ * is not this year (DAN-304): "22 Dec", "22 Dec 2025", "12月22日",
+ * "2025年12月22日". The number and its month never part at a line's end.
+ */
+export function formatDay(date: Date, locale: string, now: Date): string {
+  const { year, month, day } = zonedParts(date);
+  const other = year !== zonedParts(now).year;
+  if (locale === "zh-Hant") return `${other ? `${year}年` : ""}${month}月${day}日`;
+  return `${day}\u00a0${MONTHS[month - 1]}${other ? `\u00a0${year}` : ""}`;
+}
+
+/**
+ * Two days as one range, what they share said once (DAN-304): "21–27 Dec",
+ * "12月21日至27日". Days of two months or two years are two dates joined in
+ * words, since a dash stands only between two numbers.
+ */
+export function formatDayRange(from: Date, to: Date, locale: string, now: Date): string {
+  const a = zonedParts(from);
+  const b = zonedParts(to);
+  const zh = locale === "zh-Hant";
+  if (a.year !== b.year || a.month !== b.month) return `${formatDay(from, locale, now)}${zh ? "至" : " to "}${formatDay(to, locale, now)}`;
+  if (a.day === b.day) return formatDay(to, locale, now);
+  return zh ? `${formatDay(from, locale, now)}至${b.day}日` : `${a.day}–${formatDay(to, locale, now)}`;
 }
 
 export function formatStamp(date: Date): string {

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { lowConfidence } from "@/lib/ai";
 import { ALLERGENS_GROUP, allergensGroup, labels, refOf } from "@/lib/constraints";
-import { formatPence, formatStamp, primaryName } from "@/lib/format";
+import { formatPence, formatStamp, NO_VALUE, primaryName } from "@/lib/format";
 import {
   blankPrice,
   discardImport,
@@ -334,7 +334,7 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
               <ul className="grid gap-0.5" data-testid="imported-draft-changes">
                 {row.changes.map((change) => (
                   <li key={change.field} data-field={change.field}>
-                    <span className="text-ink">{FIELD[change.field] ? t(FIELD[change.field]) : change.field}</span>: {change.before || "–"} → {change.after || "–"}
+                    <span className="text-ink">{FIELD[change.field] ? t(FIELD[change.field]) : change.field}</span>: {change.before || NO_VALUE} → {change.after || NO_VALUE}
                   </li>
                 ))}
               </ul>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayAndClock, orderLabel, placedAt } from "./format";
+import { dayAndClock, formatChange, formatClock, formatCount, formatDay, formatDayRange, formatHour, formatPence, formatPercent, formatPercentChange, NO_VALUE, orderLabel, placedAt } from "./format";
 
 describe("orderLabel", () => {
   it("shows at least four digits (DAN-149)", () => {
@@ -54,5 +54,77 @@ describe("placedAt (DAN-172)", () => {
 
   it("names the day in Chinese for a Chinese screen", () => {
     expect(placedAt("2026-12-18T20:14:00Z", now, "zh-Hant")).toBe("12月18日 20:14");
+  });
+});
+
+describe("one format for each kind of figure (DAN-304)", () => {
+  const now = new Date("2026-12-26T12:00:00Z");
+
+  it("writes money in pounds as the locale does, the pence always kept", () => {
+    expect(formatPence(123450)).toBe("£1,234.50");
+    expect(formatPence(500)).toBe("£5.00");
+    expect(formatPence(0)).toBe("£0.00");
+  });
+
+  it("groups a count's digits and never gives it decimals", () => {
+    expect(formatCount(7)).toBe("7");
+    expect(formatCount(1234)).toBe("1,234");
+    expect(formatCount(0)).toBe("0");
+  });
+
+  it("writes a whole percentage as it is given, with nothing worked out again", () => {
+    expect(formatPercent(57)).toBe("57%");
+    expect(formatPercent(0)).toBe("0%");
+    expect(formatPercent(100)).toBe("100%");
+  });
+
+  it("gives a change of money its sign, a true minus for a fall and none for nothing", () => {
+    expect(formatChange(150)).toBe("+£1.50");
+    expect(formatChange(-123450)).toBe("\u2212£1,234.50");
+    expect(formatChange(0)).toBe("£0.00");
+  });
+
+  it("gives a change in percent its sign and never says minus nothing", () => {
+    expect(formatPercentChange(0.081)).toBe("+8%");
+    expect(formatPercentChange(-0.031)).toBe("\u22123%");
+    expect(formatPercentChange(-0.004)).toBe("0%");
+    expect(formatPercentChange(0)).toBe("0%");
+  });
+
+  it("names the month, and the year only when it is not this year, in English and in Chinese", () => {
+    expect(formatDay(new Date("2026-12-22T14:16:00Z"), "en", now)).toBe("22\u00a0Dec");
+    expect(formatDay(new Date("2025-12-22T14:16:00Z"), "en", now)).toBe("22\u00a0Dec\u00a02025");
+    expect(formatDay(new Date("2026-12-22T14:16:00Z"), "zh-Hant", now)).toBe("12月22日");
+    expect(formatDay(new Date("2025-12-22T14:16:00Z"), "zh-Hant", now)).toBe("2025年12月22日");
+  });
+
+  it("takes the day from the shop's clock in London, not from the reader's", () => {
+    expect(formatDay(new Date("2026-07-01T23:30:00Z"), "en", now)).toBe("2\u00a0Jul");
+    expect(formatClock(new Date("2026-07-01T23:30:00Z"))).toBe("00:30");
+    expect(formatClock(new Date("2026-12-22T14:16:00Z"))).toBe("14:16");
+  });
+
+  it("writes an hour of the shop's day as its clock does", () => {
+    expect(formatHour(9)).toBe("09:00");
+    expect(formatHour(0)).toBe("00:00");
+    expect(formatHour(23)).toBe("23:00");
+  });
+
+  it("says once what the two ends of a range share", () => {
+    const from = new Date("2026-12-21T09:00:00Z");
+    expect(formatDayRange(from, new Date("2026-12-27T09:00:00Z"), "en", now)).toBe("21–27\u00a0Dec");
+    expect(formatDayRange(from, new Date("2026-12-27T09:00:00Z"), "zh-Hant", now)).toBe("12月21日至27日");
+    expect(formatDayRange(from, from, "en", now)).toBe("21\u00a0Dec");
+    // Two months are two dates, joined in words: a dash stands only between two numbers.
+    expect(formatDayRange(new Date("2026-11-30T09:00:00Z"), new Date("2026-12-06T09:00:00Z"), "en", now)).toBe("30\u00a0Nov to 6\u00a0Dec");
+    expect(formatDayRange(new Date("2026-11-30T09:00:00Z"), new Date("2026-12-06T09:00:00Z"), "zh-Hant", now)).toBe("11月30日至12月6日");
+    // Another year than this one is said, once where both ends share it.
+    expect(formatDayRange(new Date("2025-12-22T09:00:00Z"), new Date("2025-12-28T09:00:00Z"), "en", now)).toBe("22–28\u00a0Dec\u00a02025");
+    expect(formatDayRange(new Date("2025-12-22T09:00:00Z"), new Date("2025-12-28T09:00:00Z"), "zh-Hant", now)).toBe("2025年12月22日至28日");
+    expect(formatDayRange(new Date("2025-12-29T09:00:00Z"), new Date("2026-01-04T09:00:00Z"), "en", now)).toBe("29\u00a0Dec\u00a02025 to 4\u00a0Jan");
+  });
+
+  it("has one mark for a value that is not there", () => {
+    expect(NO_VALUE).toBe("–");
   });
 });

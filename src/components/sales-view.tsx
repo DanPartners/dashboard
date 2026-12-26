@@ -5,7 +5,7 @@ import { useState } from "react";
 import { columnName, DEFAULT_BOARD, type Board, type ColumnRole } from "@/lib/board";
 import type { Link } from "@/lib/cloud-light";
 import { useCountUp, useRise } from "@/lib/count-up";
-import { formatClock, formatPence, primaryName, secondaryName } from "@/lib/format";
+import { formatChange, formatClock, formatCount, formatDay, formatDayRange, formatHour, formatPence, formatPercent, primaryName, secondaryName } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { againstLastWeek, dayIndex, PAYMENT_SHARES, percentages, ringArcs, STATUS_SHARES, type LiveSales, type PaymentShare, type StatusShare, type TakingsBar } from "@/lib/sales";
 import { useShop } from "@/lib/shop-context";
@@ -80,16 +80,16 @@ export function SalesView() {
 function Figures({ sales, range, lastWeek, t }: { sales: LiveSales; range: SalesRange; lastWeek: LastWeek; t: T }) {
   const { summary, busiest } = sales;
   const weekday = busiest ? t("salesWeekdays").split(" ")[dayIndex(busiest.day)] : "";
-  const hour = busiest ? `${String(busiest.hour).padStart(2, "0")}:00` : "";
+  const hour = busiest ? formatHour(busiest.hour) : "";
   return (
     // Three cards in a row where the column has room for them, whatever the menu and the reading size take (DAN-190); with less, two and the busiest hour under them; on a phone with the words enlarged, one under another.
     <dl className={`grid gap-4 @min-[18.25rem]/main:grid-cols-2 ${busiest ? "@min-[36rem]/main:grid-cols-3" : ""}`} data-testid="sales-figures">
-      <LiveStat big label={t("salesTakings")} value={summary.totalPence} show={formatPence} scope={range} testId="sales-takings">
+      <LiveStat big label={t("salesTakings")} value={summary.totalPence} show={formatPence} showRise={formatChange} scope={range} testId="sales-takings">
         <Answer key={range} sales={sales} range={range} lastWeek={lastWeek} t={t} />
       </LiveStat>
       {sales.placed > 0 ? (
         <>
-          <LiveStat label={t("salesOrders")} value={summary.orderCount} show={String} scope={range} note={`${summary.openCount} ${t("salesOpen")}`} />
+          <LiveStat label={t("salesOrders")} value={summary.orderCount} show={formatCount} scope={range} note={`${formatCount(summary.openCount)} ${t("salesOpen")}`} />
           <LiveStat label={t("salesAverage")} value={summary.averagePence} show={formatPence} scope={range} rises={false} />
         </>
       ) : null}
@@ -100,7 +100,7 @@ function Figures({ sales, range, lastWeek, t }: { sales: LiveSales; range: Sales
             <Roll>{range === "today" ? hour : `${weekday} ${hour}`}</Roll>
           </dd>
           <dd className="mt-1 type-hint text-ink-soft tabular-nums">
-            {busiest.orders === 1 ? t("floorOneOrder") : t("floorOrders").replace("{n}", String(busiest.orders))} · {formatPence(busiest.pence)}
+            {busiest.orders === 1 ? t("floorOneOrder") : t("floorOrders").replace("{n}", formatCount(busiest.orders))} · {formatPence(busiest.pence)}
           </dd>
         </div>
       ) : null}
@@ -165,7 +165,7 @@ function Detail({ sales, range, board, t, locale }: { sales: LiveSales; range: S
   const { summary } = sales;
   return (
     <div className="flex flex-col gap-4">
-      <TakingsChart key={range} bars={sales.bars} range={range} t={t} />
+      <TakingsChart key={range} bars={sales.bars} range={range} t={t} locale={locale} />
       {/* The rings are side by side where the main column itself has room for two, and one under the other below that. */}
       <div className="grid gap-4 @[54rem]/main:grid-cols-2">
         <PaymentPie totals={sales.payment} takings={summary.totalPence} t={t} />
@@ -215,7 +215,7 @@ function BestSellers({ items, locale, t }: { items: LiveSales["summary"]["topIte
                 <OtherName>{secondaryName(item.nameEn, item.nameZh, locale)}</OtherName>
               </span>
               <span className="font-display tabular-nums">
-                ×<Roll>{String(item.qty)}</Roll>
+                ×<Roll>{formatCount(item.qty)}</Roll>
               </span>
             </div>
             <div className="mt-2 ml-[3.25rem]">
@@ -270,6 +270,7 @@ function LiveStat({
   label,
   value,
   show,
+  showRise = (delta) => `+${show(delta)}`,
   scope,
   note,
   big = false,
@@ -280,6 +281,8 @@ function LiveStat({
   label: string;
   value: number;
   show: (value: number) => string;
+  /** How a rise is written, with its sign. Left out, a plus before the figure. */
+  showRise?: (delta: number) => string;
   scope: string;
   note?: string;
   big?: boolean;
@@ -303,7 +306,7 @@ function LiveStat({
         <span className="relative">{label}</span>
         {glowing ? (
           <span key={`+${rise.id}`} aria-hidden className="sales-delta absolute top-5 right-5 text-sm leading-5 font-medium text-ok-ink tabular-nums">
-            +{show(rise.delta)}
+            {showRise(rise.delta)}
           </span>
         ) : null}
       </dt>
@@ -322,12 +325,17 @@ function LiveStat({
  * is pointed at, touched or reached with the arrow keys (DAN-191). The chart
  * is one control, so a finger need not find a narrow bar.
  */
-function TakingsChart({ bars, range, t }: { bars: TakingsBar[]; range: SalesRange; t: T }) {
+function TakingsChart({ bars, range, t, locale }: { bars: TakingsBar[]; range: SalesRange; t: T; locale: string }) {
   const top = Math.max(1, ...bars.map((bar) => bar.pence));
   const weekdays = t("salesWeekdays").split(" ");
   const title = t(range === "today" ? "salesByHour" : "salesByDay");
   const labelOf = (bar: TakingsBar, index: number) => (range === "today" ? bar.key.padStart(2, "0") : weekdays[index] ?? bar.key);
-  const spokenOf = (bar: TakingsBar, index: number) => (range === "today" ? `${bar.key.padStart(2, "0")}:00` : weekdays[index] ?? bar.key);
+  // Which year is this one is today's bar's to say: the week's days are of the shop's calendar, not the reader's.
+  const today = new Date(`${bars.find((bar) => bar.current)?.key ?? bars[bars.length - 1]?.key}T12:00:00Z`);
+  const dayOf = (bar: TakingsBar) => formatDay(new Date(`${bar.key}T12:00:00Z`), locale, today);
+  const spokenOf = (bar: TakingsBar, index: number) => (range === "today" ? formatHour(Number(bar.key)) : `${weekdays[index] ?? ""} ${dayOf(bar)}`.trim());
+  // The week's days, said once under the title (DAN-304): "21–27 Dec".
+  const span = range === "week" && bars.length > 1 ? formatDayRange(new Date(`${bars[0].key}T12:00:00Z`), new Date(`${bars[bars.length - 1].key}T12:00:00Z`), locale, today) : null;
   const [picked, setPicked] = useState<string | null>(null);
   const chosen = bars.findIndex((bar) => bar.key === picked);
   const at = chosen >= 0 ? chosen : Math.max(0, bars.findIndex((bar) => bar.current));
@@ -342,7 +350,14 @@ function TakingsChart({ bars, range, t }: { bars: TakingsBar[]; range: SalesRang
   return (
     <section className="card p-card" data-testid="sales-chart">
       <div className="flex items-start justify-between gap-4">
-        <h2 className="type-section">{title}</h2>
+        <div className="min-w-0">
+          <h2 className="type-section">{title}</h2>
+          {span ? (
+            <p className="type-hint text-ink-soft" data-testid="sales-chart-span">
+              {span}
+            </p>
+          ) : null}
+        </div>
         {read ? (
           <p className="text-right" aria-hidden data-testid="sales-chart-read">
             <span className="block type-amount">
@@ -367,7 +382,7 @@ function TakingsChart({ bars, range, t }: { bars: TakingsBar[]; range: SalesRang
               <span aria-hidden className={`text-[0.6875rem] leading-4 tabular-nums sm:text-xs ${index === at ? "font-semibold text-ink" : "text-ink-soft"}`}>
                 {labelOf(bar, index)}
               </span>
-              <span className="sr-only">{`${spokenOf(bar, index)}: ${formatPence(bar.pence)}, ${bar.orders} ${t("salesStatusCentre")}`}</span>
+              <span className="sr-only">{`${spokenOf(bar, index)}: ${formatPence(bar.pence)}, ${formatCount(bar.orders)} ${t("salesStatusCentre")}`}</span>
             </li>
           ))}
         </ol>
@@ -464,9 +479,9 @@ function Legend({ slices, testId }: { slices: Slice[]; testId: string }) {
             <Roll>{slice.shown}</Roll>
           </span>
           <span aria-hidden className="w-10 text-right text-ink-soft tabular-nums">
-            <Roll>{`${shares[index]}%`}</Roll>
+            <Roll>{formatPercent(shares[index])}</Roll>
           </span>
-          <span className="sr-only">{`${slice.label}: ${slice.shown}, ${shares[index]}%`}</span>
+          <span className="sr-only">{`${slice.label}: ${slice.shown}, ${formatPercent(shares[index])}`}</span>
         </li>
       ))}
     </ul>
@@ -485,16 +500,16 @@ const ROLE_OF: Record<Exclude<StatusShare, "to_pay" | "cancelled">, ColumnRole> 
 function StatusPie({ counts, total, board, t, locale }: { counts: Record<StatusShare, number>; total: number; board: Board; t: T; locale: string }) {
   const shown = useCountUp(total);
   const slices: Slice[] = STATUS_SHARES.map((share) => {
-    if (share === "to_pay") return { id: share, label: t("toPay"), value: counts[share], colour: "var(--color-warn)", shown: String(counts[share]) };
-    if (share === "cancelled") return { id: share, label: t("statusCancelled"), value: counts[share], colour: "var(--color-tint-5)", shown: String(counts[share]) };
+    if (share === "to_pay") return { id: share, label: t("toPay"), value: counts[share], colour: "var(--color-warn)", shown: formatCount(counts[share]) };
+    if (share === "cancelled") return { id: share, label: t("statusCancelled"), value: counts[share], colour: "var(--color-tint-5)", shown: formatCount(counts[share]) };
     const column = board.columns.find((entry) => entry.role === ROLE_OF[share]) ?? DEFAULT_BOARD.columns.find((entry) => entry.role === ROLE_OF[share])!;
-    return { id: share, label: columnName(column, locale), value: counts[share], colour: column.colour, shown: String(counts[share]) };
+    return { id: share, label: columnName(column, locale), value: counts[share], colour: column.colour, shown: formatCount(counts[share]) };
   });
   return (
     <section className="@container card p-card" data-testid="sales-status">
       <h2 className="type-section">{t("salesStatusTitle")}</h2>
       <div className="mt-4 flex flex-col gap-5 @min-[22rem]:flex-row @min-[22rem]:items-center">
-        <Donut slices={slices} centre={String(shown)} centreLabel={t("salesStatusCentre")} label={t("salesStatusTitle")} />
+        <Donut slices={slices} centre={formatCount(shown)} centreLabel={t("salesStatusCentre")} label={t("salesStatusTitle")} />
         <Legend slices={slices} testId="sales-status-legend" />
       </div>
       {counts.cancelled > 0 ? <p className="mt-3 type-hint text-ink-soft">{t("salesStatusCancelledNote")}</p> : null}
@@ -546,7 +561,7 @@ function Share({ tone, label, count }: { tone: string; label: string; count: num
   return (
     <span className="inline-flex items-center gap-1.5">
       <span aria-hidden className={`size-2.5 rounded-full ${tone}`} />
-      {label} <Roll>{String(count)}</Roll>
+      {label} <Roll>{formatCount(count)}</Roll>
     </span>
   );
 }
