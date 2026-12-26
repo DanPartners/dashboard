@@ -133,7 +133,7 @@ test("phones at a table share one cart: both see each add and who made it, a sta
   const [sender, other] = anaSent ? [ana, ben] : [ben, ana];
   await expect(sender.getByTestId("order-number")).toHaveText(orderLabel(order.number), { timeout: 10_000 });
   // It names the sender as the table knows them: Ana gave no name at the table (the name at checkout is for the shop), so she is Guest 1.
-  await expect(other.getByTestId("cart-sent")).toHaveText(`${anaSent ? "Guest 1" : "Ben"} sent the table's order as ${orderLabel(order.number)}.`, { timeout: 10_000 });
+  await expect(other.getByTestId("cart-sent")).toHaveText(`${anaSent ? "Guest 1" : "Ben"} sent the table’s order as ${orderLabel(order.number)}.`, { timeout: 10_000 });
   await expect(other.getByTestId("basket-bar")).toHaveCount(0);
   // The note sits where the bill was, so it is seen wherever the guest is on the menu.
   await expect(other.getByTestId("cart-sent")).toBeInViewport();
@@ -216,13 +216,13 @@ test("a table's cart paid by card waits for the payment: the other phone sees wh
   await picture(ana, "1-paying-with-back-to-the-bill");
 
   // Ben's phone: the cart is still there, and says Ana is paying for it. He cannot add to it or change it.
-  await expect(ben.getByTestId("bill-paying-by")).toHaveText("Ana is paying for the table's order.", { timeout: 10_000 });
+  await expect(ben.getByTestId("bill-paying-by")).toHaveText("Ana is paying for the table’s order.", { timeout: 10_000 });
   await expect(ben.getByTestId("basket-bar")).toContainText("1 item");
   await picture(ben, "2-other-phone-sees-who-is-paying");
   await ben.getByRole("button", { name: /^Add: 80 / }).click();
   await expect(ben.getByTestId("cart-problem")).toHaveText("Someone at your table is paying for the order. Wait until they have paid or gone back to the bill.");
   await ben.getByTestId("basket-bar").click();
-  await expect(ben.getByTestId("cart-sending")).toHaveText("Ana is paying for the table's order.");
+  await expect(ben.getByTestId("cart-sending")).toHaveText("Ana is paying for the table’s order.");
   await expect(line(ben, /Egg fried rice/).getByRole("button", { name: "Add: 81", exact: true })).toBeDisabled();
   await picture(ben, "3-other-phone-locked");
 
@@ -267,7 +267,7 @@ test("a table's cart paid by card waits for the payment: the other phone sees wh
   await ben.getByTestId("basket-bar").click();
   await checkoutToPay(ben, "Ben", "card");
   await ben.getByTestId("send-order").click();
-  await expect(ana.getByTestId("cart-sending")).toHaveText("Ben is paying for the table's order.", { timeout: 10_000 });
+  await expect(ana.getByTestId("cart-sending")).toHaveText("Ben is paying for the table’s order.", { timeout: 10_000 });
   await expect.poll(async () => (await intents()).length, { timeout: 10_000 }).toBe(2);
   const bens = (await intents())[1];
 
@@ -281,7 +281,7 @@ test("a table's cart paid by card waits for the payment: the other phone sees wh
     [80, 1],
     [81, 1],
   ]);
-  await expect(ana.getByTestId("cart-sent")).toHaveText(`Ben sent the table's order as ${orderLabel(order.number)}.`, { timeout: 15_000 });
+  await expect(ana.getByTestId("cart-sent")).toHaveText(`Ben sent the table’s order as ${orderLabel(order.number)}.`, { timeout: 15_000 });
   await expect(ana.getByTestId("basket-bar")).toHaveCount(0);
   await expect(ben).toHaveURL(/\/order\//, { timeout: 15_000 });
   await expect(ben.getByTestId("order-number")).toHaveText(orderLabel(order.number), { timeout: 10_000 });
