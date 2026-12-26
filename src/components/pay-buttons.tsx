@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { isDanError } from "@/lib/errors";
-import { useI18n } from "@/lib/i18n";
+import { errorWords, useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import type { Order } from "@/lib/types";
 import { Button } from "./ui";
@@ -21,7 +20,7 @@ export function PayButtons({ order, onPaid, onError }: { order: Order; onPaid?: 
     shop
       .markOrderPaid(order.id)
       .then((paid) => onPaid?.(paid))
-      .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric")))
+      .catch((error: unknown) => onError(errorWords(error, t)))
       .finally(() => setBusy(false));
   };
   return (

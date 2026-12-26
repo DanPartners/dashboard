@@ -48,6 +48,7 @@ import {
   type TableNow,
   type Tile,
   type WaitingCall,
+  keyDate,
   tableNameParts,
 } from "@/lib/floor";
 import { placeBeside, tableBrief } from "@/lib/floor-layout";
@@ -739,11 +740,6 @@ function phonesLabel(phones: number, t: (key: "floorOnePhone" | "floorPhones") =
   return phones === 1 ? t("floorOnePhone") : t("floorPhones").replace("{n}", String(phones));
 }
 
-/** When a table's card was given a key: "8 Dec 2026, 19:05", London time. */
-function keyDate(iso: string): string {
-  return new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
-}
-
 type Step =
   | { kind: "options" }
   | { kind: "details" }
@@ -1351,7 +1347,7 @@ function TableMenu({
               {(step.log ?? []).map((entry) => (
                 <li key={entry.generation} className="flex items-center gap-2 py-1.5 type-hint tabular-nums" data-testid="floor-key-entry" data-current={entry.current ? "true" : "false"}>
                   <span className="min-w-0 flex-1">
-                    {t("floorKeyLine").replace("{n}", String(entry.generation)).replace("{date}", keyDate(entry.issuedAt)).replace("{by}", entry.byName)}
+                    {t("floorKeyLine").replace("{n}", String(entry.generation)).replace("{date}", keyDate(entry.issuedAt, locale)).replace("{by}", entry.byName)}
                   </span>
                   {entry.current ? <Pill tone="ok">{t("floorKeyNow")}</Pill> : null}
                 </li>

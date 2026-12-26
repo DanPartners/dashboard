@@ -50,7 +50,7 @@ test("the owner finds every setting under Settings, a page per section", async (
   await nav.getByRole("link", { name: /^Settings/ }).click();
   const index = page.getByTestId("settings-index").filter({ visible: true });
   await expect(index.getByTestId("settings-section")).toHaveText([
-    /^Shop 店舖Name, address, colour and logo/,
+    /^Shop 店舖Name, address, colour, logo and allergens/,
     /^Domain 網址/,
     /^Ordering 點餐/,
     /^QR codes 二維碼/,

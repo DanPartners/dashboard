@@ -1,5 +1,6 @@
 "use client";
 
+import { isDanError } from "@/lib/errors";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { KITCHEN_ROUTE } from "@/lib/focus";
@@ -30,7 +31,7 @@ export type Transfers = {
   /** The cloud has answered at least once. */
   answered: boolean;
   /** Why a press on Paid or Not received was not taken, in the cloud's words; null in it where there are none. Null when there is nothing to say. */
-  error: { message: string | null } | null;
+  error: { message: string | null; code?: string } | null;
   /** The last look at the list failed: what is shown is what was last known, or, before the first answer, nothing is known (DAN-211, text 65). */
   cannotCheck: boolean;
   /** The money has arrived: the order goes to the board, late or not. */
@@ -46,13 +47,14 @@ const TransfersContext = createContext<Transfers>(NONE);
 /** The shop's bank transfers, on any page of the dashboard. */
 export const useTransfers = () => useContext(TransfersContext);
 
-const wentWrong = (caught: unknown) => ({ message: caught instanceof Error ? caught.message : null });
+// The code goes with the sentence, so the card can say it in the language on the screen (DAN-211, text 56).
+const wentWrong = (caught: unknown) => ({ message: caught instanceof Error ? caught.message : null, code: isDanError(caught) ? caught.code : undefined });
 
 type State = {
   /** Whose they are: another sign-in starts without them. */
   key: string;
   list: AwaitingPayment[];
-  error: { message: string | null } | null;
+  error: { message: string | null; code?: string } | null;
   cannotCheck: boolean;
   answered: boolean;
   overdue: boolean;

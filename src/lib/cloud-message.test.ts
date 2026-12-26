@@ -12,9 +12,9 @@ describe("cloudMessage (DAN-51)", () => {
   });
 
   it("shows the cloud's own message when the cloud answered", () => {
-    expect(cloudMessage(new DanError("payments_unavailable", "Card payments are not set up on the Dan cloud yet."), t)).toBe(
-      "Card payments are not set up on the Dan cloud yet.",
-    );
+    // A code with words of its own says them in the language on the screen (DAN-211, text 56); one without keeps the cloud's sentence.
+    expect(cloudMessage(new DanError("payments_unavailable", "Card payments are not set up on the Dan cloud yet."), t)).toBe("[errPaymentsUnavailable]");
+    expect(cloudMessage(new DanError("a_new_code", "The cloud's own sentence."), t)).toBe("The cloud's own sentence.");
     expect(cloudMessage(new DanError("bad_stripe_link", "Stripe’s link was not as expected. Try again."), t)).toBe(
       "Stripe’s link was not as expected. Try again.",
     );

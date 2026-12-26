@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isDanError } from "./errors";
-import { CALL_WORDS, EMPTY_PLAN, TABLE_CALL_KINDS, addTables, cardsOf, counts, guestName, liveNow, minutesSince, moveTargets, newCalls, openCollection, partyNow, payingByCard, planInput, removeArea, roomChoices, roomTiles, sections, sinceLabel, sittingQuestion, tableNameParts, tablesAtClosing, waitingCalls, type FloorPlan, type TableNow, type TableSessionNow } from "./floor";
+import { CALL_WORDS, EMPTY_PLAN, TABLE_CALL_KINDS, addTables, cardsOf, counts, guestName, keyDate, liveNow, minutesSince, moveTargets, newCalls, openCollection, partyNow, payingByCard, planInput, removeArea, roomChoices, roomTiles, sections, sinceLabel, sittingQuestion, tableNameParts, tablesAtClosing, waitingCalls, type FloorPlan, type TableNow, type TableSessionNow } from "./floor";
 import { copyFor, english, messageForError } from "./i18n";
 import type { Order } from "./types";
 
@@ -108,8 +108,11 @@ describe("how long a table has been busy", () => {
     expect(sinceLabel(65)).toBe("1 h 05");
     expect(sinceLabel(130)).toBe("2 h 10");
     // In Chinese as the ticket on the board says it (DAN-300).
-    expect(sinceLabel(3, "zh-Hant")).toBe("3 分");
-    expect(sinceLabel(65, "zh-Hant")).toBe("1 小時 05 分");
+    expect(sinceLabel(3, "zh-Hant")).toBe("3 分鐘");
+    expect(sinceLabel(65, "zh-Hant")).toBe("1 小時 5 分鐘");
+    // The day a card's key was made (DAN-211, text 56).
+    expect(keyDate("2026-12-24T06:06:00Z")).toBe("24 Dec 2026, 06:06");
+    expect(keyDate("2026-12-24T06:06:00Z", "zh-Hant")).toBe("2026年12月24日 06:06");
   });
 });
 

@@ -81,9 +81,9 @@ describe("the assistant's address and key", () => {
   });
 
   it("tests a typed key as typed, and the saved one when none is typed", async () => {
-    const cloud = cloudAnswering({ testAiKey: { ok: false, message: "The provider refused that key." } });
+    const cloud = cloudAnswering({ testAiKey: { ok: false, message: "The provider refused that key.", code: "key_refused" } });
     const typed = await testAiKey("https://cloud.test", "token", { provider: "openai", apiKey: "typed-key-0000", model: "m" }, cloud.fetchImpl);
-    expect(typed).toEqual({ ok: false, message: "The provider refused that key." });
+    expect(typed).toEqual({ ok: false, message: "The provider refused that key.", code: "key_refused" });
     expect(cloud.sent[0]?.variables).toEqual({ provider: "openai", apiKey: "typed-key-0000", model: "m" });
     await testAiKey("https://cloud.test", "token", null, cloud.fetchImpl);
     expect(cloud.sent[1]?.variables).toEqual({});

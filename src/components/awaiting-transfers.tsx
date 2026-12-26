@@ -3,7 +3,7 @@
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { formatClock, formatPence, fulfilmentLabel, placedAt, primaryName } from "@/lib/format";
-import { useI18n } from "@/lib/i18n";
+import { messageForError, useI18n } from "@/lib/i18n";
 import { fullNow } from "@/lib/ordering";
 import { useShop } from "@/lib/shop-context";
 import { useTapGuard, type TapGuard } from "@/lib/tap-guard";
@@ -84,7 +84,7 @@ export function AwaitingTransfers() {
       {showsWaits && (waits.length > 0 || showsHead) ? <p className="mt-1 type-hint text-ink-soft">{t("awaitingHint")}</p> : null}
       {error ? (
         <p className="mt-2 type-hint text-accent-ink" role="alert">
-          {error.message ?? t("errGeneric")}
+          {messageForError(error.code, t, error.message ?? undefined)}
         </p>
       ) : null}
       {cannotCheck ? (

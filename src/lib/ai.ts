@@ -80,7 +80,8 @@ export type AiAction = { tool: string; ok: boolean; summary: string; pendingId: 
 /** The tool that saves a menu import draft. Its action links to the review. */
 export const IMPORT_TOOL = "import_menu_draft";
 
-export type KeyTest = { ok: boolean; message: string };
+/** `code`: the refusal's code, for its words in the language on the screen (DAN-211, text 56). */
+export type KeyTest = { ok: boolean; message: string; code?: string | null };
 
 /** The assistant was not sure of a line below this. */
 export const LOW_CONFIDENCE = 0.7;
@@ -98,7 +99,7 @@ const SET_KEY = `mutation SetAiKey($provider: AiProvider!, $apiKey: String!, $mo
 }`;
 const CLEAR_KEY = "mutation ClearAiKey { clearAiKey }";
 const TEST_KEY = `mutation TestAiKey($provider: AiProvider, $apiKey: String, $model: String) {
-  testAiKey(provider: $provider, apiKey: $apiKey, model: $model) { ok message }
+  testAiKey(provider: $provider, apiKey: $apiKey, model: $model) { ok message code }
 }`;
 const CONNECTIONS_QUERY = "query McpConnections { mcpConnections { id clientName createdAt lastUsedAt } }";
 const REVOKE = "mutation RevokeMcp($id: ID!) { revokeMcpConnection(id: $id) }";
@@ -402,10 +403,11 @@ export async function testAiKey(base: string, token: string, input: KeyInput | n
     return { ok: input.apiKey.trim().length >= 20 && input.model.trim().length > 0, message: "" };
   }
   const variables = input ? { provider: input.provider, apiKey: input.apiKey.trim(), model: input.model.trim() } : {};
-  const data = await graphql<{ testAiKey: { ok?: unknown; message?: unknown } }>(base, TEST_KEY, variables, { token, fetchImpl, limitMs: AI_TEST_LIMIT_MS });
+  const data = await graphql<{ testAiKey: { ok?: unknown; message?: unknown; code?: unknown } }>(base, TEST_KEY, variables, { token, fetchImpl, limitMs: AI_TEST_LIMIT_MS });
   return {
     ok: data.testAiKey?.ok === true,
     message: typeof data.testAiKey?.message === "string" ? data.testAiKey.message : "",
+    code: typeof data.testAiKey?.code === "string" ? data.testAiKey.code : null,
   };
 }
 

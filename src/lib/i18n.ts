@@ -36,6 +36,32 @@ const en = {
   errBadResponse: "The Dan cloud gave an answer Dan could not read. Check whether it was done, then try again.",
   errUnauthorized: "Dan did not recognise that sign-in. Sign in again.",
   errGeneric: "Dan could not finish that. Try again.",
+  // Refusals that came in English only (DAN-211, text 56): each code an owner or staff can meet has its words here.
+  errBadStatus: "Move the order on one column at a time.",
+  errAlreadyMoved: "This order has already moved. Check the board.",
+  errAlreadyPaid: "This order is already marked as paid.",
+  errNotPaid: "This order is not marked as paid.",
+  errNotInPerson: "This order was not paid in person. To refund a card payment, cancel the order.",
+  errRefundRefused: "Stripe would not refund this payment. Look at it in your Stripe account.",
+  errAlreadyRejected: "This order was already rejected.",
+  errAlreadySettled: "This payment has already been dealt with.",
+  errNotFound: "Dan could not find this any more. Load the page again.",
+  errInternal: "Something went wrong at Dan. Try again in a minute.",
+  errBadCsv: "Dan could not read that CSV file. Check it, then try again.",
+  errBadItem: "An item is not right. Check it, then try again.",
+  errLinkRefused: "Dan cannot read this link. Check it, or copy the whole link from your browser’s address bar, then try again.",
+  errLinkFailed: "Dan could not read a menu on that page. Save it as a PDF or take a screenshot, then import that.",
+  errUndoUnavailable: "This import can no longer be undone.",
+  errBadKey: "That does not look like an AI key. Paste it again, with no spaces.",
+  errProvider: "Your AI provider did not answer as it should. Try again in a minute.",
+  errKeyRefused: "Your AI provider refused the key. Check it in Settings, AI assistant.",
+  errSecretsKey: "Dan cannot save that key just now. Try again later.",
+  errForbiddenAction: "The assistant may not do that. Do it yourself in the dashboard.",
+  errSquareRefused: "Square refused that. Check your Square account, then try again.",
+  errStripeDown: "Dan could not reach Stripe just now. Try again in a minute.",
+  errPaymentsUnavailable: "Card payments are not set up on the Dan cloud yet.",
+  errBadMainAddress: "Dan cannot use that as the main address. Choose one of your shop’s addresses.",
+  errPhotoTooBig: "This photo is too big. Choose a smaller one.",
   // What a button or a field says of itself: why it cannot be pressed now, and what it still needs (DAN-302).
   oneMoment: "One moment…",
   fieldEmpty: "Fill this in.",
@@ -1245,7 +1271,7 @@ const en = {
   leftNow: "Customers can order now.",
   leftOne: "One thing left: {step}.",
   leftHide: "Hide",
-  shopOpenHint: "Closed, customers can read the menu but cannot order online or at a table. Your own orders in New order still work.",
+  shopOpenHint: "Closed, customers can read the menu but cannot order online or at a table. You can still use Create order.",
   lateFood: "Selling hot food or hot drink between 11pm and 5am may need a licence, for delivery too. In Scotland this covers any food. Ask your council.",
   closedBand: "Customers cannot order online or at a table.",
   closedByDan: "Dan closed the shop at {time}: no dashboard was open for 5 minutes.",
@@ -1263,7 +1289,7 @@ const en = {
   openShop: "Open the shop",
   orderTakenBy: "Taken by",
   orderTakenOnline: "Online",
-  settingsShopHint: "Name, address, colour and logo",
+  settingsShopHint: "Name, address, colour, logo and allergens",
   settingsOrdering: "Ordering",
   settingsOrderingZh: "點餐",
   settingsOrderingHint: "Order types, ways to pay, delivery and bank details",
@@ -2341,6 +2367,31 @@ const zhHant: { [K in CopyKey]: string } = {
   errBadResponse: "Dan 雲端的回應未能讀取。請先查看是否已完成，然後再試。",
   errUnauthorized: "Dan 未能確認這次登入。請重新登入。",
   errGeneric: "Dan 沒能完成。請再試一次。",
+  errBadStatus: "每次只可把訂單推進一欄。",
+  errAlreadyMoved: "這張單已經移動過，請看看訂單板。",
+  errAlreadyPaid: "這張單已標記為已付款。",
+  errNotPaid: "這張單未標記為已付款。",
+  errNotInPerson: "這張單不是當面付款。如要退回卡付款，請取消訂單。",
+  errRefundRefused: "Stripe 未能退回這筆款項，請到你的 Stripe 帳戶查看。",
+  errAlreadyRejected: "這張單已被拒絕。",
+  errAlreadySettled: "這筆款項已經處理。",
+  errNotFound: "Dan 找不到這項資料，請重新載入頁面。",
+  errInternal: "Dan 出了問題，請一分鐘後再試。",
+  errBadCsv: "Dan 讀取不到這個 CSV 檔案。請檢查後再試。",
+  errBadItem: "有項目不正確。請檢查後再試。",
+  errLinkRefused: "Dan 讀取不到這個連結。請檢查連結，或從瀏覽器的網址列複製完整連結，然後再試。",
+  errLinkFailed: "Dan 讀取不到該網頁上的餐牌。請把網頁存為 PDF 或截圖，然後匯入。",
+  errUndoUnavailable: "這次匯入已不能復原。",
+  errBadKey: "這不像 AI 金鑰。請重新貼上，不要有空格。",
+  errProvider: "AI 供應商未能正常回應，請一分鐘後再試。",
+  errKeyRefused: "AI 供應商不接受這個金鑰，請到「設定」的「AI 助手」檢查。",
+  errSecretsKey: "Dan 暫時未能儲存這個金鑰，請稍後再試。",
+  errForbiddenAction: "AI 助手不可以這樣做，請你自行在管理介面操作。",
+  errSquareRefused: "Square 拒絕了這項要求。請檢查你的 Square 帳戶，然後再試。",
+  errStripeDown: "Dan 暫時連不上 Stripe，請一分鐘後再試。",
+  errPaymentsUnavailable: "Dan 雲端尚未設定卡付款。",
+  errBadMainAddress: "不能用這個網址作主要網址。請選擇店舖其中一個網址。",
+  errPhotoTooBig: "這張相片太大，請選擇較小的相片。",
   oneMoment: "請稍候…",
   fieldEmpty: "請填寫此欄。",
   fieldDay: "請選擇日期。",
@@ -3550,7 +3601,7 @@ const zhHant: { [K in CopyKey]: string } = {
   openShop: "開始接單",
   orderTakenBy: "落單人",
   orderTakenOnline: "網上",
-  settingsShopHint: "名稱、地址、顏色及標誌",
+  settingsShopHint: "名稱、地址、顏色、標誌及致敏原",
   settingsOrdering: "點餐",
   settingsOrderingZh: "Ordering",
   settingsOrderingHint: "落單方式、付款方式、外送及銀行資料",
@@ -4600,6 +4651,35 @@ export function messageForError(code: string | undefined, t: (key: CopyKey) => s
   if (inUse) return t("errTableInUse").replace("{name}", () => inUse[1]);
   const map: Partial<Record<string, CopyKey>> = {
     table_in_use: "errTableInUseAny",
+    // Codes whose sentence came in English only (DAN-211, text 56).
+    bad_status: "errBadStatus",
+    already_moved: "errAlreadyMoved",
+    already_paid: "errAlreadyPaid",
+    not_paid: "errNotPaid",
+    not_in_person: "errNotInPerson",
+    refund_refused: "errRefundRefused",
+    already_rejected: "errAlreadyRejected",
+    already_settled: "errAlreadySettled",
+    not_found: "errNotFound",
+    internal: "errInternal",
+    bad_csv: "errBadCsv",
+    bad_item: "errBadItem",
+    link_refused: "errLinkRefused",
+    link_failed: "errLinkFailed",
+    link_unreadable: "errLinkFailed",
+    undo_unavailable: "errUndoUnavailable",
+    bad_key: "errBadKey",
+    provider: "errProvider",
+    key_refused: "errKeyRefused",
+    secrets_key: "errSecretsKey",
+    forbidden_action: "errForbiddenAction",
+    square_refused: "errSquareRefused",
+    payments_unavailable: "errPaymentsUnavailable",
+    payment_unavailable: "errStripeDown",
+    billing_unavailable: "errStripeDown",
+    bad_main_address: "errBadMainAddress",
+    not_a_photo: "errPhotoUnreadable",
+    photo_too_big: "errPhotoTooBig",
     delivery_area_too_long: "errDeliveryAreaLong",
     too_many_tables: "errTooManyTables",
     address_https: "errAddressHttps",
@@ -4739,8 +4819,19 @@ export function messageForError(code: string | undefined, t: (key: CopyKey) => s
     bad_location: "errSquareLocation",
     location_no_cards: "errSquareNoCards",
   };
+  const chinese = /[\u3400-\u9fff]/;
+  // What is wrong with an item or a file is said with its number or its line: on an English page the cloud's own sentence says more.
+  if ((code === "bad_item" || code === "bad_csv") && fallback && !chinese.test(t("errGeneric"))) return fallback;
   if (code && map[code]) return t(map[code]);
+  // A code with no words yet (DAN-211, text 56): never an English sentence on a Chinese page. A sentence of the
+  // cloud that has Chinese in it is for both readers and is shown as it is; on an English page the cloud's own stays.
+  if (fallback && chinese.test(t("errGeneric")) && !chinese.test(fallback)) return t("errGeneric");
   return fallback || t("errGeneric");
+}
+
+/** A refusal in the language on the screen: the words of its code, else the cloud's own sentence (DAN-211, text 56). */
+export function errorWords(error: unknown, t: (key: CopyKey) => string): string {
+  return isDanError(error) ? messageForError(error.code, t, error.message) : t("errGeneric");
 }
 
 /**

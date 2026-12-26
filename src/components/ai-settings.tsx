@@ -18,7 +18,7 @@ import {
 } from "@/lib/ai";
 import { DanError } from "@/lib/errors";
 import { formatStamp } from "@/lib/format";
-import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
+import { cloudMessage, messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { featureState } from "@/lib/plans";
 import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
@@ -135,7 +135,9 @@ export function AiSettings() {
       const input = { provider: provider as AiProviderId, apiKey, model };
       if (kind === "test") {
         const result = await testAiKey(cloudUrl, token, typed ? input : null);
-        const text = result.ok ? t("aiTestOk") : [t("aiTestFail"), result.message].filter(Boolean).join(" ");
+        // Why, by the refusal's code, in the language on the screen (DAN-211, text 56).
+        const why = result.code || result.message ? messageForError(result.code ?? undefined, t, result.message || undefined) : "";
+        const text = result.ok ? t("aiTestOk") : [t("aiTestFail"), why].filter(Boolean).join(" ");
         setNote({ tone: result.ok ? "ok" : "problem", text });
         return;
       }

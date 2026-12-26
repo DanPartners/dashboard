@@ -442,9 +442,10 @@ export function minutesSince(iso: string | null, now: number): number | null {
 /** "12 min", "1 h 05"; 12 分, 1 小時 05 分. */
 export function sinceLabel(minutes: number, locale: Locale = "en"): string {
   const zh = locale === "zh-Hant";
-  if (minutes < 60) return zh ? `${minutes} 分` : `${minutes} min`;
+  // In Chinese as the kitchen screens and the bookings write it (DAN-211, text 56): 「12 分鐘」, 「1 小時 5 分鐘」.
+  if (minutes < 60) return zh ? `${minutes} 分鐘` : `${minutes} min`;
   const rest = String(minutes % 60).padStart(2, "0");
-  return zh ? `${Math.floor(minutes / 60)} 小時 ${rest} 分` : `${Math.floor(minutes / 60)} h ${rest}`;
+  return zh ? `${Math.floor(minutes / 60)} 小時 ${minutes % 60} 分鐘` : `${Math.floor(minutes / 60)} h ${rest}`;
 }
 
 /** Collection orders still going, oldest first: not collected or cancelled yet, or still to pay. */
@@ -554,4 +555,12 @@ export function tableNameParts(name: string): { start: string; last: string } {
   if (!found || [...found[3]].length > 3) return { start: name, last: "" };
   // The hyphen stays with the last part, a space is kept before it.
   return { start: found[1], last: `${found[2].includes("-") ? "-" : " "}${found[3]}` };
+}
+
+/** When a card's key was made, in the language on the screen (DAN-211, text 56): "24 Dec 2026, 06:06", 「2026年12月24日 06:06」. */
+export function keyDate(iso: string, locale: Locale = "en"): string {
+  const at = new Date(iso);
+  const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", ...options }).format(at);
+  if (locale !== "zh-Hant") return part({ day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return `${part({ year: "numeric" })}年${part({ month: "numeric" })}月${part({ day: "numeric" })}日 ${part({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;
 }

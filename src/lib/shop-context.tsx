@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { DanError, isDanError } from "./errors";
 import { settle, soldOutOn, type GaveBack } from "./back-on-sale";
 import { formatPence, fulfilmentLabel, orderLabel } from "./format";
-import { english } from "./i18n";
+import { copyFor, english, type CopyKey } from "./i18n";
 import { historyPage, tellOrderChanged, type OrderHistoryFilter, type OrderPage } from "./history";
 import type { OrderEdit, OrderEditInput } from "./order-edit";
 import { GraphQLDanClient, orderFields, uploadLogo, uploadMenuPhoto, type CourierAction } from "./graphql-client";
@@ -492,11 +492,13 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             const others = current.orders.filter((entry) => entry.id !== order.id);
             return { ...current, orders: [order, ...others] };
           });
+          const say = (key: CopyKey) => copyFor(getSnapshot().locale === "zh-Hant" ? "zh-Hant" : "en", key);
           if (order.source === "online" && order.status === "new" && !seen.has(order.id)) {
             setNotice({
               id: order.id,
-              title: orderLabel(order.number, english("numberWaiting")),
-              detail: `${fulfilmentLabel(order, english)} · ${formatPence(order.totalPence)}`,
+              // In the language on the screen (DAN-211, text 56): 自取, 外送, 堂食.
+              title: orderLabel(order.number, say("numberWaiting")),
+              detail: `${fulfilmentLabel(order, say)} · ${formatPence(order.totalPence)}`,
               href: `/shop/orders/${order.id}`,
             });
           }

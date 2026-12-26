@@ -5,12 +5,11 @@ import { ArrowLeft, Check, Eye, EyeOff, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, ViewTransition } from "react";
 import { OFFLINE_AFTER_MS } from "@/lib/cloud-light";
-import { isDanError } from "@/lib/errors";
 import { unanswered } from "@/lib/graphql-client";
 import { isToPay, owesAtCollected } from "@/lib/paying";
 import { FEATURES } from "@/lib/features";
 import { ago, formatPence, fulfilmentLabel, paymentBadge, orderLabel, phoneDigits, placedAt, primaryName, secondaryName } from "@/lib/format";
-import { useI18n, type CopyKey } from "@/lib/i18n";
+import { errorWords, useI18n, type CopyKey } from "@/lib/i18n";
 import { fullNow, type FullKind } from "@/lib/ordering";
 import { useShop } from "@/lib/shop-context";
 import { useTapGuard, type TapGuard } from "@/lib/tap-guard";
@@ -315,7 +314,7 @@ function OrdersBoard() {
       .then((moved) => {
         if (printing) printOrder(moved);
       })
-      .catch((error: unknown) => sayError(isDanError(error) ? error.message : t("errGeneric"), unanswered(error)))
+      .catch((error: unknown) => sayError(errorWords(error, t), unanswered(error)))
       .finally(() => {
         setMoving(false);
         setAsking(null);
@@ -651,7 +650,7 @@ function Slip({
         if (printing) printOrder(order);
       })
       .catch((error: unknown) => {
-        onError(isDanError(error) ? error.message : t("errGeneric"), unanswered(error));
+        onError(errorWords(error, t), unanswered(error));
       })
       .finally(() => {
         setBusy(false);
@@ -856,7 +855,7 @@ function Slip({
               onError(null);
               void done
                 .then(() => setRejecting(false))
-                .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric"), unanswered(error)))
+                .catch((error: unknown) => onError(errorWords(error, t), unanswered(error)))
                 .finally(() => setBusy(false));
             }}
           />
@@ -907,7 +906,7 @@ function Slip({
                     if (!done) return;
                     setBusy(true);
                     onError(null);
-                    void done.catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric"), unanswered(error))).finally(() => setBusy(false));
+                    void done.catch((error: unknown) => onError(errorWords(error, t), unanswered(error))).finally(() => setBusy(false));
                   }}
                 >
                   <ArrowLeft className="size-4 shrink-0" aria-hidden />
@@ -925,7 +924,7 @@ function Slip({
                     onError(null);
                     void shop
                       .markOrderPaid(order.id)
-                      .catch((error: unknown) => onError(isDanError(error) ? error.message : t("errGeneric"), unanswered(error)))
+                      .catch((error: unknown) => onError(errorWords(error, t), unanswered(error)))
                       .finally(() => setBusy(false));
                   }}
                 >
@@ -951,7 +950,7 @@ function Slip({
                       setBusy(true);
                       onError(null);
                       void shop.addStamp(order.phone).catch((error: unknown) => {
-                        onError(isDanError(error) ? error.message : t("errGeneric"), unanswered(error));
+                        onError(errorWords(error, t), unanswered(error));
                       }).finally(() => setBusy(false));
                     }}
                   >
