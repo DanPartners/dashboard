@@ -257,9 +257,16 @@ function shortFrom(extensions: GraphQLError["extensions"]): Short | undefined {
   return typeof item === "number" && typeof short === "number" && typeof left === "number" ? { item, short, left } : undefined;
 }
 
+/** What a refusal says besides its code (the line and the names of an import that cannot be published, say); nothing when it says no more. */
+function detailsFrom(extensions: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  if (!extensions) return undefined;
+  const rest = Object.fromEntries(Object.entries(extensions).filter(([key]) => key !== "code"));
+  return Object.keys(rest).length > 0 ? rest : undefined;
+}
+
 function errorFrom(error: GraphQLError | undefined, status: number): DanError {
   const code = typeof error?.extensions?.code === "string" ? error.extensions.code : undefined;
-  if (code) return new DanError(code, error?.message || "The server could not do that.", shortFrom(error?.extensions), error?.extensions);
+  if (code) return new DanError(code, error?.message || "The server could not do that.", shortFrom(error?.extensions), detailsFrom(error?.extensions));
   if (status === 401) return new DanError("unauthorized", "Those details were not recognised.");
   return new (error ? NotKnownError : DanError)("bad_response", "The server answered in a way Dan could not read.");
 }
