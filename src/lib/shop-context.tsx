@@ -12,7 +12,7 @@ import { historyPage, type OrderHistoryFilter, type OrderPage } from "./history"
 import type { OrderEdit, OrderEditInput } from "./order-edit";
 import { GraphQLDanClient, orderFields, uploadLogo, uploadMenuPhoto, type CourierAction } from "./graphql-client";
 import { shrinkPhoto } from "./photos";
-import { expectMine, noteBoard, seeOrder, signedInAgain } from "./arrivals";
+import { expectMine, missedKey, noteBoard, seeOrder, signedInAgain, tellMissed, unseenNew } from "./arrivals";
 import { backStep, columnOf, DEFAULT_BOARD, nextAfter, statusAfter, type Board } from "./board";
 import type { BankDetails, Opening, OrderingSettings, OrderingSetup, ShopType } from "./ordering";
 import { live, type LiveHandle, type LiveStatus } from "./live";
@@ -61,7 +61,12 @@ import { reloadFor, type ShopEventKind } from "./shop-events";
 import { tellTransfers } from "./transfers";
 
 /** The banner across the top: a new online order, or a bank transfer that has started to wait (DAN-272), worded where it is shown. */
-export type Notice = { id: string; href?: string } & ({ title: string; detail: string; transfer?: undefined } | { transfer: Pick<AwaitingPayment, "reference" | "totalPence" | "expiresAt"> });
+export type Notice = { id: string; href?: string } & (
+  | { title: string; detail: string; transfer?: undefined; missed?: undefined }
+  | { transfer: Pick<AwaitingPayment, "reference" | "totalPence" | "expiresAt">; missed?: undefined }
+  /** How many new orders came while the connection was down (DAN-267). */
+  | { missed: number; transfer?: undefined }
+);
 
 type ShopContextValue = {
   ready: boolean;
@@ -334,10 +339,19 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     [dropShop, openCloudSession, router],
   );
 
+  /*
+   * A break in the line, for telling what came in it (DAN-267): `loaded` once this sign-in's shop has been loaded here, since
+   * the first load of a page tells nothing; `gap` from when the live channel closes or a load fails until a load has worked
+   * with the channel open again.
+   */
+  const line = useRef({ key: "", loaded: false, gap: false, live: false });
   const refreshRemote = useCallback(async () => {
     const current = getSnapshot().session;
     const end = endpointFor(current);
     if (!current || !end) return;
+    const key = `${end.url} ${end.token}`;
+    if (line.current.key !== key) line.current = { key, loaded: false, gap: false, live: false };
+    const tale = line.current;
     try {
       const startedAt = liveOrders.tick;
       const visitor = isVisitor(current);
@@ -347,11 +361,20 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       next.orders = afterFetch(liveOrders, next.orders, startedAt);
       remoteOrders = next.orders;
       boardNow = next.board;
-      // What a load brings is noted, never sounded: a refresh or reconnect replays nothing.
+      // After a break in the line, the orders in New that this device has never shown are news: one banner and one sound for all of them (DAN-267).
+      const missed = tale.loaded && tale.gap ? unseenNew(next.orders, next.board) : [];
+      // Anything else a load brings is noted, never sounded: a refresh replays nothing.
       noteBoard(next.orders, next.board);
+      tale.loaded = true;
+      if (tale.live) tale.gap = false;
+      if (missed.length > 0) {
+        setNotice({ id: missedKey(missed), missed: missed.length, href: "/shop/orders" });
+        tellMissed(missed);
+      }
       setRemote({ ...next, shop: current.shop });
       setRemoteError(null);
     } catch (error) {
+      tale.gap = true;
       // The sign-in has ended, and whoever is here has been told (onSignInEnded).
       if (isDanError(error) && error.code === "unauthorized") return;
       setRemoteError(error instanceof Error ? error.message : english("serverDown"));
@@ -404,7 +427,13 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           .catch(() => undefined);
       },
       // Told by the light in the corner, not a notice across the top (RK, 14 Dec 2026, DAN-154).
-      onStatus: (status) => setLiveNow({ key, status }),
+      onStatus: (status) => {
+        // The channel has closed: what comes until it is open again and the shop is loaded came in a gap (DAN-267).
+        if (line.current.key !== key) line.current = { key, loaded: false, gap: false, live: false };
+        if (status !== "live" && line.current.live) line.current.gap = true;
+        line.current.live = status === "live";
+        setLiveNow({ key, status });
+      },
       onRefused: (code) => {
         if (code === "unauthorized") tellSignInEnded(token);
       },

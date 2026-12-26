@@ -489,6 +489,11 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
                           reference={shop.notice.transfer.reference}
                         />
                       </span>
+                    ) : shop.notice.missed !== undefined ? (
+                      // What came while the line was down, all in one (DAN-267).
+                      <span className="min-w-0 leading-snug" data-testid="toast-missed">
+                        {t("noticeMissed").replace("{n}", String(shop.notice.missed))}
+                      </span>
                     ) : (
                       <>
                         <span className="shrink-0 type-tag text-ink-soft">{t("noticeOnline")}</span>

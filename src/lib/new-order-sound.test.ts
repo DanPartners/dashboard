@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { expectMine, forgetArrivals, isNewOrder, missedOrders, noteBoard, onArrival, seeOrder, signedInAgain, type Arrival } from "./arrivals";
+import { expectMine, forgetArrivals, isNewOrder, missedKey, missedOrders, noteBoard, onArrival, onMissed, seeOrder, signedInAgain, tellMissed, unseenNew, type Arrival } from "./arrivals";
 import { DEFAULT_BOARD } from "./board";
 import { normalizePersisted } from "./storage";
 import type { Order } from "./types";
@@ -230,5 +230,26 @@ describe("playing", () => {
     expect(played).toEqual(["x|new|t1", "y|new|t2"]);
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("orders that came while the line was down (DAN-267)", () => {
+  it("are those in New that this device has never shown, told together and once", () => {
+    noteBoard([order("a", "new", "new", "t1")], DEFAULT_BOARD);
+    const after = [order("a", "new", "new", "t1"), order("b", "new", "new", "t2"), order("c", "new", "new", "t3"), order("d", "preparing", "preparing", "t4"), order("e", "cancelled", "new", "t5")];
+    const missed = unseenNew(after, DEFAULT_BOARD);
+    expect(missed.map((entry) => entry.id)).toEqual(["b", "c"]);
+    const told: string[][] = [];
+    const off = onMissed((orders) => told.push(orders.map((entry) => entry.id)));
+    tellMissed(missed);
+    off();
+    expect(told).toEqual([["b", "c"]]);
+    // One sound's key for all of them, the same on every tab.
+    expect(missedKey(missed)).toBe(missedKey([...missed].reverse()));
+    // Once the load is noted, they are known: the next load tells nothing, and nor does the live channel.
+    noteBoard(after, DEFAULT_BOARD);
+    expect(unseenNew(after, DEFAULT_BOARD)).toEqual([]);
+    seeOrder(order("b", "new", "new", "t2"), DEFAULT_BOARD);
+    expect(heard).toHaveLength(0);
   });
 });
