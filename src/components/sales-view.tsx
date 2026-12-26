@@ -128,7 +128,7 @@ function Figures({ sales, range, lastWeek, t }: { sales: LiveSales; range: Sales
       </LiveStat>
       {sales.placed > 0 ? (
         <>
-          <LiveStat label={t("salesOrders")} value={summary.orderCount} show={formatCount} scope={range} note={`${formatCount(summary.openCount)} ${t("salesOpen")}`} />
+          <LiveStat label={t("salesOrders")} value={summary.orderCount} show={formatCount} scope={range} note={`${formatCount(summary.openCount)}\u00a0${t("salesOpen")}`} />
           <LiveStat label={t("salesAverage")} value={summary.averagePence} show={formatPence} scope={range} rises={false} />
         </>
       ) : null}
@@ -248,7 +248,7 @@ function BestSellers({ items, locale, t }: { items: LiveSales["summary"]["topIte
         {items.map((item) => (
           <li key={item.number} className="py-3 last:pb-0">
             <div className="flex items-baseline gap-3">
-              <span className="w-10 font-display text-accent-ink">{item.number}</span>
+              <span className="w-10 font-display text-accent-ink tabular-nums">{item.number}</span>
               <span className="min-w-0 flex-1">
                 {primaryName(item.nameEn, item.nameZh, locale)}
                 <OtherName>{secondaryName(item.nameEn, item.nameZh, locale)}</OtherName>
@@ -292,7 +292,8 @@ function LiveLight({ link, updatedAt, t }: { link: Link; updatedAt: Date | null;
       <span className="type-tag text-ink">{words}</span>
       {live && updatedAt ? (
         <span className="text-ink-soft tabular-nums">
-          {t("salesLiveUpdated")} {formatClock(updatedAt)}
+          {/* The word and its time never part at a line's end (DAN-304). */}
+          {`${t("salesLiveUpdated")}\u00a0${formatClock(updatedAt)}`}
         </span>
       ) : null}
       <span className="sr-only">{t("salesLiveNote")}</span>
@@ -352,7 +353,7 @@ function LiveStat({
       <dd className={`relative mt-2 ${big ? "type-figure" : "type-number"}`} data-testid={testId}>
         {show(shown)}
       </dd>
-      {note ? <dd className="relative mt-1 type-hint text-ink-soft">{note}</dd> : null}
+      {note ? <dd className="relative mt-1 type-hint text-ink-soft tabular-nums">{note}</dd> : null}
       {children ? <dd className="relative mt-3 min-h-[3.125rem] space-y-1 @min-[36rem]/main:col-start-2 @min-[36rem]/main:row-span-2 @min-[36rem]/main:row-start-1 @min-[36rem]/main:mt-0 @min-[36rem]/main:self-end">{children}</dd> : null}
     </div>
   );
@@ -372,7 +373,7 @@ function TakingsChart({ bars, range, t, locale }: { bars: TakingsBar[]; range: S
   // Which year is this one is today's bar's to say: the week's days are of the shop's calendar, not the reader's.
   const today = new Date(`${bars.find((bar) => bar.current)?.key ?? bars[bars.length - 1]?.key}T12:00:00Z`);
   const dayOf = (bar: TakingsBar) => formatDay(new Date(`${bar.key}T12:00:00Z`), locale, today);
-  const spokenOf = (bar: TakingsBar, index: number) => (range === "today" ? formatHour(Number(bar.key)) : `${weekdays[index] ?? ""} ${dayOf(bar)}`.trim());
+  const spokenOf = (bar: TakingsBar, index: number) => (range === "today" ? formatHour(Number(bar.key)) : `${weekdays[index] ?? ""}\u00a0${dayOf(bar)}`.trim());
   // The week's days, said once under the title (DAN-304): "21–27 Dec".
   const span = range === "week" && bars.length > 1 ? formatDayRange(new Date(`${bars[0].key}T12:00:00Z`), new Date(`${bars[bars.length - 1].key}T12:00:00Z`), locale, today) : null;
   const [picked, setPicked] = useState<string | null>(null);
@@ -392,7 +393,7 @@ function TakingsChart({ bars, range, t, locale }: { bars: TakingsBar[]; range: S
         <div className="min-w-0">
           <h2 className="type-section">{title}</h2>
           {span ? (
-            <p className="type-hint text-ink-soft" data-testid="sales-chart-span">
+            <p className="type-hint text-ink-soft tabular-nums" data-testid="sales-chart-span">
               {span}
             </p>
           ) : null}
