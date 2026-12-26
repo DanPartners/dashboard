@@ -224,3 +224,23 @@ export function languagesMissing(settings: MenuLanguageSettings): MenuLanguage[]
 export function languageWords(code: string, t: (key: CopyKey) => string): string {
   return (MENU_LANGUAGES as readonly string[]).includes(code) ? t(LANGUAGE_NAME[code as MenuLanguage]) : code;
 }
+
+/**
+ * Before Publish, Discard and the filling do their work (DAN-211, text 89):
+ * waits until every name that is being saved has been answered, then tries
+ * once more each name that did not save. Gives the key of the first name
+ * that is still not saved, or null when every box on the page is saved. A
+ * name is saved when its box is left, and pressing a button is what leaves
+ * it: without this the two leave the page in the same moment.
+ */
+export async function settleNames(
+  saving: () => Promise<boolean>[],
+  unsaved: () => [key: string, value: string][],
+  retry: (key: string, value: string) => Promise<boolean>,
+): Promise<string | null> {
+  await Promise.all(saving());
+  const left = unsaved();
+  const again = await Promise.all(left.map(([key, value]) => retry(key, value)));
+  const failed = again.indexOf(false);
+  return failed < 0 ? null : left[failed][0];
+}
