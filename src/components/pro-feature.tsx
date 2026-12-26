@@ -1,9 +1,12 @@
 "use client";
 
 import { Lock } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import Link from "next/link";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { useI18n, type CopyKey } from "@/lib/i18n";
-import { BASIC_PLAN, featureState, type ProFeature, type ShopPlan } from "@/lib/plans";
+import { followPlan, onPlan, planNow } from "@/lib/plan-store";
+import { featureState, LOADING_PLAN, type ProFeature, type ShopPlan } from "@/lib/plans";
+import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
 import { PageTitle, Pill } from "./ui";
 
@@ -34,31 +37,54 @@ const WORDS: Record<ProFeature, { title: CopyKey; body: CopyKey }> = {
   TIMED_MENUS: { title: "proTimedMenus", body: "proTimedMenusBody" },
 };
 
-/** The last plan read, per sign-in, so a page does not flash its locks each time it opens. */
-let cached: { key: string; plan: ShopPlan } | null = null;
+/** Where each feature lives, for the list of what is ready (DAN-211, text 47). The lower fee has no page: its card stands under the plan. */
+const HOME: Partial<Record<ProFeature, string>> = {
+  BOOKINGS: "/shop/bookings",
+  SALES_ANALYTICS: "/shop/sales",
+  REPORTS: "/shop/sales",
+  ORDERING_PAGE_CONTENT: settingsRoute("shop"),
+  LOYALTY: "/shop/loyalty",
+  PROMO_CODES: "/shop/menu",
+  SCHEDULED_ORDERS: settingsRoute("ordering"),
+  OWN_ADDRESS: settingsRoute("domain"),
+  SHOP_ASSISTANT: settingsRoute("ai"),
+  STOCK_COUNTS: "/shop/menu",
+  TABLE_CALLS: settingsRoute("ordering"),
+  KITCHEN_SCREENS: settingsRoute("kitchen"),
+  MENU_LANGUAGES: "/shop/menu",
+  TIMED_MENUS: "/shop/menu",
+};
 
-/** The shop's plan: Basic until the cloud says otherwise. */
+export const planKey = (session: { mode: string; token?: string | null } | null | undefined) => (session ? `${session.mode}:${session.token ?? ""}` : "");
+
+/**
+ * The shop's plan: unknown, with nothing locked, until the cloud has said it
+ * (DAN-211, text 47). Every part of the page reads the same one, and follows
+ * a change by Dan at once.
+ */
 export function usePlan(): ShopPlan {
   const shop = useShop();
-  const session = shop.persisted.session;
-  const key = session ? `${session.mode}:${session.token ?? ""}` : "";
-  const [plan, setPlan] = useState<ShopPlan>(() => (cached?.key === key ? cached.plan : BASIC_PLAN));
+  const key = planKey(shop.persisted.session);
   const { loadPlan } = shop;
   useEffect(() => {
-    if (!key) return;
-    let live = true;
-    loadPlan()
-      .then((next) => {
-        cached = { key, plan: next };
-        if (live) setPlan(next);
-      })
-      // Unknown: Basic, as every shop is unless Dan says otherwise.
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
+    if (key) followPlan(key, loadPlan);
   }, [key, loadPlan]);
-  return plan;
+  return useSyncExternalStore(
+    onPlan,
+    () => planNow(key),
+    () => LOADING_PLAN,
+  );
+}
+
+/** "Your plan could not be read. Trying again.": in place of a lock, while the plan is asked for again (DAN-211, text 47). */
+export function PlanUnknown({ plan, className = "" }: { plan: ShopPlan; className?: string }) {
+  const { t } = useI18n();
+  // The box is there before its words, so a screen reader reads them when they come.
+  return (
+    <p className={plan.unknown === "failed" ? `notice type-hint ${className}` : undefined} role="status" data-testid="plan-unknown">
+      {plan.unknown === "failed" ? t("planUnknown") : null}
+    </p>
+  );
 }
 
 /** A small padlock, from the one icon set (DAN-113). */
@@ -121,10 +147,24 @@ export function ProFeaturePage({ feature, title, gloss, lede }: { feature: ProFe
   );
 }
 
-/** Settings, Account, Dan Plan: the shop's plan, in a line (DAN-109). No price: Pro's is undecided. */
+/**
+ * Settings, Account, Dan Plan: the shop's plan, in a line (DAN-109), then what
+ * is ready on Dan Pro, each with the way to its page, and apart from it what
+ * is still to come (DAN-211, text 47). No price: Pro's is undecided.
+ */
 export function PlanSection() {
   const { t } = useI18n();
   const plan = usePlan();
+  if (plan.unknown) {
+    return (
+      <section className="space-y-3" data-testid="plan-section">
+        <p className="type-label text-ink-soft">{t("planYours")}</p>
+        <PlanUnknown plan={plan} className="max-w-form" />
+      </section>
+    );
+  }
+  const ready = plan.features.filter((entry) => entry.built && entry.feature !== "FEE_DISCOUNT");
+  const toCome = plan.features.filter((entry) => !entry.built && entry.feature !== "FEE_DISCOUNT");
   return (
     <section className="space-y-3" data-testid="plan-section">
       <p className="type-label text-ink-soft">{t("planYours")}</p>
@@ -132,6 +172,26 @@ export function PlanSection() {
         {t(plan.plan === "PRO" ? "planPro" : "planBasic")}
       </p>
       <p className="type-hint text-ink-soft">{t(plan.plan === "PRO" ? "planProHint" : "planBasicHint")}</p>
+      {ready.length > 0 ? (
+        <div className="max-w-form" data-testid="plan-ready">
+          <p className="type-label text-ink-soft">{t("planReady")}</p>
+          <ul className="mt-1 divide-y divide-rule-faint">
+            {ready.map(({ feature }) => (
+              <li key={feature}>
+                <Link href={HOME[feature] ?? settingsRoute("account")} className="flex min-h-control items-center gap-2 py-2 underline underline-offset-4" data-testid="plan-ready-link" data-feature={feature}>
+                  {t(WORDS[feature].title)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {toCome.length > 0 ? (
+        <div className="max-w-form" data-testid="plan-to-come">
+          <p className="type-label text-ink-soft">{t("planToCome")}</p>
+          <p className="mt-1 type-hint text-ink-soft">{toCome.map(({ feature }) => t(WORDS[feature].title)).join(t("langListJoin"))}</p>
+        </div>
+      ) : null}
       <ProFeatureCard feature="FEE_DISCOUNT" className="max-w-form" />
     </section>
   );

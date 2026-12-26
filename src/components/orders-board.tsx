@@ -34,6 +34,7 @@ import { NewOrderSoundNotice, NewOrderSoundToggle, useNewOrderSound } from "./ne
 import { PrintOnAcceptToggle, printOrder } from "./print-ticket";
 import { WhereStrip } from "./where-strip";
 import { OrdersList } from "./orders-list";
+import { PlanNotice } from "./plan-notice";
 import { PaidDifference } from "./paid-difference";
 import { cancelLines, RefundFailures, RefundNote } from "./refund-note";
 import { SquareFirstNote } from "./square-first-note";
@@ -124,6 +125,8 @@ export function OrdersScreen() {
       {locked ? null : <PageTitle className="relative z-[11] mb-4" title={t("ordersTitle")} gloss={locale === "zh-Hant" ? "Orders" : "訂單"} />}
       {/* What is left before customers can order (DAN-220): the owner's, so not on a tablet locked to the board. */}
       {locked ? null : <FirstDayOnOrders />}
+      {/* Dan changed the shop's plan (DAN-211, text 47): what that means for customers, until it is closed. Not a demo's visitor's to close. */}
+      {visitor ? null : <PlanNotice />}
       {locked ? null : (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3 md:mb-5">
           {/* Create order, at the left for the board and the list (RK, 20 Dec 2026, DAN-175: it was the last thing in New). A demo's visitor has none; a phone has it floating in the corner. */}

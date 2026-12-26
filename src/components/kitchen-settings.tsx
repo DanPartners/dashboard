@@ -21,7 +21,7 @@ import {
 } from "@/lib/kitchen";
 import { featureState } from "@/lib/plans";
 import { useShop } from "@/lib/shop-context";
-import { LockIcon, usePlan } from "./pro-feature";
+import { LockIcon, PlanUnknown, usePlan } from "./pro-feature";
 import { Button, Dialog, Hint, Label, Segment, Segmented, SelectField, TextField, Toggle } from "./ui";
 
 /**
@@ -38,7 +38,8 @@ export function KitchenSettings() {
   const session = shop.persisted.session;
   const cloudUrl = session?.cloudUrl ?? null;
   const cloudToken = session?.cloudToken ?? null;
-  const state = featureState(usePlan(), "KITCHEN_SCREENS");
+  const plan = usePlan();
+  const state = featureState(plan, "KITCHEN_SCREENS");
   const [kitchen, setKitchen] = useState<Kitchen | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -115,6 +116,8 @@ export function KitchenSettings() {
   return (
     <div className="max-w-read space-y-4" data-testid="kitchen-settings" data-state={state}>
       <p className="max-w-form text-ink-soft">{t("kitchenLede")}</p>
+      {/* The plan could not be read: said in place of the lock (DAN-211, text 47). */}
+      <PlanUnknown plan={plan} />
       {locked ? (
         <p className="flex items-start gap-2 notice type-hint" data-testid="kitchen-settings-locked">
           <LockIcon className="mt-1 text-ink-soft" />

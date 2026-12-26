@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BASIC_PLAN, featureState, PRO_FEATURES, readPlan } from "./plans";
+import { BASIC_PLAN, FAILED_PLAN, featureState, LOADING_PLAN, planNoticeWords, PRO_FEATURES, readPlan } from "./plans";
 
 describe("plans (DAN-109)", () => {
   it("locks every Pro feature on Dan Basic, the demo's plan and a cloud from before plans", () => {
@@ -69,5 +69,30 @@ describe("menus by time of day (DAN-166)", () => {
   it("is not built on a cloud from before it, which says nothing of it", () => {
     const before = readPlan({ plan: "PRO", features: [{ feature: "STOCK_COUNTS", unlocked: true, built: true }] });
     expect(before.features.find((entry) => entry.feature === "TIMED_MENUS")).toEqual({ feature: "TIMED_MENUS", unlocked: false, built: false });
+  });
+});
+
+describe("a change of plan and a plan that is not known (DAN-211, text 47)", () => {
+  it("locks nothing until the plan is known", () => {
+    for (const plan of [LOADING_PLAN, FAILED_PLAN]) for (const feature of PRO_FEATURES) expect(featureState(plan, feature)).toBe("open");
+    expect(LOADING_PLAN.unknown).toBe("loading");
+    expect(FAILED_PLAN.unknown).toBe("failed");
+    expect(readPlan({ plan: "PRO" }).unknown).toBeUndefined();
+  });
+
+  it("reads the notice, and none from a cloud that sends none", () => {
+    expect(readPlan({ plan: "BASIC" }).notice).toBeNull();
+    expect(readPlan({ plan: "BASIC", planNotice: { at: "2026-12-26", to: "BASIC", timedMenus: true, stockCounts: false, tableCalls: false } }).notice).toEqual({ to: "BASIC", timedMenus: true, stockCounts: false, tableCalls: false });
+    expect(readPlan({ plan: "BASIC", planNotice: { to: "GOLD" } }).notice).toBeNull();
+  });
+
+  it("says only what is true for the shop", () => {
+    const notice = (to: "BASIC" | "PRO", timedMenus: boolean, stockCounts: boolean, tableCalls = false) => planNoticeWords({ to, timedMenus, stockCounts, tableCalls });
+    expect(notice("BASIC", true, true)).toBe("planNowBasicBoth");
+    expect(notice("BASIC", true, false)).toBe("planNowBasicTimed");
+    expect(notice("BASIC", false, true)).toBe("planNowBasicCounts");
+    expect(notice("BASIC", false, false, true)).toBe("planNowBasic");
+    expect(notice("PRO", true, true, true)).toBe("planNowProCalls");
+    expect(notice("PRO", true, true, false)).toBe("planNowPro");
   });
 });

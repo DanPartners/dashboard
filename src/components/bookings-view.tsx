@@ -32,7 +32,7 @@ import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
 import { BookingForm, tableWords } from "./booking-form";
 import { BookingMenu, SOURCE_WORDS, STATE_WORDS } from "./booking-menu";
-import { LockIcon, ProFeaturePage, usePlan } from "./pro-feature";
+import { LockIcon, PlanUnknown, ProFeaturePage, usePlan } from "./pro-feature";
 import { Button, Dialog, Hint, IconButton, PageTitle, Pill, SelectField, TextField } from "./ui";
 
 type Cloud = { url: string; token: string };
@@ -69,6 +69,15 @@ export function BookingsScreen() {
     };
   }, [open, tableOn, cloudUrl, cloudToken]);
   const shows = bookingsScreen({ open, tableOn, ahead });
+  // The plan is not known yet: neither the bookings nor a lock, and when it cannot be read, that is said (DAN-211, text 47).
+  if (plan.unknown) {
+    return (
+      <section data-testid="bookings-page">
+        <PageTitle title={t("navBookings")} gloss={t("navBookingsZh")} />
+        <PlanUnknown plan={plan} className="max-w-form" />
+      </section>
+    );
+  }
   if (cloudUrl && cloudToken && shows === "view") return <BookingsView plan={plan} cloud={{ url: cloudUrl, token: cloudToken }} />;
   if (shows === "tables_off") {
     return (

@@ -144,7 +144,7 @@ export function PromoCodesSection() {
       ) : (
         <ul className="mt-1 divide-y divide-rule-faint *:last:pb-0">
           {codes.map((code) => (
-            <PromoRow key={code.id} code={code} shopWays={shopWays} actions={edit} busy={busy} onChange={() => setEditing(toForm(code, shopWays))} onPause={() => pause(code)} onOrders={() => setViewing(code)} visitor={visitor} />
+            <PromoRow key={code.id} code={code} offPlan={state === "locked"} shopWays={shopWays} actions={edit} busy={busy} onChange={() => setEditing(toForm(code, shopWays))} onPause={() => pause(code)} onOrders={() => setViewing(code)} visitor={visitor} />
           ))}
         </ul>
       )}
@@ -191,6 +191,7 @@ export function PromoCodesSection() {
 
 function PromoRow({
   code,
+  offPlan,
   actions,
   busy,
   visitor,
@@ -200,6 +201,8 @@ function PromoRow({
   shopWays,
 }: {
   code: PromoCode;
+  /** The shop is on Dan Basic, where checkout takes no code: no code reads as working (DAN-211, text 47). */
+  offPlan: boolean;
   shopWays: Fulfilment[];
   actions: boolean;
   busy: boolean;
@@ -210,15 +213,15 @@ function PromoRow({
 }) {
   const { t, locale } = useI18n();
   const terms = codeTerms(code, t, locale, shopWays);
-  const live = code.state === "live";
+  const live = code.state === "live" && !offPlan;
   return (
-    <li className="py-3" data-testid="promo-code" data-code={code.code} data-state={code.state}>
+    <li className="py-3" data-testid="promo-code" data-code={code.code} data-state={offPlan ? "not_on_plan" : code.state}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-display text-lg tracking-wide" data-testid="promo-code-name">
           {code.code}
         </span>
         <Pill tone={live ? "ok" : "quiet"} data-testid="promo-code-state">
-          <Roll variant="fade">{stateText(code, t, locale)}</Roll>
+          <Roll variant="fade">{offPlan ? t("promoNotOnBasic") : stateText(code, t, locale)}</Roll>
         </Pill>
       </div>
       <p className="mt-1" data-testid="promo-code-off">

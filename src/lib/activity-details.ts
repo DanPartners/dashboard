@@ -17,6 +17,8 @@ const DETAILS: Record<string, Record<string, CopyKey>> = {
 
 /** A detail the cloud keeps as words, one or a list ("water,bill"), in the page's language. */
 export function detailWords(action: string, detail: string, t: (key: CopyKey) => string, locale = "en"): string {
+  // From which plan to which, as the cloud writes it: "Dan Pro to Dan Basic" (DAN-211, text 47).
+  if (action === "plan_changed") return locale === "zh-Hant" ? detail.replace(" to ", " 至 ") : detail;
   // The minutes before a kitchen ticket is late (DAN-133).
   if (action === "kitchen_delay" && /^\d+$/.test(detail)) return t("kitchenMinutesLong").replace("{n}", detail);
   // The column an order moved to, by hand or when the kitchen finished it (DAN-133), named as on the board.

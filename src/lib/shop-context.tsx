@@ -1,6 +1,6 @@
 "use client";
 
-import type { ShopPlan } from "./plans";
+import { BASIC_PLAN, type ShopPlan } from "./plans";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { READING_STANDARD, readingScale } from "./reading-size";
 import { useRouter } from "next/navigation";
@@ -56,6 +56,7 @@ import { tellTimedMenus } from "./timed-menus";
 import { tellFloorPlan } from "./floor";
 import { exitFullscreen } from "./focus";
 import { tellKitchen } from "./kitchen";
+import { tellPlan } from "./plan-store";
 import { tellPrinting } from "./printers";
 import { reloadFor, type ShopEventKind } from "./shop-events";
 import { tellTransfers } from "./transfers";
@@ -116,6 +117,8 @@ type ShopContextValue = {
   loadBrand: () => Promise<Brand | null>;
   /** The shop's plan, Dan Basic or Dan Pro (DAN-109). */
   loadPlan: () => Promise<ShopPlan>;
+  /** Closes the notice about a change of plan, on every device (DAN-211, text 47). */
+  closePlanNotice: () => Promise<ShopPlan>;
   /** Owner only. Null: back to Dan's vermilion. */
   setBrandColour: (colour: string | null) => Promise<Brand>;
   /** Owner only, through the Dan cloud: the logo, kept as an item photo is. */
@@ -523,6 +526,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           tellKitchen();
           // The addresses, the plan or an own domain changed, or an own main address stopped or came back (DAN-258).
           followAddresses();
+          // Dan changed the plan, or its notice was closed on another device: every page reads it again (DAN-211, text 47).
+          tellPlan();
           void client
             .getOrderingSettings()
             .then((ordering) => setRemote((current) => (current ? { ...current, ordering } : current)))
@@ -849,8 +854,14 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       },
       async loadPlan() {
         const end = endpointFor(getSnapshot().session);
-        if (!end) throw new Error("Sign in first.");
+        // No cloud to ask: Dan Basic, as before plans.
+        if (!end) return BASIC_PLAN;
         return new GraphQLDanClient(end.url, end.token).getPlan();
+      },
+      async closePlanNotice() {
+        const end = endpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        return new GraphQLDanClient(end.url, end.token).closePlanNotice();
       },
       async setBrandColour(colour) {
         const end = endpointFor(getSnapshot().session);

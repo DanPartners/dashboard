@@ -45,6 +45,8 @@ function NoteLine({ note, testId }: { note: Note; testId: string }) {
  * written while shops had them (before DAN-93 and DAN-94).
  */
 const ACTIONS: Record<string, CopyKey> = {
+  // Dan moved the shop to another plan (DAN-211, text 47).
+  plan_changed: "actPlanChanged",
   signed_in: "actSignedIn",
   support_opened: "actSupportOpened",
   logout: "actSignedOut",

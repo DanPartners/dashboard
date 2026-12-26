@@ -45,7 +45,14 @@ export type ShopPlan = {
   /** Banners the ordering page may have; null for no limit. */
   bannerLimit: number | null;
   videoBanners: boolean;
+  /** What Dan's change of plan means for the shop, until somebody closes it (DAN-211, text 47). */
+  notice?: PlanNotice | null;
+  /** The plan is not read yet, or could not be read: nothing is locked meanwhile (DAN-211, text 47). */
+  unknown?: "loading" | "failed";
 };
+
+/** Dan moved the shop to another plan: to which, and what the shop has that the move changes. */
+export type PlanNotice = { to: Plan; timedMenus: boolean; stockCounts: boolean; tableCalls: boolean };
 
 /** Dan Basic, as the cloud describes it: what the demo, and a cloud from before plans, are on. */
 export const BASIC_PLAN: ShopPlan = {
@@ -53,7 +60,20 @@ export const BASIC_PLAN: ShopPlan = {
   features: PRO_FEATURES.map((feature) => ({ feature, unlocked: false, built: false })),
   bannerLimit: 1,
   videoBanners: false,
+  notice: null,
 };
+
+const unknownPlan = (unknown: "loading" | "failed"): ShopPlan => ({
+  plan: "BASIC",
+  features: PRO_FEATURES.map((feature) => ({ feature, unlocked: true, built: true })),
+  bannerLimit: null,
+  videoBanners: true,
+  unknown,
+});
+
+/** Until the plan is read, and when it cannot be read: no locks, and no plan named (DAN-211, text 47). */
+export const LOADING_PLAN = unknownPlan("loading");
+export const FAILED_PLAN = unknownPlan("failed");
 
 /**
  * Where the shop stands with one feature: `locked` on a plan without it,
@@ -80,5 +100,21 @@ export function readPlan(raw: unknown): ShopPlan {
     }),
     bannerLimit: typeof value.bannerLimit === "number" ? value.bannerLimit : value.plan === "PRO" ? null : 1,
     videoBanners: value.videoBanners === true,
+    notice: readNotice((raw as { planNotice?: unknown } | null)?.planNotice),
   };
+}
+
+function readNotice(raw: unknown): PlanNotice | null {
+  if (!raw || typeof raw !== "object") return null;
+  const value = raw as Record<string, unknown>;
+  if (value.to !== "PRO" && value.to !== "BASIC") return null;
+  return { to: value.to, timedMenus: value.timedMenus === true, stockCounts: value.stockCounts === true, tableCalls: value.tableCalls === true };
+}
+
+/** The sentence Orders shows for a change of plan: only what is true for the shop (DAN-211, text 47). */
+export function planNoticeWords(notice: PlanNotice): "planNowBasicBoth" | "planNowBasicTimed" | "planNowBasicCounts" | "planNowBasic" | "planNowProCalls" | "planNowPro" {
+  if (notice.to === "PRO") return notice.tableCalls ? "planNowProCalls" : "planNowPro";
+  if (notice.timedMenus && notice.stockCounts) return "planNowBasicBoth";
+  if (notice.timedMenus) return "planNowBasicTimed";
+  return notice.stockCounts ? "planNowBasicCounts" : "planNowBasic";
 }

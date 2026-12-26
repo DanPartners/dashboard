@@ -107,6 +107,8 @@ function ProNote() {
   const { t } = useI18n();
   const plan = usePlan();
   const pro = plan.plan === "PRO";
+  // Until the plan is known, neither line is true (DAN-211, text 47).
+  if (plan.unknown) return null;
   return (
     <Link
       href={settingsRoute("account")}

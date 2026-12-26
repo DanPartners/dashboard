@@ -1,4 +1,4 @@
-import { BASIC_PLAN, readPlan, type ShopPlan } from "./plans";
+import { readPlan, type ShopPlan } from "./plans";
 import { allergensOf, carried, groupsInput, normalizeGroups, type ConstraintGroup, type GroupDraft } from "./constraints";
 import { normalizeAddons } from "./addons";
 import { asDanError, DanError, type Short } from "./errors";
@@ -184,6 +184,8 @@ export function orderFields(): string {
   return orderLevel === 1 ? `${ORDER_FIELDS_BASE} deliveryFeePence deliveryBy` : ORDER_FIELDS_BASE;
 }
 const CUSTOMER = "id phone name stamps rewardsRedeemed createdAt";
+const PLAN = "plan bannerLimit videoBanners features { feature unlocked built }";
+const PLAN_NOTICE = " planNotice { to timedMenus stockCounts tableCalls }";
 const SALES =
   "range orderCount totalPence averagePence collectionCount deliveryCount eatInCount openCount topItems { number nameEn nameZh qty totalPence }";
 /** With what was paid in person by cash and by card machine, and what is still to pay (DAN-75). */
@@ -970,15 +972,26 @@ export class GraphQLDanClient implements DanClient {
     }
   }
 
-  /** The shop's plan (DAN-109). A cloud from before plans has every shop on Dan Basic. */
+  /**
+   * The shop's plan (DAN-109), with what Dan's last change of it means for the
+   * shop. An answer that cannot be read leaves the plan unknown: it is asked
+   * for again, never taken for Dan Basic (DAN-211, text 47).
+   */
   async getPlan(): Promise<ShopPlan> {
+    const ask = async (notice: string) => readPlan((await this.run<{ plan: unknown }>(`query Plan { plan { ${PLAN}${notice} } }`)).plan);
     try {
-      const data = await this.run<{ plan: unknown }>("query Plan { plan { plan bannerLimit videoBanners features { feature unlocked built } } }");
-      return readPlan(data.plan);
+      return await ask(PLAN_NOTICE);
     } catch (error) {
-      if (error instanceof NotKnownError) return BASIC_PLAN;
+      // A cloud from before the notice still knows the plan.
+      if (error instanceof NotKnownError) return ask("");
       throw error;
     }
+  }
+
+  /** The notice about a change of plan is closed, on every device (DAN-211, text 47). */
+  async closePlanNotice(): Promise<ShopPlan> {
+    const data = await this.run<{ closePlanNotice: unknown }>(`mutation ClosePlanNotice { closePlanNotice { ${PLAN}${PLAN_NOTICE} } }`);
+    return readPlan(data.closePlanNotice);
   }
 
   /** Owner only. Null: back to Dan's vermilion. */

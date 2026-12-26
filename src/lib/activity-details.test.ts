@@ -3,6 +3,11 @@ import { detailWords } from "./activity-details";
 import { copyFor, type CopyKey } from "./i18n";
 
 describe("detailWords", () => {
+  it("names both plans of a change, in the page's language (DAN-211, text 47)", () => {
+    expect(detailWords("plan_changed", "Dan Pro to Dan Basic", (key) => key, "en")).toBe("Dan Pro to Dan Basic");
+    expect(detailWords("plan_changed", "Dan Basic to Dan Pro", (key) => key, "zh-Hant")).toBe("Dan Basic 至 Dan Pro");
+  });
+
   const en = (key: CopyKey) => copyFor("en", key);
   const zh = (key: CopyKey) => copyFor("zh-Hant", key);
 
