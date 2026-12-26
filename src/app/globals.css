@@ -1212,6 +1212,20 @@ dialog.sheet:not([open])::backdrop {
   animation: sales-delta 2.4s var(--ease-arrive) both;
 }
 
+/* A chart's label that changes with the range fades in where the old one stood (DAN-304). */
+.sales-label {
+  animation: sales-label 200ms var(--ease-arrive) both;
+}
+
+@keyframes sales-label {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @keyframes sales-delta {
   from {
     opacity: 0;
@@ -1235,7 +1249,8 @@ dialog.sheet:not([open])::backdrop {
   }
 
   .sales-glow,
-  .sales-delta {
+  .sales-delta,
+  .sales-label {
     animation: none;
   }
 }

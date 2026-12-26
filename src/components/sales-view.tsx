@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { columnName, DEFAULT_BOARD, type Board, type ColumnRole } from "@/lib/board";
 import type { Link } from "@/lib/cloud-light";
 import { useCountUp, useRise } from "@/lib/count-up";
@@ -19,6 +19,45 @@ type T = (key: CopyKey) => string;
 
 /** How a chart's parts travel to their new size: the board's travel curve. */
 const GROW = "duration-700 ease-travel motion-reduce:transition-none";
+
+/**
+ * A chart's part is drawn once from nothing (DAN-304): a bar from the baseline, a ring's share from its
+ * place. False for its first frame only. After that every change moves it from where it is. With reduced
+ * motion nothing travels, so it is simply there.
+ */
+function useDrawn(): boolean {
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setDrawn(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return drawn;
+}
+
+/** How far apart the bars set off the first time, in reading order, and the longest any of them waits. */
+const STAGGER_MS = 40;
+const STAGGER_MOST_MS = 240;
+
+/**
+ * One bar of the takings. It grows from the baseline once, in its turn, and afterwards only moves from the
+ * height it has (DAN-304): a change of range or of day never starts it from nothing again.
+ */
+function Bar({ height, tone, index }: { height: number; tone: string; index: number }) {
+  const drawn = useDrawn();
+  // Its turn in the first wave is kept only for that wave: a later change starts at once.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(true), STAGGER_MOST_MS + 700);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <span
+      aria-hidden
+      className={`block min-h-1 w-full rounded-[0.375rem] transition-[height,background-color] ${GROW} ${tone}`}
+      style={{ height: `${drawn ? height : 0}%`, transitionDelay: settled ? undefined : `${Math.min(index * STAGGER_MS, STAGGER_MOST_MS)}ms` }}
+    />
+  );
+}
 
 export function SalesView() {
   const { t, locale } = useI18n();
@@ -165,7 +204,7 @@ function Detail({ sales, range, board, t, locale }: { sales: LiveSales; range: S
   const { summary } = sales;
   return (
     <div className="flex flex-col gap-4">
-      <TakingsChart key={range} bars={sales.bars} range={range} t={t} locale={locale} />
+      <TakingsChart bars={sales.bars} range={range} t={t} locale={locale} />
       {/* The rings are side by side where the main column itself has room for two, and one under the other below that. */}
       <div className="grid gap-4 @[54rem]/main:grid-cols-2">
         <PaymentPie totals={sales.payment} takings={summary.totalPence} t={t} />
@@ -370,16 +409,14 @@ function TakingsChart({ bars, range, t, locale }: { bars: TakingsBar[]; range: S
       <div className="relative mt-4">
         <ol aria-label={title} className="flex h-40 items-stretch gap-1 sm:gap-2">
           {bars.map((bar, index) => (
-            <li key={bar.key} className="grid min-w-0 flex-1 grid-rows-[1fr_auto] justify-items-center gap-2" data-current={bar.current ? "true" : undefined} data-read={index === at ? "true" : undefined}>
+            // A bar is its place in the row, not its hour or its day: on a change of range it moves from the height it had.
+            <li key={index} className="grid min-w-0 flex-1 grid-rows-[1fr_auto] justify-items-center gap-2" data-current={bar.current ? "true" : undefined} data-read={index === at ? "true" : undefined}>
               <span className="flex w-full max-w-6 items-end">
                 {/* An hour with nothing taken keeps a low mark, so the row of hours reads as one. */}
-                <span
-                  aria-hidden
-                  className={`block min-h-1 w-full rounded-[0.375rem] transition-[height,background-color] ${GROW} ${index === at ? "bg-accent" : bar.pence > 0 ? "bg-ink-soft/45" : "bg-tint-3"}`}
-                  style={{ height: `${bar.pence > 0 ? Math.max(5, (bar.pence / top) * 100) : 0}%` }}
-                />
+                <Bar index={index} height={bar.pence > 0 ? Math.max(5, (bar.pence / top) * 100) : 0} tone={index === at ? "bg-accent" : bar.pence > 0 ? "bg-ink-soft/45" : "bg-tint-3"} />
               </span>
-              <span aria-hidden className={`text-[0.6875rem] leading-4 tabular-nums sm:text-xs ${index === at ? "font-semibold text-ink" : "text-ink-soft"}`}>
+              {/* A label that changes (an hour to a day) fades in where the old one stood; one that stays is not drawn again. */}
+              <span key={labelOf(bar, index)} aria-hidden className={`sales-label text-[0.6875rem] leading-4 tabular-nums sm:text-xs ${index === at ? "font-semibold text-ink" : "text-ink-soft"}`}>
                 {labelOf(bar, index)}
               </span>
               <span className="sr-only">{`${spokenOf(bar, index)}: ${formatPence(bar.pence)}, ${formatCount(bar.orders)} ${t("salesStatusCentre")}`}</span>
@@ -433,7 +470,8 @@ function Donut({ slices, centre, centreLabel, label }: { slices: Slice[]; centre
     slices.map((slice) => slice.value),
     ROUND,
     GAP,
-  ).map((arc, index) => ({ id: slices[index].id, colour: slices[index].colour, dash: `${arc.length} ${ROUND - arc.length}`, offset: -arc.start }));
+  ).map((arc, index) => ({ id: slices[index].id, colour: slices[index].colour, length: arc.length, offset: -arc.start }));
+  const drawn = useDrawn();
   const middle = SIZE / 2;
   return (
     <div className="relative size-36 shrink-0 sm:size-40" role="img" aria-label={`${label}: ${centre} ${centreLabel}`}>
@@ -448,7 +486,8 @@ function Donut({ slices, centre, centreLabel, label }: { slices: Slice[]; centre
             fill="none"
             stroke={arc.colour}
             strokeWidth={STROKE}
-            strokeDasharray={arc.dash}
+            // The first time, each share grows out of its place; afterwards the ring turns to its new shares.
+            strokeDasharray={`${drawn ? arc.length : 0} ${ROUND - (drawn ? arc.length : 0)}`}
             strokeDashoffset={arc.offset}
             className={`transition-[stroke-dasharray,stroke-dashoffset] ${GROW}`}
           />
