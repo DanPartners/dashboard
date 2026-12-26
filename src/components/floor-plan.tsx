@@ -13,6 +13,7 @@ import {
   MAX_AREA_CHARS,
   MAX_AREAS,
   addTables,
+  seatsTyped,
   closeTable,
   counts,
   getFloorPlan,
@@ -59,7 +60,7 @@ import { growFrom, useSurface } from "@/lib/surface";
 import { formatClock, formatPence, orderLabel, primaryName } from "@/lib/format";
 import { cloudMessage, messageForError, useI18n } from "@/lib/i18n";
 import { isToPay } from "@/lib/paying";
-import { getPrinting, type PrinterStatus } from "@/lib/printers";
+import { CHECK_EVERY_MS as PRINTERS_CHECK_MS, getPrinting, onPrinting, STATE_WORDS as PRINTER_WORDS, type PrinterStatus } from "@/lib/printers";
 import { useShop } from "@/lib/shop-context";
 import type { Order } from "@/lib/types";
 import { useUnsaved } from "./leave-guard";
@@ -859,6 +860,8 @@ function TableMenu({
       setBusy(false);
     }
   };
+  // Printing on this device has just stopped the table's phones from ordering (DAN-211, text 51).
+  const [stopped, setStopped] = useState(false);
   const choosePrinter = async () => {
     setStep({ kind: "print", printers: null });
     try {
@@ -868,6 +871,25 @@ function TableMenu({
       setStep({ kind: "print", printers: [] });
     }
   };
+  // The list of printers follows while it is open (DAN-211, text 38): paper goes in, a printer comes back.
+  const choosing = step.kind === "print";
+  useEffect(() => {
+    if (!choosing) return;
+    let gone = false;
+    const tick = () =>
+      void getPrinting(cloud.url, cloud.token)
+        .then((printing) => {
+          if (!gone) setStep((current) => (current.kind === "print" ? { kind: "print", printers: printing.printers } : current));
+        })
+        .catch(() => undefined);
+    const stop = onPrinting(tick);
+    const timer = window.setInterval(tick, PRINTERS_CHECK_MS);
+    return () => {
+      gone = true;
+      stop();
+      window.clearInterval(timer);
+    };
+  }, [choosing, cloud.url, cloud.token]);
   useEffect(() => {
     onTransferring(step.kind === "move");
     return () => onTransferring(false);
@@ -1084,18 +1106,21 @@ function TableMenu({
                 const column = order ? columnOf(board, order) : null;
                 return (
                   <li key={id}>
-                    <Link href={`/shop/orders/${id}`} className="flex min-h-control items-center gap-2 py-1.5 hover:bg-tint-1" data-testid="floor-menu-order" data-order={id}>
-                      <span className="type-sub tabular-nums">{order ? orderLabel(order.number) : "…"}</span>
-                      {order ? <span className="text-ink-soft tabular-nums">{formatClock(new Date(order.createdAt))}</span> : null}
-                      {column ? <span className="text-ink-soft">{primaryName(column.nameEn, column.nameZh, locale)}</span> : null}
-                      {order && isToPay(order) ? (
-                        <Pill tone="warn" className="ml-auto">
-                          {t("floorToPay")}
-                        </Pill>
-                      ) : (
-                        <span className="ml-auto" />
-                      )}
-                      {order ? <span className="tabular-nums">{formatPence(order.totalPence)}</span> : null}
+                    {/* Number and price on the first line, the rest on the second: nothing is cut off or pushed sideways in a narrow panel (DAN-211, text 51). */}
+                    <Link href={`/shop/orders/${id}`} className="block min-h-control py-1.5 hover:bg-tint-1" data-testid="floor-menu-order" data-order={id}>
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="type-sub tabular-nums">{order ? orderLabel(order.number) : "…"}</span>
+                        {order ? (
+                          <span className="tabular-nums" data-testid="floor-menu-order-total">
+                            {formatPence(order.totalPence)}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        {order ? <span className="text-ink-soft tabular-nums">{formatClock(new Date(order.createdAt))}</span> : null}
+                        {column ? <span className="text-ink-soft">{primaryName(column.nameEn, column.nameZh, locale)}</span> : null}
+                        {order && isToPay(order) ? <Pill tone="warn">{t("floorToPay")}</Pill> : null}
+                      </span>
                     </Link>
                   </li>
                 );
@@ -1297,7 +1322,11 @@ function TableMenu({
                   // The bill is out: the table's phones order nothing new until staff let them (DAN-130).
                   if (tableId && table.session?.status === "open") {
                     void setTablePaying(cloud, tableId, true)
-                      .then(onDone)
+                      .then(() => {
+                        // A browser does not say whether the bill was printed: the print window alone stops the table, so that is said, with the way back (DAN-211, text 51).
+                        setStopped(true);
+                        onDone();
+                      })
                       .catch((caught: unknown) => setError(cloudMessage(caught, t)));
                   }
                 }}
@@ -1321,6 +1350,12 @@ function TableMenu({
                   data-printer={printer.printerId}
                 >
                   {printer.name}
+                  {/* How it is, in the words of Settings (DAN-211, text 38). Every printer can still be chosen: one that takes no orders prints a bill well. */}
+                  {printer.state !== "online" ? (
+                    <span className="type-tag text-ink-soft" data-testid="floor-printer-state">
+                      {t(PRINTER_WORDS[printer.state])}
+                    </span>
+                  ) : null}
                   {!printer.enabled ? <span className="type-tag text-ink-soft">{t("floorPrinterOff")}</span> : null}
                 </Button>
               ))}
@@ -1426,6 +1461,26 @@ function TableMenu({
           </div>
         ) : null}
 
+        {stopped && tableId && table.session?.status === "paying" ? (
+          <div className="mt-3 notice" role="status" data-testid="floor-print-stopped">
+            <p>{t("floorPrintStopped").replace("{table}", () => table.name)}</p>
+            <Button
+              variant="neutral"
+              className="mt-2"
+              disabled={busy}
+              onClick={() => {
+                setStopped(false);
+                void act(async () => {
+                  await setTablePaying(cloud, tableId, false);
+                  return t("floorReopened").replace("{table}", table.name);
+                });
+              }}
+              data-testid="floor-print-reopen"
+            >
+              {t("floorReopen")}
+            </Button>
+          </div>
+        ) : null}
         {note ? (
           <p className="mt-3 text-ink-soft" role="status" data-testid="floor-menu-note">
             {note}
@@ -1711,6 +1766,18 @@ function FloorEditor({
                       maxLength={10}
                       onChange={(event) => setDraft((current) => ({ ...current, tables: current.tables.map((entry) => (entry.id === table.id ? { ...entry, name: event.target.value } : entry)) }))}
                       data-testid="floor-table-row-name"
+                    />
+                    {/* Seats, on every screen (DAN-211, text 24): a phone has no layout editor, and without seats nobody can book online. */}
+                    <input
+                      className="field w-20 shrink-0 tabular-nums"
+                      aria-label={t("floorLayoutSeats")}
+                      placeholder={t("floorLayoutSeats")}
+                      title={t("floorLayoutSeatsHint")}
+                      inputMode="numeric"
+                      maxLength={2}
+                      value={table.seats ? String(table.seats) : ""}
+                      onChange={(event) => setDraft((current) => ({ ...current, tables: current.tables.map((entry) => (entry.id === table.id ? { ...entry, seats: seatsTyped(event.target.value) } : entry)) }))}
+                      data-testid="floor-table-row-seats"
                     />
                     <select
                       className="field min-w-0 flex-1"

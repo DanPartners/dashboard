@@ -571,7 +571,8 @@ function Till({ shopId, forTable }: { shopId: string; forTable: string }) {
             spot, however long the order and whatever is above (DAN-83).
           */}
           <aside
-            className="sticky top-[3.75rem] flex h-[calc(100dvh-5.5rem)] w-80 shrink-0 flex-col lg:w-96"
+            // Under whatever is stuck along the top (DAN-211, text 50): a locked tablet's header grows with the printers' strip and the line for new orders.
+            className="sticky top-[max(3.75rem,calc(var(--band,0px)+0.5rem))] flex h-[calc(100dvh-5.5rem)] w-80 shrink-0 flex-col lg:w-96"
             style={panelTop === null ? undefined : { height: `calc(100dvh - ${panelTop + 16}px)` }}
             aria-label={t("newOrderBar")}
             data-testid="till-order"

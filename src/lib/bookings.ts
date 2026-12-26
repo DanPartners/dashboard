@@ -82,7 +82,8 @@ export type BookingSettings = {
 export type BookingSettingsInput = Omit<BookingSettings, "offered" | "problems">;
 
 /** The table Dan would give (none when no table with enough seats is free) and the tables held then. */
-export type BookingPick = { tableId: string | null; held: string[] };
+/** `busy`: the tables in use at this moment, whatever time was asked for (DAN-211, text 24). */
+export type BookingPick = { tableId: string | null; held: string[]; busy?: string[] };
 
 export type BookingInput = {
   name: string;
@@ -113,7 +114,7 @@ export async function getBookings(cloud: Cloud, day: string, days = 1): Promise<
 export async function getBookingPick(cloud: Cloud, party: number, start: string, minutes: number, except?: string): Promise<BookingPick> {
   const data = await graphql<{ bookingPick: BookingPick }>(
     cloud.url,
-    "query($party: Int!, $start: String!, $minutes: Int!, $except: ID) { bookingPick(party: $party, start: $start, minutes: $minutes, except: $except) { tableId held } }",
+    "query($party: Int!, $start: String!, $minutes: Int!, $except: ID) { bookingPick(party: $party, start: $start, minutes: $minutes, except: $except) { tableId held busy } }",
     { party, start, minutes, except: except ?? null },
     { token: cloud.token },
   );
@@ -146,17 +147,22 @@ async function act(cloud: Cloud, field: string, args: string, params: string, va
   return data[field];
 }
 
-export function makeBooking(cloud: Cloud, input: BookingInput): Promise<Booking> {
-  return act(cloud, "makeBooking", "input: $input", "$input: BookingInput!", { input });
+/** `sendKey` (DAN-211, text 57): the press's own key. The same key again answers with the booking it made, and sends no second email. */
+export function makeBooking(cloud: Cloud, input: BookingInput, sendKey?: string): Promise<Booking> {
+  return act(cloud, "makeBooking", "input: $input, sendKey: $sendKey", "$input: BookingInput!, $sendKey: String", { input, sendKey: sendKey ?? null });
 }
 
-/** Seated now at a free table (Dan's pick, or `tableId`), which opens. */
-export function walkIn(cloud: Cloud, party: number, name?: string | null, tableId?: string | null, sitting?: Sitting): Promise<Booking> {
-  // At a table that is still open the party keeps its bill or starts a new one (DAN-275); nothing said is as before.
+/**
+ * Seated now at a free table (Dan's pick, or `tableId`), which opens. At a table that is still open the party keeps
+ * its bill or starts a new one (`sitting`, DAN-275); nothing said is as before. With `sendKey`, pressed twice seats
+ * one party (DAN-211, text 57).
+ */
+export function walkIn(cloud: Cloud, party: number, name?: string | null, tableId?: string | null, sitting?: Sitting, sendKey?: string): Promise<Booking> {
+  const base = { party, name: name ?? null, tableId: tableId ?? null, sendKey: sendKey ?? null };
   if (sitting) {
-    return act(cloud, "walkIn", "party: $party, name: $name, tableId: $tableId, sitting: $sitting", "$party: Int!, $name: String, $tableId: ID, $sitting: Sitting", { party, name: name ?? null, tableId: tableId ?? null, sitting });
+    return act(cloud, "walkIn", "party: $party, name: $name, tableId: $tableId, sitting: $sitting, sendKey: $sendKey", "$party: Int!, $name: String, $tableId: ID, $sitting: Sitting, $sendKey: String", { ...base, sitting });
   }
-  return act(cloud, "walkIn", "party: $party, name: $name, tableId: $tableId", "$party: Int!, $name: String, $tableId: ID", { party, name: name ?? null, tableId: tableId ?? null });
+  return act(cloud, "walkIn", "party: $party, name: $name, tableId: $tableId, sendKey: $sendKey", "$party: Int!, $name: String, $tableId: ID, $sendKey: String", base);
 }
 
 export function changeBooking(cloud: Cloud, id: string, input: BookingInput): Promise<Booking> {
@@ -174,6 +180,21 @@ export function seatBooking(cloud: Cloud, id: string, sitting?: Sitting): Promis
 
 export function cancelBooking(cloud: Cloud, id: string, reason: string): Promise<Booking> {
   return act(cloud, "cancelBooking", "id: $id, reason: $reason", "$id: ID!, $reason: String!", { id, reason });
+}
+
+/**
+ * Sends the email that fits the booking as it stands, once more (DAN-211,
+ * text 53). Answers the booking: `emailFailed` still true means that it did
+ * not go this time either. Refused for a booking without an address, and for
+ * a party that is seated or missed.
+ */
+export function sendBookingEmail(cloud: Cloud, id: string): Promise<Booking> {
+  return act(cloud, "sendBookingEmail", "id: $id", "$id: ID!", { id });
+}
+
+/** "Send the email again" stands beside "Email not sent", not for a party that is seated or missed. */
+export function canSendEmailAgain(booking: Pick<Booking, "state" | "emailFailed" | "email">): boolean {
+  return booking.emailFailed && Boolean(booking.email) && booking.state !== "seated" && booking.state !== "no_show";
 }
 
 export function noShowBooking(cloud: Cloud, id: string): Promise<Booking> {

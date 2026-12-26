@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isDanError } from "./errors";
+import { biggestTable, seatsTyped } from "./floor";
 import { CALL_WORDS, EMPTY_PLAN, TABLE_CALL_KINDS, addTables, cardsOf, counts, guestName, liveNow, minutesSince, movedWords, moveTargets, newCalls, openCollection, partyNow, payingByCard, planInput, removeArea, roomChoices, roomTiles, sections, sinceLabel, sittingQuestion, tablesAtClosing, waitingCalls, type FloorPlan, type TableNow, type TableSessionNow } from "./floor";
 import { copyFor } from "./i18n";
 import type { Order } from "./types";
@@ -227,7 +228,7 @@ describe("editing the plan", () => {
     list.tables.forEach((table) => expect("place" in table).toBe(false));
   });
 
-  it("sends seats and withSeats from the layout editor; the tables editor leaves seats as saved (DAN-157)", () => {
+  it("sends seats and withSeats from the layout editor (DAN-157), and from the tables editor too, which a phone has (DAN-211, text 24)", () => {
     const seated: FloorPlan = {
       areas: [],
       tables: [
@@ -240,8 +241,21 @@ describe("editing the plan", () => {
     expect(laid.withSeats).toBe(true);
     expect(laid.tables.map((table) => (table as { seats?: number | null }).seats)).toEqual([4, null]);
     const list = planInput(seated, false);
-    expect(list.withSeats).toBe(false);
-    list.tables.forEach((table) => expect("seats" in table).toBe(false));
+    expect(list.withSeats).toBe(true);
+    expect(list.tables.map((table) => (table as { seats?: number | null }).seats)).toEqual([4, null]);
+    // Still no places and no pieces: the layout is left alone.
+    expect(list.pieces).toBeNull();
+    list.tables.forEach((table) => expect("place" in table).toBe(false));
+  });
+
+  it("reads seats as typed, and finds the biggest table (DAN-211, text 24)", () => {
+    expect(seatsTyped("4")).toBe(4);
+    expect(seatsTyped("")).toBeNull();
+    expect(seatsTyped("0")).toBeNull();
+    expect(seatsTyped("99")).toBe(30);
+    expect(seatsTyped("１２")).toBe(12);
+    expect(biggestTable({ tables: [{ id: "a", name: "1", areaId: null, seats: 2 }, { id: "b", name: "2", areaId: null, seats: 4 }, { id: "c", name: "3", areaId: null }] })).toBe(4);
+    expect(biggestTable({ tables: [{ id: "c", name: "3", areaId: null }] })).toBeNull();
   });
 
   it("gives each table on the plan its card, in the plan's order, once its code has come", () => {

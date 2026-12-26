@@ -7,8 +7,11 @@ import { fulfilmentLabel, orderLabel, primaryName, secondaryName } from "@/lib/f
 import { cloudMessage, useI18n } from "@/lib/i18n";
 import {
   CHECK_EVERY_MS,
+  getKitchenGone,
   getKitchenTickets,
+  goneKey,
   isLate,
+  lineMade,
   kitchenDone,
   kitchenRecall,
   minutesWaiting,
@@ -17,6 +20,8 @@ import {
   otherStations,
   pickedStations,
   ticketKey,
+  untaken,
+  type KitchenGone,
   type KitchenStation,
   type KitchenTicket,
 } from "@/lib/kitchen";
@@ -40,7 +45,7 @@ import { Button, OtherName, PageTitle, Pill, Toggle } from "./ui";
  * minutes. A new ticket plays the 叮, with the same mute as the Orders page.
  */
 export function KitchenScreen() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const shop = useShop();
   const session = shop.persisted.session;
   const cloudUrl = session?.cloudUrl ?? null;
@@ -55,6 +60,8 @@ export function KitchenScreen() {
   const orders = shop.snapshot?.orders;
   const sound = useSoundSetting();
   const [tickets, setTickets] = useState<KitchenTicket[] | null>(null);
+  // What left these stations before they were done with it (DAN-211, text 37): the cloud keeps each for 10 minutes, so a screen that was offline is told when it is back.
+  const [gone, setGone] = useState<KitchenGone[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -71,9 +78,12 @@ export function KitchenScreen() {
     const ask = ++asked.current;
     const ids = shownIds ? shownIds.split(",") : [];
     try {
-      const next = await getKitchenTickets({ url: cloudUrl, token: cloudToken }, ids);
+      const cloud = { url: cloudUrl, token: cloudToken };
+      // The tickets stand without the second answer: the next check asks again.
+      const [next, left] = await Promise.all([getKitchenTickets(cloud, ids), getKitchenGone(cloud, ids).catch(() => null)]);
       if (ask !== asked.current) return;
       setTickets(next);
+      if (left) setGone(left);
       setError(null);
     } catch (caught) {
       if (ask === asked.current) setError(cloudMessage(caught, tRef.current));
@@ -124,6 +134,12 @@ export function KitchenScreen() {
     }
     heard.current = { stations: shownIds, keys };
   }, [tickets, shownIds, sound.muted]);
+
+  // A cancelled order, or one with nothing left to make here, plays the 叮 once too: the cook is to stop (DAN-211, text 37).
+  useEffect(() => {
+    if (sound.muted) return;
+    for (const entry of gone) queueSound(`kitchen-gone:${goneKey(entry)}`);
+  }, [gone, sound.muted]);
 
   const pick = (station: KitchenStation) => {
     const next = picked.includes(station.id) ? picked.filter((id) => id !== station.id) : [...picked, station.id];
@@ -188,6 +204,8 @@ export function KitchenScreen() {
   if (!kitchen.on) return plain("kitchen-locked", t("kitchenPro"));
 
   const several = shown.length > 1;
+  // A category is often added long after the stations (DAN-211, text 37).
+  const nobody = untaken(kitchen.stations, shop.snapshot?.categories ?? [], shop.snapshot?.items ?? []);
   const nameOf = (id: string) => kitchen.stations.find((station) => station.id === id)?.name ?? "";
   return (
     <section data-testid="kitchen-page">
@@ -229,6 +247,21 @@ export function KitchenScreen() {
       {note ? (
         <p className="mb-4 type-hint" role="status" data-testid="kitchen-note">
           {note}
+        </p>
+      ) : null}
+      {gone.length > 0 ? (
+        <ul className="mb-4 space-y-2" role="alert" data-testid="kitchen-gone">
+          {gone.map((entry) => (
+            <li key={goneKey(entry)} className="notice-bad text-lg font-semibold" data-testid="kitchen-gone-line" data-why={entry.why} data-order-id={entry.orderId}>
+              {t(entry.why === "cancelled" ? "kitchenGoneCancelled" : "kitchenGoneNothingLeft").replace("{number}", orderLabel(entry.number))}
+              {several ? <span className="ml-2 type-label font-normal">{nameOf(entry.stationId)}</span> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {nobody.length > 0 ? (
+        <p className="mb-4 type-hint text-ink-soft" data-testid="kitchen-untaken">
+          {t("kitchenNoStationMakes").replace("{names}", nobody.map((category) => primaryName(category.nameEn, category.nameZh, locale)).join(locale === "zh-Hant" ? "、" : ", "))}
         </p>
       ) : null}
       {shown.length === 0 ? (
@@ -306,7 +339,8 @@ function TicketCard({
             {t("kitchenLate")}
           </span>
         ) : null}
-        {ticket.changed ? <Pill data-testid="kitchen-changed">{t("changedMark")}</Pill> : null}
+        {/* Only what the cook can see: the dishes here, the note and the table each say so where they stand (DAN-211, text 37). */}
+        {ticket.dishesChanged ? <Pill data-testid="kitchen-changed">{t("changedMark")}</Pill> : null}
         {station ? (
           <span className="type-label text-ink-soft" data-testid="kitchen-ticket-station">
             {station}
@@ -315,6 +349,11 @@ function TicketCard({
       </div>
       <p className="mt-2 type-label text-ink-soft">
         {t(ticket.source === "online" ? "sourceOnline" : ticket.source === "phone" ? "sourcePhone" : "sourceCounter")} · {fulfilmentLabel(ticket, t)}
+        {ticket.tableChanged ? (
+          <Pill className="ml-2" data-testid="kitchen-table-changed">
+            {t("changedMark")}
+          </Pill>
+        ) : null}
       </p>
       {/* On every station's ticket, as any of them may hand the order over (DAN-296). */}
       {ticket.ageCheck ? (
@@ -332,6 +371,16 @@ function TicketCard({
             </span>
             <span className="min-w-0">
               <span className={`font-display tabular-nums ${late ? "text-accent-deep" : "text-accent-ink"}`}>{line.number}</span> {primaryName(line.nameEn, line.nameZh, locale)}
+              {line.added > 0 ? (
+                <Pill tone="strong" className="ml-2 align-middle" data-testid="kitchen-line-new">
+                  {t("kitchenNew")}
+                </Pill>
+              ) : lineMade(line) ? (
+                <span className="ml-2 inline-flex align-middle text-ink-soft" data-testid="kitchen-line-made">
+                  <Check className="size-5" aria-hidden />
+                  <span className="sr-only">{t("kitchenLineMade")}</span>
+                </span>
+              ) : null}
               <OtherName className="text-base text-ink-soft">{secondaryName(line.nameEn, line.nameZh, locale)}</OtherName>
               <SetParts parts={line.components} className="text-base text-ink-soft" />
               <LineDetails details={lineDetails(line)} className="text-base text-ink-soft" />
@@ -339,7 +388,17 @@ function TicketCard({
           </li>
         ))}
       </ul>
-      {ticket.notes ? <p className="mt-2 font-medium italic">{ticket.notes}</p> : null}
+      {ticket.notes || ticket.noteChanged ? (
+        <p className="mt-2 font-medium italic">
+          {ticket.notes}
+          {/* A new note can be about an allergy. */}
+          {ticket.noteChanged ? (
+            <Pill className={`not-italic ${ticket.notes ? "ml-2" : ""}`} data-testid="kitchen-note-changed">
+              {t("changedMark")}
+            </Pill>
+          ) : null}
+        </p>
+      ) : null}
       {others.length > 0 ? (
         <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 type-hint text-ink-soft" data-testid="kitchen-others">
           <span>{t("kitchenAlso")}</span>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newSendKey, sendKeyFor, type SentKeys } from "./send-key";
+import { newSendKey, sendKeyFor, sendKeyForMark, type SentKeys } from "./send-key";
 import type { CreateOrderInput } from "./types";
 
 const slip: CreateOrderInput = {
@@ -62,5 +62,18 @@ describe("one press, one order (DAN-257)", () => {
     const key = sendKeyFor(slip, sent);
     sent.clear();
     expect(sendKeyFor(slip, sent)).not.toBe(key);
+  });
+});
+
+describe("a key for a booking or a walk-in (DAN-211, text 57)", () => {
+  it("is the same for the same details, and another when a detail changes", () => {
+    const sent: SentKeys = new Map();
+    let made = 0;
+    const make = () => `key-${++made}`;
+    const first = sendKeyForMark(JSON.stringify({ name: "Ada", party: 2 }), sent, make);
+    expect(sendKeyForMark(JSON.stringify({ name: "Ada", party: 2 }), sent, make)).toBe(first);
+    expect(sendKeyForMark(JSON.stringify({ name: "Ada", party: 3 }), sent, make)).not.toBe(first);
+    // A form opened again starts with no keys.
+    expect(sendKeyForMark(JSON.stringify({ name: "Ada", party: 2 }), new Map(), make)).not.toBe(first);
   });
 });

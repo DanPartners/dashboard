@@ -225,8 +225,9 @@ export async function tableNowById(cloud: Cloud, tableId: string): Promise<Table
 
 /**
  * What Save sends. The layout editor (`layout`) sends each table's place,
- * seats (DAN-157) and the room pieces. The tables editor sends none of them,
- * so the cloud keeps the layout and seats as last saved, even if the page is
+ * seats (DAN-157) and the room pieces. The tables editor sends the seats too
+ * (DAN-211, text 24: a phone has no layout editor), but no places and no
+ * pieces, so the cloud keeps the layout as last saved, even if the page is
  * out of date.
  */
 export function planInput(plan: FloorPlan, layout: boolean) {
@@ -234,13 +235,30 @@ export function planInput(plan: FloorPlan, layout: boolean) {
   return {
     areas: plan.areas.map(({ id, name }) => ({ id, name })),
     tables: plan.tables.map((table) =>
-      layout ? { id: table.id, name: table.name, areaId: table.areaId, place: place(table), seats: table.seats ?? null } : { id: table.id, name: table.name, areaId: table.areaId },
+      layout ? { id: table.id, name: table.name, areaId: table.areaId, place: place(table), seats: table.seats ?? null } : { id: table.id, name: table.name, areaId: table.areaId, seats: table.seats ?? null },
     ),
     pieces: layout ? plan.pieces.map(({ id, areaId, label, x, y, width, length }) => ({ id, areaId, label, x, y, width, length })) : null,
-    withSeats: layout,
+    withSeats: true,
     // The version the editor was opened with: the cloud refuses the save (`plan_changed`) when another device has saved since.
     ...(typeof plan.version === "number" ? { version: plan.version } : {}),
   };
+}
+
+/** The most seats a table may have. */
+export const MAX_SEATS = 30;
+
+/** Seats as typed in a box: 1 to 30, or null for not set. */
+export function seatsTyped(text: string): number | null {
+  const digits = text.replace(/[\uff10-\uff19]/g, (digit) => String(digit.charCodeAt(0) - 0xff10)).replace(/\D/g, "");
+  if (!digits) return null;
+  const seats = Number(digits);
+  return seats < 1 ? null : Math.min(seats, MAX_SEATS);
+}
+
+/** The seats of the shop's biggest table, or null while no table has its seats (DAN-211, text 24). */
+export function biggestTable(plan: Pick<FloorPlan, "tables">): number | null {
+  const seats = plan.tables.map((table) => table.seats ?? 0).filter((n) => n > 0);
+  return seats.length > 0 ? Math.max(...seats) : null;
 }
 
 /** Owner only. The whole plan as it should be now; `layout` when it comes from the layout editor. */

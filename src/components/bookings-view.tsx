@@ -31,6 +31,7 @@ import { kindOf, tableFeatures } from "@/lib/flows";
 import { capabilitiesOf } from "@/lib/shop-capabilities";
 import { getFloorPlan, onFloorPlan, sittingQuestion, tableNowById, type FloorTable, type Sitting } from "@/lib/floor";
 import { cloudMessage, useI18n } from "@/lib/i18n";
+import { sendKeyForMark, type SentKeys } from "@/lib/send-key";
 import { featureState, type ShopPlan } from "@/lib/plans";
 import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
@@ -350,6 +351,7 @@ function WalkInForm({ cloud, minutes, tables, onSaved, onClose }: { cloud: Cloud
   const [error, setError] = useState<string | null>(null);
   // Now, to the minute, when the form opened.
   const [now] = useState(() => new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString());
+  const sentKeys = useRef<SentKeys>(new Map());
   useEffect(() => {
     let cancelled = false;
     void getBookingPick(cloud, party, now, minutes)
@@ -362,6 +364,8 @@ function WalkInForm({ cloud, minutes, tables, onSaved, onClose }: { cloud: Cloud
     };
   }, [cloud, party, now, minutes]);
   const held = new Set(pick?.held ?? []);
+  // Tables with guests at them say so, and can still be chosen (DAN-211, text 24).
+  const inUse = new Set(pick?.busy ?? []);
   const chosen = tableId && !held.has(tableId) ? tableId : "";
   // A table staff chose that is still open: whose bill it is, asked first (DAN-275). `canStartNew` is false while something there is to pay.
   const [asking, setAsking] = useState<{ tableId: string; canStartNew: boolean } | null>(null);
@@ -380,7 +384,9 @@ function WalkInForm({ cloud, minutes, tables, onSaved, onClose }: { cloud: Cloud
           return;
         }
       }
-      await walkIn(cloud, party, name.trim() || null, chosen || null, sitting);
+      // One press, one party seated (DAN-211, text 57): the same details go with the same key, for as long as this form is open.
+      const details = [party, name.trim(), chosen, sitting ?? ""];
+      await walkIn(cloud, party, name.trim() || null, chosen || null, sitting, sendKeyForMark(JSON.stringify(details), sentKeys.current));
       onSaved();
     } catch (caught) {
       setError(cloudMessage(caught, t));
@@ -404,7 +410,7 @@ function WalkInForm({ cloud, minutes, tables, onSaved, onClose }: { cloud: Cloud
             <option value="">{t("bookingsTableDan")}</option>
             {tables.map((table) => (
               <option key={table.id} value={table.id} disabled={held.has(table.id)}>
-                {tableWords(table, held.has(table.id), t)}
+                {tableWords(table, held.has(table.id), t, inUse.has(table.id))}
               </option>
             ))}
           </SelectField>

@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { formatPence, formatStamp, fulfilmentLabel, orderLabel, paymentLabel, primaryName, secondaryName } from "@/lib/format";
 import { copyFor, useI18n } from "@/lib/i18n";
-import { billTotals, onPrintingChange, printedOrder, printingBill, printingOrder, setPrintingBill, setPrintingOrder, type TableBill } from "@/lib/printing";
+import { billTotals, onPrintingChange, ordersNotPrinted, printedOrder, printingBill, printingOrder, setNotPrinted, setPrintingBill, setPrintingOrder, type TableBill } from "@/lib/printing";
 import { useShop } from "@/lib/shop-context";
 import { writePersisted } from "@/lib/storage";
 import type { Order } from "@/lib/types";
@@ -27,7 +27,45 @@ let clearTicket: (() => void) | null = null;
  * open, and changing the printer there would then lay out a page without it.
  */
 export function printOrder(order: Order) {
+  setNotPrinted(order.id, false);
   printThrough(() => setPrintingOrder(order), () => setPrintingOrder(null));
+}
+
+/** How long the browser has to say that its print box opened. */
+const PRINT_BOX_MS = 1500;
+
+/**
+ * Prints the ticket of an order this device has just accepted (DAN-211,
+ * text 38). The press was a while ago by the time the cloud answers, and a
+ * tablet may then not open its print box, without saying so. The browser
+ * says "beforeprint" when it does open: without it the ticket on the board
+ * says "Not printed", and a press there prints it. Not for an order that
+ * was cancelled meanwhile.
+ */
+export function printAccepted(order: Order) {
+  if (typeof window === "undefined" || order.status === "cancelled") return;
+  let opened = false;
+  const heard = () => {
+    opened = true;
+  };
+  window.addEventListener("beforeprint", heard, { once: true });
+  printOrder(order);
+  window.setTimeout(() => {
+    window.removeEventListener("beforeprint", heard);
+    if (!opened) setNotPrinted(order.id, true);
+  }, PRINT_BOX_MS);
+}
+
+/** On an order's ticket on the board, while its ticket did not print on this device: a press prints it. */
+export function NotPrinted({ order }: { order: Order }) {
+  const { t } = useI18n();
+  const waiting = useSyncExternalStore(onPrintingChange, ordersNotPrinted, ordersNotPrinted);
+  if (!waiting.includes(order.id)) return null;
+  return (
+    <button type="button" className="mt-2 notice-bad w-full min-h-11 text-left type-hint font-medium" onClick={() => printOrder(order)} data-testid="order-not-printed">
+      {t("printNotPrinted")}
+    </button>
+  );
 }
 
 /** Prints a table's bill on this device (DAN-81), as `printOrder` prints an order. */

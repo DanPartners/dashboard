@@ -15,6 +15,7 @@ import {
   saveKitchenStation,
   setKitchenDelay,
   stationProblem,
+  untaken,
   type Kitchen,
   type KitchenStation,
   type StationDraft,
@@ -33,7 +34,7 @@ import { Button, Dialog, Hint, Label, Segment, Segmented, SelectField, TextField
  * screen.
  */
 export function KitchenSettings() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const shop = useShop();
   const session = shop.persisted.session;
   const cloudUrl = session?.cloudUrl ?? null;
@@ -93,6 +94,8 @@ export function KitchenSettings() {
   const cloud = { url: cloudUrl, token: cloudToken };
   const locked = state !== "open";
   const full = kitchen.stations.length >= MAX_STATIONS;
+  // A part of the menu that goes to nobody (DAN-211, text 37).
+  const nobody = untaken(kitchen.stations, shop.snapshot?.categories ?? [], shop.snapshot?.items ?? []);
   const open = (station: KitchenStation | null) => {
     const opened = (editing?.opened ?? 0) + 1;
     setNote(null);
@@ -149,6 +152,11 @@ export function KitchenSettings() {
             ))}
           </ul>
         )}
+        {nobody.length > 0 ? (
+          <p className="notice type-hint" data-testid="kitchen-untaken">
+            {t("kitchenNoStationMakes").replace("{names}", nobody.map((category) => (locale === "zh-Hant" ? category.nameZh || category.nameEn : category.nameEn || category.nameZh)).join(locale === "zh-Hant" ? "、" : ", "))}
+          </p>
+        ) : null}
         {locked ? null : (
           <div className="flex flex-wrap items-center gap-3">
             <Button type="button" variant="neutral" why={full && t("kitchenStationsFull")} onClick={() => open(null)} data-testid="kitchen-station-add">

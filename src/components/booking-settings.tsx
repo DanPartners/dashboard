@@ -21,6 +21,7 @@ import {
   type BookingPeriod,
   type BookingSettings as Settings,
 } from "@/lib/bookings";
+import { biggestTable, FLOOR_ROUTE, getFloorPlan, onFloorPlan } from "@/lib/floor";
 import { tableFeatures } from "@/lib/flows";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { entriesOnTop, onTop } from "@/lib/own-changes";
@@ -85,6 +86,25 @@ export function BookingSettingsSection() {
         });
     read(true);
     const stop = onBookingSettings(() => read(false));
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [cloudUrl, cloudToken]);
+
+  // The biggest table's seats (DAN-211, text 24): the booking page offers no more people than that. Not knowing them only leaves the line out.
+  const [biggest, setBiggest] = useState<number | null>(null);
+  useEffect(() => {
+    if (!cloudUrl || !cloudToken) return;
+    let cancelled = false;
+    const load = () =>
+      void getFloorPlan({ url: cloudUrl, token: cloudToken })
+        .then((plan) => {
+          if (!cancelled) setBiggest(biggestTable(plan));
+        })
+        .catch(() => undefined);
+    load();
+    const stop = onFloorPlan(load);
     return () => {
       cancelled = true;
       stop();
@@ -209,9 +229,24 @@ export function BookingSettingsSection() {
         </div>
         {problems.map((problem) => (
           <p key={problem} className="notice-bad type-hint" role="note" data-testid="booking-settings-problem" data-problem={problem}>
-            {t(problem === "no_hours" ? "bookingsNoHours" : "bookingsNoSeats")}
+            {problem === "no_hours" ? (
+              t("bookingsNoHours")
+            ) : (
+              // A link to where the seats are given, on a phone too (DAN-211, text 24).
+              <Link href={FLOOR_ROUTE} className="underline underline-offset-4" data-testid="booking-settings-seats-link">
+                {t("bookingsNoSeats")}
+              </Link>
+            )}
           </p>
         ))}
+        {/* A hint, not a refusal (DAN-211, text 68): without a number a guest who is late cannot reach the shop. */}
+        {settings.online && shop.snapshot && !shop.snapshot.shop.phone?.trim() ? (
+          <p className="notice type-hint" role="note" data-testid="booking-settings-phone">
+            <Link href={settingsRoute("shop")} className="underline underline-offset-4">
+              {t("bookingsAddPhone")}
+            </Link>
+          </p>
+        ) : null}
       </section>
       <section aria-labelledby="bookings-hours-title" className="space-y-2 section-card">
         <div>
@@ -389,6 +424,9 @@ export function BookingSettingsSection() {
             </option>
           ))}
         </SelectField>
+        {biggest !== null && biggest < settings.largestParty ? (
+          <Hint data-testid="bookings-biggest-table">{t("bookingsBiggestTable").replaceAll("{n}", String(biggest))}</Hint>
+        ) : null}
       </section>
     </div>
   );
