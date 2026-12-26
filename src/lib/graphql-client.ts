@@ -130,6 +130,8 @@ const ORDERING = ORDERING_BEFORE.replace(
 /** What the server sent, with each way's payments always there. */
 const withWays = (setup: OrderingSetup): OrderingSetup => ({ ...setup, settings: normalised(setup.settings) });
 const OPENING = "open reason since";
+/** With the limits of waiting orders that are reached now (DAN-265). */
+const OPENING_FULL = `${OPENING} full { kind limit }`;
 const WAYS_READY_BEFORE = "table collection delivery cards";
 /** With whether the shop needs a phone number before it can open (DAN-273). */
 const WAYS_READY = `${WAYS_READY_BEFORE} phoneNeeded`;
@@ -163,7 +165,8 @@ const AGE_CHECK = "ageCheck";
  * 3 with board columns (DAN-25), 2 with couriers (DAN-23), 1 with delivery fees, 0 before them. How an order was paid in person
  * (`paidWith`, DAN-75) is no longer asked: an order is Paid or Not paid yet (DAN-91).
  */
-let orderLevel = 12;
+// 13: the board is asked for every older order that is still open, too (DAN-211, text 67). Its fields are those of 12.
+let orderLevel = 13;
 /** The order fields the dashboard uses, for queries and the live channel alike. */
 export function orderFields(): string {
   const taken = `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence takenBy { id name } ${REJECTED}`;
@@ -188,7 +191,7 @@ const SALES_PAID = `${SALES} paidInPersonPence toPayPence`;
 /** A cloud from before Paid only (DAN-91): paid in person was split into cash and card machine. */
 const SALES_CASH = `${SALES} cashPence cardMachinePence toPayPence`;
 
-type GraphQLError = { message?: string; extensions?: { code?: unknown; item?: unknown; short?: unknown; left?: unknown } };
+type GraphQLError = { message?: string; extensions?: { code?: unknown; item?: unknown; short?: unknown; left?: unknown } & Record<string, unknown> };
 type GraphQLBody<T> = { data?: T | null; errors?: GraphQLError[] };
 
 export function endpoint(baseUrl: string): string {
@@ -254,9 +257,16 @@ function shortFrom(extensions: GraphQLError["extensions"]): Short | undefined {
   return typeof item === "number" && typeof short === "number" && typeof left === "number" ? { item, short, left } : undefined;
 }
 
+/** What a refusal says besides its code (the line and the names of an import that cannot be published, say); nothing when it says no more. */
+function detailsFrom(extensions: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  if (!extensions) return undefined;
+  const rest = Object.fromEntries(Object.entries(extensions).filter(([key]) => key !== "code"));
+  return Object.keys(rest).length > 0 ? rest : undefined;
+}
+
 function errorFrom(error: GraphQLError | undefined, status: number): DanError {
   const code = typeof error?.extensions?.code === "string" ? error.extensions.code : undefined;
-  if (code) return new DanError(code, error?.message || "The server could not do that.", shortFrom(error?.extensions));
+  if (code) return new DanError(code, error?.message || "The server could not do that.", shortFrom(error?.extensions), detailsFrom(error?.extensions));
   if (status === 401) return new DanError("unauthorized", "Those details were not recognised.");
   return new (error ? NotKnownError : DanError)("bad_response", "The server answered in a way Dan could not read.");
 }
@@ -571,9 +581,11 @@ export class GraphQLDanClient implements DanClient {
     return withDraft(data.setItemRemaining);
   }
 
+  /** The board's orders: the newest 200, and every older one still in New, Preparing or Ready (DAN-211, text 67), newest first. */
   async getOrders(): Promise<{ orders: Order[] }> {
     try {
-      return await this.run<{ orders: Order[] }>(`query Orders { orders { ${orderFields()} } }`);
+      // A cloud from before the older open orders does not know the argument: it is asked as before, one level down.
+      return await this.run<{ orders: Order[] }>(`query Orders { orders${orderLevel >= 13 ? "(olderOpen: true)" : ""} { ${orderFields()} } }`);
     } catch (error) {
       // A shop server from before couriers (or delivery fees): ask for less from now on.
       if (orderLevel > 0 && error instanceof NotKnownError) {
@@ -658,10 +670,11 @@ export class GraphQLDanClient implements DanClient {
   async getOrderingSettings(): Promise<OrderingSetup> {
     // With when a table pays (DAN-239), the ways customers can order by now (DAN-220), the kind of shop (DAN-143), whether customers see the estimated wait (DAN-58), and whether the shop is open (DAN-88).
     // Then as a cloud from before the phone number a shop needs to open (DAN-273), and one from before when a table pays: no choice to show, and every order to pay is paid first.
-    for (const [tablePays, ready] of [["tablePaysAtEnd", WAYS_READY], ["tablePaysAtEnd", WAYS_READY_BEFORE], ["", WAYS_READY_BEFORE]]) {
+    // First with the limits that are reached now (DAN-265); a cloud from before them is asked without.
+    for (const [tablePays, ready, opening] of [["tablePaysAtEnd", WAYS_READY, OPENING_FULL], ["tablePaysAtEnd", WAYS_READY, OPENING], ["tablePaysAtEnd", WAYS_READY_BEFORE, OPENING], ["", WAYS_READY_BEFORE, OPENING]]) {
       try {
         const data = await this.run<{ orderingSettings: OrderingSetup; opening: Opening; shopType: string | null; waysReady: WaysReady }>(
-          `query Ordering { orderingSettings { ${ORDERING} showWait ${tablePays} } opening { ${OPENING} } shopType waysReady { ${ready} } }`,
+          `query Ordering { orderingSettings { ${ORDERING} showWait ${tablePays} } opening { ${opening} } shopType waysReady { ${ready} } }`,
         );
         return { ...withWays(data.orderingSettings), opening: data.opening, shopType: isShopType(data.shopType) ? data.shopType : null, waysReady: data.waysReady };
       } catch (error) {
@@ -730,8 +743,14 @@ export class GraphQLDanClient implements DanClient {
 
   /** Owner only. Opens or closes the shop (DAN-88). */
   async setOpen(open: boolean): Promise<Opening> {
-    const data = await this.run<{ setOpen: Opening }>(`mutation SetOpen($open: Boolean!) { setOpen(open: $open) { ${OPENING} } }`, { open });
-    return data.setOpen;
+    const ask = (fields: string) => this.run<{ setOpen: Opening }>(`mutation SetOpen($open: Boolean!) { setOpen(open: $open) { ${fields} } }`, { open });
+    try {
+      return (await ask(OPENING_FULL)).setOpen;
+    } catch (error) {
+      // A cloud from before the limits (DAN-265) refuses the whole request: nothing was done, so it is asked again without them.
+      if (!(error instanceof NotKnownError)) throw error;
+      return (await ask(OPENING)).setOpen;
+    }
   }
 
   /** Owner only. `bank` replaces the bank details (all empty clears them); left out, they stay. */

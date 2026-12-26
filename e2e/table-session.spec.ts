@@ -113,10 +113,14 @@ test("a table's card opens the table, phones order there, the bill and Mark paid
   await expect(tile(page, "1")).toHaveAttribute("data-session", "open");
   await expect(ben.getByTestId("not-ordering")).toHaveCount(0, { timeout: 10_000 });
 
-  // Mark paid: the table closes, and the phones at it go back to the start.
+  // Mark paid: the order is still being made, so the table stays open (DAN-274). Staff close it, and the phones at it go back to the start.
   await menu.getByTestId("floor-mark-paid").click();
   await menu.getByTestId("floor-pay-yes").click();
   await expect(menu.getByTestId("floor-menu-note")).toHaveText("Table 1 is paid.");
+  await expect(tile(page, "1")).toHaveAttribute("data-session", "open");
+  await menu.getByTestId("floor-close-table").click();
+  await menu.getByTestId("floor-close-yes").click();
+  await expect(menu.getByTestId("floor-menu-note")).toHaveText("Table 1 is closed.");
   await expect(tile(page, "1")).toHaveAttribute("data-session", "none");
   await expect(ben.getByTestId("table-notice")).toHaveAttribute("data-notice", "closed", { timeout: 10_000 });
   await expect(ben.getByTestId("table-notice")).toContainText("This table is closed. Scan the code on your table to order again.");

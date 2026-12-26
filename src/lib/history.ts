@@ -98,6 +98,27 @@ export function withLive(rows: Order[], live: Order[]): Order[] {
   return rows.map((row) => byId.get(row.id) ?? row);
 }
 
+/**
+ * An order that a button changed, as the cloud gave it back (DAN-211, text
+ * 67). The list hears of it here: an order older than the board's holds no
+ * place in the live orders, so its row would go on saying "To pay".
+ */
+const changedListeners = new Set<(order: Order) => void>();
+
+export function tellOrderChanged(order: Order): void {
+  changedListeners.forEach((listener) => listener(order));
+}
+
+export function onOrderChanged(listener: (order: Order) => void): () => void {
+  changedListeners.add(listener);
+  return () => changedListeners.delete(listener);
+}
+
+/** The rows with a changed order put into its row. The same rows when it has none. */
+export function withChanged(rows: Order[], changed: Order): Order[] {
+  return rows.some((row) => row.id === changed.id) ? rows.map((row) => (row.id === changed.id ? changed : row)) : rows;
+}
+
 /** Adds a page to the rows, each order once, newest first. */
 export function mergeRows(rows: Order[], page: Order[]): Order[] {
   const seen = new Set(page.map((order) => order.id));

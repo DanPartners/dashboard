@@ -4,6 +4,8 @@ import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { formatClock, formatPence, fulfilmentLabel, placedAt, primaryName } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { fullNow } from "@/lib/ordering";
+import { useShop } from "@/lib/shop-context";
 import { useTapGuard, type TapGuard } from "@/lib/tap-guard";
 import type { AwaitingPayment } from "@/lib/types";
 import { useWide } from "@/lib/use-wide";
@@ -30,6 +32,7 @@ export function AwaitingTransfers() {
   const { t } = useI18n();
   const { waits, late, answered, error, cannotCheck } = useTransfers();
   const wide = useWide();
+  const transfersFull = fullNow(useShop().snapshot?.ordering.opening).find((entry) => entry.kind === "TRANSFER");
   const [open, setOpen] = useState(false);
   const [lateOpen, setLateOpen] = useState(false);
   // Which one is being asked about: it stays in sight when another starts to wait.
@@ -87,6 +90,12 @@ export function AwaitingTransfers() {
       {cannotCheck ? (
         <p className="mt-2 type-hint text-accent-ink" role="alert">
           {t("awaitingCannot")}
+        </p>
+      ) : null}
+      {transfersFull ? (
+        // New customers are being turned away from this way to pay (DAN-265).
+        <p className="mt-2 notice-bad type-hint" role="status" data-testid="awaiting-full">
+          {t("awaitingFull").replace("{limit}", String(transfersFull.limit))}
         </p>
       ) : null}
       {waits.length > 0 && showsWaits ? (

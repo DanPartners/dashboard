@@ -2,6 +2,7 @@ import { aiFieldMissing, aiMockOn } from "./ai-mode";
 import { DanError } from "./errors";
 import { parsePoundsToPence } from "./format";
 import { AI_IMPORT_LIMIT_MS, graphql, SLOW_LIMIT_MS } from "./graphql-client";
+import { normalizeServerUrl } from "./url";
 
 /**
  * Menu imports (DAN-140, DAN-144): a menu read into a draft, matched against
@@ -25,6 +26,9 @@ export type ImportChange = { field: string; before: string; after: string };
 
 /** `new`: added on publish. `changed`: a dish on the menu changes. `same`: nothing changes. */
 export type MatchState = "new" | "changed" | "same";
+
+/** A new line stands on the number of a dish on the menu (DAN-211, text 40): that dish, and the set meals it is in. */
+export type NumberTaken = { itemId: string; number: number; nameEn: string; nameZh: string; sets: { number: number; nameEn: string; nameZh: string }[] };
 
 /** A line read off a menu, still a draft until the owner publishes it. */
 export type ImportRow = {
@@ -53,6 +57,12 @@ export type ImportRow = {
   matchNumber: number | null;
   matchNameEn: string | null;
   changes: ImportChange[];
+  /** The owner left this line out: it is neither checked nor published (DAN-211, text 40). */
+  leaveOut: boolean;
+  /** The owner said that this new dish replaces the one that has its number. */
+  replace: boolean;
+  /** Set while a new line stands on a number in use. */
+  numberTaken: NumberTaken | null;
 };
 
 /** A dish on the menu that the import does not mention. It stays unless ticked to hide. */
@@ -88,14 +98,20 @@ export type ImportPatch = {
   nameZh?: string;
   pricePence?: number;
   sizes?: ImportChoice[];
+  extras?: ImportChoice[];
+  leaveOut?: boolean;
+  replace?: boolean;
   noAllergens?: boolean;
 };
 
 /** One file for the AI to read: base64 without the `data:` prefix. */
 export type ImportFile = { filename: string; mediaType: string; data: string };
 
-/** What the AI reads: files, a page link, or pasted text. */
-export type AiImportInput = { attachments?: ImportFile[]; link?: string; text?: string; sourceName?: string };
+/** What the AI reads: files (sent first, by their ids, or inside the call), a page link, or pasted text. */
+export type AiImportInput = { attachments?: ImportFile[]; fileIds?: string[]; link?: string; text?: string; sourceName?: string };
+
+/** The largest photo, PDF or text file the cloud takes. */
+export const MAX_FILE_BYTES = 3_500_000;
 
 /** The largest CSV file the cloud takes. */
 export const MAX_CSV_BYTES = 1_000_000;
@@ -104,7 +120,8 @@ const CHOICE = "nameEn nameZh pricePence";
 export const IMPORT_FIELDS = `id createdAt sourceName status origin publishedAt
   items { id categoryEn categoryZh number nameEn nameZh description pricePence priceMissing confidence
     sizes { ${CHOICE} } extras { ${CHOICE} } includes { number qty } allergens noAllergens
-    matchState matchNumber matchNameEn changes { field before after } }
+    matchState matchNumber matchNameEn changes { field before after }
+    leaveOut replace numberTaken { itemId number nameEn nameZh sets { number nameEn nameZh } } }
   notInImport { itemId number nameEn nameZh hide }
   undo { available reason editedSince }`;
 const IMPORTS_QUERY = `query MenuImports { menuImports { ${IMPORT_FIELDS} } }`;
@@ -115,8 +132,8 @@ const SET_HIDDEN = `mutation SetImportHidden($id: ID!, $itemIds: [ID!]!) {
   setMenuImportHidden(id: $id, itemIds: $itemIds) { ${IMPORT_FIELDS} }
 }`;
 const IMPORT_AI = `mutation ImportMenu($input: MenuImportInput!) { importMenu(input: $input) { ${IMPORT_FIELDS} } }`;
-const IMPORT_CSV = `mutation ImportMenuCsv($csv: String!, $sourceName: String) {
-  importMenuCsv(csv: $csv, sourceName: $sourceName) { ${IMPORT_FIELDS} }
+const IMPORT_CSV = `mutation ImportMenuCsv($csv: String, $fileId: ID, $sourceName: String) {
+  importMenuCsv(csv: $csv, fileId: $fileId, sourceName: $sourceName) { ${IMPORT_FIELDS} }
 }`;
 const PUBLISH = `mutation PublishImport($id: ID!) { publishMenuImport(id: $id) { ${IMPORT_FIELDS} } }`;
 const DISCARD = "mutation DiscardImport($id: ID!) { discardMenuImport(id: $id) }";
@@ -158,6 +175,9 @@ function sampleRow(row: Pick<ImportRow, "id" | "categoryEn" | "categoryZh" | "nu
     matchNumber: null,
     matchNameEn: null,
     changes: [],
+    leaveOut: false,
+    replace: false,
+    numberTaken: null,
     ...row,
   };
 }
@@ -175,6 +195,21 @@ function choicesOf(raw: unknown): ImportChoice[] {
     if (!nameEn && !nameZh) return [];
     return [{ nameEn, nameZh, pricePence: whole(choice.pricePence) }];
   });
+}
+
+function takenOf(raw: unknown): NumberTaken | null {
+  if (!raw || typeof raw !== "object") return null;
+  const value = raw as Record<string, unknown>;
+  const number = whole(value.number);
+  if (number == null) return null;
+  const sets = Array.isArray(value.sets)
+    ? value.sets.flatMap((entry) => {
+        const set = (entry ?? {}) as Record<string, unknown>;
+        const of = whole(set.number);
+        return of == null ? [] : [{ number: of, nameEn: text(set.nameEn), nameZh: text(set.nameZh) }];
+      })
+    : [];
+  return { itemId: text(value.itemId), number, nameEn: text(value.nameEn), nameZh: text(value.nameZh), sets };
 }
 
 function rowOf(raw: unknown): ImportRow | null {
@@ -217,6 +252,9 @@ function rowOf(raw: unknown): ImportRow | null {
           return typeof change.field === "string" ? [{ field: change.field, before: text(change.before), after: text(change.after) }] : [];
         })
       : [],
+    leaveOut: row.leaveOut === true,
+    replace: row.replace === true,
+    numberTaken: takenOf(row.numberTaken),
   };
 }
 
@@ -263,34 +301,41 @@ export function readImport(raw: unknown): MenuImport | null {
 }
 
 /** The draft waiting for the owner, and the published import Undo can take back. */
-export type ImportsNow = { draft: MenuImport | null; undoable: MenuImport | null };
+export type ImportsNow = { draft: MenuImport | null; undoable: MenuImport | null; waiting: number };
 
-/** From the cloud's list, newest first: the newest draft, and the latest published import if Undo can run on it. */
+/**
+ * From the cloud's list, newest first: the newest draft, how many more drafts
+ * wait behind it (a menu imported page by page, DAN-211, text 85), and the
+ * latest published import if Undo can run on it.
+ */
 export function importsNow(list: MenuImport[]): ImportsNow {
-  const draft = list.find((entry) => entry.status === "draft") ?? null;
+  const drafts = list.filter((entry) => entry.status === "draft");
   const latest = list.find((entry) => entry.status === "published");
-  return { draft, undoable: latest?.undo?.available ? latest : null };
+  return { draft: drafts[0] ?? null, undoable: latest?.undo?.available ? latest : null, waiting: Math.max(0, drafts.length - 1) };
 }
 
 /** How many lines publishing adds and changes, and how many dishes it hides. */
-export function importCounts(draft: MenuImport): { added: number; changed: number; same: number; hidden: number } {
+export function importCounts(draft: MenuImport, out: (row: ImportRow) => boolean = (row) => row.leaveOut): { added: number; changed: number; same: number; hidden: number; out: number } {
+  const kept = draft.items.filter((row) => !out(row));
   return {
-    added: draft.items.filter((row) => row.matchState === "new").length,
-    changed: draft.items.filter((row) => row.matchState === "changed").length,
-    same: draft.items.filter((row) => row.matchState === "same").length,
+    added: kept.filter((row) => row.matchState === "new").length,
+    changed: kept.filter((row) => row.matchState === "changed").length,
+    same: kept.filter((row) => row.matchState === "same").length,
     hidden: draft.notInImport.filter((left) => left.hide).length,
+    out: draft.items.length - kept.length,
   };
 }
 
-/** The cloud refuses a publish while this is true: a price, or a size's price, is blank. */
-export function rowNeedsPrice(row: Pick<ImportRow, "pricePence" | "sizes">): boolean {
-  return row.pricePence == null || row.sizes.some((size) => size.pricePence == null);
+/** The cloud refuses a publish while this is true: a price, or the price of a size or an extra, is blank. A line left out needs none. */
+export function rowNeedsPrice(row: Pick<ImportRow, "pricePence" | "sizes"> & Partial<Pick<ImportRow, "extras" | "leaveOut">>): boolean {
+  if (row.leaveOut) return false;
+  return row.pricePence == null || row.sizes.some((size) => size.pricePence == null) || (row.extras ?? []).some((extra) => extra.pricePence == null);
 }
 
 // ---------------------------------------------------------------- the owner's edits
 
 /** A line as the owner is editing it: what is typed, prices in pounds. */
-export type ImportEdit = { number: string; nameEn: string; nameZh: string; price: string; sizes: string[]; none?: boolean };
+export type ImportEdit = { number: string; nameEn: string; nameZh: string; price: string; sizes: string[]; extras: string[]; leaveOut: boolean; replace: boolean; none?: boolean };
 
 const money = (pence: number | null) => (pence == null ? "" : (pence / 100).toFixed(2));
 
@@ -301,17 +346,34 @@ export function editOf(row: ImportRow): ImportEdit {
     nameZh: row.nameZh,
     price: money(row.pricePence),
     sizes: row.sizes.map((size) => money(size.pricePence)),
+    extras: row.extras.map((extra) => money(extra.pricePence)),
+    leaveOut: row.leaveOut,
+    replace: row.replace,
     none: row.noAllergens === true,
   };
 }
 
-const typedPence = (value: string) => (value.trim() ? parsePoundsToPence(value) : null);
+/** Digits typed with a Chinese keyboard (６.80) are digits (DAN-211, text 40). */
+export function plainDigits(value: string): string {
+  return value.replace(/[０-９]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) - 0xfee0)).replace(/[．。]/g, ".");
+}
+
+const typedPence = (value: string) => (value.trim() ? parsePoundsToPence(plainDigits(value)) : null);
+
+/** The number typed on a line: null when it is not a whole number. */
+function typedNumber(value: string): number | null {
+  const typed = plainDigits(value).trim();
+  return /^\d+$/.test(typed) ? Number.parseInt(typed, 10) : null;
+}
 
 /** What the owner changed on one line, or null when nothing changed. Prices are pence. */
 export function patchOf(row: ImportRow, edit: ImportEdit): ImportPatch | null {
   const patch: ImportPatch = {};
-  const number = Number.parseInt(edit.number, 10);
-  if (Number.isInteger(number) && number >= 1 && number <= 999 && number !== row.number) patch.number = number;
+  if (edit.leaveOut !== row.leaveOut) patch.leaveOut = edit.leaveOut;
+  // A line left out is not checked, so what was typed on it is not sent either.
+  if (edit.leaveOut) return Object.keys(patch).length ? patch : null;
+  const number = typedNumber(edit.number);
+  if (number != null && number >= 1 && number <= 999 && number !== row.number) patch.number = number;
   const nameEn = edit.nameEn.trim();
   const nameZh = edit.nameZh.trim();
   if (nameEn && nameEn !== row.nameEn) patch.nameEn = nameEn;
@@ -325,13 +387,118 @@ export function patchOf(row: ImportRow, edit: ImportEdit): ImportPatch | null {
     const pence = typedPence(edit.price);
     if (pence != null && pence !== row.pricePence) patch.pricePence = pence;
   }
+  if (row.extras.length > 0) {
+    const extras: ImportChoice[] = row.extras.map((extra, index) => ({ ...extra, pricePence: typedPence(edit.extras[index] ?? "") ?? extra.pricePence }));
+    if (extras.some((extra, index) => extra.pricePence !== row.extras[index]?.pricePence)) patch.extras = extras;
+  }
+  // The cloud forgets it when the number changes: said again with the new number.
+  if (edit.replace && (!row.replace || patch.number != null)) patch.replace = true;
+  if (!edit.replace && row.replace) patch.replace = false;
   return Object.keys(patch).length ? patch : null;
 }
 
-/** A line still needs a price, as typed on screen: publishing is refused until it has one. */
+/** The first extra of a line that still has no price, as typed on screen. */
+export function blankExtra(row: ImportRow, edit: ImportEdit): ImportChoice | null {
+  if (edit.leaveOut) return null;
+  return row.extras.find((extra, index) => (typedPence(edit.extras[index] ?? "") ?? extra.pricePence) == null) ?? null;
+}
+
+/** A line still needs a price, as typed on screen: publishing is refused until it has one. A line left out needs none. */
 export function blankPrice(row: ImportRow, edit: ImportEdit): boolean {
+  if (edit.leaveOut) return false;
+  if (blankExtra(row, edit)) return true;
   if (row.sizes.length > 0) return row.sizes.some((size, index) => (typedPence(edit.sizes[index] ?? "") ?? size.pricePence) == null);
   return typedPence(edit.price) == null;
+}
+
+/** The cloud's limits for a name: letters of an English one, characters of a Chinese one. */
+export const MAX_NAME_EN = 120;
+export const MAX_NAME_ZH = 60;
+
+/** What is wrong with one line of a draft, found before anything is sent (DAN-211, text 40). `row` is the line's id. */
+export type DraftProblem =
+  | { kind: "number_twice"; row: string; other: string; number: number }
+  | { kind: "number_range"; row: string }
+  | { kind: "no_name"; row: string; number: string }
+  | { kind: "name_en_long"; row: string }
+  | { kind: "name_zh_long"; row: string }
+  | { kind: "price"; row: string }
+  | { kind: "extra_price"; row: string; extra: ImportChoice };
+
+/** Every line as typed, checked as the cloud would check it, in the order of the draft. Lines left out are not looked at. */
+export function checkDraft(rows: ImportRow[], editFor: (row: ImportRow) => ImportEdit): DraftProblem[] {
+  const problems: DraftProblem[] = [];
+  const byNumber = new Map<number, string>();
+  for (const row of rows) {
+    const edit = editFor(row);
+    if (edit.leaveOut) continue;
+    const number = typedNumber(edit.number);
+    const nameEn = edit.nameEn.trim();
+    const nameZh = edit.nameZh.trim();
+    if (!nameEn && !nameZh) problems.push({ kind: "no_name", row: row.id, number: plainDigits(edit.number).trim() });
+    if (number == null || number < 1 || number > 999) problems.push({ kind: "number_range", row: row.id });
+    else if (byNumber.has(number)) problems.push({ kind: "number_twice", row: row.id, other: byNumber.get(number) ?? "", number });
+    else byNumber.set(number, row.id);
+    if ([...nameEn].length > MAX_NAME_EN) problems.push({ kind: "name_en_long", row: row.id });
+    if ([...nameZh].length > MAX_NAME_ZH) problems.push({ kind: "name_zh_long", row: row.id });
+    const extra = blankExtra(row, edit);
+    const own = row.sizes.length > 0 ? row.sizes.some((size, index) => (typedPence(edit.sizes[index] ?? "") ?? size.pricePence) == null) : typedPence(edit.price) == null;
+    if (own) problems.push({ kind: "price", row: row.id });
+    else if (extra) problems.push({ kind: "extra_price", row: row.id, extra });
+  }
+  return problems;
+}
+
+// ---------------------------------------------------------------- a file on its way
+
+/** What the cloud calls a CSV, whatever the computer names it: Windows with Excel says `application/vnd.ms-excel`. */
+export const CSV_TYPE = "text/csv";
+
+/** A file sent a moment ago keeps its id for the cloud's hour, so "Try again" sends nothing twice (DAN-211, text 40). */
+const sent = new WeakMap<Blob, string>();
+
+/** After these the cloud has let the file go: it must be chosen and sent again. */
+const FILE_GONE = ["bad_csv", "import_unread", "import_too_long", "file_gone"];
+
+/** Forgets the ids of files the cloud no longer has. */
+export function forgetSent(files: Blob[], error: unknown): void {
+  if (error instanceof DanError && FILE_GONE.includes(error.code)) files.forEach((file) => sent.delete(file));
+}
+
+/**
+ * Sends one file of a menu by the cloud's route for them, `POST /menu-files`,
+ * and gives its id (DAN-211, text 40): `/graphql` takes 64 KB, this takes a
+ * photo of 3.5 MB. The bytes go as they are, so a CSV in Big5 arrives as Big5.
+ */
+export async function sendMenuFile(base: string, token: string, file: Blob, mediaType: string, fetchImpl: typeof fetch = fetch): Promise<string> {
+  const known = sent.get(file);
+  if (known) return known;
+  let response: Response;
+  try {
+    response = await fetchImpl(`${normalizeServerUrl(base)}/menu-files`, {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": mediaType, authorization: `Bearer ${token}` },
+      body: file,
+      cache: "no-store",
+    });
+  } catch {
+    throw new DanError("unreachable", "The Dan cloud could not be reached. Check the internet connection.");
+  }
+  let body: Record<string, unknown> | null = null;
+  try {
+    body = (await response.json()) as Record<string, unknown>;
+  } catch {
+    body = null;
+  }
+  if (response.ok && typeof body?.id === "string") {
+    sent.set(file, body.id);
+    return body.id;
+  }
+  // The cloud's gateway refuses in another shape than the shop's own API: both are read.
+  const refusal = ((body?.error as Record<string, unknown> | undefined) ?? body ?? {}) as Record<string, unknown>;
+  if (typeof refusal.code === "string") throw new DanError(refusal.code, typeof refusal.message === "string" ? refusal.message : "The server could not do that.");
+  if (response.status === 413) throw new DanError("file_too_large", "That file is too large.");
+  throw new DanError("bad_response", "The server answered in a way Dan could not read.");
 }
 
 // ---------------------------------------------------------------- the stand-in
@@ -442,6 +609,7 @@ export async function importWithAi(base: string, token: string, input: AiImportI
   const variables = {
     input: {
       attachments: input.attachments ?? [],
+      ...(input.fileIds?.length ? { fileIds: input.fileIds } : {}),
       ...(input.link ? { link: input.link } : {}),
       ...(input.text ? { text: input.text } : {}),
       ...(input.sourceName ? { sourceName: input.sourceName } : {}),
@@ -455,6 +623,12 @@ export async function importWithAi(base: string, token: string, input: AiImportI
 export async function importCsv(base: string, token: string, csv: string, sourceName: string, fetchImpl: typeof fetch = fetch): Promise<MenuImport> {
   if (aiMockOn()) return holdMockImport(mockCsvRows(csv), sourceName || "CSV file", "csv");
   const data = await graphql<{ importMenuCsv: unknown }>(base, IMPORT_CSV, { csv, sourceName }, { token, fetchImpl });
+  return readOrFail(data.importMenuCsv);
+}
+
+/** The same, from a file sent first by `sendMenuFile`: up to 1 MB, in whatever way Excel saved it (DAN-211, text 40). */
+export async function importCsvFile(base: string, token: string, fileId: string, sourceName: string, fetchImpl: typeof fetch = fetch): Promise<MenuImport> {
+  const data = await graphql<{ importMenuCsv: unknown }>(base, IMPORT_CSV, { fileId, sourceName }, { token, fetchImpl });
   return readOrFail(data.importMenuCsv);
 }
 
@@ -497,6 +671,7 @@ export async function publishImport(base: string, token: string, id: string, fet
     if (draft.items.some(rowNeedsPrice)) {
       throw new DanError("price_missing", "Fill in every price before publishing. Dan does not guess a price.");
     }
+    draft.items = draft.items.filter((row) => !row.leaveOut);
     draft.status = "published";
     draft.publishedAt = new Date().toISOString();
     draft.undo = { available: true, reason: null, editedSince: [] };
@@ -545,4 +720,67 @@ export function noteImportsChanged(): void {
 /** For unit tests. */
 export function clearImportListeners(): void {
   listeners.clear();
+  readers.clear();
+  reading = IDLE;
+}
+
+// ---------------------------------------------------------------- a reading under way
+
+/** What was put into the Import a menu window, kept while Dan reads it. */
+export type ReadingInput = { source: string; link: string; text: string; files: File[]; csv: File | null };
+
+/**
+ * The reading of a menu and how it ended (DAN-211, text 85). Kept here and
+ * not in the window: Back or Escape puts the window away while Dan reads, and
+ * another page of the dashboard takes it off the page altogether. The window
+ * and the Menu page both read this, so the button brings the same reading
+ * back and a failure is told on the page.
+ */
+export type Reading = { state: "idle" | "reading" | "failed"; error?: unknown; input?: ReadingInput };
+
+const IDLE: Reading = { state: "idle" };
+let reading: Reading = IDLE;
+const readers = new Set<() => void>();
+
+function setReading(next: Reading): void {
+  reading = next;
+  readers.forEach((reader) => reader());
+}
+
+export function readingNow(): Reading {
+  return reading;
+}
+
+export function idleReading(): Reading {
+  return IDLE;
+}
+
+export function subscribeReading(reader: () => void): () => void {
+  readers.add(reader);
+  return () => readers.delete(reader);
+}
+
+/** Forgets a reading that failed, once the owner has read why. Not one under way. */
+export function clearReading(): void {
+  if (reading.state === "failed") setReading(IDLE);
+}
+
+/** Runs one reading. True when a draft was saved: then everyone showing drafts hears of it. One at a time. */
+export async function startReading(input: ReadingInput, run: () => Promise<unknown>): Promise<boolean> {
+  if (reading.state === "reading") return false;
+  setReading({ state: "reading", input });
+  try {
+    await run();
+    setReading(IDLE);
+    noteImportsChanged();
+    return true;
+  } catch (error) {
+    setReading({ state: "failed", error, input });
+    return false;
+  }
+}
+
+/** The names of the files a draft was made from, as the cloud keeps them: its first 120 characters. */
+export function sourceNames(files: { name: string }[]): string {
+  return files.map((file) => file.name).join(", ").slice(0, 120);
 }

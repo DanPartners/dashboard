@@ -61,7 +61,27 @@ export type Opening = {
   reason: "owner" | "no_dashboard";
   /** When it last opened or closed (ISO); null when nothing was ever saved. */
   since: string | null;
+  /** The limits reached now (DAN-265): customers are being turned away by each. None from a cloud from before them. */
+  full?: Full[] | null;
 };
+
+/**
+ * A limit of orders that wait (DAN-265): paid orders in New, orders to pay at
+ * the counter in New, orders from tables in New, card payments not finished,
+ * and bank transfers not ticked off. The number is the cloud's.
+ */
+export const FULL_KINDS = ["PAID", "COUNTER", "TABLE", "CARD", "TRANSFER"] as const;
+export type FullKind = (typeof FULL_KINDS)[number];
+export type Full = { kind: FullKind; limit: number };
+
+/** The limits reached now, each once, in the order they are said. A kind this dashboard does not know is left out. */
+export function fullNow(opening: Opening | null | undefined): Full[] {
+  const sent = Array.isArray(opening?.full) ? opening.full : [];
+  return FULL_KINDS.flatMap((kind) => {
+    const found = sent.find((entry) => entry?.kind === kind && Number.isFinite(entry.limit));
+    return found ? [{ kind, limit: found.limit }] : [];
+  });
+}
 
 /**
  * The kinds of shop (RK, 6 Dec 2026, DAN-143; the stall, RK, 16 and 17 Dec

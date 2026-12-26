@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byWay, checkedBank, checkOrdering, DEFAULT_ORDERING, normalised, normalizeSetup, sortCodeDisplay, takesAny, usableNow, wayOn, type OrderingSettings } from "./ordering";
+import { byWay, checkedBank, checkOrdering, DEFAULT_ORDERING, normalised, normalizeSetup, sortCodeDisplay, takesAny, usableNow, wayOn, fullNow, type Full, type OrderingSettings } from "./ordering";
 
 const on = (patch: Partial<OrderingSettings>) => ({ ...DEFAULT_ORDERING, ...patch });
 const bank = { accountName: " Golden  Dragon Ltd ", sortCode: "12-34-56", accountNumber: "1234 5678", referencePrefix: "gd" };
@@ -107,6 +107,30 @@ describe("each way of ordering has its own payments (DAN-63)", () => {
     expect(saved.settings.payments).toEqual({ table: after, collection: card, delivery: card });
     const broken = normalizeSetup({ settings: { ...DEFAULT_ORDERING, payments: { table: after } }, bank: null });
     expect(broken.settings.payments?.collection).toEqual({ inPerson: true, card: true, bankTransfer: false });
+  });
+});
+
+describe("the limits of waiting orders that are reached (DAN-265)", () => {
+  const opening = { open: true, reason: "owner" as const, since: null };
+
+  it("says each limit once, in a set order, with the cloud's number", () => {
+    const full = [
+      { kind: "TRANSFER", limit: 100 },
+      { kind: "PAID", limit: 25 },
+      { kind: "PAID", limit: 25 },
+      { kind: "LATER", limit: 5 },
+    ] as unknown as Full[];
+    expect(fullNow({ ...opening, full })).toEqual([
+      { kind: "PAID", limit: 25 },
+      { kind: "TRANSFER", limit: 100 },
+    ]);
+  });
+
+  it("says nothing with room, for a demo, and for a cloud from before the limits", () => {
+    expect(fullNow({ ...opening, full: [] })).toEqual([]);
+    expect(fullNow(opening)).toEqual([]);
+    expect(fullNow({ ...opening, full: null })).toEqual([]);
+    expect(fullNow(null)).toEqual([]);
   });
 });
 

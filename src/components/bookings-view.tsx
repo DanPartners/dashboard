@@ -25,7 +25,7 @@ import {
 } from "@/lib/bookings";
 import { kindOf, tableFeatures } from "@/lib/flows";
 import { capabilitiesOf } from "@/lib/shop-capabilities";
-import { getFloorPlan, onFloorPlan, type FloorTable } from "@/lib/floor";
+import { getFloorPlan, onFloorPlan, sittingQuestion, tableNowById, type FloorTable, type Sitting } from "@/lib/floor";
 import { cloudMessage, useI18n } from "@/lib/i18n";
 import { featureState, type ShopPlan } from "@/lib/plans";
 import { settingsRoute } from "@/lib/settings";
@@ -319,7 +319,7 @@ function WalkInForm({ cloud, minutes, tables, onSaved, onClose }: { cloud: Cloud
   // Which tables are held could not be loaded (DAN-211, text 72): said under the list, which stays, and asked again when the call was lost.
   const [tablesFailed, setTablesFailed] = useState<{ party: number; lost: object | null } | null>(null);
   const tablesLost = tablesFailed?.party === party ? tablesFailed : null;
-  const asking = useAskAgain(tablesLost?.lost ?? null);
+  const tablesAsking = useAskAgain(tablesLost?.lost ?? null);
   useEffect(() => {
     let cancelled = false;
     void getBookingPick(cloud, party, now, minutes)
@@ -335,16 +335,27 @@ function WalkInForm({ cloud, minutes, tables, onSaved, onClose }: { cloud: Cloud
     return () => {
       cancelled = true;
     };
-  }, [cloud, party, now, minutes, asking.turn]);
+  }, [cloud, party, now, minutes, tablesAsking.turn]);
   const held = new Set(pick?.held ?? []);
   const chosen = tableId && !held.has(tableId) ? tableId : "";
+  // A table staff chose that is still open: whose bill it is, asked first (DAN-275). `canStartNew` is false while something there is to pay.
+  const [asking, setAsking] = useState<{ tableId: string; canStartNew: boolean } | null>(null);
+  const ask = asking && asking.tableId === chosen ? asking : null;
 
-  async function save(event: React.FormEvent) {
-    event.preventDefault();
+  async function save(event: React.FormEvent | null, sitting?: Sitting) {
+    event?.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      await walkIn(cloud, party, name.trim() || null, chosen || null);
+      if (chosen && !sitting) {
+        const question = sittingQuestion(await tableNowById(cloud, chosen));
+        if (question) {
+          setAsking({ tableId: chosen, canStartNew: question.canStartNew });
+          setBusy(false);
+          return;
+        }
+      }
+      await walkIn(cloud, party, name.trim() || null, chosen || null, sitting);
       onSaved();
     } catch (caught) {
       setError(cloudMessage(caught, t));
@@ -373,16 +384,32 @@ function WalkInForm({ cloud, minutes, tables, onSaved, onClose }: { cloud: Cloud
             ))}
           </SelectField>
           <Hint className="mt-2">{t("bookingsWalkInHint")}</Hint>
-          {tablesLost ? <CouldNotLoad className="mt-2" message={t("bookingsTablesFailed")} again={asking.again} testId="walk-in-tables-failed" /> : null}
+          {tablesLost ? <CouldNotLoad className="mt-2" message={t("bookingsTablesFailed")} again={tablesAsking.again} testId="walk-in-tables-failed" /> : null}
         </div>
         {error ? (
           <p className="notice-bad type-hint" role="alert" data-testid="walk-in-error">
             {error}
           </p>
         ) : null}
-        <Button type="submit" busy={busy} data-testid="walk-in-save">
-          {t("bookingsWalkInSeat")}
-        </Button>
+        {ask ? (
+          <div className="space-y-stack" data-testid="walk-in-sitting">
+            <p>{t("sittingAsk").replace("{table}", tables.find((table) => table.id === chosen)?.name ?? "")}</p>
+            <div className="flex flex-wrap gap-3">
+              <Button type="button" busy={busy} onClick={() => void save(null, "KEEP")} data-testid="walk-in-sitting-keep">
+                {t("sittingKeep")}
+              </Button>
+              {ask.canStartNew ? (
+                <Button type="button" variant="neutral" disabled={busy} onClick={() => void save(null, "NEW")} data-testid="walk-in-sitting-new">
+                  {t("sittingNew")}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        ) : (
+          <Button type="submit" busy={busy} data-testid="walk-in-save">
+            {t("bookingsWalkInSeat")}
+          </Button>
+        )}
       </form>
     </Dialog>
   );

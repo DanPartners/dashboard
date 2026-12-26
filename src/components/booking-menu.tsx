@@ -14,7 +14,7 @@ import {
   type Booking,
   type BookingPick,
 } from "@/lib/bookings";
-import type { FloorTable } from "@/lib/floor";
+import { sittingQuestion, tableNowById, type FloorTable, type Sitting } from "@/lib/floor";
 import { tableFeatures } from "@/lib/flows";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { featureState, type ShopPlan } from "@/lib/plans";
@@ -58,7 +58,9 @@ export function BookingMenu({ booking, tables, plan, onDone }: { booking: Bookin
   const cloudToken = session?.cloudToken ?? "";
   const cloud = useMemo(() => ({ url: cloudUrl, token: cloudToken }), [cloudUrl, cloudToken]);
   const pro = featureState(plan, "BOOKINGS") === "open";
-  const [view, setView] = useState<"main" | "move" | "cancel" | "details" | "change">("main");
+  const [view, setView] = useState<"main" | "move" | "cancel" | "details" | "change" | "sitting">("main");
+  // Seat at a table that is still open asks whose bill it is (DAN-275); `canStartNew` is false while something there is to pay.
+  const [canStartNew, setCanStartNew] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,6 +82,19 @@ export function BookingMenu({ booking, tables, plan, onDone }: { booking: Bookin
       setBusy(false);
     }
   }
+
+  // Seat: at a table that is still open, the party keeps the bill that is there or starts a new one (DAN-275).
+  async function seat() {
+    if (!tableOn || !booking.tableId) return run(() => seatBooking(cloud, booking.id));
+    setBusy(true);
+    setError(null);
+    const question = sittingQuestion(await tableNowById(cloud, booking.tableId));
+    if (!question) return run(() => seatBooking(cloud, booking.id));
+    setCanStartNew(question.canStartNew);
+    setView("sitting");
+    setBusy(false);
+  }
+  const seatWith = (sitting: Sitting) => void run(() => seatBooking(cloud, booking.id, sitting));
 
   if (view === "change") {
     return <BookingForm cloud={cloud} booking={booking} day={londonDay(new Date(booking.start))} minutes={booking.minutes} tables={tables} onSaved={() => onDone()} onClose={() => setView("main")} />;
@@ -115,7 +130,7 @@ export function BookingMenu({ booking, tables, plan, onDone }: { booking: Bookin
             {booking.emailFailed ? <p className="notice-bad type-hint">{t("bookingsEmailFailed")}</p> : null}
             <div className="flex flex-wrap gap-3">
               {can.seat ? (
-                <Button type="button" disabled={busy} onClick={() => void run(() => seatBooking(cloud, booking.id))} data-testid="booking-seat">
+                <Button type="button" disabled={busy} onClick={() => void seat()} data-testid="booking-seat">
                   {t("bookingsSeat")}
                 </Button>
               ) : null}
@@ -144,6 +159,22 @@ export function BookingMenu({ booking, tables, plan, onDone }: { booking: Bookin
               </Button>
             </div>
           </>
+        ) : null}
+        {view === "sitting" ? (
+          <div className="space-y-stack" data-testid="booking-sitting">
+            <p>{t("sittingAsk").replace("{table}", tableName)}</p>
+            <div className="flex flex-wrap gap-3">
+              <Button type="button" disabled={busy} onClick={() => seatWith("KEEP")} data-testid="booking-sitting-keep">
+                {t("sittingKeep")}
+              </Button>
+              {canStartNew ? (
+                <Button type="button" variant="neutral" disabled={busy} onClick={() => seatWith("NEW")} data-testid="booking-sitting-new">
+                  {t("sittingNew")}
+                </Button>
+              ) : null}
+              {back}
+            </div>
+          </div>
         ) : null}
         {view === "move" ? <MoveList cloud={cloud} booking={booking} tables={tables} busy={busy} onMove={(tableId) => void run(() => moveBooking(cloud, booking.id, tableId))} back={back} /> : null}
         {view === "cancel" ? (
