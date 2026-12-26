@@ -1,13 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fillBusiness, joinToSetup } from "./cloud-join";
-import { cloud, cloudGraphql, cloudShopOn, cloudShopSkip, customerSite, demoOn, demoSkip, openAsVisitor, ownerShop, SOLE_TRADER } from "./cloud-shop";
+import { changeAnswers, cloud, cloudGraphql, cloudShopOn, cloudShopSkip, customerSite, demoOn, demoSkip, nothingHeld, openAsVisitor, ownerShop, SOLE_TRADER } from "./cloud-shop";
 import { unreadable } from "./words";
 
 /**
  * Who runs the shop (DAN-312): the business that sells, which the law asks to
  * be shown to customers. The guided setup asks it after the shop's own
- * details, and Settings, Shop has it from then on. A shop that has not said
- * is asked on Orders until it has. On new shops in a local Dan cloud.
+ * details, and Settings, Shop has it from then on. No shop opens before its
+ * owner has said; one that is open is asked on Orders. On new shops in a
+ * local Dan cloud.
  */
 
 const COMPANY = { legalName: "Golden Dragon Reading Limited", number: "01234567", office: "1 Station Road, Reading, RG1 1AA", address: "12 High Street, Reading, RG1 2AB", email: "hello@dragon.example" };
@@ -107,15 +108,17 @@ test.describe("a shop of its own", () => {
     });
   });
 
-  test("a shop that has not said is asked on Orders until it has, and Settings takes it", async ({ page }) => {
+  test("a shop does not open before its owner has said: Orders says so, Settings takes it, and then it opens", async ({ page }) => {
     const shop = await ownerShop(page, "whosole", { business: null });
-    const left = page.getByTestId("first-day-left");
-    await expect(left).toContainText("Customers can order now. One thing left: say who runs your shop. The law says customers must see who sells to them.");
-    // Asked for until it is there, as the phone number is: it cannot be hidden.
-    await expect(left.getByTestId("first-day-left-hide")).toHaveCount(0);
+    const list = page.getByTestId("first-day");
+    await expect(list.getByRole("heading", { name: "1 thing to do before you open" })).toBeVisible();
+    await expect(list.getByTestId("next-business")).toContainText("Say who runs your shop");
+    await expect(list.getByTestId("next-business")).toContainText("The law says customers must see who sells to them.");
+    await expect(page.getByTestId("open-switch-menu")).toHaveAttribute("data-open", "not_yet");
+    await expect(page.getByTestId("closed-shop-overlay")).toHaveCount(0);
     expect(await seller(page, shop.address)).toBeNull();
 
-    await left.getByTestId("next-business-go").click();
+    await list.getByTestId("next-business-go").click();
     await expect(page).toHaveURL(/\/shop\/settings\/shop#business$/);
     const card = page.getByTestId("business-section").filter({ visible: true });
     await expect(card.getByRole("heading", { name: "Who runs this shop?" })).toBeInViewport();
@@ -138,19 +141,46 @@ test.describe("a shop of its own", () => {
     await card.getByRole("checkbox").check();
     await card.getByRole("button", { name: "Save business details" }).click();
     await expect(card.getByTestId("business-status")).toHaveText("Saved.");
+    await nothingHeld(page);
 
     // Activity says what was changed, by its name.
     await page.goto("/shop/settings/activity");
     const said = page.getByText("Changed the details of who runs the shop").filter({ visible: true });
     await expect(said).toHaveCount(2);
     await expect(page.getByText("Business address, Legal name").filter({ visible: true })).toBeVisible();
+    // And why Dan had left the new shop closed.
+    await expect(page.getByText("· no business details").filter({ visible: true })).toBeVisible();
 
     await page.goto("/shop/orders");
     await expect(page.getByTestId("create-order")).toBeVisible();
-    await expect(left).toHaveCount(0);
+    await expect(list).toHaveCount(0);
+    await page.getByTestId("closed-shop-overlay").getByRole("button", { name: "Open the shop" }).click();
+    await expect(page.getByTestId("open-switch-menu")).toHaveAttribute("data-open", "true");
+    await expect(page.getByTestId("first-day-left")).toHaveCount(0);
   });
 
-  test("skipped in the setup, it is listed at the end, and its button goes to the form", async ({ page }) => {
+  test("a shop that is open stays open and is asked on Orders", async ({ page }) => {
+    // One from before the question: the cloud says that it is open, and that its owner has not said.
+    await ownerShop(page, "whobefore");
+    await changeAnswers(page, (text) => text.replace('"businessNeeded":false', '"businessNeeded":true'));
+    await page.reload();
+    await expect(page.getByTestId("open-switch-menu")).toHaveAttribute("data-open", "true");
+    const left = page.getByTestId("first-day-left");
+    await expect(left).toContainText("Customers can order now. One thing left: say who runs your shop. The law says customers must see who sells to them.");
+    await expect(left.getByTestId("next-business-go")).toHaveAttribute("href", "/shop/settings/shop#business");
+    // Asked for until it is there, as the phone number is: it cannot be hidden.
+    await expect(left.getByTestId("first-day-left-hide")).toHaveCount(0);
+  });
+
+  test("a page that does not know yet that the cloud waits for it says why the shop did not open", async ({ page }) => {
+    await ownerShop(page, "whorefused", { business: null });
+    await changeAnswers(page, (text) => text.replace('"businessNeeded":true', '"businessNeeded":false'));
+    await page.goto("/shop/menu");
+    await page.getByTestId("closed-band-open").click();
+    await expect(page.getByTestId("closed-band-problem")).toHaveText("Say who runs the shop in Settings before you open. The law says customers must see who sells to them.");
+  });
+
+  test("skipped in the setup, it stands in what is left at the end, and its button goes to the form", async ({ page }) => {
     await joinToSetup(page, "whoskip");
     await toBusiness(page);
     await page.getByTestId("setup-skip").click();
@@ -158,10 +188,11 @@ test.describe("a shop of its own", () => {
     await page.getByTestId("setup-skip").click();
     await page.getByTestId("setup-continue").click();
     const end = page.getByTestId("setup-done");
-    // Once, among what the owner can do later: it does not keep the shop closed.
-    await expect(end.getByTestId("setup-next").getByTestId("next-business")).toContainText("Say who runs your shop");
-    await expect(end.getByTestId("setup-left").getByTestId("next-business")).toHaveCount(0);
-    await expect(end.getByTestId("setup-later").getByText("Say who runs your shop")).toHaveCount(0);
+    // Once, among what customers wait for, and the first of it.
+    await expect(end.getByRole("heading", { name: "Nearly there: 3 things left" })).toBeVisible();
+    await expect(end.getByTestId("setup-left").getByTestId("next-business")).toContainText("Say who runs your shop");
+    await expect(end.getByTestId("next-business")).toHaveCount(1);
+    await expect(end.getByTestId("setup-later")).toHaveCount(0);
     await end.getByTestId("next-business-go").click();
     await expect(page).toHaveURL(/\/shop\/settings\/shop#business$/);
     await expect(page.locator("#business-kind-company")).toBeFocused();

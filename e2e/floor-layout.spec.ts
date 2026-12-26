@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
-import { cloudGraphql, cloudShopOn, cloudShopSkip, makeCloudShop, openAsOwner, tableOrder, tableService, type CloudShop } from "./cloud-shop";
+import { cloudGraphql, cloudShopOn, cloudShopSkip, makeCloudShop, nothingHeld, openAsOwner, tableOrder, tableService, type CloudShop } from "./cloud-shop";
 
 /*
  * The floor plan layout (DAN-155): the owner lays out each room by dragging
@@ -145,8 +145,7 @@ test("the owner lays out a room: drag with snapping, resize, round, a labelled p
   const one = await units(item(page, "1"));
   await page.getByTestId("floor-layout-save").click();
   await expect(editor).toHaveCount(0);
-  // Once saved, the page takes back the step that Back would have asked at (src/components/leave-guard.tsx): a reload in that same moment is dropped by the browser.
-  await expect.poll(() => page.evaluate(() => Boolean((history.state as { danHeld?: boolean } | null)?.danHeld))).toBe(false);
+  await nothingHeld(page);
   await page.reload();
   const tile = page.locator('[data-testid="floor-table"][data-table="1"]');
   await expect(tile).toHaveAttribute("data-shape", "round");

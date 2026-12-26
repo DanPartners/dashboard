@@ -21,6 +21,10 @@ describe("detailWords", () => {
   it("says why Dan closed a new shop, in the page's language (DAN-273)", () => {
     expect(detailWords("shop_closed", "no phone number", en)).toBe("no phone number");
     expect(detailWords("shop_closed", "no phone number", zh)).toBe("沒有電話號碼");
+    expect(detailWords("shop_closed", "no business details", en)).toBe("no business details");
+    expect(detailWords("shop_closed", "no business details", zh)).toBe("沒有經營者資料");
+    expect(detailWords("shop_closed", "no phone number, no business details", en)).toBe("no phone number, no business details");
+    expect(detailWords("shop_closed", "no phone number, no business details", zh)).toBe("沒有電話號碼、沒有經營者資料");
   });
 
   it("says when the owner has a table pay, in the page's language (DAN-239)", () => {

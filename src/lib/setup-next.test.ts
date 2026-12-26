@@ -28,12 +28,14 @@ const EN: Record<string, string> = {
   notYetOne: "{first} first.",
   notYetTwo: "{first} and {second} first.",
   notYetThree: "{first}, {second} and {third} first.",
+  notYetFour: "{first}, {second}, {third} and {fourth} first.",
   notYetAdd: "Add an item",
   notYetPublish: "Publish an item",
   notYetCard: "Connect card payments",
   notYetBank: "Save your bank details",
   notYetWays: "Check how customers order",
   notYetPhone: "Add your phone number",
+  notYetBusiness: "Say who runs your shop",
   notYetPay: "Choose how customers pay you",
   notYetTables: "Add your tables",
 };
@@ -87,21 +89,29 @@ describe("what stands between a new shop and its first order (DAN-220)", () => {
     expect(step(shop(takeaway, { collection: true, cards: true }, { open: false }), "phone")).toBeUndefined();
   });
 
-  it("asks who runs the shop until its owner has said, and nobody waits for it (DAN-312)", () => {
+  it("a closed shop opens only once its owner has said who runs it; one that is open is asked (DAN-312)", () => {
     const ready = { collection: true, cards: true, businessNeeded: true };
-    for (const open of [true, false]) {
-      const now = firstDay(shop(takeaway, ready, { published: 3, items: 3, open }));
-      expect(now.canOrder).toBe(true);
-      expect(now.missing).toEqual([]);
-      expect(now.left.map((entry) => entry.id)).toEqual(["business"]);
-      expect(now.left.map(stepWords)).toEqual(["notYetBusiness"]);
-    }
-    expect(step(shop(takeaway, ready), "business")).toMatchObject({ state: "todo", blocks: false, body: "businessWhy", href: "/shop/settings/shop#business" });
+    const closed = shop(takeaway, ready, { published: 3, items: 3, open: false });
+    expect(firstDay(closed).canOrder).toBe(false);
+    expect(firstDay(closed).missing.map((entry) => entry.id)).toEqual(["business"]);
+    expect(says(closed)).toBe("Say who runs your shop first.");
+    expect(step(closed, "business")).toMatchObject({ state: "todo", blocks: true, body: "businessWhy", href: "/shop/settings/shop#business" });
+    // Whatever it sells, and beside all else that is left, in the order to do it.
+    const nothing = { ...ready, phoneNeeded: true, collection: false, cards: false };
+    expect(says(shop(takeaway, nothing, { open: false }))).toBe("Add your phone number, say who runs your shop, add an item and connect card payments first.");
+    const open = firstDay(shop(takeaway, ready, { published: 3, items: 3, open: true }));
+    expect(open.canOrder).toBe(true);
+    expect(open.missing).toEqual([]);
+    expect(open.left.map((entry) => entry.id)).toEqual(["business"]);
+    expect(open.left.map(stepWords)).toEqual(["notYetBusiness"]);
     // After the phone number, which a shop that is open may lack as well.
     expect(firstDay(shop(takeaway, { ...ready, phoneNeeded: true }, { published: 3, items: 3 })).left.map((entry) => entry.id)).toEqual(["phone", "business"]);
     // Its owner has said, or a cloud from before the question says nothing of it.
     expect(step(shop(takeaway, { ...ready, businessNeeded: false }), "business")).toBeUndefined();
     expect(step(shop(takeaway, { collection: true, cards: true }), "business")).toBeUndefined();
+    // With no way to order it is not enough to say who runs it: the owner is sent to the ways as well.
+    const off = { ...takeaway, collection: false };
+    expect(firstDay(shop(off, { ...ready, collection: false }, { published: 3, items: 3, open: false })).missing.map((entry) => entry.id)).toEqual(["business", "ways"]);
   });
 
   it("items that are all drafts are to be published, not added again", () => {

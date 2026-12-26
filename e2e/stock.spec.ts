@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { checkoutToPay, cloudCommand, cloudShopOn, cloudShopSkip, makeCloudShop, orderingSite, signInOwner } from "./cloud-shop";
+import { checkoutToPay, cloudCommand, cloudShopOn, cloudShopSkip, makeCloudShop, nothingHeld, orderingSite, signInOwner } from "./cloud-shop";
 
 /**
  * Stock counts (RK, 7 Dec 2026, DAN-138), end to end on a shop of its own in
@@ -63,6 +63,7 @@ test("on Pro the owner says how many are left; the last one sells the item out e
   await expect(page.getByTestId("menu-notice")).toHaveText("Saved.");
   await expect(rice(page).getByTestId("dish-left")).toHaveText("5 left");
 
+  await nothingHeld(page);
   // New order says so, and offers no more than that.
   await page.goto("/shop/orders/new");
   await page.getByRole("button", { name: /^Rice/ }).filter({ visible: true }).first().click();
@@ -111,6 +112,7 @@ test("on Pro the owner says how many are left; the last one sells the item out e
   await next.reload();
   await expect(next.getByRole("button", { name: "Add: 81 Egg fried rice", exact: true })).toBeVisible();
 
+  await nothingHeld(page);
   // Settings, Activity says what was done.
   await page.goto("/shop/settings/activity");
   await expect(page.getByTestId("activity-entry").filter({ visible: true }).filter({ hasText: "Set how many are left" }).first()).toContainText("81 Egg fried rice: 3");

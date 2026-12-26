@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cloudShopOn, cloudShopSkip, demoOn, demoSkip, openAsVisitor, ownerShop } from "./cloud-shop";
+import { cloudShopOn, cloudShopSkip, demoOn, demoSkip, nothingHeld, openAsVisitor, ownerShop } from "./cloud-shop";
 
 /**
  * The dashboard on a phone, used as an ordering device (RK, 1 Dec 2026:
@@ -191,6 +191,7 @@ test("on a phone Create order floats, and a new order is two pages: Eat in or Ta
   // The form's own button: the bar of changes not saved has another.
   await page.getByRole("button", { name: "Save", exact: true }).filter({ visible: true }).first().click();
   await expect(page.getByTestId("ordering-message").filter({ visible: true })).toContainText("Saved.");
+  await nothingHeld(page);
   await page.goto("/shop/orders");
   await page.getByTestId("create-order-fab").filter({ visible: true }).click();
   await expect(page).toHaveURL(/\/shop\/orders\/new/);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { boardOrders, cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, customerAtTable, customerOrder, customerSite, makeCloudShop, moveTo, openAsOwner, openAsVisitor, paidCardOrder, sample, tableService } from "./cloud-shop";
+import { boardOrders, cloudGraphql, cloudShopOn, cloudShopSkip, counterOrder, customerAtTable, customerOrder, customerSite, makeCloudShop, moveTo, nothingHeld, openAsOwner, openAsVisitor, paidCardOrder, sample, tableService } from "./cloud-shop";
 import { orderLabel } from "../src/lib/format";
 
 /*
@@ -120,6 +120,7 @@ test("any order can be accepted before it is paid: a table's on the board while 
   await page.getByRole("button", { name: "Save", exact: true }).first().click();
   await expect(page.getByTestId("ordering-message")).toContainText("Saved.");
   await expect(when).toHaveAttribute("data-at-end", "false");
+  await nothingHeld(page);
   await page.reload();
   await expect(when).toHaveAttribute("data-at-end", "false");
   await page.goto("/shop/settings/activity");

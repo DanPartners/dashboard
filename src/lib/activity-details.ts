@@ -10,10 +10,11 @@ const DETAILS: Record<string, Record<string, CopyKey>> = {
   table_pays: { "at the end": "actPaysAtEnd", before: "actPaysBefore" },
   // How an order was paid before it reached the board (DAN-244).
   order_placed_online: { card: "paymentPaidCard", "bank app": "paymentPaidBankApp", online: "paymentPaidOnline", "bank transfer": "paymentPaidBank" },
-  // Why Dan closed a new shop that sells food at the end of its set-up (DAN-273).
-  shop_closed: { "no phone number": "actNoPhone" },
   table_calls: { off: "actCallsOff", none: "actCallsNone", ...CALL_WORDS },
 };
+
+/** What a new shop lacked at the end of its set-up, when Dan closed it (DAN-273, DAN-312): "no phone number, no business details". */
+const LACKS: Record<string, CopyKey> = { "no phone number": "actNoPhone", "no business details": "actNoBusiness" };
 
 /** A detail the cloud keeps as words, one or a list ("water,bill"), in the page's language. */
 export function detailWords(action: string, detail: string, t: (key: CopyKey) => string, locale = "en"): string {
@@ -57,6 +58,7 @@ export function detailWords(action: string, detail: string, t: (key: CopyKey) =>
     const names = action === "shop_changed" ? SHOP_FIELDS : BUSINESS_FIELDS;
     return detail.split(",").map((field) => (names[field] ? t(names[field]) : field)).join(t("langListJoin"));
   }
+  if (action === "shop_closed") return detail.split(", ").map((lack) => (LACKS[lack] ? t(LACKS[lack]) : lack)).join(t("langListJoin"));
   if (action === "charges_changed" || action === "constraints_changed") return detail.split(" | ").map((name) => more(name, t) ?? name).join(t("langListJoin"));
   if (action.startsWith("category_")) {
     const [nameEn, nameZh] = detail.split(" | ");

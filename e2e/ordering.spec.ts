@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { allergensAsked, checkoutToPay, cloudShopOn, cloudShopSkip, makeCloudShop, openAsOwner, orderingSite, ownerShop, setItemAllergens, signInOwner, type CloudShop } from "./cloud-shop";
+import { allergensAsked, checkoutToPay, cloudShopOn, cloudShopSkip, makeCloudShop, nothingHeld, openAsOwner, orderingSite, ownerShop, setItemAllergens, signInOwner, type CloudShop } from "./cloud-shop";
 import { changeShopType, openSettings } from "./settings";
 
 /**
@@ -90,6 +90,7 @@ test("the owner switches methods on and off, with the cloud's rules, kept by the
   await page.getByLabel("Sort code").fill("12-34-56");
   await expect(await save(page)).toContainText("Saved.");
 
+  await nothingHeld(page);
   // Kept by the cloud after a reload.
   await page.reload();
   await expect(sw(page, "delivery")).toHaveAttribute("aria-checked", "true");
@@ -116,6 +117,7 @@ test("a way of ordering that is paid first leaves New order one button, which sa
   await openSettings(page, "ordering");
   await pay(page, "collection", "inPerson").uncheck();
   await expect(await save(page)).toContainText("Saved.");
+  await nothingHeld(page);
 
   // Card only: there is no Pay later to choose, on the till screen or on a phone.
   await page.goto("/shop/orders/new");
@@ -136,6 +138,7 @@ test("a way of ordering that is paid first leaves New order one button, which sa
   await expect(page.getByTestId("ordering-way-collection").filter({ visible: true })).toContainText("At the counter");
   await pay(page, "collection", "inPerson").check();
   await expect(await save(page)).toContainText("Saved.");
+  await nothingHeld(page);
   await page.goto("/shop/orders/new");
   await dish.first().click();
   await page.getByTestId("step-next").filter({ visible: true }).click();
@@ -147,8 +150,7 @@ test("the kind of shop changes the dashboard: New order follows it, and Settings
   await ownerShop(page, "kind");
   const kindOfShop = page.getByTestId("shop-type").filter({ visible: true });
   const newOrderKinds = async (expected: string[]) => {
-    // Saved, the page takes away the step it had put in front of itself (leave-guard.tsx). A page opened during that is given up again.
-    await expect.poll(() => page.evaluate(() => Boolean((history.state as { danHeld?: boolean } | null)?.danHeld))).toBe(false);
+    await nothingHeld(page);
     await page.goto("/shop/orders/new");
     const kind = page.getByTestId("order-kind").filter({ visible: true });
     await expect(kind.getByRole("button")).toHaveText(expected);
@@ -178,6 +180,7 @@ test("the kind of shop changes the dashboard: New order follows it, and Settings
   await page.getByTestId("shop-type-stall").click();
   await page.getByTestId("shop-type-change-confirm").click();
   await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
+  await nothingHeld(page);
   await page.reload();
   await expect(kindOfShop).toHaveAttribute("data-type", "stall");
   // A stall's menu has no Loyalty (RK, 20 Dec 2026, DAN-174).
@@ -193,6 +196,7 @@ test("the kind of shop changes the dashboard: New order follows it, and Settings
   await page.getByTestId("shop-type-retail").click();
   await page.getByTestId("shop-type-change-confirm").click();
   await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
+  await nothingHeld(page);
   await page.reload();
   await expect(kindOfShop).toHaveAttribute("data-type", "retail");
   // An e-commerce shop keeps Loyalty.
@@ -208,6 +212,7 @@ test("the kind of shop changes the dashboard: New order follows it, and Settings
   await expect(page.getByTestId("switch-table")).toHaveCount(0);
   await expect(page.getByTestId("switch-delivery")).toHaveCount(0);
   await expect(sw(page, "collection")).toHaveAttribute("aria-checked", "true");
+  await nothingHeld(page);
   await page.reload();
   await expect(kindOfShop).toHaveAttribute("data-type", "cafe");
   // A cafe has no table service to switch: the switch is not shown (the kinds' focused Settings, 19 Dec 2026).
@@ -282,6 +287,7 @@ test("an e-commerce shop of goods has no allergens to check; changing to a takea
   await expect(backOn).toHaveCount(0);
   await page.getByTestId("shop-type-change-confirm").click();
   await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
+  await nothingHeld(page);
   await openSettings(page, "shop");
   await expect(askAllergens(page)).toHaveAttribute("aria-checked", "false");
   expect(await customersAsked(browser, shop)).toBe(false);
@@ -292,6 +298,7 @@ test("an e-commerce shop of goods has no allergens to check; changing to a takea
   await expect(backOn).toHaveText("Customers will be asked about allergens on every order. A shop that sells food or drink cannot switch that off.");
   await page.getByTestId("shop-type-change-confirm").click();
   await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
+  await nothingHeld(page);
   await openSettings(page, "shop");
   await expect(askedAlways(page)).toHaveText(ALWAYS);
   await expect(askAllergens(page)).toHaveCount(0);

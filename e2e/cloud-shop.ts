@@ -155,8 +155,9 @@ export const SOLE_TRADER = { kind: "sole_trader", legalName: "Mei Chan", busines
  * Dan's deal for the spec to accept; `allergens: false` sells the same items
  * with none of them carrying an allergen, as a shop of goods does. It has a
  * phone number, as a shop that sells food opens only with one (DAN-273);
- * `phone: false` leaves it out, and the shop closed. It says who runs it
- * (DAN-312), as the owner is asked to; `business: null` leaves that open.
+ * `phone: false` leaves it out, and the shop closed. It says who runs it, as
+ * no shop opens before its owner has (DAN-312); `business: null` leaves that
+ * out, and the shop closed.
  */
 export async function makeCloudShop(request: APIRequestContext, label: string, { acceptDeal = true, allergens = true, phone = true, business = SOLE_TRADER }: ShopOptions = {}): Promise<CloudShop> {
   const termsVersion = ensureTerms();
@@ -340,6 +341,14 @@ export const changeAnswers = (page: Page, change: (text: string) => string, only
       await route.abort().catch(() => undefined);
     }
   });
+
+/**
+ * Saved, the page takes back the step that Back would have asked at
+ * (src/components/leave-guard.tsx). A page opened, or loaded again, in that
+ * same moment is given up by the browser: so wait for it first.
+ */
+export const nothingHeld = (page: Page) =>
+  expect.poll(() => page.evaluate(() => Boolean((history.state as { danHeld?: boolean } | null)?.danHeld))).toBe(false);
 
 /** How much of an element's own strength is drawn, what it stands in counted: 1 is not faded. */
 export const strength = (target: Locator) =>

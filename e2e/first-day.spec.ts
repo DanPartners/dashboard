@@ -197,9 +197,10 @@ test("a step skipped in the setup is listed at its end, and opens in Settings", 
   await toItems(page, "stall", false);
   await page.getByTestId("setup-skip").click();
   const end = page.getByTestId("setup-done");
-  // No address, so no tick for the shop's details; the items are in the list above, and not twice.
+  // No address, so no tick for the shop's details; who runs it and the items are in the list above, and not twice.
   await expect(end.getByTestId("next-details")).toHaveCount(0);
-  await expect(end.getByTestId("first-day-count")).toHaveText("1 of 4 done");
+  await expect(end.getByTestId("first-day-count")).toHaveText("1 of 5 done");
+  await expect(end.getByTestId("setup-left").getByTestId("next-business")).toHaveAttribute("data-state", "todo");
   const later = end.getByTestId("setup-later").getByRole("button");
   await expect(later).toHaveText(["Add your shop details"]);
   await later.click();

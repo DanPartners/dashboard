@@ -99,7 +99,9 @@ export function firstDay(now: ShopNow): FirstDay {
   const open = WAYS.some((way) => now.ways[way] && !(way === "table" && noTables));
   // A shop that sells food opens only with a phone number. One that is open already stays open, and is asked for it (DAN-273).
   const phoneBlocks = now.ways.phoneNeeded === true && !now.open;
-  const canOrder = open && now.published > 0 && !phoneBlocks;
+  // Nor does any shop open before its owner has said who runs it (DAN-312).
+  const businessBlocks = now.ways.businessNeeded === true && !now.open;
+  const canOrder = open && now.published > 0 && !phoneBlocks && !businessBlocks;
   const takesCard = on.some((way) => payments[way].card);
   const takesBank = on.some((way) => payments[way].bankTransfer);
   const steps: NextStep[] = [];
@@ -108,9 +110,9 @@ export function firstDay(now: ShopNow): FirstDay {
   if (now.ways.phoneNeeded) {
     steps.push({ id: "phone", state: "todo", blocks: phoneBlocks, title: "nextPhoneTitle", body: "phoneUse", action: "nextPhoneGo", href: PHONE_FIELD });
   }
-  // Customers must see who sells to them (DAN-312). The shop is asked, and takes orders meanwhile.
+  // Customers must see who sells to them (DAN-312). A shop that is open is asked, and takes orders meanwhile.
   if (now.ways.businessNeeded) {
-    steps.push({ id: "business", state: "todo", blocks: false, title: "nextBusinessTitle", body: "businessWhy", action: "nextBusinessGo", href: BUSINESS_FORM });
+    steps.push({ id: "business", state: "todo", blocks: businessBlocks, title: "nextBusinessTitle", body: "businessWhy", action: "nextBusinessGo", href: BUSINESS_FORM });
   }
   if (on.length > 0) steps.push({ ...done("ordering", "nextOrderingDone"), ways: on });
 
@@ -144,7 +146,7 @@ export function firstDay(now: ShopNow): FirstDay {
   // Table service with no table: nobody can sit down and order. It blocks when no other way works.
   if (noTables) steps.push({ id: "add_tables", state: "todo", blocks: !open, title: "nextAddTablesTitle", body: "nextAddTablesBody", action: "nextAddTablesGo", href: FLOOR_ROUTE });
   // Nothing above would open a way: the owner is sent to look at the ways themselves.
-  if (!open && !steps.some((step) => step.blocks && step.id !== "publish" && step.id !== "phone")) {
+  if (!open && !steps.some((step) => step.blocks && !["publish", "phone", "business"].includes(step.id))) {
     steps.push({ id: "ways", state: "todo", blocks: true, title: "nextWaysTitle", body: "nextWaysBody", action: "nextWaysGo", href: settingsRoute("ordering") });
   }
 
@@ -177,11 +179,12 @@ export function stepWords(step: NextStep): CopyKey {
 /** The same words inside a sentence. (Chinese has no capitals to lower.) */
 export const inSentence = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
 
-/** What is missing, all of it, in one line: "Add an item and connect card payments first." Three things at most: the phone number, an item, and a way to pay (DAN-273). Empty once customers can order. */
+/** What is missing, all of it, in one line: "Add an item and connect card payments first." Four things at most: the phone number (DAN-273), who runs the shop (DAN-312), an item, and a way to pay. Empty once customers can order. */
 export function notYetWords(day: Pick<FirstDay, "missing">, t: (key: CopyKey) => string): string {
-  const [first, second, third] = day.missing.map((step) => t(stepWords(step)));
+  const [first, second, third, fourth] = day.missing.map((step) => t(stepWords(step)));
   if (!first) return "";
   if (!second) return t("notYetOne").replace("{first}", first);
   if (!third) return t("notYetTwo").replace("{first}", first).replace("{second}", inSentence(second));
-  return t("notYetThree").replace("{first}", first).replace("{second}", inSentence(second)).replace("{third}", inSentence(third));
+  const three = t(fourth ? "notYetFour" : "notYetThree").replace("{first}", first).replace("{second}", inSentence(second)).replace("{third}", inSentence(third));
+  return fourth ? three.replace("{fourth}", inSentence(fourth)) : three;
 }

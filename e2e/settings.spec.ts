@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cloudShopOn, cloudShopSkip, counterOrder, customerSite, fakeSquare, fakeStripe, makeCloudShop, openAsOwner, signInOwner } from "./cloud-shop";
+import { cloudShopOn, cloudShopSkip, counterOrder, customerSite, fakeSquare, fakeStripe, makeCloudShop, nothingHeld, openAsOwner, signInOwner } from "./cloud-shop";
 import { openSettings } from "./settings";
 
 /**
@@ -103,6 +103,7 @@ test("the owner finds every setting under Settings, a page per section", async (
   await expect(brand.getByTestId("brand-colour-status")).toHaveText("Saved. Your ordering site shows it now.");
   // The dashboard itself stays in Dan's look.
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dan");
+  await nothingHeld(page);
   await page.reload();
   await expect(page.getByTestId("brand-section").filter({ visible: true }).getByTestId("brand-colour-hex")).toHaveText("#1f6f4a");
   // The logo is kept by the Dan cloud, and shown back from there.
@@ -113,6 +114,7 @@ test("the owner finds every setting under Settings, a page per section", async (
   await page.getByTestId("brand-section").filter({ visible: true }).getByTestId("brand-colour-reset").click();
   await expect(page.getByTestId("brand-section").filter({ visible: true }).getByTestId("brand-colour-hex")).toHaveText("#b83a2e");
 
+  await nothingHeld(page);
   // QR codes: no printers any more (DAN-93).
   await openSettings(page, "tables");
   await expect(page.getByRole("heading", { name: "QR codes", exact: true })).toBeVisible();
