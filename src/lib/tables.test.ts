@@ -17,6 +17,38 @@ describe("tables as an owner writes them", () => {
     expect(() => parseTables(`1-${MAX_TABLES + 1}`)).toThrow(`Up to ${MAX_TABLES}`);
   });
 
+  it("takes every name that the plan takes, as a Chinese keyboard writes them (DAN-211, text 51)", () => {
+    expect(parseTables("大枱")).toEqual(["大枱"]);
+    expect(parseTables("靠窗 1, Patio 2")).toEqual(["靠窗 1", "Patio 2"]);
+    expect(parseTables("1，2、3\n4")).toEqual(["1", "2", "3", "4"]);
+    expect(parseTables("1至4")).toEqual(["1", "2", "3", "4"]);
+    expect(parseTables("1\uff0d3, 5\u20146")).toEqual(["1", "2", "3", "5", "6"]);
+    expect(parseTables("２１")).toEqual(["21"]);
+    // Spaces part names only when every part has a digit.
+    expect(parseTables("1 2 3")).toEqual(["1", "2", "3"]);
+    expect(parseTables("A1 A2")).toEqual(["A1", "A2"]);
+    expect(parseTables("1-12")).toHaveLength(12);
+    expect(parseTables("Big   table")).toEqual(["Big table"]);
+    // A hyphen that is no range.
+    expect(parseTables("A-1")).toEqual(["A-1"]);
+  });
+
+  it("refuses a range after a word, and a name of more than 10 letters (DAN-211, text 51)", () => {
+    const code = (typed: string) => {
+      try {
+        parseTables(typed);
+      } catch (error) {
+        return (error as DanError).code;
+      }
+    };
+    expect(code("A1-A9")).toBe("table_name");
+    expect(code("Patio 1-4")).toBe("table_name");
+    expect(code("Conservatory")).toBe("table_name");
+    expect(code("table#1")).toBe("table_name");
+    expect(code("4至1")).toBe("table_range");
+    expect(parseTables("Number ten")).toEqual(["Number ten"]);
+  });
+
   it("says what is wrong with them, and how to put it right, in the owner's language (DAN-300)", () => {
     const said = (typed: string, locale: "en" | "zh-Hant") => {
       try {
@@ -28,8 +60,8 @@ describe("tables as an owner writes them", () => {
     };
     expect(said("5-2", "en")).toBe('“5-2” runs backwards. Put the smaller number first, such as 1-12.');
     expect(said("5-2", "zh-Hant")).toBe("「5-2」是由大至小。請先寫較小的數字，例如 1-12。");
-    expect(said("table#1", "en")).toBe('“table#1” is not a table. Use numbers, ranges like 1-12, or short names like A1.');
-    expect(said("table#1", "zh-Hant")).toBe("「table#1」不是枱號。請用數字、範圍（例如 1-12）或短名稱（例如 A1）。");
+    expect(said("table#1", "en")).toBe('“table#1” cannot be a table name. Use numbers, ranges like 1-12, or names of up to 10 letters.');
+    expect(said("table#1", "zh-Hant")).toBe("「table#1」不能用作枱號。請用數字、範圍（例如 1-12），或最多 10 個字的名稱。");
     expect(said(`1-${MAX_TABLES + 1}`, "en")).toBe(`Up to ${MAX_TABLES} tables. Add fewer.`);
     expect(said(`1-${MAX_TABLES + 1}`, "zh-Hant")).toBe(`最多 ${MAX_TABLES} 張枱。請加少一些。`);
   });

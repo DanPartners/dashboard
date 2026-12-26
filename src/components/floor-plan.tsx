@@ -786,6 +786,8 @@ function TableMenu({
       setBusy(false);
     }
   };
+  // Printing on this device has just stopped the table's phones from ordering (DAN-211, text 51).
+  const [stopped, setStopped] = useState(false);
   const choosePrinter = async () => {
     setStep({ kind: "print", printers: null });
     try {
@@ -989,18 +991,21 @@ function TableMenu({
                 const column = order ? columnOf(board, order) : null;
                 return (
                   <li key={id}>
-                    <Link href={`/shop/orders/${id}`} className="flex min-h-control items-center gap-2 py-1.5 hover:bg-tint-1" data-testid="floor-menu-order" data-order={id}>
-                      <span className="type-sub tabular-nums">{order ? orderLabel(order.number) : "…"}</span>
-                      {order ? <span className="text-ink-soft tabular-nums">{formatClock(new Date(order.createdAt))}</span> : null}
-                      {column ? <span className="text-ink-soft">{primaryName(column.nameEn, column.nameZh, locale)}</span> : null}
-                      {order && isToPay(order) ? (
-                        <Pill tone="warn" className="ml-auto">
-                          {t("floorToPay")}
-                        </Pill>
-                      ) : (
-                        <span className="ml-auto" />
-                      )}
-                      {order ? <span className="tabular-nums">{formatPence(order.totalPence)}</span> : null}
+                    {/* Number and price on the first line, the rest on the second: nothing is cut off or pushed sideways in a narrow panel (DAN-211, text 51). */}
+                    <Link href={`/shop/orders/${id}`} className="block min-h-control py-1.5 hover:bg-tint-1" data-testid="floor-menu-order" data-order={id}>
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="type-sub tabular-nums">{order ? orderLabel(order.number) : "…"}</span>
+                        {order ? (
+                          <span className="tabular-nums" data-testid="floor-menu-order-total">
+                            {formatPence(order.totalPence)}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        {order ? <span className="text-ink-soft tabular-nums">{formatClock(new Date(order.createdAt))}</span> : null}
+                        {column ? <span className="text-ink-soft">{primaryName(column.nameEn, column.nameZh, locale)}</span> : null}
+                        {order && isToPay(order) ? <Pill tone="warn">{t("floorToPay")}</Pill> : null}
+                      </span>
                     </Link>
                   </li>
                 );
@@ -1178,7 +1183,11 @@ function TableMenu({
                   // The bill is out: the table's phones order nothing new until staff let them (DAN-130).
                   if (tableId && table.session?.status === "open") {
                     void setTablePaying(cloud, tableId, true)
-                      .then(onDone)
+                      .then(() => {
+                        // A browser does not say whether the bill was printed: the print window alone stops the table, so that is said, with the way back (DAN-211, text 51).
+                        setStopped(true);
+                        onDone();
+                      })
                       .catch((caught: unknown) => setError(cloudMessage(caught, t)));
                   }
                 }}
@@ -1281,6 +1290,26 @@ function TableMenu({
           </div>
         ) : null}
 
+        {stopped && tableId && table.session?.status === "paying" ? (
+          <div className="mt-3 notice" role="status" data-testid="floor-print-stopped">
+            <p>{t("floorPrintStopped").replace("{table}", () => table.name)}</p>
+            <Button
+              variant="neutral"
+              className="mt-2"
+              disabled={busy}
+              onClick={() => {
+                setStopped(false);
+                void act(async () => {
+                  await setTablePaying(cloud, tableId, false);
+                  return t("floorReopened").replace("{table}", table.name);
+                });
+              }}
+              data-testid="floor-print-reopen"
+            >
+              {t("floorReopen")}
+            </Button>
+          </div>
+        ) : null}
         {note ? (
           <p className="mt-3 text-ink-soft" role="status" data-testid="floor-menu-note">
             {note}
