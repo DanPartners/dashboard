@@ -24,7 +24,8 @@ test("a held bank transfer dings once when it starts to wait and once on the Ord
   await counter.getByLabel("Account name").fill("Golden Dragon Ltd");
   await counter.getByLabel("Sort code").fill("12-34-56");
   await counter.getByLabel("Account number").fill("12345678");
-  await counter.getByRole("button", { name: "Save", exact: true }).click();
+  // The form's own button: the bar of changes not saved has another.
+  await counter.getByRole("button", { name: "Save", exact: true }).first().click();
   await expect(counter.getByTestId("ordering-message")).toContainText("Saved.");
   await counter.getByRole("link", { name: /^Orders/ }).first().click();
 

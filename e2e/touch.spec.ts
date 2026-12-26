@@ -23,6 +23,9 @@ async function centre(page: Page, selector: ReturnType<Page["locator"]>) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+/** Every ticket has stood still: a finger moved by hand here does not wait for that as a tap of Playwright's does (pressesWait in e2e/cloud-shop.ts). */
+const allStill = (page: Page) => expect(page.locator("[data-e2e-moving]")).toHaveCount(0);
+
 /** A finger held on the lock, with real touch events. */
 async function holdLockWithFinger(page: Page, ms: number) {
   const { x, y } = await centre(page, page.getByTestId("focus-unlock"));
@@ -94,6 +97,7 @@ test("on a tablet, a double tap moves an order one step, the lock is held with a
   await expect(preparing.nth(2)).toBeVisible();
   const preparingBefore = await preparing.count();
   const readyBefore = await ready.count();
+  await allStill(page);
   const first = await centre(page, preparing.first().getByRole("button", { name: "Ready" }));
   await doubleTap(page, first.x, first.y);
   await page.waitForTimeout(1000);
@@ -108,6 +112,7 @@ test("on a tablet, a double tap moves an order one step, the lock is held with a
 
   // Long-pressing a ticket selects nothing.
   const heading = ready.first().getByTestId("docket-total");
+  await allStill(page);
   const text = await centre(page, heading);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [text] });
@@ -118,6 +123,7 @@ test("on a tablet, a double tap moves an order one step, the lock is held with a
 
   // The last step, Collected, slides the next ready ticket into place: a double tap finishes one.
   const readyNow = await ready.count();
+  await allStill(page);
   const done = await centre(page, ready.first().getByRole("button").first());
   await doubleTap(page, done.x, done.y);
   await page.waitForTimeout(1000);

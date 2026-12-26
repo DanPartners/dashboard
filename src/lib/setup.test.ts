@@ -199,6 +199,15 @@ describe("where a sign-in goes", () => {
     }
   });
 
+  it("goes nowhere when that sign-in has ended meanwhile: the sign-in page is on its way, and says why (DAN-256)", async () => {
+    const stand = cloud({ errors: [{ message: "Sign in again.", extensions: { code: "unauthorized" } }] });
+    try {
+      expect(await afterSignInRoute(owner, "/shop/orders")).toBeNull();
+    } finally {
+      stand.restore();
+    }
+  });
+
   it("does not hold the owner back when the cloud cannot say", async () => {
     const stand = cloud({ errors: [{ message: "nope", extensions: { code: "forbidden" } }] });
     try {

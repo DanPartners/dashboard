@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { answerShop } from "./ai-fixture";
+import { pressesWait } from "./cloud-shop";
 
 /**
  * The closed shop on Orders, without a Dan cloud: the line above the board
@@ -79,6 +80,7 @@ type Shop = { orders?: ReturnType<typeof order>[]; transfers?: (typeof transfer)
 
 async function standIn(page: Page, locale: "en" | "zh-Hant" = "en", shop: Shop = {}) {
   open = false;
+  await pressesWait(page);
   const reason = shop.reason ?? "owner";
   await page.route("**/graphql", async (route) => {
     const body = route.request().postDataJSON() as { query?: string; variables?: Record<string, unknown> };
@@ -412,6 +414,8 @@ test("nor does it wipe why Paid was refused (DAN-211)", async ({ page }) => {
 test("Dan closed the shop: the line says when and why, and so does the cover", async ({ page }) => {
   test.setTimeout(90_000);
   const shop: Shop = { orders: [order(1, "ready")], transfers: [transfer], reason: "no_dashboard" };
+  // It was closed today: of another day the line would name the day too.
+  await page.clock.setSystemTime("2026-12-19T12:30:00.000Z");
   await standIn(page, "zh-Hant", shop);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/shop/orders");

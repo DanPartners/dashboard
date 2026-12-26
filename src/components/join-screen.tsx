@@ -147,7 +147,7 @@ export function JoinScreen() {
     if (!sessionToken || !cloudUrl || leavingForSetup() || !joinedAs(sessionToken)) return;
     let gone = false;
     void afterSignInRoute({ cloudUrl, token: sessionToken }, "/shop/menu").then((route) => {
-      if (!gone) router.replace(route);
+      if (!gone && route) router.replace(route);
     });
     return () => {
       gone = true;
@@ -260,7 +260,8 @@ function JoinForm({ token, email, terms: firstTerms }: { token: string; email: s
         // The page can stay in memory after it is left: the password does not stay with it.
         setPassword("");
         // A new shop starts with the guided setup (the business type is chosen there).
-        router.push(await afterSignInRoute(session, "/shop/menu"));
+        const next = await afterSignInRoute(session, "/shop/menu");
+        if (next) router.push(next);
       } finally {
         setLeavingForSetup(false);
       }

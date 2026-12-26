@@ -70,7 +70,7 @@ test("the Menu page is the items beside a rail of two cards, each showing what i
   await expect(charges.locator("input, select")).toHaveCount(0);
   await expect(charges.getByTestId("addons-save")).toHaveCount(0);
 
-  // Edit turns the card into its editor; Cancel turns it back with nothing kept.
+  // Edit turns the card into its editor; Cancel asks before it lets go of what was typed, and turns it back with nothing kept.
   await charges.getByTestId("addons-edit").click();
   await expect(charges).toHaveAttribute("data-mode", "edit");
   await expect(charges.getByTestId("addons-edit")).toHaveCount(0);
@@ -78,6 +78,7 @@ test("the Menu page is the items beside a rail of two cards, each showing what i
   await charges.locator('input[name="addon-name"]').fill("Not kept");
   await charges.locator('input[name="addon-amount"]').fill("1");
   await charges.getByTestId("addons-cancel").click();
+  await page.getByTestId("leave-go").click();
   await expect(charges).toHaveAttribute("data-mode", "view");
   await expect(charges.getByTestId("addon-line")).toHaveCount(0);
   await expect(charges.getByTestId("addons-none")).toBeVisible();

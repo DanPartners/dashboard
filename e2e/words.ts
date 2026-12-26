@@ -72,6 +72,8 @@ export function unreadable(page: Page): Promise<string[]> {
       let box: Element = element;
       while (box.parentElement && /^(inline|contents)$/.test(getComputedStyle(box).display)) box = box.parentElement;
       for (let up: Element | null = element.closest('[data-testid="sales-chart"]') ?? box; up && up !== document.body; up = up.parentElement) {
+        // Not drawn itself, so it has no edge to run out of.
+        if (getComputedStyle(up).display === "contents") continue;
         const own = up.getBoundingClientRect();
         const past = Math.round(Math.max(right - own.right, own.left - left));
         if (past > 1) {

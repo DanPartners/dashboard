@@ -13,6 +13,13 @@ const tile = (page: Page, number: number) => page.locator(`[data-testid="menu-pi
 const said = (page: Page) => page.getByTestId("create-error").filter({ visible: true });
 const row = (page: Page, name: string) => page.getByTestId("menu-row").filter({ visible: true }).filter({ hasText: name });
 
+/** Create order with nothing on it: what was made here and not sent is kept on the device (DAN-211, text 25), and is not wanted again. */
+async function emptyTill(page: Page) {
+  await page.goto("/shop/orders");
+  await page.evaluate(() => localStorage.removeItem("dan.kept-slips.v1"));
+  await page.goto("/shop/orders/new");
+}
+
 /** The dashboard in Traditional Chinese, on the page it is on. */
 async function inChinese(page: Page) {
   await page.evaluate(() => {
@@ -57,7 +64,7 @@ test("Create order says which dish is short and how many are left, in the owner'
   ]) {
     // Three on the slip, then two are left.
     await setLeft(request, shop, 81, null);
-    await page.goto("/shop/orders/new");
+    await emptyTill(page);
     for (let n = 0; n < 3; n++) await tile(page, 81).click();
     await setLeft(request, shop, 81, 2);
     await page.getByTestId("pay-later").filter({ visible: true }).click();
@@ -70,7 +77,7 @@ test("Create order says which dish is short and how many are left, in the owner'
     // A set, and its beef sells out. Those two were the last rice: it is put back first.
     await setLeft(request, shop, 81, null);
     await changeItem(request, shop, 81, { soldOut: false });
-    await page.goto("/shop/orders/new");
+    await emptyTill(page);
     await tile(page, 100).click();
     await changeItem(request, shop, 42, { soldOut: true });
     await page.getByTestId("pay-later").filter({ visible: true }).click();
@@ -78,7 +85,7 @@ test("Create order says which dish is short and how many are left, in the owner'
 
     // Or is taken off the menu.
     await changeItem(request, shop, 42, { soldOut: false });
-    await page.goto("/shop/orders/new");
+    await emptyTill(page);
     await tile(page, 100).click();
     await changeItem(request, shop, 42, { draft: true });
     await page.getByTestId("pay-later").filter({ visible: true }).click();

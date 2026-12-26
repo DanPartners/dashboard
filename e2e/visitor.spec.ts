@@ -51,6 +51,8 @@ test("an order on a demo's ordering page reaches its visitor's board live, and t
   await expect(newColumn.locator(`article[data-to-pay="false"][data-order-id="${mine.id}"]`)).toBeVisible();
   await expect(ticket.getByTestId("docket-paid")).toHaveCount(0);
   await expect(ticket.getByTestId("docket-payment")).toHaveText("Paid");
+  // A ticket takes no second press for a moment after the first has landed, so that a double tap counts once (src/lib/tap-guard.ts).
+  await page.waitForTimeout(1500);
 
   // The visitor accepts it: the cloud moves it on, for everyone.
   await ticket.getByRole("button", { name: "Accept" }).click();

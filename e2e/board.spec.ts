@@ -45,6 +45,8 @@ test("New is one column; an order to pay waits there greyed until it is Paid, an
   await expect(newColumn.locator("article[data-to-pay='false']", { hasText: orderLabel(online) })).toBeVisible();
   await expect(ticket.getByTestId("docket-payment")).toHaveText("Paid");
   await expect(ticket.getByTestId("docket-payment")).toHaveAttribute("data-paid", "true");
+  // A ticket takes no second press for a moment after the first has landed, so that a double tap counts once (src/lib/tap-guard.ts).
+  await page.waitForTimeout(1500);
   await ticket.getByRole("button", { name: "Accept" }).click();
   await expect(page.locator("section[data-column='preparing'] article", { hasText: orderLabel(online) })).toBeVisible();
 
@@ -114,7 +116,8 @@ test("any order can be accepted before it is paid: a table's on the board while 
   await elsewhere.close();
   // It is kept, through a reload and through saving the rest of the page, and Activity names it.
   await page.getByTestId("ordering-collection-card").uncheck();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  // The form's own button: the bar of changes not saved has another.
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
   await expect(page.getByTestId("ordering-message")).toContainText("Saved.");
   await expect(when).toHaveAttribute("data-at-end", "false");
   await page.reload();

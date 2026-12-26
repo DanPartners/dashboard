@@ -91,11 +91,9 @@ test("on Pro the owner says how many are left; the last one sells the item out e
   await expect(rice(page)).toContainText("Sold out", { timeout: 15_000 });
   await expect(rice(page).getByTestId("dish-left")).toHaveCount(0);
 
-  // The customer who was too late is refused, and told it has just sold out.
-  await checkoutToPay(late, "Bea", "at_shop").catch(() => undefined);
-  const sendLate = late.getByTestId("send-order");
-  if (await sendLate.isVisible()) await sendLate.click();
-  await expect(late.getByText("An item in your order has just sold out.").first()).toBeVisible({ timeout: 15_000 });
+  // The customer who was too late goes on with their order: the page reads the menu again, takes the rice off and says why (DAN-277).
+  await late.getByTestId("checkout-next").click();
+  await expect(late.getByTestId("taken-off")).toHaveText("Just sold out, so taken off your order: 81 Egg fried rice.", { timeout: 15_000 });
 
   // A new visit to the ordering site shows it sold out, with nothing to add.
   const next = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
@@ -115,5 +113,5 @@ test("on Pro the owner says how many are left; the last one sells the item out e
 
   // Settings, Activity says what was done.
   await page.goto("/shop/settings/activity");
-  await expect(page.getByTestId("activity-entry").filter({ visible: true }).filter({ hasText: "Set how many are left" }).first()).toContainText("(3 left)");
+  await expect(page.getByTestId("activity-entry").filter({ visible: true }).filter({ hasText: "Set how many are left" }).first()).toContainText("81 Egg fried rice: 3");
 });

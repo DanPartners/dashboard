@@ -20,8 +20,13 @@ const middle = async (where: Locator) => {
   const box = (await where.boundingBox())!;
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 };
-/** Where a ticket is picked up: its total, which is plain words, not a button. Brought on screen first, as a hand would. */
+/**
+ * Where a ticket is picked up: its total, which is plain words, not a button. Brought on screen first, as a hand would,
+ * and once the ticket has stood still: a mouse or a finger moved by hand here does not wait for that as a click does
+ * (pressesWait in e2e/cloud-shop.ts).
+ */
 const grip = async (card: Locator) => {
+  await expect(card.locator("xpath=ancestor-or-self::*[@data-e2e-moving]")).toHaveCount(0);
   await card.getByTestId("docket-total").scrollIntoViewIfNeeded();
   return middle(card.getByTestId("docket-total"));
 };

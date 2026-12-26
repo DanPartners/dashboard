@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { createStill } from "./still";
+import { describe, expect, it, vi } from "vitest";
+import { createStill, placeOnPage } from "./still";
 
 /** A ticket whose place and the clock are set by hand. */
 function world() {
@@ -66,5 +66,20 @@ describe("a tap counts only on a ticket that stands still (DAN-211, text 62)", (
     expect(still.counts(a)).toBe(false);
     // A ticket that is not watched is not held back.
     expect(still.counts(ticket(0))).toBe(true);
+  });
+
+  it("does not take scrolling for a move: not the page's, nor that of a box around the ticket", () => {
+    // As a browser says it: the page's own scrolling is the window's and the html element's, one and the same.
+    const html = { parentElement: null, scrollLeft: 0, scrollTop: 0 };
+    const box = { parentElement: html, scrollLeft: 0, scrollTop: 0 };
+    vi.stubGlobal("window", { get scrollX() { return html.scrollLeft; }, get scrollY() { return html.scrollTop; } });
+    const el = { parentElement: box, getBoundingClientRect: () => ({ left: 10 - html.scrollLeft - box.scrollLeft, top: 300 - html.scrollTop - box.scrollTop }) } as unknown as Element;
+    const before = placeOnPage(el);
+    html.scrollTop = 250;
+    expect(placeOnPage(el)).toEqual(before);
+    box.scrollTop = 40;
+    box.scrollLeft = 15;
+    expect(placeOnPage(el)).toEqual(before);
+    vi.unstubAllGlobals();
   });
 });

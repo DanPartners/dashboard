@@ -91,7 +91,7 @@ test("the owner finds every setting under Settings, a page per section", async (
   await openSettings(page, "shop");
   await expect(page.getByTestId("shop-details")).toBeVisible();
   await expect(page.getByTestId("theme-button")).toHaveCount(0);
-  // No Words editor: every shop says Menu, Item and Items (DAN-93). Allergens are switched in Constraints.
+  // No Words editor: every shop says Menu, Item and Items (DAN-93). What customers are asked to confirm is in Constraints.
   await expect(page.getByTestId("words-section")).toHaveCount(0);
   await expect(page.getByTestId("constraints-section").filter({ visible: true })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dan");

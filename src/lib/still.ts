@@ -33,11 +33,11 @@ export type Still = {
 
 const moved = (a: Place, b: Place) => Math.abs(a.x - b.x) > SLACK || Math.abs(a.y - b.y) > SLACK;
 
-/** Where an element is on its page: its place on the screen, with the scrolling of everything around it taken out. */
+/** Where an element is on its page: its place on the screen, with the scrolling of everything around it taken out. The page's own is the html element's, the last of its parents. */
 export function placeOnPage(el: Element): Place {
   const rect = el.getBoundingClientRect();
-  let x = rect.left + window.scrollX;
-  let y = rect.top + window.scrollY;
+  let x = rect.left;
+  let y = rect.top;
   for (let parent = el.parentElement; parent; parent = parent.parentElement) {
     x += parent.scrollLeft;
     y += parent.scrollTop;

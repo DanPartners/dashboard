@@ -54,6 +54,8 @@ const played = (page: Page) => page.evaluate(() => ((window as unknown as { __da
 const tile = (page: Page, name: string) => page.locator(`[data-testid="floor-table"][data-table="${name}"]`);
 const call = (page: Page, kind: string) => page.locator(`[data-testid="floor-call"][data-kind="${kind}"]`);
 const said = (guest: Page, kind: string) => guest.locator(`[data-testid="call-staff-call"][data-kind="${kind}"]`);
+/** Its words, as they are read out: whole, and once. While they change, the old and the new are both on the page. */
+const words = (guest: Page, kind: string) => said(guest, kind).locator(".sr-only");
 const choice = (guest: Page, kind: string) => guest.locator(`[data-testid="call-choice"][data-kind="${kind}"]`);
 
 const ONE = "t1111111111111111";
@@ -106,11 +108,12 @@ test("a guest at a table calls staff from their phone; the floor plan shows it w
   await ana.getByTestId("call-staff-open").click();
   const sheet = ana.getByTestId("call-sheet");
   await expect(sheet.getByRole("heading")).toHaveText("What can we bring you?");
-  await expect(sheet.getByTestId("call-choice")).toHaveText(["Water", "Cutlery", "Napkins", "Someone to come over", "Ask for the bill"]);
+  // Each button also holds, unseen, what it says while it sends.
+  await expect(sheet.getByTestId("call-choice").locator("[data-on]")).toHaveText(["Water", "Cutlery", "Napkins", "Someone to come over", "Ask for the bill"]);
   await picture(ana, "3-phone-call-sheet");
   await choice(ana, "water").click();
   await expect(sheet).toHaveCount(0);
-  await expect(said(ana, "water")).toHaveText("Water · Sent");
+  await expect(words(ana, "water")).toHaveText("Water · Sent");
   await expect(said(ana, "water")).toHaveAttribute("data-seen", "false");
 
   // The floor plan: the call at the top, a bell on table 1, and the call sound once.
@@ -126,7 +129,7 @@ test("a guest at a table calls staff from their phone; the floor plan shows it w
   await expect(choice(ana, "water")).toBeDisabled();
   await expect(choice(ana, "water")).toContainText("Sent");
   await choice(ana, "bill").click();
-  await expect(said(ana, "bill")).toHaveText("The bill · Sent");
+  await expect(words(ana, "bill")).toHaveText("The bill · Sent");
   await expect(page.getByTestId("floor-call")).toHaveCount(2, { timeout: 10_000 });
   await expect(tile(page, "1")).toHaveAttribute("data-calls", "2");
   await expect.poll(async () => (await played(page)).filter((key) => key.startsWith("call:")).length).toBe(2);
@@ -136,7 +139,7 @@ test("a guest at a table calls staff from their phone; the floor plan shows it w
   // Staff tap Seen on the water: the phone says staff have seen it.
   await call(page, "water").getByTestId("floor-call-seen").click();
   await expect(call(page, "water")).toHaveCount(0);
-  await expect(said(ana, "water")).toHaveText("Water · Staff have seen it", { timeout: 10_000 });
+  await expect(words(ana, "water")).toHaveText("Water · Staff have seen it", { timeout: 10_000 });
   await expect(said(ana, "water")).toHaveAttribute("data-seen", "true");
   await picture(ana, "6-phone-seen");
 
@@ -151,7 +154,7 @@ test("a guest at a table calls staff from their phone; the floor plan shows it w
   await expect(menu.getByTestId("floor-menu-call")).toHaveCount(0);
   await expect(page.getByTestId("floor-calls")).toHaveAttribute("data-count", "0");
   await expect(tile(page, "1")).toHaveAttribute("data-calls", "0");
-  await expect(said(ana, "bill")).toHaveText("The bill · Staff have seen it", { timeout: 10_000 });
+  await expect(words(ana, "bill")).toHaveText("The bill · Staff have seen it", { timeout: 10_000 });
   await menu.getByTestId("floor-menu-close").click();
 
   // The owner switches napkins off: the phone stops offering them, live. Then calls off: no Call staff.
@@ -161,14 +164,14 @@ test("a guest at a table calls staff from their phone; the floor plan shows it w
   if (pictures) await setting.scrollIntoViewIfNeeded();
   await picture(page, "8-settings-napkins-off");
   await ana.getByTestId("call-staff-open").click();
-  await expect(sheet.getByTestId("call-choice")).toHaveText(["Water", "Cutlery", "Someone to come over", "Ask for the bill"], { timeout: 10_000 });
+  await expect(sheet.getByTestId("call-choice").locator("[data-on]")).toHaveText(["Water", "Cutlery", "Someone to come over", "Ask for the bill"], { timeout: 10_000 });
   await sheet.getByTestId("call-sheet-close").click();
   await expect(sheet).toHaveCount(0);
   await setting.getByTestId("switch-table-calls").click();
   await expect(setting).toHaveAttribute("data-on", "false");
   await expect(ana.getByTestId("call-staff-open")).toHaveCount(0, { timeout: 10_000 });
   // What was seen still says so for a while.
-  await expect(said(ana, "water")).toHaveText("Water · Staff have seen it");
+  await expect(words(ana, "water")).toHaveText("Water · Staff have seen it");
 
   // Settings, Activity: one line each time the setting changed; none for a call or Seen.
   await page.goto("/shop/settings/activity");

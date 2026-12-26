@@ -155,15 +155,14 @@ async function realPage(browser: Browser, shop: CloudShop, path: string) {
   await cdp.send("Page.enable");
   // The page's own sound, so a test can have the browser take it away.
   await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
-    // `__resume`, a list a test fills: what the browser does each time it is asked for sound, before it does as it always does.
-    source: `const A = window.AudioContext; window.__resume = []; window.__asked = 0;
+    // `__resume`, set by a test: what the browser does whenever it is asked for sound, until the test lets it do as it always does.
+    source: `const A = window.AudioContext; window.__resume = ""; window.__asked = 0;
       window.AudioContext = class extends A {
         constructor(...a) { super(...a); window.__ctx = this; }
         resume() {
           window.__asked++;
-          const now = window.__resume.shift();
-          if (now === "nothing") return new Promise(() => {});
-          if (now === "refuse") return Promise.reject(new DOMException("not allowed", "NotAllowedError"));
+          if (window.__resume === "nothing") return new Promise(() => {});
+          if (window.__resume === "refuse") return Promise.reject(new DOMException("not allowed", "NotAllowedError"));
           return super.resume();
         }
       };`,
@@ -267,21 +266,27 @@ test("the page asks for the sound at every tap until it is on, also after the br
 
   // The browser never answers the first tap, as it never answers a finger that only touches, and refuses the second.
   await expect.poll(blocked, { timeout: 30_000 }).toBe(true);
-  await page.look(`window.__resume.push("nothing", "refuse")`);
-  for (const taps of [1, 2]) {
+  const asked = () => page.look<number>("window.__asked");
+  for (const answer of ["nothing", "refuse"]) {
+    await page.look(`window.__resume = "${answer}"`);
+    const before = await asked();
     await page.finger(spot);
     await wait();
-    expect(await page.look("window.__asked"), `asked after tap ${taps}`).toBe(taps);
+    // More than one part of the page may ask.
+    expect(await asked(), `asked at the tap that is answered with ${answer}`).toBeGreaterThan(before);
     expect(await blocked()).toBe(true);
     expect(await page.shown("sounds-unmute")).toBe(true);
   }
+  await page.look(`window.__resume = ""`);
   await page.finger(spot);
   await expect.poll(blocked, { timeout: 5_000 }).toBe(false);
   expect(await page.shown("sounds-mute")).toBe(true);
   // On: a tap asks no more.
+  await wait();
+  const before = await asked();
   await page.finger(spot);
   await wait();
-  expect(await page.look("window.__asked")).toBe(3);
+  expect(await asked()).toBe(before);
 
   // A page opened again, and one key.
   await page.open();

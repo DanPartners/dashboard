@@ -112,6 +112,7 @@ test("an order from a table's link shows its table and is marked served", async 
   await page.waitForTimeout(1500);
   await docket.getByTestId("docket-paid").click();
   await expect(docket.getByTestId("docket-payment")).toHaveText("Paid");
+  await page.waitForTimeout(1500);
   await docket.getByRole("button", { name: "Served", exact: true }).click();
   await expect(page.locator("section[data-column='completed'] article", { hasText: customer })).toBeVisible();
 });

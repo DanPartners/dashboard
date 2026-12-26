@@ -47,7 +47,8 @@ test("every shop gets a skip-the-queue QR card, and a shop with table service a 
   // A shop with table service gets a card for each table on the floor plan as well (DAN-130), each with the table's own code. No table names are typed here.
   await changeShopType(page, "restaurant");
   await page.getByTestId("switch-table").filter({ visible: true }).click();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  // The form's own button: the bar of changes not saved has another.
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
   await expect(page.getByTestId("ordering-message")).toBeVisible();
   await openSettings(page, "tables");
   await expect(page.getByLabel("Tables")).toHaveCount(0);

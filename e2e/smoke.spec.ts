@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { demoOn, demoSkip, sample } from "./cloud-shop";
+import { demoOn, demoSkip, pressesWait, sample } from "./cloud-shop";
 import { openSettings } from "./settings";
 
 /**
@@ -10,6 +10,7 @@ import { openSettings } from "./settings";
 test.skip(!demoOn, demoSkip);
 
 test.beforeEach(async ({ page }) => {
+  await pressesWait(page);
   await page.goto("/");
   await page.evaluate(() => {
     localStorage.clear();

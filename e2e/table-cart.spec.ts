@@ -118,7 +118,10 @@ test("phones at a table share one cart: both see each add and who made it, a sta
   await checkoutToPay(ana, "Ana", "at_shop");
   await ben.getByTestId("basket-bar").click();
   await checkoutToPay(ben, "Ben", "at_shop");
-  await Promise.all([ana.getByTestId("send-order").click(), ben.getByTestId("send-order").click()]);
+  const sends = [ana, ben].map((guest) => guest.getByTestId("send-order"));
+  for (const send of sends) await expect(send).toBeEnabled();
+  // Pressed at one moment: a click that waited for its button could come after the other's order, which empties the cart.
+  await Promise.all(sends.map((send) => send.dispatchEvent("click")));
   const orders = async () => (await cloudGraphql<{ orders: { number: number; table: string | null; lines: { number: number; qty: number }[] }[] }>(page.request, "{ orders { number table lines { number qty } } }", {}, shop.token)).orders;
   await expect.poll(async () => (await orders()).length, { timeout: 15_000 }).toBe(1);
   const [order] = await orders();
@@ -213,7 +216,7 @@ test("a table's cart paid by card waits for the payment: the other phone sees wh
   await ana.getByTestId("send-order").click();
   await expect(ana.getByTestId("pay-failed")).toHaveText("Your card was declined.", { timeout: 10_000 });
   await expect(ana.getByTestId("checkout-step")).toHaveAttribute("data-step", "pay");
-  await expect(ana.getByTestId("pay-back-to-bill")).toHaveText("Back to the bill");
+  await expect(ana.getByTestId("pay-back-to-bill").locator("[data-on]")).toHaveText("Back to the bill");
   await expect.poll(async () => (await intents()).length, { timeout: 10_000 }).toBe(1);
   const [anas] = await intents();
   await picture(ana, "1-paying-with-back-to-the-bill");

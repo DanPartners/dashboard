@@ -145,6 +145,8 @@ test("the owner lays out a room: drag with snapping, resize, round, a labelled p
   const one = await units(item(page, "1"));
   await page.getByTestId("floor-layout-save").click();
   await expect(editor).toHaveCount(0);
+  // Once saved, the page takes back the step that Back would have asked at (src/components/leave-guard.tsx): a reload in that same moment is dropped by the browser.
+  await expect.poll(() => page.evaluate(() => Boolean((history.state as { danHeld?: boolean } | null)?.danHeld))).toBe(false);
   await page.reload();
   const tile = page.locator('[data-testid="floor-table"][data-table="1"]');
   await expect(tile).toHaveAttribute("data-shape", "round");
@@ -160,14 +162,11 @@ test("the owner lays out a room: drag with snapping, resize, round, a labelled p
   await page.getByTestId("floor-layout").click();
   const moving = await box(item(page, "2"));
   await drag(page, { x: moving.x + moving.width / 2, y: moving.y + moving.height / 2 }, { x: moving.x + moving.width / 2 + 60, y: moving.y + moving.height / 2 + 30 });
-  let asked = "";
-  page.once("dialog", (dialog) => {
-    asked = dialog.message();
-    void dialog.accept();
-  });
   await page.getByTestId("floor-layout-cancel").click();
+  await expect(page.getByTestId("leave-question")).toContainText("Leave without saving?");
+  await expect(editor).toHaveCount(1);
+  await page.getByTestId("leave-go").click();
   await expect(editor).toHaveCount(0);
-  expect(asked).toBe("Leave without saving your layout?");
   expect((await tile.getAttribute("style")) ?? "").toBe(style);
 });
 

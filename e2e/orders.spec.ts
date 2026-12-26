@@ -312,7 +312,7 @@ test("an order whose answer is lost is placed once, however often it is pressed;
   // Lost on its way back: the page cannot know, says so, and keeps the slip. The shop has the order.
   next = "lost";
   await order.getByTestId("pay-later").click();
-  await expect(page.getByTestId("create-error")).toHaveText("The Dan cloud could not be reached. Check this device’s internet connection, then try again.");
+  await expect(page.getByTestId("create-error")).toHaveText("We could not hear back. The order may have arrived. Press the same button again to check, before you change anything.");
   await expect(order.getByTestId("slip-line")).toHaveCount(1);
   const [first] = await placed();
   expect(await placed()).toEqual([first]);

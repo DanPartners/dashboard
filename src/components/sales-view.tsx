@@ -89,8 +89,8 @@ export function SalesView() {
     <div className="@container" data-testid="sales-page">
       <PageTitle title={t("salesTitle")} gloss={locale === "zh-Hant" ? "Sales" : "營業"} />
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        {/* Four choices: on a phone two rows of two, each as tall as any control, so all stay in reach at 320 pixels. */}
-        <Segmented label={t("salesTitle")} className="max-sm:grid max-sm:w-full max-sm:grid-cols-2">
+        {/* Four choices: on a phone, and where the largest words leave no room for a row, two rows of two, each as tall as any control, so all stay in reach at 320 pixels. */}
+        <Segmented label={t("salesTitle")} className="max-sm:grid max-sm:w-full max-sm:grid-cols-2 @max-[26rem]:grid @max-[26rem]:w-full @max-[26rem]:grid-cols-2">
           {SALES_PERIODS.map((each) => (
             <Segment key={each} pressed={period === each} className="min-w-20 max-sm:px-2" onClick={() => choose(each)} data-testid={`sales-period-${each}`}>
               {t(PERIOD_WORDS[each])}

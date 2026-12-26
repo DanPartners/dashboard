@@ -1,3 +1,4 @@
+import { isDanError } from "./errors";
 import { graphql } from "./graphql-client";
 
 /**
@@ -139,11 +140,15 @@ export async function saveSetup(cloudUrl: string, token: string, progress: Setup
  * Where a sign-in or a new shop goes first: the setup while the owner's has
  * not been finished, otherwise `fallback`. If the cloud cannot say, the owner
  * is not held back.
+ *
+ * Null: that sign-in has ended meanwhile (DAN-256). The refusal has told the
+ * page, which is on its way to the sign-in page, and nothing may lead it
+ * elsewhere: a shop's page with nobody signed in is the opening screen.
  */
-export async function afterSignInRoute(cloud: { cloudUrl: string; token: string }, fallback: string): Promise<string> {
+export async function afterSignInRoute(cloud: { cloudUrl: string; token: string }, fallback: string): Promise<string | null> {
   try {
     return (await getSetup(cloud.cloudUrl, cloud.token)).done ? fallback : SETUP_ROUTE;
-  } catch {
-    return fallback;
+  } catch (caught) {
+    return isDanError(caught) && caught.code === "unauthorized" ? null : fallback;
   }
 }

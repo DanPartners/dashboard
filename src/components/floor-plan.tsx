@@ -1794,12 +1794,12 @@ function FloorEditor({
           return (
             <div key={group.key} className="mt-4">
               <h3 className="type-label text-ink-soft">{areaNames(group.areaId) || t("floorAreaName")}</h3>
-              {/* A table's name and its area share the row, so a name like "Window" shows whole; two tables side by side only where both still do. */}
+              {/* What has no room beside a table's name goes on the next line, so the longest name and its area show whole on a phone too. */}
               <ul className="mt-2 grid gap-2 @min-[36rem]:grid-cols-2">
                 {tables.map((table) => (
                   <li key={table.id} className="flex flex-wrap items-center gap-2 rounded-tile bg-tint-1 p-2" data-testid="floor-table-row" data-table={table.name} data-busy={busyIds.has(table.id) ? "true" : "false"}>
                     <input
-                      className="field min-w-0 grow basis-full @min-[18.5rem]:basis-0"
+                      className="field min-w-32 grow basis-0"
                       aria-label={t("table")}
                       value={table.name}
                       maxLength={10}
@@ -1819,7 +1819,7 @@ function FloorEditor({
                       data-testid="floor-table-row-seats"
                     />
                     <select
-                      className="field min-w-0 flex-1"
+                      className="field min-w-32 flex-1"
                       aria-label={t("floorInArea")}
                       value={table.areaId ?? ""}
                       onChange={(event) => setDraft((current) => ({ ...current, tables: current.tables.map((entry) => (entry.id === table.id ? { ...entry, areaId: event.target.value || null } : entry)) }))}

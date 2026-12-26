@@ -132,7 +132,8 @@ test.describe("on a phone", () => {
     const button = page.getByTestId("phone-menu-button");
     await button.tap();
     await expect(page.getByTestId("phone-menu")).toHaveAttribute("data-open", "true");
-    await page.getByTestId("phone-menu-shade").tap({ position: { x: 300, y: 60 } });
+    // Beside the menu, which is 320 px wide and may be as high as the screen.
+    await page.getByTestId("phone-menu-shade").tap({ position: { x: 370, y: 60 } });
     await expect(page.getByTestId("phone-menu")).toHaveAttribute("data-open", "false");
     await expect(button).toBeFocused();
 

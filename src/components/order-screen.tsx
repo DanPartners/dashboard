@@ -27,7 +27,7 @@ import { useShop } from "@/lib/shop-context";
 import { useSteps } from "@/lib/steps";
 import { useTapGuard } from "@/lib/tap-guard";
 import { useBoardColour } from "@/lib/use-board-colour";
-import type { Addon, MenuItem, Order } from "@/lib/types";
+import type { Addon, CreateOrderLine, MenuItem, Order } from "@/lib/types";
 import { isVisitor } from "@/lib/visitor";
 import { Roll } from "@/stageshow/kit/motion/Roll";
 import { useUnsaved } from "./leave-guard";
@@ -77,12 +77,18 @@ const draftOf = (order: Order): Draft => ({
 });
 
 /**
+ * The draft's lines. `explicit`: the shop has options or add-ons, or the
+ * order carries some, so each line says exactly how it is taken. Otherwise a
+ * line is an item and how many, as the cloud has always understood.
+ */
+const linesOf = (draft: Draft, explicit: boolean): CreateOrderLine[] =>
+  draft.lines.map((line) => (explicit ? { number: line.number, qty: line.qty, options: line.options, addons: line.addons } : { number: line.number, qty: line.qty }));
+
+/**
  * What the owner's draft asks for: only what was changed on this screen
  * (DAN-211, text 87), so a note touches no dish, no name and no phone number,
  * and only what an order of that kind has. `began` is the order the draft
- * was begun from. `explicit`: the shop has options or add-ons, or the order
- * carries some, so each line says exactly how it is taken. Otherwise a line
- * is an item and how many, as the cloud has always understood.
+ * was begun from. `explicit` as for the lines (`linesOf`).
  */
 function inputOf(order: Order, began: Draft, draft: Draft, explicit: boolean): OrderEditInput {
   const sold = began.addons;
@@ -94,9 +100,7 @@ function inputOf(order: Order, began: Draft, draft: Draft, explicit: boolean): O
     ...(changed("notes") ? { notes: draft.notes } : {}),
     ...(changed("address") ? { address: draft.address } : {}),
     ...(order.fulfilment === "eat_in" && changed("table") ? { table: draft.table } : {}),
-    ...(same(began.lines, draft.lines)
-      ? {}
-      : { lines: draft.lines.map((line) => (explicit ? { number: line.number, qty: line.qty, options: line.options, addons: line.addons } : { number: line.number, qty: line.qty })) }),
+    ...(same(began.lines, draft.lines) ? {} : { lines: linesOf(draft, explicit) }),
     // The bill's add-ons are named only when the owner has changed them.
     ...(sameAddons ? {} : { addons: draft.addons }),
   };
@@ -513,14 +517,15 @@ function OrderEditor({ order, part, justSaved, newTicket, onSaved }: { order: Or
       return { applied: null, problem: text };
     }
   }, [order, input, draft, items, allAddons, locked, t, locale]);
-  // The draft's lines priced: one already on the order as it was sold, a new one from the menu now.
+  // The draft's lines priced: one already on the order as it was sold, a new one from the menu now. All of them, also
+  // while none is changed: what is sent names only what was (DAN-211, text 87).
   const shown = useMemo(() => {
     try {
-      return draft.lines.length > 0 ? newLines(order, input.lines ?? [], items, allAddons) : [];
+      return draft.lines.length > 0 ? newLines(order, linesOf(draft, explicit), items, allAddons) : [];
     } catch {
       return null;
     }
-  }, [order, input, draft.lines.length, items, allAddons]);
+  }, [order, draft, explicit, items, allAddons]);
   const dirty = Boolean(preview.problem) || Boolean(preview.applied && (preview.applied.changes.length > 0 || preview.applied.lines.length > 0));
   const total = preview.applied?.order.totalPence ?? order.totalPence;
   const difference = preview.applied ? paidDifference(preview.applied.order) : null;

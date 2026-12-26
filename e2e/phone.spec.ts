@@ -188,7 +188,8 @@ test("on a phone Create order floats, and a new order is two pages: Eat in or Ta
   await page.getByTestId("shop-type-change-confirm").click();
   await expect(page.getByTestId("shop-type-message").filter({ visible: true })).toHaveText("Kind of shop saved.");
   await page.getByTestId("switch-table").filter({ visible: true }).click();
-  await page.getByRole("button", { name: "Save", exact: true }).filter({ visible: true }).click();
+  // The form's own button: the bar of changes not saved has another.
+  await page.getByRole("button", { name: "Save", exact: true }).filter({ visible: true }).first().click();
   await expect(page.getByTestId("ordering-message").filter({ visible: true })).toContainText("Saved.");
   await page.goto("/shop/orders");
   await page.getByTestId("create-order-fab").filter({ visible: true }).click();

@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 /*
  * A shop of its own in a local Dan cloud, for the specs that need a real one
@@ -141,6 +141,8 @@ const CATEGORIES: Record<string, string> = { Appetisers: "小食", Beef: "牛", 
 const EVERY_WAY = (inPerson: boolean, card: boolean) => ({ inPerson, card, bankTransfer: false });
 
 type ShopOptions = { acceptDeal?: boolean; allergens?: boolean; phone?: boolean };
+/** The shop's own number: a made-up one, from the range kept for that. */
+export const SHOP_PHONE = "01632 960123";
 
 /**
  * A new shop in the test cloud, joined as Dan's invite allows, with its
@@ -165,8 +167,8 @@ export async function makeCloudShop(request: APIRequestContext, label: string, {
   const token = joined.join.token;
   const owner = <T>(query: string, variables: Record<string, unknown> = {}) => cloudGraphql<T>(request, query, variables, token);
 
-  // A made-up number, from the range kept for that. Before the setup is finished: that is when the cloud opens the shop, or leaves it closed.
-  if (phone) await owner("mutation($p: ShopPatch!) { updateShop(patch: $p) { phone } }", { p: { phone: "01632 960123" } });
+  // Before the setup is finished: that is when the cloud opens the shop, or leaves it closed.
+  if (phone) await owner("mutation($p: ShopPatch!) { updateShop(patch: $p) { phone } }", { p: { phone: SHOP_PHONE } });
 
   // Collection, paid in person or by card; the setup is finished, so the owner lands on the Orders page.
   await owner("mutation($s: OrderingSettingsInput!) { updateOrderingSettings(settings: $s) { __typename } }", {
@@ -226,6 +228,55 @@ type SignedIn = {
   shop: { id: string; name: string; nameZh?: string | null; address?: string | null; city?: string | null; phone?: string | null; addressName?: string | null };
 };
 
+const patient = new WeakSet<BrowserContext>();
+
+/**
+ * From now on a click waits until the ticket it is meant for takes one. A
+ * ticket that has just come or moved takes no press for half a second
+ * (src/lib/still.ts, DAN-211, text 62), and a test is quick enough to press
+ * just then. Until it has stood still, its buttons and links are out of reach
+ * here, so Playwright tries again, as it does for a button that something
+ * covers. Nothing is pressed twice, and nothing later than the test goes on.
+ * For the page, and for those opened beside it.
+ */
+export async function pressesWait(page: Page) {
+  const context = page.context();
+  if (patient.has(context)) return;
+  patient.add(context);
+  const watch = () => {
+    // The browser's own clock, also where a test sets another.
+    const now = performance.now.bind(performance);
+    const frame = requestAnimationFrame.bind(window);
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync("[data-e2e-moving], [data-e2e-moving] * { pointer-events: none !important }");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    const seen = new Map<Element, { x: number; y: number; at: number }>();
+    const look = () => {
+      // The page marks every ticket and row that it watches as it comes. Here it has just moved until it has been looked at.
+      for (const el of document.querySelectorAll("[data-unsettled]")) if (!seen.has(el)) seen.set(el, { x: -1e6, y: -1e6, at: 0 });
+      for (const [el, last] of seen) {
+        if (!el.isConnected) {
+          seen.delete(el);
+          continue;
+        }
+        let { left: x, top: y } = el.getBoundingClientRect();
+        for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+          x += parent.scrollLeft;
+          y += parent.scrollTop;
+        }
+        const moved = Math.abs(x - last.x) > 1 || Math.abs(y - last.y) > 1;
+        if (moved) seen.set(el, { x, y, at: now() });
+        el.toggleAttribute("data-e2e-moving", moved || now() - last.at < 800);
+      }
+      frame(look);
+    };
+    frame(look);
+  };
+  await context.addInitScript(watch);
+  // The pages that are open already, too.
+  for (const open of context.pages()) await open.evaluate(watch);
+}
+
 /**
  * Opens the Orders page signed in, as the dashboard keeps a sign-in on the
  * device (src/lib/shop-context.tsx, cloudHome), without the sign-in form:
@@ -253,6 +304,7 @@ async function openSignedIn(page: Page, signedIn: SignedIn) {
     const saved = { version: 1, session: kept, locale: "en", focus: null, orderingAddress: null, soundMuted: false, ordersLayout: "board", printOnAccept: false };
     localStorage.setItem("dan.v1", JSON.stringify(saved));
   }, session);
+  await pressesWait(page);
   await page.goto("/shop/orders");
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible({ timeout: 20_000 });
 }
@@ -456,10 +508,17 @@ export async function setItemAllergens(request: APIRequestContext, shop: CloudSh
   await cloudGraphql(request, "mutation($id: ID!, $p: ItemPatch!) { updateItem(id: $id, patch: $p) { id } }", { id, p: { allergens } }, shop.token);
 }
 
-/** An item that only people aged 18 or over may buy (DAN-296): the owner ticks Dan's own age limit on it. By the item's number. */
-export async function adultsOnly(request: APIRequestContext, shop: CloudShop, number: number) {
+/** An item its owner checked, with none of the 14 allergens to declare: "None of the 14" ticked in place of any. By the item's number. */
+export async function noneOfThe14(request: APIRequestContext, shop: CloudShop, number: number) {
   const id = await itemId(request, shop, number);
-  await cloudGraphql(request, "mutation($id: ID!, $p: ItemPatch!) { updateItem(id: $id, patch: $p) { id } }", { id, p: { constraints: ["age/18"] } }, shop.token);
+  await cloudGraphql(request, "mutation($id: ID!, $p: ItemPatch!) { updateItem(id: $id, patch: $p) { id } }", { id, p: { allergens: [], constraints: [], noAllergens: true } }, shop.token);
+}
+
+/** An item that only people aged 18 or over may buy (DAN-296): the owner ticks Dan's own age limit on it, beside the allergens it lists. By the item's number. */
+export async function adultsOnly(request: APIRequestContext, shop: CloudShop, number: number) {
+  const { catalog } = await cloudGraphql<{ catalog: { items: { id: string; number: number; constraints: string[] }[] } }>(request, "{ catalog { items { id number constraints } } }", {}, shop.token);
+  const { id, constraints } = catalog.items.find((item) => item.number === number)!;
+  await cloudGraphql(request, "mutation($id: ID!, $p: ItemPatch!) { updateItem(id: $id, patch: $p) { id } }", { id, p: { constraints: [...constraints, "age/18"] } }, shop.token);
 }
 
 /** An item's id, by its number. */
@@ -620,6 +679,7 @@ export async function signInOwner(page: Page, shop: CloudShop) {
   await page.waitForFunction(() => document.documentElement.dataset.dan === "ready");
   await page.getByLabel("Email").fill(shop.email);
   await page.getByLabel("Password").fill(shop.password);
+  await pressesWait(page);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible({ timeout: 20_000 });
 }

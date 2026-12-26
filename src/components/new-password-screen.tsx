@@ -45,7 +45,8 @@ function NewPasswordForm({ token, email }: { token: string; email: string }) {
       // The page can stay in memory after it is left: the password does not stay with it.
       setPassword("");
       setAgain("");
-      router.push(await afterSignInRoute(cloud, "/shop/orders"));
+      const next = await afterSignInRoute(cloud, "/shop/orders");
+      if (next) router.push(next);
     } catch (caught) {
       const code = isDanError(caught) ? caught.code : undefined;
       if (code === "link_invalid") {

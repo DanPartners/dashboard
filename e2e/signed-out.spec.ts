@@ -22,6 +22,13 @@ const tokenOf = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.get
 /** Ends the page's sign-in in the cloud, and not on the page: to the tablet it is as if its 30 days were up. */
 const endSignIn = async (page: Page) => void (await cloudGraphql(page.request, "mutation { logout }", {}, await tokenOf(page)));
 
+/** The sound a tablet makes once as it is signed out (DAN-211, text 73), apart from those of the orders. */
+const heard = async (page: Page) => {
+  const all = await ours(page);
+  const leaving = all.filter((key) => key.startsWith("signed-out "));
+  return { leaving: leaving.length, orders: all.filter((key) => !leaving.includes(key)) };
+};
+
 async function signInAgain(page: Page, shop: CloudShop, password = shop.password) {
   await page.getByLabel("Email").fill(shop.email);
   await page.getByLabel("Password").fill(password);
@@ -78,12 +85,12 @@ test("a new password on a phone: the counter tablet says it was signed out, and 
   const inNew = page.locator("section[data-column='new']").filter({ visible: true });
   await expect(inNew.locator(`article[data-order-id="${missed}"]`)).toBeVisible();
   await expect(inNew.locator(`article[data-order-id="${before}"]`)).toBeVisible();
-  await expect(async () => expect(await ours(page)).toEqual([before, missed].sort())).toPass({ timeout: 10_000 });
+  await expect(async () => expect(await heard(page)).toEqual({ leaving: 1, orders: [before, missed].sort() })).toPass({ timeout: 10_000 });
 
   // Orders arrive live again, and one who signs out themselves is told nothing.
   const next = await arrive(page, { ...shop, token: await tokenOf(page) }, "Cat");
   await expect(ticket(page, next)).toBeVisible();
-  await expect(async () => expect(await ours(page)).toEqual([before, missed, next].sort())).toPass({ timeout: 10_000 });
+  await expect(async () => expect(await heard(page)).toEqual({ leaving: 1, orders: [before, missed, next].sort() })).toPass({ timeout: 10_000 });
   await openSettings(page, "account");
   await page.getByTestId("sign-out").filter({ visible: true }).click();
   // The shop is open, so it asks first (DAN-270): the phone goes on with it.
@@ -135,6 +142,34 @@ test("past its time, the next order or the next tap leads to the sign-in page, w
   // The tap on the ticket did nothing: it is still to pay.
   const { orders } = await cloudGraphql<{ orders: { id: string; payment: { status: string } }[] }>(page.request, "{ orders { id payment { status } } }", {}, shop.token);
   expect(orders.find((order) => order.id === first)?.payment.status).toBe("due");
+});
+
+test("a sign-in that ends before the cloud has said where it leads goes back to the sign-in page, which says why", async ({ page }) => {
+  test.skip(!cloudShopOn, cloudShopSkip);
+  test.setTimeout(90_000);
+  const shop = await makeCloudShop(page.request, "signed-out-early");
+  // The cloud is slow to say whether the set-up is finished, which decides the page that a sign-in opens.
+  let answer: () => void = () => undefined;
+  const slow = new Promise<void>((resolve) => (answer = resolve));
+  let asked = 0;
+  await page.route("**/graphql", async (route) => {
+    if ((route.request().postData() ?? "").includes("{ setup {")) {
+      asked += 1;
+      await slow;
+    }
+    await route.fallback();
+  });
+  await page.goto("/");
+  await page.getByLabel("Email").fill(shop.email);
+  await page.getByLabel("Password").fill(shop.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  // Both the sign-in and the page behind it have asked.
+  await expect.poll(() => asked, { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
+  await endSignIn(page);
+  // The refusal is what tells the page. It used to go on to Orders all the same, with nobody signed in, and stayed at the opening screen.
+  answer();
+  await expect(says(page)).toHaveText(SAYS, { timeout: 10_000 });
+  await expect(page).toHaveURL("/");
 });
 
 test("a demo's visitor whose sign-in ended stays on the board, with what they had moved", async ({ page }) => {

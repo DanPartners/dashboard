@@ -117,7 +117,8 @@ test("a new takeaway: the setup ends with what is left, and Orders leads with it
   // The number first: its button goes to the field, with the cursor in it, and what it is for under it.
   const list = page.getByTestId("first-day");
   await expect(list.getByRole("heading", { name: "3 things to do before you open" })).toBeVisible();
-  expect(await filled(page)).toEqual(["next-phone-go"]);
+  // The band of a closed shop, on the page before this one, folds away as it goes.
+  await expect.poll(() => filled(page)).toEqual(["next-phone-go"]);
   await list.getByTestId("next-phone-go").click();
   await expect(page).toHaveURL(/\/shop\/settings\/shop#shop-details-phone$/);
   const number = page.locator('[name="shop-details-phone"]');
@@ -130,7 +131,7 @@ test("a new takeaway: the setup ends with what is left, and Orders leads with it
   await side.getByTestId("open-switch-left").click();
   await expect(page).toHaveURL(/\/shop\/orders$/);
   await expect(list.getByRole("heading", { name: "2 things to do before you open" })).toBeVisible();
-  expect(await filled(page)).toEqual(["next-publish-go"]);
+  await expect.poll(() => filled(page)).toEqual(["next-publish-go"]);
   await expect(page.getByTestId("open-switch-left")).toHaveCount(0);
   await expect(page.getByTestId("closed-shop-overlay")).toHaveCount(0);
   // Nothing to close yet, and the owner leaves for Stripe: no question on the way out.
@@ -141,7 +142,7 @@ test("a new takeaway: the setup ends with what is left, and Orders leads with it
   await expect(list.getByRole("heading", { name: "1 thing to do before you open" })).toBeVisible();
   await expect(list.getByTestId("first-day-count")).toHaveText("3 of 4 done");
   await expect(side.getByTestId("open-switch-says")).toHaveText("Connect card payments first.");
-  expect(await filled(page)).toEqual(["next-connect_card-go"]);
+  await expect.poll(() => filled(page)).toEqual(["next-connect_card-go"]);
 
   // Card payments connected: the list folds away and the switch is back. The setup ended without the number, so the shop is closed until its owner opens it.
   const { token, ask } = await owner(page);
@@ -204,9 +205,15 @@ test("a restaurant whose tables pay in person can open first: one line says what
   await joinToSetup(page, "firsttables");
   await toItems(page, "restaurant");
   await page.getByTestId("setup-continue").click();
-  await expect(page.getByTestId("setup-done")).toHaveAttribute("data-left", "1");
+  // An item, a table to order at (DAN-211, text 41), or a card for those who collect.
+  await expect(page.getByTestId("setup-done")).toHaveAttribute("data-left", "3");
   await page.getByTestId("setup-finish").click();
-  await expect(page.getByTestId("first-day").getByRole("heading", { name: "1 thing to do before you open" })).toBeVisible();
+  const list = page.getByTestId("first-day");
+  await expect(list.getByRole("heading", { name: "3 things to do before you open" })).toBeVisible();
+  await expect(list.getByTestId("next-add_tables")).toContainText("Add your tables");
+  const { ask } = await owner(page);
+  await ask("mutation($p: FloorPlanInput!) { saveFloorPlan(plan: $p) { tables { id } } }", { p: { areas: [], tables: [{ id: "t1111111111111111", name: "1", areaId: null }] } });
+  await expect(list.getByRole("heading", { name: "1 thing to do before you open" })).toBeVisible();
   await addItem(page);
 
   await expect(page.getByTestId("first-day")).toHaveCount(0);
@@ -242,7 +249,7 @@ test("on a phone, in Chinese: the setup's end, the list and the menu fit, and th
   await expect(page.getByTestId("first-day").getByRole("heading", { name: "開始接單前，還有 3 件事要做" })).toBeVisible();
   expect(await unreadable(page)).toEqual([]);
   await expect(page.getByTestId("create-order-fab").filter({ visible: true })).toBeVisible();
-  expect(await filled(page)).toEqual(["next-phone-go"]);
+  await expect.poll(() => filled(page)).toEqual(["next-phone-go"]);
   await page.getByTestId("phone-menu-button").click();
   const card = page.getByTestId("open-switch-phone");
   await expect(card).toContainText("尚未開始接單");

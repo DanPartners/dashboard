@@ -144,13 +144,16 @@ test("a wrong price and a missing name are said at their own fields, and nothing
   await expect(form.locator('[name="dish-price"]')).toHaveValue("eighty");
   await expect(form.locator('[name="dish-price"]')).not.toHaveAttribute("aria-invalid");
   await page.keyboard.press("Escape");
+  // What was typed is not saved: the page asks before it lets it go.
+  await page.getByTestId("leave-go").click();
   await expect(form).toHaveCount(0);
 
   await openSettings(page, "shop");
   const details = page.getByTestId("shop-details").filter({ visible: true });
   const name = details.locator('[name="shop-details-name"]');
   await name.fill("   ");
-  await details.locator("[type=submit]").click();
+  // The form's own button: the bar of changes not saved has another.
+  await details.locator("[type=submit]").first().click();
   await marked(name, "Fill this in.");
   expect(sent.sent).toBe(0);
   sent.go();

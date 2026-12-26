@@ -187,15 +187,16 @@ test("a table's card opens the table, phones order there, the bill and Mark paid
   // Settings, Activity says each step.
   await page.goto("/shop/settings/activity");
   const what = page.getByTestId("activity-what").filter({ visible: true });
-  for (const words of [
-    "Opened a table · 2",
-    "Closed a table · 1",
-    "Gave a table’s card a new key · 1",
-    "Set who opens a table · Staff open each table",
-    "Put a table on paying · 1",
-    "Let a table’s phones order again · 1",
-  ]) {
-    await expect(what.filter({ hasText: words })).toHaveCount(1, { timeout: 15_000 });
+  for (const [words, times] of [
+    ["Opened a table · 2", 1],
+    // Once when it had paid, as its food was still being made (DAN-274), and once with Carl at it.
+    ["Closed a table · 1", 2],
+    ["Gave a table’s card a new key · 1", 1],
+    ["Set who opens a table · Staff open each table", 1],
+    ["Put a table on paying · 1", 1],
+    ["Let a table’s phones order again · 1", 1],
+  ] as const) {
+    await expect(what.filter({ hasText: words })).toHaveCount(times, { timeout: 15_000 });
   }
   // One line each: none by the call's own name beside it.
   for (const raw of ["Open table", "Close table", "Reissue table key", "Set table opening", "Set table paying"]) {

@@ -86,7 +86,8 @@ export function SignInScreen() {
       // The page can stay in memory after it is left: the password does not stay with it.
       setPassword("");
       // An owner whose guided setup is not finished goes back to it.
-      router.push(await afterSignInRoute(cloud, "/shop/orders"));
+      const next = await afterSignInRoute(cloud, "/shop/orders");
+      if (next) router.push(next);
     } catch (caught) {
       fail(caught, "errSignIn");
     } finally {

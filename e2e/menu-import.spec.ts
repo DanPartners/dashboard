@@ -163,7 +163,7 @@ test("Dan Pro: the owner's own AI reads a photo into a draft with sizes, extras,
 
   // Dan never guesses a price: publishing waits for the owner's.
   await draft.getByTestId("imported-draft-publish").click();
-  await expect(page.getByTestId("imported-draft-note")).toContainText("Add a price");
+  await expect(squid.getByTestId("imported-draft-wrong")).toContainText("still needs a price.");
   await squid.getByTestId("imported-draft-price").fill("7.50");
   await draft.getByTestId("imported-draft-publish").click();
   await expect(page.getByTestId("imported-draft-note")).toContainText("Published");
