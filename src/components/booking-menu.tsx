@@ -17,7 +17,7 @@ import {
   type Booking,
   type BookingPick,
 } from "@/lib/bookings";
-import type { FloorTable } from "@/lib/floor";
+import { getTablesNow, type FloorTable } from "@/lib/floor";
 import { tableFeatures } from "@/lib/flows";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { featureState, type ShopPlan } from "@/lib/plans";
@@ -247,7 +247,12 @@ export function BookingMenu({ booking, tables, plan, onDone }: { booking: Bookin
   );
 }
 
-/** Move to another table: the free tables with enough seats first, then the free small ones, then those held then, refused. */
+/**
+ * Move to another table: the free tables with enough seats first, then the
+ * free small ones, then those held then, refused. A seated party's orders and
+ * phones go along, and join the bill of whoever sits at the new table, so a
+ * table with guests at it is marked "in use" (DAN-211, text 52).
+ */
 function MoveList({
   cloud,
   booking,
@@ -265,6 +270,7 @@ function MoveList({
 }) {
   const { t } = useI18n();
   const [pick, setPick] = useState<BookingPick | null>(null);
+  const [inUse, setInUse] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const tRef = useRef(t);
   useEffect(() => {
@@ -279,6 +285,12 @@ function MoveList({
       .catch((caught: unknown) => {
         if (!cancelled) setError(cloudMessage(caught, tRef.current));
       });
+    // Without it the list still works: only the mark is missing.
+    void getTablesNow(cloud)
+      .then((now) => {
+        if (!cancelled) setInUse(new Set(now.filter((entry) => entry.busy && entry.tableId).map((entry) => entry.tableId as string)));
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -313,7 +325,9 @@ function MoveList({
                 data-table={table.id}
                 data-held={taken ? "true" : "false"}
               >
-                <span className="min-w-0 flex-1 type-sub">{table.name}</span>
+                <span className="min-w-0 flex-1 type-sub" data-in-use={inUse.has(table.id) ? "true" : undefined}>
+                  {inUse.has(table.id) ? t("bookingsInUse").replace("{name}", table.name) : table.name}
+                </span>
                 <span className="type-hint text-ink-soft">
                   {taken ? t("bookingsHeld") : table.seats ? t("bookingsTooSmall").replace("{n}", String(table.seats)) : ""}
                 </span>

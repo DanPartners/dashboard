@@ -181,6 +181,35 @@ export async function moveTable(cloud: Cloud, from: string, to: string): Promise
   return data.moveTable.length;
 }
 
+/** What a move of a party did (DAN-211, text 52): `bookingLeft` is a seated booking that stays, because the new table is held for another booking. */
+export type PartyMoved = { orders: number; bookingLeft: { number: number; name: string } | null };
+
+/**
+ * Moves a party whole (DAN-211, text 52), owner only: its open orders, the
+ * ones that wait for their payment, its phones with the bill they share, and
+ * its seated booking when the new table is free for it. The new table is
+ * open to phones afterwards when the old one was.
+ */
+export async function moveParty(cloud: Cloud, from: string, to: string): Promise<PartyMoved> {
+  const data = await graphql<{ moveParty: { orders: { id: string }[]; bookingLeft: { number: number; name: string } | null } }>(
+    cloud.url,
+    "mutation($f: String!, $t: String!) { moveParty(from: $f, to: $t) { orders { id } bookingLeft { number name } } }",
+    { f: from, t: to },
+    { token: cloud.token },
+  );
+  return { orders: data.moveParty.orders.length, bookingLeft: data.moveParty.bookingLeft };
+}
+
+/** After a move on the floor plan: where the party is now, and the booking that stayed behind, by its name or, for a walk-in without one, its number. */
+export function movedWords(moved: PartyMoved, from: string, to: string, t: (key: "floorMoved" | "floorMovedBookingLeft") => string): string {
+  const left = moved.bookingLeft;
+  if (!left) return t("floorMoved").replace("{table}", to);
+  return t("floorMovedBookingLeft")
+    .replaceAll("{table}", to)
+    .replace("{from}", from)
+    .replace("{name}", left.name.trim() || String(left.number).padStart(4, "0"));
+}
+
 /** The table's bill on a kitchen printer (DAN-129). An open table then takes no new orders (DAN-130). */
 export async function printTableBill(cloud: Cloud, table: string, printerId: string): Promise<void> {
   await graphql<{ printTableBill: boolean }>(cloud.url, "mutation($t: String!, $p: String!) { printTableBill(table: $t, printerId: $p) }", { t: table, p: printerId }, { token: cloud.token });

@@ -23,7 +23,8 @@ import {
   liveNow,
   markTablePaid,
   minutesSince,
-  moveTable,
+  movedWords,
+  moveParty,
   moveTargets,
   newCalls,
   newId,
@@ -839,8 +840,8 @@ function TableMenu({
         setError(null);
         setNote(null);
         try {
-          await moveTable(endpoint, tableName, name);
-          setNote(t("floorMoved").replace("{table}", name));
+          // The party goes whole: orders, phones, the bill they share and its seated booking (DAN-211, text 52).
+          setNote(movedWords(await moveParty(endpoint, tableName, name), tableName, name, t));
           setStep({ kind: "options" });
           onDone();
         } catch (caught) {
@@ -1072,7 +1073,8 @@ function TableMenu({
                 {t("floorMarkPaid")} · {formatPence(table.toPayPence)}
               </button>
             ) : null}
-            {!visitor && hasOrders ? (
+            {/* A party with phones at the table and no order yet can be moved too (DAN-211, text 52). */}
+            {!visitor && (hasOrders || table.session) ? (
               <button type="button" disabled={busy} onClick={() => setStep({ kind: "move" })} className={row} data-testid="floor-move">
                 <ArrowLeftRight aria-hidden className="size-4 shrink-0" />
                 {t("floorMove")}
