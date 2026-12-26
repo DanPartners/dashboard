@@ -7,7 +7,7 @@ import type { Link } from "@/lib/cloud-light";
 import { useCountUp, useRise } from "@/lib/count-up";
 import { formatChange, formatClock, formatCount, formatDay, formatDayRange, formatHour, formatPence, formatPercent, primaryName, secondaryName } from "@/lib/format";
 import { useI18n, type CopyKey } from "@/lib/i18n";
-import { againstLastWeek, dayIndex, PAYMENT_SHARES, percentages, ringArcs, STATUS_SHARES, type LiveSales, type PaymentShare, type StatusShare, type TakingsBar } from "@/lib/sales";
+import { againstLastWeek, dayIndex, PAYMENT_SHARES, percentages, periodAfter, periodWindow, ringArcs, SALES_PERIODS, STATUS_SHARES, type LiveSales, type PaymentShare, type SalesPeriod, type StatusShare, type TakingsBar } from "@/lib/sales";
 import { useShop } from "@/lib/shop-context";
 import type { SalesLastWeek, SalesRange } from "@/lib/types";
 import { useLastWeek, useLiveSales } from "@/lib/use-live-sales";
@@ -62,9 +62,19 @@ function Bar({ height, tone, index }: { height: number; tone: string; index: num
 export function SalesView() {
   const { t, locale } = useI18n();
   const shop = useShop();
-  const [range, setRange] = useState<SalesRange>("today");
-  const { sales, failed, updatedAt } = useLiveSales(range);
-  const lastWeek = useLastWeek(range);
+  // What is chosen, and when that was last right: when the day changes on an open page it stays on what it showed (DAN-211, text 58).
+  const [choice, setChoice] = useState<{ period: SalesPeriod; since: Date }>(() => ({ period: "today", since: new Date() }));
+  const { period } = choice;
+  const { sales, failed, updatedAt, now } = useLiveSales(period);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setChoice((before) => ({ period: periodAfter(before.period, before.since, now), since: now })), 0);
+    return () => window.clearTimeout(timer);
+  }, [now]);
+  const { range, past } = periodWindow(period, now);
+  const compared = useLastWeek(range);
+  // A day or a week that has ended is compared with nothing: the cloud knows last week's figures only up to now.
+  const lastWeek = past ? PAST : compared;
+  const choose = (next: SalesPeriod) => setChoice({ period: next, since: new Date() });
   const board = shop.snapshot?.board ?? DEFAULT_BOARD;
 
   // The page answers in the order an owner asks (DAN-224): what the shop took and whether that is up or down,
@@ -78,13 +88,13 @@ export function SalesView() {
     <div className="@container" data-testid="sales-page">
       <PageTitle title={t("salesTitle")} gloss={locale === "zh-Hant" ? "Sales" : "營業"} />
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <Segmented label={t("salesTitle")}>
-          <Segment pressed={range === "today"} className="min-w-20" onClick={() => setRange("today")}>
-            {t("salesToday")}
-          </Segment>
-          <Segment pressed={range === "week"} className="min-w-20" onClick={() => setRange("week")}>
-            {t("salesWeek")}
-          </Segment>
+        {/* Four choices: on a phone two rows of two, each as tall as any control, so all stay in reach at 320 pixels. */}
+        <Segmented label={t("salesTitle")} className="max-sm:grid max-sm:w-full max-sm:grid-cols-2">
+          {SALES_PERIODS.map((each) => (
+            <Segment key={each} pressed={period === each} className="min-w-20 max-sm:px-2" onClick={() => choose(each)} data-testid={`sales-period-${each}`}>
+              {t(PERIOD_WORDS[each])}
+            </Segment>
+          ))}
         </Segmented>
         <LiveLight link={shop.cloud} updatedAt={updatedAt} t={t} />
       </div>
@@ -93,7 +103,7 @@ export function SalesView() {
       {sales ? (
         <div className={`mt-5 grid gap-4 ${sellers ? "@4xl:grid-cols-[minmax(0,1fr)_22rem] @4xl:grid-rows-[auto_1fr] @4xl:items-start @6xl:grid-cols-[minmax(0,1fr)_26rem]" : ""}`}>
           <div className="@container/main min-w-0" data-testid="sales-lead">
-            <Figures sales={sales} range={range} lastWeek={lastWeek} t={t} />
+            <Figures sales={sales} range={range} scope={period} lastWeek={lastWeek} t={t} />
           </div>
           {sellers ? (
             <aside aria-label={t("salesTop")} className="min-w-0 @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1" data-testid="sales-rail">
@@ -116,20 +126,20 @@ export function SalesView() {
  * column, then the orders, the average bill and the busiest hour. With no order yet there is only the first,
  * which says so and what last week had by now.
  */
-function Figures({ sales, range, lastWeek, t }: { sales: LiveSales; range: SalesRange; lastWeek: LastWeek; t: T }) {
+function Figures({ sales, range, scope, lastWeek, t }: { sales: LiveSales; range: SalesRange; scope: SalesPeriod; lastWeek: LastWeek; t: T }) {
   const { summary, busiest } = sales;
   const weekday = busiest ? t("salesWeekdays").split(" ")[dayIndex(busiest.day)] : "";
   const hour = busiest ? formatHour(busiest.hour) : "";
   return (
     // Three cards in a row where the column has room for them, whatever the menu and the reading size take (DAN-190); with less, two and the busiest hour under them; on a phone with the words enlarged, one under another.
     <dl className={`grid gap-4 @min-[18.25rem]/main:grid-cols-2 ${busiest ? "@min-[36rem]/main:grid-cols-3" : ""}`} data-testid="sales-figures">
-      <LiveStat big label={t("salesTakings")} value={summary.totalPence} show={formatPence} showRise={formatChange} scope={range} testId="sales-takings">
-        <Answer key={range} sales={sales} range={range} lastWeek={lastWeek} t={t} />
+      <LiveStat big label={t("salesTakings")} value={summary.totalPence} show={formatPence} showRise={formatChange} scope={scope} testId="sales-takings">
+        <Answer key={scope} sales={sales} range={range} lastWeek={lastWeek} t={t} />
       </LiveStat>
       {sales.placed > 0 ? (
         <>
-          <LiveStat label={t("salesOrders")} value={summary.orderCount} show={formatCount} scope={range} note={`${formatCount(summary.openCount)}\u00a0${t("salesOpen")}`} />
-          <LiveStat label={t("salesAverage")} value={summary.averagePence} show={formatPence} scope={range} rises={false} />
+          <LiveStat label={t("salesOrders")} value={summary.orderCount} show={formatCount} scope={scope} note={`${formatCount(summary.openCount)}\u00a0${t("salesOpen")}`} />
+          <LiveStat label={t("salesAverage")} value={summary.averagePence} show={formatPence} scope={scope} rises={false} />
         </>
       ) : null}
       {busiest ? (
@@ -147,8 +157,13 @@ function Figures({ sales, range, lastWeek, t }: { sales: LiveSales; range: Sales
   );
 }
 
+/** A day or a week that has ended (DAN-211, text 58): nothing to compare it with. */
+const PAST = "past" as const;
+
 /** What last week had taken by now: null when the shop had taken no order by then, undefined while it is not known. */
-type LastWeek = SalesLastWeek | null | undefined;
+type LastWeek = SalesLastWeek | null | undefined | typeof PAST;
+
+const PERIOD_WORDS: Record<SalesPeriod, CopyKey> = { today: "salesToday", yesterday: "salesYesterday", week: "salesWeek", last_week: "salesWeekBefore" };
 
 /**
  * Up or down on last week, beside the takings (DAN-224): the same day last week up to this time of the day,
@@ -161,10 +176,11 @@ function Answer({ sales, range, lastWeek, t }: { sales: LiveSales; range: SalesR
   const { totalPence } = sales.summary;
   const when = range === "today" ? t("salesLastDays").split(",")[sales.weekday - 1] : t("salesLastWeek");
   const say = (key: CopyKey, amount = 0) => t(key).replace("{amount}", formatPence(amount)).replace("{when}", when);
-  const none = sales.placed === 0 ? t(range === "today" ? "salesNoneToday" : "salesNoneWeek") : null;
-  const against = lastWeek === undefined ? null : againstLastWeek(totalPence, lastWeek);
   const quiet = "type-hint text-ink-soft";
   const head = "flex items-center gap-2 type-sub";
+  if (lastWeek === PAST) return sales.placed === 0 ? <p className={head}>{t(range === "today" ? "salesNoneThatDay" : "salesNoneThatWeek")}</p> : null;
+  const none = sales.placed === 0 ? t(range === "today" ? "salesNoneToday" : "salesNoneWeek") : null;
+  const against = lastWeek === undefined ? null : againstLastWeek(totalPence, lastWeek);
   if (visitor) return none ? <p className={head}>{none}</p> : <p className={quiet}>{t("salesCompareDemo")}</p>;
   if (none) {
     return (

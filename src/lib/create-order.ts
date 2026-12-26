@@ -36,7 +36,8 @@ export function dishesFor(items: MenuItem[], categories: Category[], categoryId:
 }
 
 /** A line on the slip before it is sent: the item, how many, and the ids of the choices and add-ons taken for it. */
-export type Draft = { number: number; qty: number; options: string[]; addons: string[] };
+/** `itemId`: the dish's own id as it was when it was put on the slip (DAN-211, text 81). A number can be given to another dish meanwhile: the cloud then refuses the order with `menu_changed`, and nothing else is sold in its place. */
+export type Draft = { number: number; qty: number; options: string[]; addons: string[]; itemId?: string };
 
 /** What tells one line of the slip from another: the item, and how it is taken. */
 export function draftKey(draft: Pick<Draft, "number" | "options" | "addons">): string {
@@ -109,12 +110,13 @@ export function priceSlip(drafts: Draft[], billTicked: string[] | null, menu: Me
       ? {
           lines: rows.map(({ draft, line }) => ({
             number: draft.number,
+            ...(draft.itemId ? { itemId: draft.itemId } : {}),
             qty: draft.qty,
             options: line?.options?.map((option) => option.choiceId) ?? draft.options,
             addons: line?.addons?.map((addon) => addon.id) ?? draft.addons,
           })),
           addons: onBill.map((addon) => addon.id),
         }
-      : { lines: drafts.map((draft) => ({ number: draft.number, qty: draft.qty })) },
+      : { lines: drafts.map((draft) => ({ number: draft.number, ...(draft.itemId ? { itemId: draft.itemId } : {}), qty: draft.qty })) },
   };
 }

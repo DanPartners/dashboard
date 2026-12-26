@@ -172,6 +172,7 @@ export function ImportedDraftReview({ notice, problem }: { notice?: string | nul
   const editFor = (row: ImportRow) => edits[row.id] ?? editOf(row);
   const setField = (row: ImportRow, field: "number" | "nameEn" | "nameZh" | "price" | "leaveOut" | "replace", value: string | boolean) =>
     setEdits((current) => ({ ...current, [row.id]: { ...(current[row.id] ?? editOf(row)), [field]: value } }));
+  const setNone = (row: ImportRow, none: boolean) => setEdits((current) => ({ ...current, [row.id]: { ...(current[row.id] ?? editOf(row)), none } }));
   const setChoice = (row: ImportRow, list: "sizes" | "extras", index: number, value: string) =>
     setEdits((current) => {
       const edit = current[row.id] ?? editOf(row);
@@ -474,6 +475,16 @@ export function ImportedDraftReview({ notice, problem }: { notice?: string | nul
               </label>
             ))}
           </fieldset>
+        ) : null}
+        {/* A line with no allergens is not filled in unless the file, or the owner here, says there are none (DAN-211, text 55). */}
+        {row.allergens.length === 0 ? (
+          <div className="grid gap-1 type-hint sm:col-span-4" data-testid="imported-draft-no-allergens">
+            {edit.none ? null : <p className="text-ink-soft">{t("importNoAllergens")}</p>}
+            <label className="flex min-h-control items-center gap-2">
+              <input type="checkbox" className="shrink-0" checked={edit.none === true} onChange={(event) => setNone(row, event.target.checked)} data-testid="imported-draft-none" />
+              <span>{t("allergensNone")}</span>
+            </label>
+          </div>
         ) : null}
         {row.includes.length || row.allergens.length || row.changes.length ? (
           <div className="grid gap-1 type-hint text-ink-soft sm:col-span-4">

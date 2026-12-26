@@ -68,6 +68,57 @@ export function rangeDays(range: SalesRange, now: Date): string[] {
   return weekDays(now).filter((day) => day <= today);
 }
 
+/**
+ * What the Sales page can show (DAN-211, text 58): today and this week, and
+ * the day and the week that have just ended, for an owner who cashes up after
+ * midnight. The page's own: the cloud is asked with `SalesRange` only.
+ */
+export const SALES_PERIODS = ["today", "yesterday", "week", "last_week"] as const;
+export type SalesPeriod = (typeof SALES_PERIODS)[number];
+
+/** The London day before this one, as YYYY-MM-DD. By the calendar, so a day of 23 or 25 hours is one day. */
+function dayBefore(day: string): string {
+  const at = new Date(`${day}T00:00:00Z`);
+  at.setUTCDate(at.getUTCDate() - 1);
+  return at.toISOString().slice(0, 10);
+}
+
+/** The last second of a London day, whichever way the clocks stand that night. */
+function endOfDay(day: string): Date {
+  const late = new Date(`${day}T22:59:59Z`);
+  return zonedParts(late).hour === 23 ? late : new Date(late.getTime() + 60 * 60_000);
+}
+
+/**
+ * A period as a range and the moment it is seen from: today and this week
+ * from now, yesterday and last week from their last second, where the same
+ * rules give the whole day and the whole week, Monday to Sunday.
+ */
+export function periodWindow(period: SalesPeriod, now: Date): { range: SalesRange; at: Date; past: boolean } {
+  if (period === "today") return { range: "today", at: now, past: false };
+  if (period === "week") return { range: "week", at: now, past: false };
+  if (period === "yesterday") return { range: "today", at: endOfDay(dayBefore(dayKey(now))), past: true };
+  return { range: "week", at: endOfDay(dayBefore(weekStartKey(now))), past: true };
+}
+
+/**
+ * The choice once the clock has moved on, so an open page stays on what it
+ * showed: after midnight Today is Yesterday, and in the night to Monday This
+ * week is Last week. `since` is when the choice was last right.
+ */
+export function periodAfter(period: SalesPeriod, since: Date, now: Date): SalesPeriod {
+  if (period === "today" && dayKey(since) === dayBefore(dayKey(now))) return "yesterday";
+  if (period === "week" && weekStartKey(since) === weekStartKey(endOfDay(dayBefore(weekStartKey(now))))) return "last_week";
+  return period;
+}
+
+/** The figures of a period. A day or a week that has ended has no bar of now. */
+export function periodSales(orders: Order[], period: SalesPeriod, now: Date, board: Board = DEFAULT_BOARD, tablesPayAtEnd = false): LiveSales {
+  const { range, at, past } = periodWindow(period, now);
+  const sales = liveSales(orders, range, at, board, tablesPayAtEnd);
+  return past ? { ...sales, bars: sales.bars.map((bar) => ({ ...bar, current: false })) } : sales;
+}
+
 /** This Monday-start week in London, Monday to Sunday, as YYYY-MM-DD. */
 export function weekDays(now: Date): string[] {
   const monday = new Date(`${weekStartKey(now)}T00:00:00Z`);

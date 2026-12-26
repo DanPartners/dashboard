@@ -16,4 +16,12 @@ export const FEATURES = {
    * a production build). Do not set the variable on the live dashboard.
    */
   aiAssistant: true,
+  /**
+   * The switch "Also use https://<shop>.dan.partners" in Settings, Domain
+   * (DAN-258). Hidden while the `*.dan.partners` record is not there (RK's to
+   * add, DAN-123): such an address does not open. A shop that has the address
+   * on already goes on seeing the switch, so that it can switch it off. Set
+   * to true once a made-up name opens, and every Dan Pro shop sees it again.
+   */
+  ownDanAddress: false as boolean,
 } as const;

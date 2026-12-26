@@ -24,3 +24,26 @@ export function onSignInEnded(next: Listener): () => void {
 export function tellSignInEnded(token: string) {
   listener?.(token);
 }
+
+/**
+ * Dan has stopped the shop (DAN-211, text 64). The cloud answers a sign-in
+ * that was good with this code, in place of `unauthorized`: the device keeps
+ * its sign-in, says so in place of the shop, and asks again, so that a shop
+ * Dan restores works again without signing in anew. The one name of the code,
+ * for the sign-in page and for an open page alike.
+ */
+export const SHOP_STOPPED = "shop_stopped";
+
+let stoppedListener: Listener | null = null;
+
+export function onShopStopped(next: Listener): () => void {
+  stoppedListener = next;
+  return () => {
+    if (stoppedListener === next) stoppedListener = null;
+  };
+}
+
+/** The cloud answered this sign-in that Dan has stopped its shop. */
+export function tellShopStopped(token: string) {
+  stoppedListener?.(token);
+}

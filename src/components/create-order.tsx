@@ -12,6 +12,7 @@ import { eatsIn, kindOf, tableFeatures } from "@/lib/flows";
 import { DEFAULT_ORDERING } from "@/lib/ordering";
 import { mayPayLater, type StaffPay } from "@/lib/paying";
 import { lineTotal, offered } from "@/lib/pricing";
+import { unanswered } from "@/lib/graphql-client";
 import { sendKeyFor, type SentKeys } from "@/lib/send-key";
 import { offSale, refusalWords } from "@/lib/short";
 import { useShop } from "@/lib/shop-context";
@@ -93,6 +94,10 @@ export function CreateOrder() {
   // Which of the two ways to pay is being sent: that button says it is at work.
   const [paying, setPaying] = useState<StaffPay | null>(null);
   const busy = paying !== null;
+  // A press that nobody answered: the order may have arrived. Until the same button brings the answer, the slip stays as it was
+  // sent, so that a changed slip cannot become a second order in the kitchen (DAN-211, text 66).
+  const [held, setHeld] = useState<StaffPay | null>(null);
+  const frozen = held !== null;
   const locked = shop.persisted.focus?.position === "till";
   const ordering = shop.snapshot?.ordering.settings ?? DEFAULT_ORDERING;
   // The kind of shop sets the kinds of order (DAN-143): Eat in or Takeaway for a cafe, a restaurant or table service, Collection otherwise.
@@ -165,7 +170,7 @@ export function CreateOrder() {
       return;
     }
     const taken = choice ?? defaultChoice(item, extrasFor(item));
-    const draft = { number: item.number, qty, options: taken.options, addons: taken.addons };
+    const draft = { number: item.number, itemId: item.id, qty, options: taken.options, addons: taken.addons };
     if (tooMany(mergeDraft(lines, draft))) return;
     setLines((current) => mergeDraft(current, draft));
     setSent(null);
@@ -201,8 +206,8 @@ export function CreateOrder() {
     setChoosing(null);
     if (editing === null) return add(item, choice.qty, choice);
     // A line changed on the slip: taken off as it was, put back as it is now.
-    if (tooMany(mergeDraft(lines.filter((line) => draftKey(line) !== editing), { number: item.number, qty: choice.qty, options: choice.options, addons: choice.addons }))) return;
-    setLines((current) => mergeDraft(current.filter((line) => draftKey(line) !== editing), { number: item.number, qty: choice.qty, options: choice.options, addons: choice.addons }));
+    if (tooMany(mergeDraft(lines.filter((line) => draftKey(line) !== editing), { number: item.number, itemId: item.id, qty: choice.qty, options: choice.options, addons: choice.addons }))) return;
+    setLines((current) => mergeDraft(current.filter((line) => draftKey(line) !== editing), { number: item.number, itemId: item.id, qty: choice.qty, options: choice.options, addons: choice.addons }));
   }
 
   // The slip priced by the cloud's own rule, so the bill shows before it is sent. The cloud still decides.
@@ -234,6 +239,7 @@ export function CreateOrder() {
         pay,
       };
       const order = await shop.placeOrder({ ...wants, sendKey: sendKeyFor(wants, sentKeys.current) });
+      setHeld(null);
       // A new order is a new customer: nothing of this one is left in the form, nor its key.
       sentKeys.current.clear();
       setLines([]);
@@ -249,8 +255,11 @@ export function CreateOrder() {
       // Placed on a device set to print the orders it accepts: a manual order prints as it is placed (DAN-107).
       if (shop.persisted.printOnAccept) printOrder(order);
     } catch (caught) {
+      // Nobody answered, too late or unreadable: the slip waits for the same button. The cloud's own refusal placed nothing, and leaves the slip free.
+      const lost = unanswered(caught);
+      setHeld(lost ? pay : null);
       // Which dish it is short of, and how many are left, in the owner's language (DAN-261).
-      setError(refusalWords(caught, shop.snapshot?.items ?? [], t, locale));
+      setError(lost ? t("newOrderNoAnswer") : refusalWords(caught, shop.snapshot?.items ?? [], t, locale));
     } finally {
       setPaying(null);
     }
@@ -460,13 +469,13 @@ export function CreateOrder() {
         {t("newOrderPayHow")}
       </h2>
       <p className={`type-hint text-ink-soft ${wide ? "" : "mt-1"}`}>{t(later ? "newOrderPayLaterHint" : "newOrderPayFirst")}</p>
-      {wide ? null : goesLine}
+      {wide ? null : <div inert={frozen}>{goesLine}</div>}
       <div className={`grid gap-2 ${wide ? "mt-2" : "mt-3 sm:grid-cols-2"}`}>
-        <Button variant="accent" busy={paying === "paid"} disabled={busy && paying !== "paid"} why={lines.length === 0 && t("tillNeedLines")} onClick={() => void send("paid")} data-testid="pay-paid">
+        <Button variant="accent" busy={paying === "paid"} disabled={(busy && paying !== "paid") || held === "later"} why={lines.length === 0 && t("tillNeedLines")} onClick={() => void send("paid")} data-testid="pay-paid">
           {t("newOrderTakeNow")}
         </Button>
         {later ? (
-          <Button variant="neutral" busy={paying === "later"} disabled={busy && paying !== "later"} why={lines.length === 0 && t("tillNeedLines")} onClick={() => void send("later")} data-testid="pay-later">
+          <Button variant="neutral" busy={paying === "later"} disabled={(busy && paying !== "later") || held === "paid"} why={lines.length === 0 && t("tillNeedLines")} onClick={() => void send("later")} data-testid="pay-later">
             {t("newOrderLater")}
           </Button>
         ) : null}
@@ -531,10 +540,10 @@ export function CreateOrder() {
               {t("createBack")}
             </Link>
           )}
-          {kindRow}
+          <div className="contents" inert={frozen}>{kindRow}</div>
         </div>
         <div ref={tillRow} className="mt-3 flex items-start gap-4 lg:gap-6">
-          <div className="min-w-0 flex-1" data-testid="till-menu">
+          <div className="min-w-0 flex-1" data-testid="till-menu" inert={frozen}>
             {menuArea}
           </div>
           {/*
@@ -551,7 +560,7 @@ export function CreateOrder() {
             {sentBlock ?? (
               <>
                 {/* One card: where the order goes, what is on it, which scrolls, and what it comes to, which stays. */}
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden card">
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden card" inert={frozen} data-held={frozen || undefined}>
                   {goesLine}
                   <div ref={slipScroll} className="min-h-0 flex-1 overflow-y-auto px-5 pt-1 pb-3" data-testid="order-slip">
                     {slipLines}
@@ -594,8 +603,8 @@ export function CreateOrder() {
           backLabel={t("createBack")}
           className="max-w-list"
         >
-          {kindRow}
-          <div className="mt-3">{menuArea}</div>
+          <div inert={frozen}>{kindRow}</div>
+          <div className="mt-3" inert={frozen}>{menuArea}</div>
           {/*
             What is on the order so far, and the way on: always in reach.
             Along a phone's foot, with the floating buttons above it (DAN-152).
@@ -623,8 +632,10 @@ export function CreateOrder() {
 
       {step === "pay" ? (
         <StepFrame step="pay" n={place.n} total={place.total} title={t("newOrderBill")} onBack={() => back && go(back)}>
-          {slipBlock}
-          {extraBlock}
+          <div inert={frozen} data-held={frozen || undefined}>
+            {slipBlock}
+            {extraBlock}
+          </div>
           {problem}
           {payBlock}
         </StepFrame>

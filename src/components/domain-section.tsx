@@ -1,18 +1,28 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { getAddresses, followMainAddress, isValidMain, mainAfterSubdomain, mainChoices, ownAddressUnlocked, saveAddresses, type ShopAddresses } from "@/lib/domain";
+import { chosenMain, getAddresses, followMainAddress, isValidMain, mainAfterSubdomain, mainChoices, ownAddressUnlocked, saveAddresses, type ShopAddresses } from "@/lib/domain";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
+import { FEATURES } from "@/lib/features";
 import { useShop } from "@/lib/shop-context";
 import { getSnapshot, writePersisted } from "@/lib/storage";
 import { OwnDomains } from "./own-domains";
 import { LockIcon } from "./pro-feature";
 import { Button, Switch } from "./ui";
 
-/** Makes the signed-in session (and the Tables page's address) follow the cloud's main address. */
+/** Makes the signed-in session follow the cloud's main address: the QR cards and links carry it. */
 function adoptMain(addresses: ShopAddresses) {
   const patch = followMainAddress(getSnapshot(), addresses);
   if (patch) writePersisted(patch);
+}
+
+/**
+ * The choice the page shows: the owner's own, also while that address does
+ * not open (DAN-258), so a Save of something else does not lose it.
+ */
+function shownMain(addresses: ShopAddresses): string {
+  const chosen = chosenMain(addresses);
+  return isValidMain(chosen, mainChoices(addresses, addresses.subdomain)) ? chosen : "order";
 }
 
 /**
@@ -32,6 +42,8 @@ export function DomainSettings() {
   const [subdomain, setSubdomain] = useState(false);
   const [main, setMain] = useState("order");
   const [busy, setBusy] = useState(false);
+  // Save would switch off the shop's own dan.partners address: asked first (DAN-258).
+  const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
@@ -51,7 +63,7 @@ export function DomainSettings() {
         if (cancelled) return;
         setAddresses(next);
         setSubdomain(next.subdomain);
-        setMain(isValidMain(next.main, mainChoices(next, next.subdomain)) ? next.main : "order");
+        setMain(shownMain(next));
         // The cloud is the truth: the counter's links follow it from here on.
         adoptMain(next);
       })
@@ -103,6 +115,7 @@ export function DomainSettings() {
     // Off while it is the main one: the main goes back to the path address, so the request is valid.
     setMain((current) => mainAfterSubdomain(current, next, mainChoices(addresses, next)));
     setSaved(null);
+    setAsking(false);
   }
 
   async function copyPath() {
@@ -124,13 +137,34 @@ export function DomainSettings() {
    */
   function ownDomainsChanged(next: ShopAddresses) {
     setAddresses(next);
-    setMain((current) => (isValidMain(current, mainChoices(next, subdomain)) ? current : isValidMain(next.main, mainChoices(next, subdomain)) ? next.main : "order"));
+    setMain((current) => (isValidMain(current, mainChoices(next, subdomain)) ? current : isValidMain(chosenMain(next), mainChoices(next, subdomain)) ? chosenMain(next) : "order"));
     adoptMain(next);
   }
 
-  async function save(event: React.FormEvent) {
+  /** Save. Switching the shop's own address off stops every card printed with it, so that is asked first (DAN-258). */
+  function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!cloudUrl || !cloudToken || !addresses) return;
+    if (busy || !addresses) return;
+    if (addresses.subdomain && !subdomain && !asking) {
+      setAsking(true);
+      setSaved(null);
+      return;
+    }
+    void save();
+  }
+
+  /** Cancel leaves the address on, with the main address the shop has. */
+  function keepSubdomain() {
+    if (!addresses) return;
+    setAsking(false);
+    setSubdomain(true);
+    setMain(shownMain(addresses));
+  }
+
+  // The cloud looks an own address up before it becomes the main one: this can take 8 seconds, and the button waits (DAN-258).
+  async function save() {
+    if (!cloudUrl || !cloudToken || !addresses || busy) return;
+    setAsking(false);
     setBusy(true);
     setError(null);
     setSaved(null);
@@ -138,7 +172,7 @@ export function DomainSettings() {
       const next = await saveAddresses(cloudUrl, cloudToken, subdomain, mainAfterSubdomain(main, subdomain, choices));
       setAddresses(next);
       setSubdomain(next.subdomain);
-      setMain(isValidMain(next.main, mainChoices(next, next.subdomain)) ? next.main : "order");
+      setMain(shownMain(next));
       adoptMain(next);
       setSaved(t("domainSaved").replace("{address}", next.mainAddress));
     } catch (caught) {
@@ -199,11 +233,19 @@ export function DomainSettings() {
 
   return (
     <div className="max-w-read space-y-4" data-testid="domain-settings" data-unlocked="true">
-    <form onSubmit={save} className="space-y-4" aria-busy={busy}>
+    <form onSubmit={submit} className="space-y-4" aria-busy={busy}>
       <p className="max-w-form text-ink-soft">{t("domainLede")}</p>
 
       {always}
 
+      {addresses.mainStopped ? (
+        <p className="notice-bad type-hint break-words" role="status" data-testid="domain-stopped">
+          {t("domainStopped").replace("{address}", addresses.mainStopped)}
+        </p>
+      ) : null}
+
+      {/* Hidden until such an address opens (DAN-258). A shop that has it on sees the switch, to switch it off. */}
+      {FEATURES.ownDanAddress || addresses.subdomain ? (
       <section className="flex items-center gap-4 section-card">
         <div className="min-w-0 flex-1">
           <p id="domain-subdomain-label" className="type-sub leading-tight break-words">
@@ -219,6 +261,7 @@ export function DomainSettings() {
           onClick={toggleSubdomain}
         />
       </section>
+      ) : null}
 
       <div className="space-y-4 section-card">
       <fieldset disabled={busy} className="m-0 min-w-0 space-y-2 border-0 p-0" data-testid="domain-main">
@@ -247,10 +290,30 @@ export function DomainSettings() {
         </ul>
       </fieldset>
 
+      {asking ? (
+        <div className="space-y-2" role="alertdialog" aria-labelledby="domain-off-ask" aria-describedby="domain-off-words" data-testid="domain-off-ask">
+          <p id="domain-off-ask" className="type-sub break-words">
+            {t("domainOffAsk").replace("{address}", addresses.subdomainAddress)}
+          </p>
+          <p id="domain-off-words" className="type-hint">
+            {t("domainRemoveLive")}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="neutral" onClick={keepSubdomain} data-testid="domain-off-cancel">
+              {t("cancel")}
+            </Button>
+            <Button type="submit" variant="danger" data-testid="domain-off-confirm">
+              {t("domainOffConfirm")}
+            </Button>
+          </div>
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-3">
+        {asking ? null : (
         <Button type="submit" variant="accent" busy={busy} busyWords={t("domainSaving")} data-testid="domain-save">
           {t("domainSave")}
         </Button>
+        )}
         {saved ? (
           <p className="type-hint text-ink-soft" role="status" data-testid="domain-saved">
             {saved}

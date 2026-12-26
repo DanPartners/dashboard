@@ -1,6 +1,6 @@
 import { allergensOf } from "./constraints";
 import { DanError } from "./errors";
-import { formatPence } from "./format";
+import { formatPence, parsePoundsToPence } from "./format";
 import { ALLERGENS, type Addon, type AddonLevel, type AppliedAddon, type Category, type MenuItem, type OptionGroup } from "./types";
 
 /**
@@ -213,6 +213,37 @@ export function percentText(value: number): string {
 }
 
 /** What the Menu page's card says about a charge beside its amount (DAN-177). */
+/**
+ * An amount as the owner typed it (DAN-211, text 88). A sign says which kind
+ * it is, whatever the box "Amount is" says: "10%" and "１０ ％" are ten per
+ * cent, "£1.50" is a sum. `kind` is null when no sign was typed. `value` is in
+ * the cloud's units (pence, or hundredths of a per cent), or null where it
+ * cannot be read, is nothing, or is above £1,000 or 100%: "10p" and "150%".
+ */
+export function typedAmount(amount: string, chosen: Addon["kind"]): { kind: Addon["kind"]; signed: boolean; value: number | null } {
+  const typed = amount.normalize("NFKC").replace(/\s/g, "");
+  const percent = typed.endsWith("%");
+  const pounds = typed.startsWith("£");
+  const kind = percent && !pounds ? "percent" : pounds && !percent ? "fixed" : chosen;
+  const figures = typed.replace(/^£/, "").replace(/%$/, "");
+  let size: number | null = null;
+  if (percent && pounds) size = null;
+  else if (kind === "fixed") size = parsePoundsToPence(figures);
+  else if (/^\d{1,3}([.,]\d{1,2})?$/.test(figures)) size = Math.round(Number(figures.replace(",", ".")) * 100);
+  const limit = kind === "fixed" ? MAX_FIXED_PENCE : MAX_PERCENT;
+  return { kind, signed: percent !== pounds, value: size === null || size <= 0 || size > limit ? null : size };
+}
+
+/**
+ * Who meets a charge or a discount of the bill, for the line under its two
+ * boxes (DAN-211, text 88). The words are the page's.
+ */
+export type AddonReach = "local" | "required" | "auto" | "choice";
+export function reachOf(addon: Pick<Addon, "auto" | "required" | "channels">): AddonReach {
+  if (addon.channels === "local") return "local";
+  return addon.required ? "required" : addon.auto ? "auto" : "choice";
+}
+
 export type AddonNote = "required" | "auto" | "online" | "local";
 
 /**

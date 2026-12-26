@@ -11,8 +11,10 @@ import { messageForError, useI18n } from "@/lib/i18n";
 import { isLateInTheUk } from "@/lib/late-food";
 import { notYetWords } from "@/lib/setup-next";
 import { fullNow } from "@/lib/ordering";
+import { useScreenOn } from "@/lib/screen-on";
 import { sellsFood } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
+import { writePersisted } from "@/lib/storage";
 import { useFirstDay } from "@/lib/use-first-day";
 import { useShopOpen } from "@/lib/use-shop-open";
 import { isVisitor } from "@/lib/visitor";
@@ -201,6 +203,15 @@ export function OpenSwitch({ place }: { place: "menu" | "phone" | "settings" }) 
           </div>
         </Dialog>
       ) : null}
+      {/* Said once on each device, the first time the shop is open there (DAN-211, text 41). */}
+      {opening.open && !shop.persisted.keepOpenTold && !isVisitor(shop.persisted.session) ? (
+        <div className="mt-2 space-y-2 notice" role="note" data-testid="keep-open-note">
+          <p className="type-hint">{t("keepOpenNote")}</p>
+          <Button variant="neutral" onClick={() => writePersisted({ keepOpenTold: true })} data-testid="keep-open-ok">
+            {t("keepOpenOk")}
+          </Button>
+        </div>
+      ) : null}
       {place === "settings" ? <LateFood className="mt-2" /> : null}
     </div>
   );
@@ -280,4 +291,18 @@ export function useLeaveWarning() {
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
   }, [real, open]);
+}
+
+/**
+ * While a real shop is open and Orders or the Floor plan is in view, the
+ * browser is asked to keep the screen on (DAN-211, text 41): the owner's phone
+ * may be the shop's only screen. It does not help once the phone is locked or
+ * another app is opened, which is why the note beside the switch says so.
+ */
+export function useScreenOnWhileOpen() {
+  const shop = useShop();
+  const real = Boolean(shop.persisted.session) && !isVisitor(shop.persisted.session);
+  const open = useShopOpen();
+  const pathname = usePathname();
+  useScreenOn(real && open && (pathname === "/shop/orders" || pathname === "/shop/floor" || pathname.startsWith("/shop/floor/")));
 }

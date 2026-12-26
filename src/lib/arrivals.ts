@@ -5,10 +5,11 @@ import type { Order } from "./types";
  * Orders entering a column, as this tablet sees them live: what the
  * new-order sound is made of (DAN-26, DAN-93).
  *
- * What the tablet loads (opening the page, a refresh, a reconnect) is only
- * noted, never told, so nothing is replayed. The one exception is a sign-in
- * that ended without the staff knowing (DAN-256): what came until someone
- * signed in again is told then. A ticket the cloud remapped to
+ * What the tablet loads (opening the page, a refresh) is only noted, never
+ * told, so nothing is replayed. Two exceptions: a sign-in that ended without
+ * the staff knowing (DAN-256), where what came until someone signed in again
+ * is told then, and a break in the line (DAN-267), after which the orders in
+ * New that this tablet has never shown are told together. A ticket the cloud remapped to
  * another column (`columnRemap`, kept from the column presets, which DAN-118
  * removed) is noted, not told. A move this tablet
  * made itself is not news to it. An unpaid order is not on the board, so it
@@ -68,6 +69,32 @@ export function missedOrders(orders: Order[], board: Board): Arrival[] {
     if (!column || order.status === "cancelled" || before.knew.has(order.id)) return [];
     return [{ key: keyOf(order, column), order, column, fresh: true }];
   });
+}
+
+/**
+ * The orders in New that this tablet has never shown (DAN-267): asked of a
+ * load that follows a break in the line, before it is noted. The first load
+ * of a page is never asked: it tells nothing.
+ */
+export function unseenNew(orders: Order[], board: Board): Order[] {
+  return orders.filter((order) => order.status !== "cancelled" && !order.columnRemap && !known.has(order.id) && columnOf(board, order)?.role === "incoming");
+}
+
+const missedListeners = new Set<(orders: Order[]) => void>();
+
+/** Orders that came while the line was down, told together: one sound for all of them, not one for each. */
+export function tellMissed(orders: Order[]) {
+  for (const listener of missedListeners) listener(orders);
+}
+
+export function onMissed(listener: (orders: Order[]) => void): () => void {
+  missedListeners.add(listener);
+  return () => missedListeners.delete(listener);
+}
+
+/** The one sound's key for orders told together: the same on every tab of the device, so that one of them plays it. */
+export function missedKey(orders: Order[]): string {
+  return `missed|${orders.map((order) => order.id).sort().join(",")}`;
 }
 
 /** This tablet is about to move a ticket: it does not need telling. */

@@ -69,6 +69,9 @@ export function OwnDomains({ addresses, cloudUrl, cloudToken, onChange }: { addr
       setTimeout(() => setCopied((current) => (current === value ? null : current)), 3000);
     } catch {
       setCopied(null);
+      // The browser refused, or has no clipboard: said, with what to do (DAN-211, text 36).
+      setNotice(null);
+      setError(t("domainCopyFailed"));
     }
   }
 

@@ -1,7 +1,7 @@
 import { aiFieldMissing, aiMockOn } from "./ai-mode";
 import { DanError } from "./errors";
 import { parsePoundsToPence } from "./format";
-import { graphql } from "./graphql-client";
+import { AI_IMPORT_LIMIT_MS, graphql, SLOW_LIMIT_MS } from "./graphql-client";
 import { normalizeServerUrl } from "./url";
 
 /**
@@ -51,6 +51,8 @@ export type ImportRow = {
   includes: ImportPart[];
   /** Allergens printed on the menu, as the cloud names them (`gluten`, `soya`). Empty leaves a dish's own alone. */
   allergens: string[];
+  /** The file, or the owner in the draft, says the dish has none of the 14 allergens (DAN-211, text 55). With no allergens and this false, the line is not filled in. */
+  noAllergens?: boolean;
   matchState: MatchState;
   matchNumber: number | null;
   matchNameEn: string | null;
@@ -99,6 +101,7 @@ export type ImportPatch = {
   extras?: ImportChoice[];
   leaveOut?: boolean;
   replace?: boolean;
+  noAllergens?: boolean;
 };
 
 /** One file for the AI to read: base64 without the `data:` prefix. */
@@ -116,7 +119,7 @@ export const MAX_CSV_BYTES = 1_000_000;
 const CHOICE = "nameEn nameZh pricePence";
 export const IMPORT_FIELDS = `id createdAt sourceName status origin publishedAt
   items { id categoryEn categoryZh number nameEn nameZh description pricePence priceMissing confidence
-    sizes { ${CHOICE} } extras { ${CHOICE} } includes { number qty } allergens
+    sizes { ${CHOICE} } extras { ${CHOICE} } includes { number qty } allergens noAllergens
     matchState matchNumber matchNameEn changes { field before after }
     leaveOut replace numberTaken { itemId number nameEn nameZh sets { number nameEn nameZh } } }
   notInImport { itemId number nameEn nameZh hide }
@@ -239,6 +242,7 @@ function rowOf(raw: unknown): ImportRow | null {
     extras: choicesOf(row.extras),
     includes,
     allergens: Array.isArray(row.allergens) ? row.allergens.filter((name): name is string => typeof name === "string").map((name) => name.toLowerCase()) : [],
+    noAllergens: row.noAllergens === true,
     matchState: state === "changed" || state === "same" ? state : "new",
     matchNumber: whole(row.matchNumber),
     matchNameEn: typeof row.matchNameEn === "string" ? row.matchNameEn : null,
@@ -331,7 +335,7 @@ export function rowNeedsPrice(row: Pick<ImportRow, "pricePence" | "sizes"> & Par
 // ---------------------------------------------------------------- the owner's edits
 
 /** A line as the owner is editing it: what is typed, prices in pounds. */
-export type ImportEdit = { number: string; nameEn: string; nameZh: string; price: string; sizes: string[]; extras: string[]; leaveOut: boolean; replace: boolean };
+export type ImportEdit = { number: string; nameEn: string; nameZh: string; price: string; sizes: string[]; extras: string[]; leaveOut: boolean; replace: boolean; none?: boolean };
 
 const money = (pence: number | null) => (pence == null ? "" : (pence / 100).toFixed(2));
 
@@ -345,6 +349,7 @@ export function editOf(row: ImportRow): ImportEdit {
     extras: row.extras.map((extra) => money(extra.pricePence)),
     leaveOut: row.leaveOut,
     replace: row.replace,
+    none: row.noAllergens === true,
   };
 }
 
@@ -373,6 +378,8 @@ export function patchOf(row: ImportRow, edit: ImportEdit): ImportPatch | null {
   const nameZh = edit.nameZh.trim();
   if (nameEn && nameEn !== row.nameEn) patch.nameEn = nameEn;
   if (nameZh && nameZh !== row.nameZh) patch.nameZh = nameZh;
+  // "None of the 14" is the owner's to say, only of a line that lists no allergen.
+  if (edit.none !== undefined && row.allergens.length === 0 && edit.none !== (row.noAllergens === true)) patch.noAllergens = edit.none;
   if (row.sizes.length > 0) {
     const sizes: ImportChoice[] = row.sizes.map((size, index) => ({ ...size, pricePence: typedPence(edit.sizes[index] ?? "") ?? size.pricePence }));
     if (sizes.some((size, index) => size.pricePence !== row.sizes[index]?.pricePence)) patch.sizes = sizes;
@@ -608,7 +615,7 @@ export async function importWithAi(base: string, token: string, input: AiImportI
       ...(input.sourceName ? { sourceName: input.sourceName } : {}),
     },
   };
-  const data = await graphql<{ importMenu: unknown }>(base, IMPORT_AI, variables, { token, fetchImpl });
+  const data = await graphql<{ importMenu: unknown }>(base, IMPORT_AI, variables, { token, fetchImpl, limitMs: AI_IMPORT_LIMIT_MS });
   return readOrFail(data.importMenu);
 }
 
@@ -673,7 +680,7 @@ export async function publishImport(base: string, token: string, id: string, fet
     });
     return copy(draft);
   }
-  const data = await graphql<{ publishMenuImport: unknown }>(base, PUBLISH, { id }, { token, fetchImpl });
+  const data = await graphql<{ publishMenuImport: unknown }>(base, PUBLISH, { id }, { token, fetchImpl, limitMs: SLOW_LIMIT_MS });
   return readOrFail(data.publishMenuImport);
 }
 

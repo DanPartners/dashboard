@@ -26,7 +26,7 @@ export function aiMockOn(): boolean {
  */
 export function aiFieldMissing(error: unknown): boolean {
   if (!(error instanceof DanError)) return false;
-  if (["unauthorized", "unreachable", "timeout", "forbidden", "not_in_plan", "AI_KEY_REQUIRED", "AI_MODEL_REQUIRED"].includes(error.code)) {
+  if (["unauthorized", "unreachable", "timeout", "no_answer", "forbidden", "not_in_plan", "AI_KEY_REQUIRED", "AI_MODEL_REQUIRED"].includes(error.code)) {
     return false;
   }
   if (error.code === "bad_response" || error.code === "GRAPHQL_VALIDATION_FAILED") return true;

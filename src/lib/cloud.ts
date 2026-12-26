@@ -53,7 +53,7 @@ async function ask<T>(query: string, variables: Record<string, unknown>, options
   try {
     return await graphql<T>(options.base ?? CLOUD_URL, query, variables, { fetchImpl: options.fetchImpl, signal: controller.signal });
   } catch (error) {
-    if (error instanceof DanError && ["unreachable", "timeout"].includes(error.code)) {
+    if (error instanceof DanError && ["unreachable", "timeout", "no_answer"].includes(error.code)) {
       throw new DanError("cloud_unreachable", "The Dan cloud did not answer. Check the internet connection and try again.");
     }
     throw error;

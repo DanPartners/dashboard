@@ -93,7 +93,9 @@ export function PaymentsStep({ flow }: { flow: SetupFlow }) {
   // Square sends the owner back here too (DAN-243).
   const payments = usePaymentsStatus(true);
   const { status, setStatus, error, setError, why, cloudUrl, cloudToken, reload } = payments;
-  const ready = status ? cardStepReady(status) : false;
+  // Stripe has everything and is checking it: the owner has nothing left to do here, and goes on (DAN-211, text 41).
+  const checking = Boolean(status && !status.needsAcceptance && status.till !== "square" && status.stripeStage === "checking");
+  const ready = status ? cardStepReady(status) || checking : false;
 
   let body: React.ReactNode;
   if (why) {
@@ -135,8 +137,8 @@ export function PaymentsStep({ flow }: { flow: SetupFlow }) {
         ) : (
           <div className="space-y-stack" data-testid="setup-stripe">
             <p className="type-sub">{t("setupPaymentsConnectNext")}</p>
-            {status.connected ? <p className="type-hint text-ink-soft">{t("setupPaymentsPending")}</p> : null}
-            {cloudUrl && cloudToken ? <StripeConnect connected={status.connected} cloudUrl={cloudUrl} cloudToken={cloudToken} returnTo={SETUP_ROUTE} onError={setError} /> : null}
+            {status.connected && !checking ? <p className="type-hint text-ink-soft">{t("setupPaymentsPending")}</p> : null}
+            {cloudUrl && cloudToken ? <StripeConnect connected={status.connected} stage={status.stripeStage} cloudUrl={cloudUrl} cloudToken={cloudToken} returnTo={SETUP_ROUTE} onError={setError} /> : null}
           </div>
         )}
       </div>
@@ -169,7 +171,7 @@ export function ItemsStep({ flow }: { flow: SetupFlow }) {
   const drafts = countDrafts(items);
 
   return (
-    <StepFrame step="items" title={t("setupItemsTitle")} lede={t("setupItemsLede")} flow={flow} onContinue={() => void flow.run(() => flow.leave("continue"))}>
+    <StepFrame step="items" title={t("setupItemsTitle")} lede={t(items.length === 0 ? "setupItemsLede" : "setupItemsInLede")} flow={flow} onContinue={() => void flow.run(() => flow.leave("continue"))}>
       {items.length === 0 ? (
         <MenuWays busy={flow.busy} onImport={() => void flow.finish(ADD_BY_IMPORT)} onType={() => void flow.finish(ADD_BY_HAND)} />
       ) : (

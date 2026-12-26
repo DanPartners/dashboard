@@ -2,7 +2,7 @@ import { BASIC_PLAN, readPlan, type ShopPlan } from "./plans";
 import { allergensOf, carried, groupsInput, normalizeGroups, type ConstraintGroup, type GroupDraft } from "./constraints";
 import { normalizeAddons } from "./addons";
 import { asDanError, DanError, type Short } from "./errors";
-import { tellSignInEnded } from "./sign-in-ended";
+import { SHOP_STOPPED, tellShopStopped, tellSignInEnded } from "./sign-in-ended";
 import { normalizeServerUrl } from "./url";
 import type {
   ActivityPage,
@@ -29,7 +29,7 @@ import type {
   ShopPatch,
 } from "./types";
 import { DAN_PRODUCT } from "./types";
-import { DEFAULT_SETUP, isShopType, normalised, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup, type ShopType, type WaysReady } from "./ordering";
+import { isShopType, normalised, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup, type ShopType, type WaysReady } from "./ordering";
 import { DEFAULT_BOARD, type Board } from "./board";
 import { HISTORY_PAGE, historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
 import { orderEditFields, type OrderEdit, type OrderEditInput } from "./order-edit";
@@ -59,8 +59,10 @@ const MENU_ITEM = `${MENU_ITEM_OPTIONS} draft`;
 const MENU_ITEM_CONSTRAINTS = MENU_ITEM.replace("allergens soldOut", "allergens constraints soldOut").replace("pricePence allergens }", "pricePence allergens constraints }");
 /** With how many are left (DAN-138). */
 const MENU_ITEM_STOCK = `${MENU_ITEM_CONSTRAINTS} remaining`;
+/** With whether the owner said that the item, or a choice, has none of the 14 allergens (DAN-211, text 55). */
+const MENU_ITEM_NONE = MENU_ITEM_STOCK.replace("allergens constraints soldOut", "allergens noAllergens constraints soldOut").replace("pricePence allergens constraints }", "pricePence allergens noAllergens constraints }");
 /** What the server may know of an item, newest first: asked in turn until one is read. */
-const MENU_ITEM_LEVELS = [MENU_ITEM_STOCK, MENU_ITEM_CONSTRAINTS, MENU_ITEM, MENU_ITEM_OPTIONS, MENU_ITEM_PHOTO, MENU_ITEM_BASE];
+const MENU_ITEM_LEVELS = [MENU_ITEM_NONE, MENU_ITEM_STOCK, MENU_ITEM_CONSTRAINTS, MENU_ITEM, MENU_ITEM_OPTIONS, MENU_ITEM_PHOTO, MENU_ITEM_BASE];
 /** A set that cannot be made now, and the dish it is short of (DAN-261). */
 const SHORT_SET = "number short reason";
 const CONSTRAINT_GROUP = "id nameEn nameZh entries { id nameEn nameZh } confirmEn confirmZh ask on locked";
@@ -92,6 +94,19 @@ function beforeConstraints<T extends { allergens?: MenuItem["allergens"]; constr
       choices: group.choices.map(({ constraints, ...choice }) => ({ ...choice, allergens: constraints ? allergensOf(constraints) : choice.allergens })),
     }));
   }
+  return next;
+}
+
+/** An item as a server from before "none of the 14" takes it: without that word, on the item and on each choice. */
+function beforeNone<T extends { noAllergens?: boolean; options?: MenuItem["options"] }>(sent: T): T {
+  const next = { ...sent };
+  delete next.noAllergens;
+  if (next.options) next.options = next.options.map((group) => ({ ...group, choices: group.choices.map((choice) => {
+        const rest = { ...choice };
+        delete rest.noAllergens;
+        return rest;
+      }),
+    }));
   return next;
 }
 
@@ -184,12 +199,57 @@ export function endpoint(baseUrl: string): string {
 }
 
 /**
- * The cloud read the request and refused it whole, as one from before a field
- * or a value in it does: nothing was done, so it may be sent again without
- * it. A `bad_response` that is not one of these is an answer nobody could
- * read, and what was asked for may have been done.
+ * The three ways a call ends without a usable answer, told apart here and
+ * nowhere else (DAN-211, text 49):
+ *
+ * 1. `NotKnownError` (code `bad_response`): the cloud read the request and
+ *    refused it whole, in whole JSON, as one from before a field or a value in
+ *    it does. Nothing was done, so it may be asked again for less. Only this
+ *    means "an older cloud".
+ * 2. `unreachable`: no answer came, or one that broke off or is not whole
+ *    JSON. What was asked for may have been done; nothing is sent again by
+ *    itself, and a read asks the same whole question again.
+ * 3. `timeout` (a read) and `no_answer` (a change): the time limit passed.
+ *    A change may have been done.
  */
-class NotKnownError extends DanError {}
+export class NotKnownError extends DanError {}
+
+/** Nobody can tell whether a change arrived: no answer, one too late, or one that could not be read. A cloud's own refusal is not this. */
+export function unanswered(error: unknown): boolean {
+  if (!(error instanceof DanError) || error instanceof NotKnownError) return false;
+  return ["unreachable", "timeout", "no_answer", "bad_response"].includes(error.code);
+}
+
+/** How long a call may go without an answer (DAN-211, text 49), and the longer limits of calls that are slow by nature. */
+export const CALL_LIMIT_MS = 20_000;
+/** Reading a menu with AI: the cloud may ask the AI three times, 45 seconds each, and open a link before that. */
+export const AI_IMPORT_LIMIT_MS = 4 * 60_000;
+export const AI_TEST_LIMIT_MS = 60_000;
+/** Whatever waits for Stripe, Square or Uber, publishing an import, and sending a photo or the logo. */
+export const SLOW_LIMIT_MS = 2 * 60_000;
+
+const NO_ANSWER = () => new DanError("no_answer", "No answer from Dan. Check your connection, then look whether it was saved.");
+
+/** A signal that ends a call after `limitMs`, or when the caller's own signal does. `late()` says the limit ended it. */
+function limited(limitMs: number, outer?: AbortSignal) {
+  const controller = new AbortController();
+  let late = false;
+  const timer = setTimeout(() => {
+    late = true;
+    controller.abort();
+  }, limitMs);
+  const follow = () => controller.abort();
+  if (outer?.aborted) controller.abort();
+  else outer?.addEventListener("abort", follow, { once: true });
+  return {
+    signal: controller.signal,
+    late: () => late,
+    done: () => {
+      clearTimeout(timer);
+      outer?.removeEventListener("abort", follow);
+    },
+  };
+}
 
 /** The numbers a refusal for too little stock comes with (DAN-261); none from a cloud from before them. */
 function shortFrom(extensions: GraphQLError["extensions"]): Short | undefined {
@@ -207,41 +267,64 @@ function errorFrom(error: GraphQLError | undefined, status: number): DanError {
 /** The error to throw. One that says the sign-in has ended is told on the way, whatever was asked (DAN-256). */
 function refusal(error: DanError, token?: string | null): DanError {
   if (token && error.code === "unauthorized") tellSignInEnded(token);
+  if (token && error.code === SHOP_STOPPED) tellShopStopped(token);
   return error;
 }
 
-/** Sends one GraphQL operation and returns its data, or throws a DanError with the server's code. */
+/**
+ * Sends one GraphQL operation and returns its data, or throws a DanError with the server's code.
+ * A call ends after 20 seconds without an answer unless `limitMs` names more: a read then says
+ * `timeout`, a change `no_answer`, because it may have been done (DAN-211, text 49).
+ */
 export async function graphql<T>(
   baseUrl: string,
   query: string,
   variables: Record<string, unknown> = {},
-  options: { token?: string | null; fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
+  options: { token?: string | null; fetchImpl?: typeof fetch; signal?: AbortSignal; limitMs?: number } = {},
 ): Promise<T> {
+  const limit = limited(options.limitMs ?? CALL_LIMIT_MS, options.signal);
+  const change = /^\s*mutation\b/.test(query);
+  const tooLate = () => (change ? NO_ANSWER() : new DanError("timeout", "The Dan cloud took too long to answer."));
   let response: Response;
+  let text: string | null = null;
   try {
-    response = await (options.fetchImpl ?? fetch)(endpoint(baseUrl), {
-      method: "POST",
-      headers: {
-        accept: "application/json",
-        "content-type": "application/json",
-        ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
-      },
-      body: JSON.stringify({ query, variables }),
-      cache: "no-store",
-      signal: options.signal,
-    });
-  } catch (error) {
-    throw asDanError(error);
+    try {
+      response = await (options.fetchImpl ?? fetch)(endpoint(baseUrl), {
+        method: "POST",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json",
+          ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
+        },
+        body: JSON.stringify({ query, variables }),
+        cache: "no-store",
+        signal: limit.signal,
+      });
+    } catch (error) {
+      throw limit.late() ? tooLate() : asDanError(error);
+    }
+    try {
+      text = await response.text();
+    } catch {
+      // The answer broke off, or the time ran out while it was being read.
+      if (limit.late()) throw tooLate();
+    }
+  } finally {
+    limit.done();
   }
   let body: GraphQLBody<T> | null = null;
   try {
-    const text = await response.text();
     body = text ? (JSON.parse(text) as GraphQLBody<T>) : null;
   } catch {
     body = null;
   }
-  if (body?.errors?.length) throw refusal(errorFrom(body.errors[0], response.status), options.token);
-  if (!response.ok || !body || body.data == null) throw refusal(errorFrom(undefined, response.status), options.token);
+  // An answer that is not whole is no answer: only whole JSON can say that the cloud does not know a field. 401 still means signed out.
+  if (!body || typeof body !== "object") {
+    if (response.status === 401) throw refusal(errorFrom(undefined, 401), options.token);
+    throw new DanError("unreachable", "The Dan cloud could not be reached. Check the internet connection.");
+  }
+  if (body.errors?.length) throw refusal(errorFrom(body.errors[0], response.status), options.token);
+  if (!response.ok || body.data == null) throw refusal(errorFrom(undefined, response.status), options.token);
   return body.data;
 }
 
@@ -280,8 +363,8 @@ export class GraphQLDanClient implements DanClient {
     private readonly fetchImpl: typeof fetch = fetch,
   ) {}
 
-  private run<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
-    return graphql<T>(this.baseUrl, query, variables, { token: this.token, fetchImpl: this.fetchImpl });
+  private run<T>(query: string, variables: Record<string, unknown> = {}, limitMs?: number): Promise<T> {
+    return graphql<T>(this.baseUrl, query, variables, { token: this.token, fetchImpl: this.fetchImpl, limitMs });
   }
 
   async logout(): Promise<void> {
@@ -298,7 +381,7 @@ export class GraphQLDanClient implements DanClient {
       try {
         return await this.run<T>(query(fields), variables);
       } catch (error) {
-        if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+        if (!(error instanceof NotKnownError)) throw error;
       }
     }
     return this.run<T>(query(MENU_ITEM_BASE), variables);
@@ -308,9 +391,14 @@ export class GraphQLDanClient implements DanClient {
     const ask = (fields: string, sets = "") => `query Catalog { catalog { categories { id nameEn nameZh sort } items { ${fields} }${sets} } }`;
     const menu = ({ catalog }: { catalog: MenuPayload }) => ({ ...catalog, items: catalog.items.map(withDraft), shortSets: catalog.shortSets ?? [] });
     try {
+      return menu(await this.run(ask(MENU_ITEM_NONE, ` shortSets { ${SHORT_SET} }`)));
+    } catch (error) {
+      if (!(error instanceof NotKnownError)) throw error;
+    }
+    try {
       return menu(await this.run(ask(MENU_ITEM_STOCK, ` shortSets { ${SHORT_SET} }`)));
     } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      if (!(error instanceof NotKnownError)) throw error;
     }
     // A cloud from before it said which sets cannot be made.
     return menu(await this.withPhotos<{ catalog: MenuPayload }>(ask));
@@ -331,9 +419,15 @@ export class GraphQLDanClient implements DanClient {
     const create = (fields: string, sent: NewMenuItem) =>
       this.run<{ createItem: MenuItem }>(`mutation CreateItem($input: NewItem!) { createItem(input: $input) { ${fields} } }`, { input: sent });
     try {
+      return withDraft((await create(MENU_ITEM_NONE, withConstraints(input))).createItem);
+    } catch (error) {
+      if (!(error instanceof NotKnownError)) throw error;
+    }
+    input = beforeNone(input);
+    try {
       return withDraft((await create(MENU_ITEM_CONSTRAINTS, withConstraints(input))).createItem);
     } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      if (!(error instanceof NotKnownError)) throw error;
     }
     // A shop server from before constraints: refused before anything was saved, so asking again saves once.
     return withDraft((await create(MENU_ITEM, beforeConstraints(input))).createItem);
@@ -389,7 +483,7 @@ export class GraphQLDanClient implements DanClient {
       const data = await this.run<{ constraintGroups: ConstraintGroup[] }>(`query ConstraintGroups { constraintGroups { ${CONSTRAINT_GROUP} } }`);
       return normalizeGroups(data.constraintGroups);
     } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      if (!(error instanceof NotKnownError)) throw error;
       return normalizeGroups(undefined);
     }
   }
@@ -407,14 +501,14 @@ export class GraphQLDanClient implements DanClient {
       const data = await this.run<{ addons: Addon[] }>(`query Addons { addons { ${ADDON} } }`);
       return data.addons;
     } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      if (!(error instanceof NotKnownError)) throw error;
     }
     // A shop server from before levels: an add-on on items is on every one of them.
     try {
       const data = await this.run<{ addons: Addon[] }>(`query Addons { addons { ${ADDON_BEFORE_LEVELS} } }`);
       return normalizeAddons(data.addons);
     } catch (error) {
-      if (error instanceof DanError && error.code === "bad_response") return [];
+      if (error instanceof NotKnownError) return [];
       throw error;
     }
   }
@@ -427,7 +521,7 @@ export class GraphQLDanClient implements DanClient {
       });
       return data.updateAddons;
     } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      if (!(error instanceof NotKnownError)) throw error;
     }
     // A shop server from before levels knows the bill and every item, and nothing between.
     if (addons.some((addon) => addon.level === "item" || (addon.level === "category" && addon.targets.length > 0))) {
@@ -450,23 +544,33 @@ export class GraphQLDanClient implements DanClient {
   async updateMenuItem(id: string, patch: MenuItemPatch): Promise<MenuItem> {
     const update = (fields: string) => `mutation UpdateItem($id: ID!, $patch: ItemPatch!) { updateItem(id: $id, patch: $patch) { ${fields} } }`;
     // A query the server cannot read is refused before it runs: asking again saves once.
-    for (const fields of [MENU_ITEM_STOCK, MENU_ITEM_CONSTRAINTS]) {
+    for (const fields of [MENU_ITEM_NONE, MENU_ITEM_STOCK, MENU_ITEM_CONSTRAINTS]) {
       try {
         return withDraft((await this.run<{ updateItem: MenuItem }>(update(fields), { id, patch: withConstraints(patch) })).updateItem);
       } catch (error) {
-        if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+        if (!(error instanceof NotKnownError)) throw error;
       }
+      // A server from before "none of the 14" does not know the word.
+      patch = beforeNone(patch);
     }
     // A shop server from before constraints takes the allergens alone.
-    const data = await this.withPhotos<{ updateItem: MenuItem }>(update, { id, patch: beforeConstraints(patch) }, 2);
+    const data = await this.withPhotos<{ updateItem: MenuItem }>(update, { id, patch: beforeConstraints(patch) }, 3);
     return withDraft(data.updateItem);
   }
 
   async setItemRemaining(id: string, remaining: number | null): Promise<MenuItem> {
-    const data = await this.run<{ setItemRemaining: MenuItem }>(
-      `mutation SetItemRemaining($id: ID!, $remaining: Int) { setItemRemaining(id: $id, remaining: $remaining) { ${MENU_ITEM_STOCK} } }`,
-      { id, remaining },
-    );
+    const set = (fields: string) =>
+      this.run<{ setItemRemaining: MenuItem }>(
+          `mutation SetItemRemaining($id: ID!, $remaining: Int) { setItemRemaining(id: $id, remaining: $remaining) { ${fields} } }`,
+          { id, remaining },
+        );
+    let data: { setItemRemaining: MenuItem };
+    try {
+      data = await set(MENU_ITEM_NONE);
+    } catch (error) {
+      if (!(error instanceof NotKnownError)) throw error;
+      data = await set(MENU_ITEM_STOCK);
+    }
     return withDraft(data.setItemRemaining);
   }
 
@@ -477,7 +581,7 @@ export class GraphQLDanClient implements DanClient {
       return await this.run<{ orders: Order[] }>(`query Orders { orders${orderLevel >= 13 ? "(olderOpen: true)" : ""} { ${orderFields()} } }`);
     } catch (error) {
       // A shop server from before couriers (or delivery fees): ask for less from now on.
-      if (orderLevel > 0 && error instanceof DanError && error.code === "bad_response") {
+      if (orderLevel > 0 && error instanceof NotKnownError) {
         orderLevel -= 1;
         return this.getOrders();
       }
@@ -532,7 +636,7 @@ export class GraphQLDanClient implements DanClient {
       try {
         return await ask(true, settled);
       } catch (error) {
-        if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+        if (!(error instanceof NotKnownError)) throw error;
       }
     }
     return ask(false, false);
@@ -550,12 +654,12 @@ export class GraphQLDanClient implements DanClient {
       );
       return data.orderHistory;
     } catch (error) {
-      if (fallback && error instanceof DanError && error.code === "bad_response") return historyPage(fallback, filter, before, limit);
+      if (fallback && error instanceof NotKnownError) return historyPage(fallback, filter, before, limit);
       throw error;
     }
   }
 
-  /** How the shop takes orders and payment. A shop server from before them: v0.1's defaults. */
+  /** How the shop takes orders and payment. */
   async getOrderingSettings(): Promise<OrderingSetup> {
     // With when a table pays (DAN-239), the ways customers can order by now (DAN-220), the kind of shop (DAN-143), whether customers see the estimated wait (DAN-58), and whether the shop is open (DAN-88).
     // Then as a cloud from before the phone number a shop needs to open (DAN-273), and one from before when a table pays: no choice to show, and every order to pay is paid first.
@@ -567,7 +671,7 @@ export class GraphQLDanClient implements DanClient {
         );
         return { ...withWays(data.orderingSettings), opening: data.opening, shopType: isShopType(data.shopType) ? data.shopType : null, waysReady: data.waysReady };
       } catch (error) {
-        if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+        if (!(error instanceof NotKnownError)) throw error;
       }
     }
     // A cloud from before the ways customers can order by now: the dashboard does not say whether they can.
@@ -575,34 +679,34 @@ export class GraphQLDanClient implements DanClient {
       const data = await this.run<{ orderingSettings: OrderingSetup; opening: Opening; shopType: string | null }>(`query Ordering { orderingSettings { ${ORDERING} showWait } opening { ${OPENING} } shopType }`);
       return { ...withWays(data.orderingSettings), opening: data.opening, shopType: isShopType(data.shopType) ? data.shopType : null };
     } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      if (!(error instanceof NotKnownError)) throw error;
     }
     // A cloud from before the kind of shop: it is counted by what the shop offers.
     try {
       const data = await this.run<{ orderingSettings: OrderingSetup; opening: Opening }>(`query Ordering { orderingSettings { ${ORDERING} showWait } opening { ${OPENING} } }`);
       return { ...withWays(data.orderingSettings), opening: data.opening };
     } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      if (!(error instanceof NotKnownError)) throw error;
     }
     // A cloud from before the estimated wait: no switch to show.
     try {
       const data = await this.run<{ orderingSettings: OrderingSetup; opening: Opening }>(`query Ordering { orderingSettings { ${ORDERING} } opening { ${OPENING} } }`);
       return { ...withWays(data.orderingSettings), opening: data.opening };
     } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      if (!(error instanceof NotKnownError)) throw error;
     }
     try {
       const data = await this.run<{ orderingSettings: OrderingSetup }>(`query Ordering { orderingSettings { ${ORDERING} } }`);
       return withWays(data.orderingSettings);
     } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      if (!(error instanceof NotKnownError)) throw error;
     }
     // A shop server from before payment per way: every way takes what its switches say.
     try {
       const data = await this.run<{ orderingSettings: OrderingSetup }>(`query Ordering { orderingSettings { ${ORDERING_BEFORE} } }`);
       return withWays(data.orderingSettings);
     } catch (error) {
-      if (error instanceof DanError && error.code === "bad_response") return DEFAULT_SETUP;
+      // Settings that could not be loaded are never Dan's starting settings: a Save would switch the shop's own off (DAN-211, text 49).
       throw error;
     }
   }
@@ -659,7 +763,7 @@ export class GraphQLDanClient implements DanClient {
     try {
       return withWays((await save(ORDERING, settings)).updateOrderingSettings);
     } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      if (!(error instanceof NotKnownError)) throw error;
     }
     // A shop server from before payment per way takes the shop-wide switches only.
     const before = { ...settings };
@@ -676,7 +780,7 @@ export class GraphQLDanClient implements DanClient {
       const data = await this.run<{ board: Board }>(`query Board { board { columns { ${BOARD_COLUMN} } } }`);
       return data.board;
     } catch (error) {
-      if (error instanceof DanError && error.code === "bad_response") return DEFAULT_BOARD;
+      if (error instanceof NotKnownError) return DEFAULT_BOARD;
       throw error;
     }
   }
@@ -690,7 +794,7 @@ export class GraphQLDanClient implements DanClient {
       );
       return data.moveOrder;
     } catch (error) {
-      if (error instanceof DanError && error.code === "bad_response") return this.updateOrder(id, { status });
+      if (error instanceof NotKnownError) return this.updateOrder(id, { status });
       throw error;
     }
   }
@@ -701,7 +805,7 @@ export class GraphQLDanClient implements DanClient {
       const data = await this.run<{ uberOptions: UberOptions }>(`query Uber { uberOptions { ${UBER_FIELDS} } }`);
       return data.uberOptions;
     } catch (error) {
-      if (error instanceof DanError && error.code === "bad_response") return DEFAULT_UBER;
+      if (error instanceof NotKnownError) return DEFAULT_UBER;
       throw error;
     }
   }
@@ -720,6 +824,7 @@ export class GraphQLDanClient implements DanClient {
     const data = await this.run<{ connectUber: UberOptions }>(
       `mutation ConnectUber($keys: UberKeysInput!) { connectUber(keys: $keys) { ${UBER_FIELDS} } }`,
       { keys },
+      SLOW_LIMIT_MS,
     );
     return data.connectUber;
   }
@@ -740,7 +845,7 @@ export class GraphQLDanClient implements DanClient {
       byShop: "setDeliveryBy(id: $id, by: shop)",
       byUber: "setDeliveryBy(id: $id, by: uber_direct)",
     }[action];
-    const data = await this.run<Record<string, Order>>(`mutation Courier($id: ID!) { result: ${call} { ${orderFields()} } }`, { id });
+    const data = await this.run<Record<string, Order>>(`mutation Courier($id: ID!) { result: ${call} { ${orderFields()} } }`, { id }, SLOW_LIMIT_MS);
     return data.result;
   }
 
@@ -798,7 +903,7 @@ export class GraphQLDanClient implements DanClient {
       const data = await this.run<{ markOrderPaid: Order }>(`mutation MarkPaid($id: ID!) { markOrderPaid(id: $id) { ${orderFields()} } }`, { id });
       return data.markOrderPaid;
     } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      if (!(error instanceof NotKnownError)) throw error;
     }
     const data = await this.run<{ markOrderPaid: Order }>(`mutation MarkPaid($id: ID!) { markOrderPaid(id: $id, with: cash) { ${orderFields()} } }`, { id });
     return data.markOrderPaid;
@@ -853,7 +958,7 @@ export class GraphQLDanClient implements DanClient {
     try {
       return (await this.run<{ brand: Brand }>("query Brand { brand { colour logo } }")).brand;
     } catch (error) {
-      if (error instanceof DanError && error.code === "bad_response") return null;
+      if (error instanceof NotKnownError) return null;
       throw error;
     }
   }
@@ -864,7 +969,7 @@ export class GraphQLDanClient implements DanClient {
       const data = await this.run<{ plan: unknown }>("query Plan { plan { plan bannerLimit videoBanners features { feature unlocked built } } }");
       return readPlan(data.plan);
     } catch (error) {
-      if (error instanceof DanError && error.code === "bad_response") return BASIC_PLAN;
+      if (error instanceof NotKnownError) return BASIC_PLAN;
       throw error;
     }
   }
@@ -883,7 +988,7 @@ export class GraphQLDanClient implements DanClient {
 
   async getSales(range: SalesRange): Promise<SalesSummary> {
     const ask = (fields: string) => this.run<{ sales: SalesSummary }>(`query Sales($range: SalesRange!) { sales(range: $range) { ${fields} } }`, { range });
-    const older = (error: unknown) => error instanceof DanError && error.code === "bad_response";
+    const older = (error: unknown) => error instanceof NotKnownError;
     try {
       return (await ask(SALES_PAID)).sales;
     } catch (error) {
@@ -909,23 +1014,36 @@ export class GraphQLDanClient implements DanClient {
   }
 }
 
+/** Sends a picture to the cloud. It ends after 2 minutes without an answer, as `no_answer`: it may have been saved (DAN-211, text 49). */
+async function upload<T>(url: string, token: string, picture: Blob, fetchImpl: typeof fetch): Promise<{ response: Response; body: (T & { code?: string; message?: string }) | null }> {
+  const limit = limited(SLOW_LIMIT_MS);
+  try {
+    let response: Response;
+    try {
+      response = await fetchImpl(url, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": picture.type || "image/jpeg" },
+        body: picture,
+        credentials: "omit",
+        signal: limit.signal,
+      });
+    } catch {
+      throw limit.late() ? NO_ANSWER() : new DanError("unreachable", "The Dan cloud could not be reached. Check the internet connection.");
+    }
+    const body = (await response.json().catch(() => null)) as (T & { code?: string; message?: string }) | null;
+    if (!body && limit.late()) throw NO_ANSWER();
+    return { response, body };
+  } finally {
+    limit.done();
+  }
+}
+
 /**
  * Sends the shop's logo to the Dan cloud (owner only, DAN-92), kept as an item
  * photo is. Answers its path, `images/<hash>`.
  */
 export async function uploadLogo(base: string, token: string, logo: Blob, fetchImpl: typeof fetch = fetch): Promise<string> {
-  let response: Response;
-  try {
-    response = await fetchImpl(`${base}/logo`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": logo.type || "image/jpeg" },
-      body: logo,
-      credentials: "omit",
-    });
-  } catch {
-    throw new DanError("unreachable", "The Dan cloud could not be reached. Check the internet connection.");
-  }
-  const body = (await response.json().catch(() => null)) as { logo?: string; code?: string; message?: string } | null;
+  const { response, body } = await upload<{ logo?: string }>(`${base}/logo`, token, logo, fetchImpl);
   if (!response.ok || !body?.logo) {
     throw refusal(new DanError(body?.code ?? "photo_failed", body?.message ?? "The logo was not saved. Try again."), token);
   }
@@ -936,18 +1054,7 @@ export type CourierAction = "book" | "cancelCourier" | "toCollection" | "cancelO
 
 /** Sends an item photo to the Dan cloud, kept with the shop's menu (owner only). */
 export async function uploadMenuPhoto(base: string, token: string, itemId: string, photo: Blob, fetchImpl: typeof fetch = fetch): Promise<string> {
-  let response: Response;
-  try {
-    response = await fetchImpl(`${base}/photos/${encodeURIComponent(itemId)}`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": photo.type || "image/jpeg" },
-      body: photo,
-      credentials: "omit",
-    });
-  } catch {
-    throw new DanError("unreachable", "The Dan cloud could not be reached. Check the internet connection.");
-  }
-  const body = (await response.json().catch(() => null)) as { photo?: string; code?: string; message?: string } | null;
+  const { response, body } = await upload<{ photo?: string }>(`${base}/photos/${encodeURIComponent(itemId)}`, token, photo, fetchImpl);
   if (!response.ok || !body?.photo) {
     throw refusal(new DanError(body?.code ?? "photo_failed", body?.message ?? "The photo was not saved. Try again."), token);
   }

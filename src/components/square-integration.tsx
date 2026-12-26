@@ -150,7 +150,7 @@ export function SquarePanel({ payments, returnTo }: { payments: ReturnType<typeo
 function ConnectSquare({ payments, returnTo, again }: { payments: ReturnType<typeof usePaymentsStatus>; returnTo: string; again: boolean }) {
   const { t } = useI18n();
   const { status, setError, reload, cloudUrl, cloudToken } = payments;
-  const [busy, setBusy] = useBusyUntilBack();
+  const [busy, setBusy, sentOn] = useBusyUntilBack();
   const [opened, setOpened] = useState(false);
   const sandbox = status?.squareEnvironment === "sandbox";
 
@@ -172,6 +172,8 @@ function ConnectSquare({ payments, returnTo, again }: { payments: ReturnType<typ
     try {
       const url = await connectSquare(cloudUrl, cloudToken, `${window.location.origin}${returnTo}`);
       if (!tab) {
+        // Still here a few seconds later (the owner stayed at the browser's "Leave site?"): the button works again.
+        sentOn();
         window.location.assign(url);
         return;
       }

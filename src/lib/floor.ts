@@ -1,5 +1,4 @@
-import { isDanError } from "./errors";
-import { graphql } from "./graphql-client";
+import { graphql, NotKnownError } from "./graphql-client";
 import { isToPay } from "./paying";
 import { MAX_TABLES, parseTables, tooManyTables } from "./tables";
 import type { CopyKey } from "./i18n";
@@ -206,7 +205,8 @@ export async function getTablesNow(cloud: Cloud): Promise<TableNow[]> {
     return await ask(nowKnown ? NOW : NOW_BEFORE);
   } catch (caught) {
     // A cloud from before the unsent items, All paid and an earlier party's debt (DAN-275): asked as before from now on.
-    if (!nowKnown || !isDanError(caught) || caught.code !== "bad_response") throw caught;
+    // Only on the cloud's own refusal: an answer that broke off is asked again whole (DAN-211, text 49).
+    if (!nowKnown || !(caught instanceof NotKnownError)) throw caught;
     const found = await ask(NOW_BEFORE);
     nowKnown = false;
     return found;

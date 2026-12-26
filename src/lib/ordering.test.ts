@@ -133,3 +133,20 @@ describe("the limits of waiting orders that are reached (DAN-265)", () => {
     expect(fullNow(null)).toEqual([]);
   });
 });
+
+describe("a delivery fee as a person types it (DAN-211, text 36)", () => {
+  const save = async (fee: string, minimum: string) => {
+    const { composeOrdering, DEFAULT_ORDERING, EMPTY_BANK } = await import("./ordering");
+    return composeOrdering({ ...DEFAULT_ORDERING, delivery: true }, fee, minimum, EMPTY_BANK, false).settings;
+  };
+
+  it("reads 2,50 and £ 2.50 as £2.50", async () => {
+    expect((await save("2,50", "£ 10")).deliveryFeePence).toBe(250);
+    expect((await save("£ 2.50", "0")).deliveryMinimumPence).toBe(0);
+  });
+
+  it("says how to write it when a filled box cannot be read or is above £100, and keeps the other sentence for an empty box", async () => {
+    for (const fee of ["2.50 pounds", "150", "1,000"]) await expect(save(fee, "10")).rejects.toMatchObject({ code: "delivery_unreadable" });
+    await expect(save("", "10")).rejects.toMatchObject({ code: "delivery_needs_fee" });
+  });
+});

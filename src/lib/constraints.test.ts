@@ -115,3 +115,26 @@ describe("the demo shop", () => {
     expect((await server.getMenu()).items[0].constraints).toEqual(["allergens/soya"]);
   });
 });
+
+describe("allergens filled in, or not (DAN-211, text 55)", () => {
+  const rice = { number: 80, allergens: [], noAllergens: true };
+  const curry = { number: 30, allergens: [] };
+  const toast = { number: 8, constraints: ["allergens/sesame"] };
+
+  it("tells none of the 14 from nothing filled in, and nothing turns into none by itself", async () => {
+    const { allergensFilled, blankAllergens, withoutAllergens } = await import("./constraints");
+    expect([rice, curry, toast].map(allergensFilled)).toEqual([true, false, true]);
+    expect(allergensFilled({ constraints: ["age/over_18"] })).toBe(false);
+    expect(blankAllergens([rice, curry, toast]).map((item) => item.number)).toEqual([30]);
+    expect(withoutAllergens(["allergens/eggs", "age/over_18"])).toEqual(["age/over_18"]);
+  });
+
+  it("a set meal takes over what its parts say, and is blank while a part is", async () => {
+    const { blankAllergens } = await import("./constraints");
+    const set = (includes: number[]) => ({ number: 200, kind: "set" as const, allergens: [], includes: includes.map((number) => ({ number })) });
+    expect(blankAllergens([rice, toast, set([80, 8])])).toEqual([]);
+    expect(blankAllergens([rice, curry, set([80, 30])]).map((item) => item.number)).toEqual([30, 200]);
+    expect(blankAllergens([rice, set([80, 999])]).map((item) => item.number)).toEqual([200]);
+  });
+});
+
