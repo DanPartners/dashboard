@@ -390,7 +390,7 @@ export class GraphQLDanClient implements DanClient {
     try {
       return menu(await this.run(ask(MENU_ITEM_NONE, ` shortSets { ${SHORT_SET} }`)));
     } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      if (!(error instanceof NotKnownError)) throw error;
     }
     try {
       return menu(await this.run(ask(MENU_ITEM_STOCK, ` shortSets { ${SHORT_SET} }`)));
@@ -418,7 +418,7 @@ export class GraphQLDanClient implements DanClient {
     try {
       return withDraft((await create(MENU_ITEM_NONE, withConstraints(input))).createItem);
     } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      if (!(error instanceof NotKnownError)) throw error;
     }
     input = beforeNone(input);
     try {
@@ -565,7 +565,7 @@ export class GraphQLDanClient implements DanClient {
     try {
       data = await set(MENU_ITEM_NONE);
     } catch (error) {
-      if (!(error instanceof DanError && error.code === "bad_response")) throw error;
+      if (!(error instanceof NotKnownError)) throw error;
       data = await set(MENU_ITEM_STOCK);
     }
     return withDraft(data.setItemRemaining);
