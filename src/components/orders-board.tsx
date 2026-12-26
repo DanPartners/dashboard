@@ -9,9 +9,10 @@ import { unanswered } from "@/lib/graphql-client";
 import { isToPay, owesAtCollected } from "@/lib/paying";
 import { FEATURES } from "@/lib/features";
 import { ago, formatPence, fulfilmentLabel, paymentBadge, orderLabel, phoneDigits, placedAt, primaryName, secondaryName } from "@/lib/format";
-import { errorWords, useI18n, type CopyKey } from "@/lib/i18n";
+import { cloudMessage, errorWords, useI18n, type CopyKey } from "@/lib/i18n";
 import { fullNow, type FullKind } from "@/lib/ordering";
 import { useShop } from "@/lib/shop-context";
+import { useStill, useStillRow, type Still } from "@/lib/still";
 import { useTapGuard, type TapGuard } from "@/lib/tap-guard";
 import { useBoardColour } from "@/lib/use-board-colour";
 import { useBoardTravel } from "@/lib/use-board-travel";
@@ -252,6 +253,7 @@ function OrdersBoard() {
     return () => window.clearTimeout(timer);
   }, [cardLost, link]);
   const guard = useTapGuard();
+  const still = useStill();
   // Tickets travel between columns, arrive and leave: nothing pops (DAN-57).
   const columnsRef = useRef<HTMLDivElement>(null);
   useBoardTravel(columnsRef);
@@ -298,6 +300,14 @@ function OrdersBoard() {
       setAsking({ order: found.order, column: found.plan.column, by: found.plan.by });
     },
   });
+  // The question is left open while somebody else moves or finishes its order (DAN-211, text 62): it closes by itself,
+  // and the board says so. Not while this tablet's own confirmed move is on its way.
+  const askedNow = asking ? orders.find((entry) => entry.id === asking.order.id) : undefined;
+  if (asking && !moving && (!askedNow || columnOf(board, askedNow)?.id !== columnOf(board, asking.order)?.id)) {
+    setAsking(null);
+    setCardError(t("dragSomeoneMoved").replace("{order}", orderLabel(asking.order.number, t("numberWaiting"))));
+    setCardLost(false);
+  }
   // `paid`: the answer to "Has it been paid?" for an order to collect that goes to Completed (DAN-211, text 71): marked paid first.
   const confirmMove = (paid = false) => {
     if (!asking) return;
@@ -305,7 +315,7 @@ function OrdersBoard() {
     const done = guard.run(async () => {
       if (paid) await shop.markOrderPaid(order.id);
       return by === "owner" ? await shop.moveOrderTo(order, column.id) : (await shop.advanceOrder(order), order);
-    });
+    }, order.id);
     if (!done) return;
     setMoving(true);
     // Carried out of New on a device set to print what it accepts: its ticket prints (DAN-107).
@@ -397,6 +407,7 @@ function OrdersBoard() {
               rewardReady={customers.some((customer) => customer.id === phoneDigits(order.phone) && customer.stamps >= 10)}
               locked={locked}
               guard={guard}
+              still={still}
               onError={sayError}
               stations={progress.get(order.id)}
               carried={drag.carried === order.id}
@@ -592,6 +603,7 @@ function Slip({
   rewardReady,
   locked,
   guard,
+  still,
   onError,
   detailsLink = true,
   bill = false,
@@ -608,6 +620,8 @@ function Slip({
   /** In focus mode: where the food goes, big, at the top. */
   locked: boolean;
   guard: TapGuard;
+  /** On a board, where tickets move: a tap counts only on a ticket that stands still, and why a button did not go through is said in the ticket (DAN-211, text 62). */
+  still?: Still;
   /** `lost`: nobody answered the press, so the words go when the line is back (DAN-211, text 66). */
   onError: (message: string | null, lost?: boolean) => void;
   /** False on the order's own page: everywhere else a tap on the ticket opens it (DAN-172). */
@@ -629,6 +643,10 @@ function Slip({
   // The order's own page, where it is changed, printed and looked at in full (DAN-172).
   const details = detailsLink ? `/shop/orders/${order.id}` : null;
   const [busy, setBusy] = useState(false);
+  // Why a button of this ticket did not go through, above its buttons; gone with the next press (DAN-211, text 62).
+  const [said, setSaid] = useState<string | null>(null);
+  const tell = (message: string | null, lost?: boolean) => (still ? setSaid(message) : onError(message, lost));
+  const row = useStillRow<HTMLDivElement>(still);
   // Reject on a new ticket (DAN-131): asks once, saying what happens to the money.
   const [rejecting, setRejecting] = useState(false);
   const rejectable = canReject(order, shop.persisted.session);
@@ -639,10 +657,10 @@ function Slip({
     const done = guard.run(async () => {
       if (paid) await shop.markOrderPaid(order.id);
       await shop.advanceOrder(order);
-    });
+    }, order.id);
     if (!done) return;
     setBusy(true);
-    onError(null);
+    tell(null);
     // Accepted on a device set to print what it accepts: its ticket prints (DAN-107).
     const printing = step?.kind === "accept" && shop.persisted.printOnAccept;
     void done
@@ -650,7 +668,7 @@ function Slip({
         if (printing) printOrder(order);
       })
       .catch((error: unknown) => {
-        onError(errorWords(error, t), unanswered(error));
+        tell(cloudMessage(error, t), unanswered(error));
       })
       .finally(() => {
         setBusy(false);
@@ -674,7 +692,10 @@ function Slip({
 
   return (
     // A slip of paper: no border, a card's corners at the top, a soft shadow under its torn foot (DAN-113, DAN-191).
-    <div className={`relative transition-opacity duration-150 ${held ? "" : "slip-shadow"} ${carried ? "opacity-40" : ""}`} data-travel={order.id} data-dragging={carried ? "true" : undefined}>
+    <div className={`relative transition-opacity duration-150 ${held ? "" : "slip-shadow"} ${carried ? "opacity-40" : ""}`} data-travel={order.id} data-dragging={carried ? "true" : undefined}
+      // A ticket that has just moved takes no tap and does not open its order (DAN-211, text 62).
+      {...row}
+    >
       <article
         className={`group/docket @container/docket torn rounded-t-panel px-4 pt-4 md:px-3 xl:px-4 transition-[background-color,color] delay-500 duration-300 ${held ? "bg-paper-deep text-ink-soft" : "bg-paper-raised"} ${details ? "cursor-pointer" : ""}`}
         data-order-id={order.id}
@@ -849,13 +870,13 @@ function Slip({
             busy={busy}
             onKeep={() => setRejecting(false)}
             onReject={() => {
-              const done = guard.run(() => shop.rejectOrder(order.id));
+              const done = guard.run(() => shop.rejectOrder(order.id), order.id);
               if (!done) return;
               setBusy(true);
-              onError(null);
+              tell(null);
               void done
                 .then(() => setRejecting(false))
-                .catch((error: unknown) => onError(errorWords(error, t), unanswered(error)))
+                .catch((error: unknown) => tell(cloudMessage(error, t), unanswered(error)))
                 .finally(() => setBusy(false));
             }}
           />
@@ -869,6 +890,11 @@ function Slip({
           the total and share its width, and stack upwards if they must, so the
           main step stays in the ticket's bottom right corner.
         */}
+        {said ? (
+          <p className="mt-3 type-hint text-accent-ink" role="alert" data-testid="docket-error">
+            {said}
+          </p>
+        ) : null}
         <div className="@container mt-4 snug:mt-3">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5" data-testid="docket-foot">
           {/* The order's number is the one big figure; the total is plain to read, not a second headline. */}
@@ -902,11 +928,11 @@ function Slip({
                   disabled={busy}
                   aria-label={`${t("sendBackTo")} ${columnName(back, locale)}`}
                   onClick={() => {
-                    const done = guard.run(() => shop.sendBack(order));
+                    const done = guard.run(() => shop.sendBack(order), order.id);
                     if (!done) return;
                     setBusy(true);
-                    onError(null);
-                    void done.catch((error: unknown) => onError(errorWords(error, t), unanswered(error))).finally(() => setBusy(false));
+                    tell(null);
+                    void done.catch((error: unknown) => tell(cloudMessage(error, t), unanswered(error))).finally(() => setBusy(false));
                   }}
                 >
                   <ArrowLeft className="size-4 shrink-0" aria-hidden />
@@ -920,11 +946,13 @@ function Slip({
                   disabled={busy}
                   data-testid="docket-paid"
                   onClick={() => {
+                    // Through the ticket's guard, as its other buttons (DAN-211, text 62).
+                    const done = guard.run(() => shop.markOrderPaid(order.id), order.id);
+                    if (!done) return;
                     setBusy(true);
-                    onError(null);
-                    void shop
-                      .markOrderPaid(order.id)
-                      .catch((error: unknown) => onError(errorWords(error, t), unanswered(error)))
+                    tell(null);
+                    void done
+                      .catch((error: unknown) => tell(cloudMessage(error, t), unanswered(error)))
                       .finally(() => setBusy(false));
                   }}
                 >
@@ -948,9 +976,9 @@ function Slip({
                     disabled={busy}
                     onClick={() => {
                       setBusy(true);
-                      onError(null);
+                      tell(null);
                       void shop.addStamp(order.phone).catch((error: unknown) => {
-                        onError(errorWords(error, t), unanswered(error));
+                        tell(cloudMessage(error, t), unanswered(error));
                       }).finally(() => setBusy(false));
                     }}
                   >

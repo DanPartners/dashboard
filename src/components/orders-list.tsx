@@ -9,6 +9,7 @@ import { choiceFilter, listTime, mergeRows, onOrderChanged, STATUS_CHOICES, take
 import { isToPay } from "@/lib/paying";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
+import { useStill, type Still } from "@/lib/still";
 import { useTapGuard } from "@/lib/tap-guard";
 import { useBoardColour } from "@/lib/use-board-colour";
 import { usePresence } from "@/lib/use-presence";
@@ -51,6 +52,8 @@ export function OrdersList() {
   const board = shop.snapshot?.board ?? DEFAULT_BOARD;
   const live = useMemo(() => shop.snapshot?.orders ?? [], [shop.snapshot?.orders]);
   const guard = useTapGuard();
+  // Rows move here too, as new orders come in (DAN-211, text 62).
+  const still = useStill();
   const [search, setSearch] = useState("");
   const [day, setDay] = useState("");
   const [which, setWhich] = useState<StatusChoice>("all");
@@ -189,6 +192,7 @@ export function OrdersList() {
             leaving={leaving}
             onToggle={() => setOpen(open === order.id ? null : order.id)}
             guard={guard}
+            still={still}
             onError={setCardError}
           />
         ))}
@@ -231,6 +235,7 @@ function Row({
   leaving,
   onToggle,
   guard,
+  still,
   onError,
 }: {
   order: Order;
@@ -243,6 +248,7 @@ function Row({
   leaving: boolean;
   onToggle: () => void;
   guard: ReturnType<typeof useTapGuard>;
+  still: Still;
   onError: (message: string | null) => void;
 }) {
   // An arriving row is drawn shut first, then opens on the next frames.
@@ -327,7 +333,7 @@ function Row({
             {open ? (
               <div className="-mx-3 mb-3 tile p-3 sm:p-4" data-testid="list-docket">
                 <div className="max-w-md">
-                <Docket order={order} board={board} colour={colour === "transparent" ? "var(--color-rule)" : colour} now={now.getTime()} rewardReady={false} locked={false} guard={guard} onError={onError} />
+                <Docket order={order} board={board} colour={colour === "transparent" ? "var(--color-rule)" : colour} now={now.getTime()} rewardReady={false} locked={false} guard={guard} still={still} onError={onError} />
                 </div>
               </div>
             ) : null}

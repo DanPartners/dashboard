@@ -364,6 +364,8 @@ const en = {
   dragAskToPay: "It is still to pay: {amount}.",
   dragConfirm: "Move order",
   dragOneStep: "On a demo, an order moves one step on at a time.",
+  // The question about a carried ticket closed because its order was moved elsewhere meanwhile (DAN-211, text 62).
+  dragSomeoneMoved: "Someone else has just moved {order}. Check the board.",
   recordTitle: "Record of changes",
   recordNone: "No changes have been made to this order.",
   recordMoved: "Moved",
@@ -2715,6 +2717,7 @@ const zhHant: { [K in CopyKey]: string } = {
   dragAskToPay: "這張單仍未付款：{amount}。",
   dragConfirm: "移動訂單",
   dragOneStep: "示範店的訂單每次只可推進一步。",
+  dragSomeoneMoved: "剛剛有人移動了 {order}，請看看訂單板。",
   recordTitle: "更改記錄",
   recordNone: "這張單沒有更改記錄。",
   recordMoved: "移動",

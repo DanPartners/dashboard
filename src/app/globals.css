@@ -441,6 +441,11 @@
     box-shadow: inset 0 0 0 1px var(--color-bad);
   }
 }
+/* A ticket or a row that came to its place less than half a second ago takes no tap yet: its buttons look pale meanwhile (DAN-211, text 62). */
+[data-unsettled] button {
+  opacity: 0.5;
+}
+
 /* A slip of paper (an order's ticket): a soft drop shadow that follows its torn edge. */
 @utility slip-shadow {
   filter: drop-shadow(0 1px 1px rgb(74 52 28 / 0.06)) drop-shadow(0 10px 14px rgb(74 52 28 / 0.08));

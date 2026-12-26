@@ -39,4 +39,18 @@ describe("the tap guard", () => {
     clock = 100;
     expect(guard.run(() => Promise.resolve())).toBeNull();
   });
+
+  it("gives each ticket its own quiet moment: quick taps on three tickets all count, a double tap once (DAN-211, text 62)", async () => {
+    let clock = 0;
+    const guard = createTapGuard(() => clock, 700);
+    const ran: string[] = [];
+    const tap = (key: string) => guard.run(() => Promise.resolve(ran.push(key)), key);
+    for (const key of ["a", "b", "c"]) {
+      expect(tap(key)).not.toBeNull();
+      clock += 100;
+    }
+    expect(tap("a")).toBeNull();
+    await Promise.resolve();
+    expect(ran).toEqual(["a", "b", "c"]);
+  });
 });

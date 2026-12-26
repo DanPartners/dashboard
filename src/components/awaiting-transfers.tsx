@@ -6,6 +6,7 @@ import { formatClock, formatPence, fulfilmentLabel, placedAt, primaryName } from
 import { messageForError, useI18n } from "@/lib/i18n";
 import { fullNow } from "@/lib/ordering";
 import { useShop } from "@/lib/shop-context";
+import { useStill, useStillRow, type Still } from "@/lib/still";
 import { useTapGuard, type TapGuard } from "@/lib/tap-guard";
 import type { AwaitingPayment } from "@/lib/types";
 import { useWide } from "@/lib/use-wide";
@@ -39,6 +40,8 @@ export function AwaitingTransfers() {
   const [asking, setAsking] = useState<string | null>(null);
   // One for the card: once a row is answered, the next one slides under the finger.
   const guard = useTapGuard();
+  // The rows move as transfers come and go: a tap counts only on one that stands still, each with its own pause (DAN-211, text 62).
+  const still = useStill();
   // For the day beside a late one's time: a tablet stays open past midnight.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -101,7 +104,7 @@ export function AwaitingTransfers() {
       {waits.length > 0 && showsWaits ? (
         <ul id="awaiting-list" className="mt-2 divide-y divide-rule-faint *:last:pb-0">
           {waits.map((entry) => (
-            <WaitingTransfer key={entry.id} entry={entry} guard={guard} asking={asking === entry.id} ask={ask} />
+            <WaitingTransfer key={entry.id} entry={entry} guard={guard} still={still} asking={asking === entry.id} ask={ask} />
           ))}
         </ul>
       ) : null}
@@ -118,7 +121,7 @@ export function AwaitingTransfers() {
           {!lateFolds || lateOpen ? (
             <ul id="late-list" className="mt-1 divide-y divide-rule-faint *:last:pb-0">
               {late.map((entry) => (
-                <LateTransfer key={entry.id} entry={entry} now={now} guard={guard} />
+                <LateTransfer key={entry.id} entry={entry} now={now} guard={guard} still={still} />
               ))}
             </ul>
           ) : null}
@@ -153,11 +156,12 @@ function Sender({ entry }: { entry: AwaitingPayment }) {
 /** In the language of the screen, as on the tickets. */
 const dishes = (entry: AwaitingPayment, locale: string) => entry.lines.map((line) => `${line.qty}× ${primaryName(line.nameEn, line.nameZh, locale)}`).join(locale === "zh-Hant" ? "、" : ", ");
 
-function WaitingTransfer({ entry, guard, asking, ask }: { entry: AwaitingPayment; guard: TapGuard; asking: boolean; ask: (id: string | null) => void }) {
+function WaitingTransfer({ entry, guard, still, asking, ask }: { entry: AwaitingPayment; guard: TapGuard; still: Still; asking: boolean; ask: (id: string | null) => void }) {
+  const row = useStillRow<HTMLLIElement>(still);
   const { t, locale } = useI18n();
   const { paid, notReceived } = useTransfers();
   return (
-    <li className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3" data-testid="awaiting-transfer">
+    <li className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3" data-testid="awaiting-transfer" {...row}>
       {/* The buttons under it on a phone, beside it from a tablet up. */}
       <div className="min-w-0 basis-full md:flex-1" data-testid="awaiting-words">
         <p className="font-display text-2xl tracking-[0.06em] whitespace-nowrap" data-testid="awaiting-reference">
@@ -175,7 +179,7 @@ function WaitingTransfer({ entry, guard, asking, ask }: { entry: AwaitingPayment
             <WithReference words={t("awaitingEnd").replace("{total}", formatPence(entry.totalPence))} reference={entry.reference} />
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button type="button" variant="danger" onClick={() => void guard.run(() => notReceived(entry))} data-testid="awaiting-end-yes">
+            <Button type="button" variant="danger" onClick={() => void guard.run(() => notReceived(entry), entry.id)} data-testid="awaiting-end-yes">
               {t("awaitingEndYes")}
             </Button>
             <Button type="button" variant="neutral" onClick={() => ask(null)} data-testid="awaiting-end-keep">
@@ -185,11 +189,11 @@ function WaitingTransfer({ entry, guard, asking, ask }: { entry: AwaitingPayment
         </div>
       ) : (
         <div className="flex gap-2">
-          <Button type="button" variant="accent" onClick={() => void guard.run(() => paid(entry))}>
+          <Button type="button" variant="accent" onClick={() => void guard.run(() => paid(entry), entry.id)}>
             {t("awaitingPaid")}
           </Button>
           {/* The question comes under the finger that asked it: the second tap of a double tap does not answer it. */}
-          <Button type="button" variant="neutral" onClick={() => void guard.run(async () => ask(entry.id))} data-testid="awaiting-reject">
+          <Button type="button" variant="neutral" onClick={() => void guard.run(async () => ask(entry.id), entry.id)} data-testid="awaiting-reject">
             {t("awaitingReject")}
           </Button>
         </div>
@@ -203,11 +207,12 @@ function WaitingTransfer({ entry, guard, asking, ask }: { entry: AwaitingPayment
  * when the order was sent, stand in full ink beside Paid, so the owner sees
  * which sitting it was. Not received is not offered: it has ended already.
  */
-function LateTransfer({ entry, now, guard }: { entry: AwaitingPayment; now: number; guard: TapGuard }) {
+function LateTransfer({ entry, now, guard, still }: { entry: AwaitingPayment; now: number; guard: TapGuard; still: Still }) {
+  const row = useStillRow<HTMLLIElement>(still);
   const { t, locale } = useI18n();
   const { paid } = useTransfers();
   return (
-    <li className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3" data-testid="late-transfer" data-state={entry.state}>
+    <li className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3" data-testid="late-transfer" data-state={entry.state} {...row}>
       <div className="min-w-0 basis-full md:flex-1">
         <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-display text-xl tracking-[0.06em]">
           <span className="whitespace-nowrap" data-testid="awaiting-reference">{entry.reference}</span>
@@ -220,7 +225,7 @@ function LateTransfer({ entry, now, guard }: { entry: AwaitingPayment; now: numb
         </p>
         <p className="type-hint text-ink-soft">{dishes(entry, locale)}</p>
       </div>
-      <Button type="button" variant="neutral" onClick={() => void guard.run(() => paid(entry))}>
+      <Button type="button" variant="neutral" onClick={() => void guard.run(() => paid(entry), entry.id)}>
         {t("awaitingPaid")}
       </Button>
     </li>
