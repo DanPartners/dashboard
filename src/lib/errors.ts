@@ -4,12 +4,15 @@ export type Short = { item: number; short: number; left: number };
 export class DanError extends Error {
   readonly code: string;
   readonly short?: Short;
+  /** What else the cloud said beside the code: the line of an import that is wrong, say (DAN-211, text 40). */
+  readonly details?: Record<string, unknown>;
 
-  constructor(code: string, message: string, short?: Short) {
+  constructor(code: string, message: string, short?: Short, details?: Record<string, unknown>) {
     super(message);
     this.name = "DanError";
     this.code = code;
     this.short = short;
+    this.details = details;
   }
 }
 

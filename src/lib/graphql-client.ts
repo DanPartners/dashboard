@@ -173,7 +173,7 @@ const SALES_PAID = `${SALES} paidInPersonPence toPayPence`;
 /** A cloud from before Paid only (DAN-91): paid in person was split into cash and card machine. */
 const SALES_CASH = `${SALES} cashPence cardMachinePence toPayPence`;
 
-type GraphQLError = { message?: string; extensions?: { code?: unknown; item?: unknown; short?: unknown; left?: unknown } };
+type GraphQLError = { message?: string; extensions?: { code?: unknown; item?: unknown; short?: unknown; left?: unknown } & Record<string, unknown> };
 type GraphQLBody<T> = { data?: T | null; errors?: GraphQLError[] };
 
 export function endpoint(baseUrl: string): string {
@@ -196,7 +196,7 @@ function shortFrom(extensions: GraphQLError["extensions"]): Short | undefined {
 
 function errorFrom(error: GraphQLError | undefined, status: number): DanError {
   const code = typeof error?.extensions?.code === "string" ? error.extensions.code : undefined;
-  if (code) return new DanError(code, error?.message || "The server could not do that.", shortFrom(error?.extensions));
+  if (code) return new DanError(code, error?.message || "The server could not do that.", shortFrom(error?.extensions), error?.extensions);
   if (status === 401) return new DanError("unauthorized", "Those details were not recognised.");
   return new (error ? NotKnownError : DanError)("bad_response", "The server answered in a way Dan could not read.");
 }
