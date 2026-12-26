@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { DEFAULT_BOARD, newOrders } from "@/lib/board";
 import { exitFullscreen, focusAllows, focusRoute, type Focus } from "@/lib/focus";
 import { useI18n } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
@@ -9,7 +10,10 @@ import { writePersisted } from "@/lib/storage";
 import type { Session } from "@/lib/types";
 import { AiAssistant } from "./ai-assistant";
 import { ConnectionStatus } from "./connection-status";
+import { NewOrderSoundNotice, NewOrderSoundToggle, useNewOrderSound, useSoundSetting } from "./new-order-sound";
 import { NoShopYet } from "./no-shop-yet";
+import { ClosedBand } from "./open-switch";
+import { PrintingStrip } from "./printing-strip";
 import { TermsBand } from "./terms-provider";
 import { watchTopBand } from "@/lib/top-band";
 
@@ -48,17 +52,31 @@ export function FocusFrame({ session, focus, children }: { session: Session; foc
 
   return (
     <div className="focus-screen min-h-dvh" data-focus={position}>
+      {/* All that sticks along the top, in one place, so that the page knows its height as --band (DAN-211, text 50). */}
+      <div ref={watchTopBand} className="no-print sticky top-0 z-20">
       {/* On a phone the lock and the light take the top row (lock in the corner), the line goes under. */}
-      <header ref={watchTopBand} className="chrome-sm no-print sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-1 bg-paper/95 py-2 pr-2 pl-4 text-ink backdrop-blur md:pl-6">
+      <header className="chrome-sm flex flex-wrap items-center gap-x-3 gap-y-1 bg-paper/95 py-2 pr-2 pl-4 text-ink backdrop-blur md:pl-6">
         <p className="order-2 min-w-0 basis-full pb-1 font-display text-base leading-tight sm:order-1 sm:flex-1 sm:basis-0 sm:pb-0 md:text-lg" data-testid="focus-status" role="status">
           <span className="text-ink-soft">{t("focusOn")}:</span> {name}
           <span className="text-ink-soft"> · {t("focusHold")}</span>
         </p>
         <div className="order-1 ml-auto flex shrink-0 items-center gap-3 sm:order-2">
+          {position === "till" ? <TillSound /> : null}
           <ConnectionStatus session={session} compact />
           <HoldToUnlock />
         </div>
       </header>
+      {/* Kitchen printers that need someone, on every locked page as on every other (DAN-211, text 50). */}
+      <PrintingStrip session={session} />
+      {position === "till" ? <NewOrdersLine /> : null}
+      </div>
+      {/* The shop was closed from another device: the Till and the Kitchen say so. The locked board has its own words for it. */}
+      {position === "till" || position === "stations" ? (
+        <div className="[--corner:0px]">
+          <ClosedBand plain />
+        </div>
+      ) : null}
+      {position === "till" ? <TillSoundNotice /> : null}
       {/* New terms are read over this page, which stays locked (DAN-270). */}
       <TermsBand pad="px-3 md:px-6" />
       {/* A drop is the corner light's to tell (DAN-154). */}
@@ -66,6 +84,56 @@ export function FocusFrame({ session, focus, children }: { session: Session; foc
         {shop.snapshot ? children : <NoShopYet />}
       </main>
       <AiAssistant />
+    </div>
+  );
+}
+
+/**
+ * On a tablet locked to the Till (DAN-211, text 50): a line for as long as
+ * orders stand in New, with their count. The Till shows no online order, and
+ * with one tablet nobody would learn of it. A press says how to get there:
+ * the lock's own rule stays, 3 seconds to leave.
+ */
+function NewOrdersLine() {
+  const { t } = useI18n();
+  const shop = useShop();
+  const [how, setHow] = useState(false);
+  const count = newOrders(shop.snapshot?.board ?? DEFAULT_BOARD, shop.snapshot?.orders ?? []);
+  useEffect(() => {
+    if (!how) return;
+    const hide = window.setTimeout(() => setHow(false), 6000);
+    return () => window.clearTimeout(hide);
+  }, [how]);
+  if (count === 0) return null;
+  return (
+    <button type="button" className="flex min-h-11 w-full flex-wrap items-center gap-x-3 bg-accent px-4 py-2 text-left text-on-accent md:px-6" aria-live="polite" onClick={() => setHow(true)} data-testid="focus-new-orders" data-count={count}>
+      <span className="font-display text-base font-semibold tabular-nums md:text-lg">{t("focusNewOrders").replace("{n}", String(count))}</span>
+      {how ? (
+        <span className="text-sm" role="status" data-testid="focus-new-orders-how">
+          {t("focusNewOrdersHow")}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+/**
+ * The new-order sound on a tablet locked to the Till (DAN-211, text 50),
+ * unless this device has muted it: the loudspeaker, and the line that asks
+ * for a first press while the browser still keeps sound off. The Till is not
+ * the Orders page, so the sound still runs once only on a page.
+ */
+function TillSound() {
+  const sound = useNewOrderSound();
+  return <NewOrderSoundToggle sound={sound} />;
+}
+
+/** "Press anywhere to turn on the new-order sound", above the Till while the browser keeps sound off. The setting only: the sound itself is TillSound's. */
+function TillSoundNotice() {
+  const sound = useSoundSetting();
+  return (
+    <div className="px-3 md:px-6 [&_.notice]:mt-3">
+      <NewOrderSoundNotice sound={sound} />
     </div>
   );
 }
