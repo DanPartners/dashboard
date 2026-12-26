@@ -73,6 +73,7 @@ import { trackTabClass } from "./button-style";
 import { Button, buttonClass, PageTitle, Pill, SelectField, TextField } from "./ui";
 import { atTable } from "@/lib/transfers";
 import { useTransfers } from "./transfers-provider";
+import { same } from "@/lib/own-changes";
 import { useDock } from "@/lib/use-dock";
 import { usePhoneSized } from "@/lib/use-wide";
 
@@ -1468,6 +1469,12 @@ function FloorEditor({
   const { t } = useI18n();
   const dock = useDock<HTMLDivElement>();
   const [draft, setDraft] = useState<FloorPlan>(plan);
+  // The plan this editor began from (DAN-211, text 35): while nothing is changed here it follows the shop's plan, and a save says which version it changed.
+  const [began, setBegan] = useState<FloorPlan>(plan);
+  if (plan !== began && same(draft, began)) {
+    setBegan(plan);
+    if (!same(plan, began)) setDraft(plan);
+  }
   const [adding, setAdding] = useState("");
   const [addTo, setAddTo] = useState<string>(plan.areas[0]?.id ?? "");
   const [addError, setAddError] = useState<string | null>(null);
@@ -1497,7 +1504,7 @@ function FloorEditor({
     setSaving(true);
     setError(null);
     try {
-      onSaved(await saveFloorPlan(cloud, draft));
+      onSaved(await saveFloorPlan(cloud, { ...draft, version: began.version }));
     } catch (caught) {
       setError(cloudMessage(caught, t));
     } finally {

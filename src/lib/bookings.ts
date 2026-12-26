@@ -481,6 +481,20 @@ export const CHECK_EVERY_MS = 30_000;
 type Listener = () => void;
 const listeners = new Set<Listener>();
 
+const settingsListeners = new Set<Listener>();
+
+/** The shop's settings changed on some device, or changes may have been missed (DAN-211, text 35): Settings, Table bookings reads them again. */
+export function tellBookingSettings() {
+  for (const listener of [...settingsListeners]) listener();
+}
+
+export function onBookingSettings(listener: Listener): () => void {
+  settingsListeners.add(listener);
+  return () => {
+    settingsListeners.delete(listener);
+  };
+}
+
 const navListeners = new Set<Listener>();
 
 /** Somebody pressed Bookings in the menu (DAN-211, text 43): the page, if it is open, marks the bookings seen. */

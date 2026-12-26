@@ -10,7 +10,8 @@ import { formatPence, fulfilmentLabel, orderLabel } from "./format";
 import { english } from "./i18n";
 import { historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
 import type { OrderEdit, OrderEditInput } from "./order-edit";
-import { GraphQLDanClient, orderFields, uploadLogo, uploadMenuPhoto, type CourierAction } from "./graphql-client";
+import { GraphQLDanClient, orderFields, pingServer, uploadLogo, uploadMenuPhoto, type CourierAction } from "./graphql-client";
+import { same } from "./own-changes";
 import { shrinkPhoto } from "./photos";
 import { expectMine, noteBoard, seeOrder, signedInAgain } from "./arrivals";
 import { backStep, columnOf, DEFAULT_BOARD, nextAfter, statusAfter, type Board } from "./board";
@@ -50,7 +51,7 @@ import { afterFetch, newLiveOrders, tellOrder } from "./live-orders";
 import { demoSignIn, type CloudSession } from "./cloud";
 import { demoInLink, isVisitor } from "./visitor";
 import { ensureSamples, getSamples, getServerSamples, isSample, moveSample, paySample, subscribeSamples, updateSample, writeSamples } from "./samples";
-import { tellBookings } from "./bookings";
+import { tellBookings, tellBookingSettings } from "./bookings";
 import { tellTimedMenus } from "./timed-menus";
 import { tellFloorPlan } from "./floor";
 import { exitFullscreen } from "./focus";
@@ -328,10 +329,28 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     [dropShop, openCloudSession, router],
   );
 
+  /*
+   * The shop's name, address and phone as the cloud has them now (DAN-211,
+   * text 35): read with every load and at every change of the settings, not
+   * kept from the sign-in, so a device signed in weeks ago does not show, or
+   * save back, what another device has since changed.
+   */
+  const loadShop = useCallback(async () => {
+    const asked = getSnapshot().session;
+    const end = endpointFor(asked);
+    if (!asked || !end) return;
+    const ping = await pingServer(end.url, fetch, end.token).catch(() => null);
+    const now = getSnapshot().session;
+    if (!ping || !now || now.token !== asked.token || same(now.shop, ping.shop)) return;
+    writePersisted({ session: { ...now, shop: ping.shop } });
+    setRemote((snapshot) => (snapshot ? { ...snapshot, shop: ping.shop } : snapshot));
+  }, []);
+
   const refreshRemote = useCallback(async () => {
     const current = getSnapshot().session;
     const end = endpointFor(current);
     if (!current || !end) return;
+    void loadShop();
     try {
       const startedAt = liveOrders.tick;
       const visitor = isVisitor(current);
@@ -343,7 +362,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       boardNow = next.board;
       // What a load brings is noted, never sounded: a refresh or reconnect replays nothing.
       noteBoard(next.orders, next.board);
-      setRemote({ ...next, shop: current.shop });
+      setRemote({ ...next, shop: getSnapshot().session?.shop ?? current.shop });
       setRemoteError(null);
     } catch (error) {
       // The sign-in has ended, and whoever is here has been told (onSignInEnded).
@@ -351,7 +370,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       setRemoteError(error instanceof Error ? error.message : english("serverDown"));
       throw error;
     }
-  }, []);
+  }, [loadShop]);
 
   /*
    * The shop's live channel at the Dan cloud. Each (re)connection fetches
@@ -389,6 +408,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         tellFloorPlan();
         tellKitchen();
         tellBookings();
+        tellBookingSettings();
         void refreshRemote()
           .then(() => {
             // Orders already on the board when the channel opens are not news.
@@ -445,6 +465,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         } else if (what === "settings") {
           // The kitchen's stations or its delay (DAN-133): every kitchen screen and the board's progress load again.
           tellKitchen();
+          // Table bookings and the shop's own details follow every device's change (DAN-211, text 35).
+          tellBookingSettings();
+          void loadShop();
           void client
             .getOrderingSettings()
             .then((ordering) => setRemote((current) => (current ? { ...current, ordering } : current)))
@@ -482,7 +505,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       stop();
       if (liveChannel.current === stop) liveChannel.current = null;
     };
-  }, [ready, liveMode, liveServer, liveToken, refreshRemote]);
+  }, [ready, liveMode, liveServer, liveToken, refreshRemote, loadShop]);
 
   // A load that failed while the cloud is otherwise there is tried again every few seconds.
   useEffect(() => {

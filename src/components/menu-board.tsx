@@ -15,6 +15,7 @@ import { ADD_PARAM, menuAddAsked } from "@/lib/menu-add";
 import { showsTimedMenus, usesCatalogue } from "@/lib/shop-capabilities";
 import { offSale, setsWith } from "@/lib/short";
 import { useShop } from "@/lib/shop-context";
+import { changedFields, entriesOnTop, same } from "@/lib/own-changes";
 import type { Category, DanClient, MenuItem, MenuItemPatch } from "@/lib/types";
 import { categoryExtras, checkOptions } from "@/lib/addons";
 import { AddonsSection, CategoryExtras, ItemExtras } from "./addons-section";
@@ -515,6 +516,16 @@ function DishForm({
   const leftBefore = item ? leftOf(item, true) : null;
   const [remaining, setRemaining] = useState(leftBefore === null ? "" : String(leftBefore));
   const [optionRows, setOptionRows] = useState<GroupRow[]>(() => toOptionRows(item?.options ?? []));
+  // The item as it was when this form opened (DAN-211, text 35): Save sends only what differs from it.
+  const [opened] = useState(() =>
+    item
+      ? {
+          fields: { number: item.number, nameEn: item.nameEn, nameZh: item.nameZh !== item.nameEn ? item.nameZh : "", pricePence: item.pricePence, categoryId: startCategory, descriptionEn: item.descriptionEn ?? "", soldOut: item.soldOut ?? false },
+          constraints: carried(item),
+          optionRows: toOptionRows(item.options ?? []),
+        }
+      : null,
+  );
   const trouble = useFormProblem();
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -577,7 +588,17 @@ function DishForm({
     trouble.clear();
     try {
       if (item) {
-        await shop.updateItem(item.id, { number: parsedNumber, nameEn, nameZh, pricePence, categoryId, descriptionEn, constraints, soldOut, ...withOptions });
+        // Only what was changed in this form: a new price leaves a dish that sold out meanwhile sold out, and another device's
+        // new name or price alone. The allergens are one list: the ticks changed here go on top of the item as the menu has it now.
+        const patch: MenuItemPatch = opened ? changedFields(opened.fields, { number: parsedNumber, nameEn, nameZh, pricePence, categoryId, descriptionEn, soldOut }) : {};
+        // An item with one name for both languages: a new name is both of them, as before.
+        if ("nameEn" in patch && nameZh === "") patch.nameZh = nameZh;
+        if (opened && !same(opened.constraints, constraints)) {
+          const now = shop.snapshot?.items.find((entry) => entry.id === item.id) ?? item;
+          patch.constraints = entriesOnTop(carried(now), opened.constraints, constraints);
+        }
+        if (opened && !same(opened.optionRows, optionRows)) Object.assign(patch, withOptions);
+        if (Object.keys(patch).length > 0) await shop.updateItem(item.id, patch);
         // After the item: a new count puts it back on sale, whatever sold out said.
         if (counting && wantedLeft !== leftBefore) await shop.setItemRemaining(item.id, wantedLeft);
       } else {

@@ -7,6 +7,7 @@ import {
   getBookings,
   getBookingSettings,
   londonDay,
+  onBookingSettings,
   MAX_CLOSED,
   MAX_PARTY,
   MAX_PERIODS,
@@ -22,6 +23,7 @@ import {
 } from "@/lib/bookings";
 import { tableFeatures } from "@/lib/flows";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
+import { entriesOnTop, onTop } from "@/lib/own-changes";
 import { featureState } from "@/lib/plans";
 import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
@@ -43,7 +45,10 @@ const withCurrent = (choices: number[], current: number) => (choices.includes(cu
  * start, closed dates, how long a booking holds its table and the limits on
  * online bookings. Staff bookings ignore all but the length. Each change
  * saves at once. Owner only: a demo's visitor is told it is the owner's.
- * On Basic the setting is kept, locked, and online booking stops.
+ * On Basic the setting is kept, locked, and online booking stops. The page
+ * follows the shop: it reads the settings again when any device changes them,
+ * and once more just before a save, and puts only its own change on top, so
+ * a closed date added on another device stays closed (DAN-211, text 35).
  */
 export function BookingSettingsSection() {
   const { t } = useI18n();
@@ -65,18 +70,24 @@ export function BookingSettingsSection() {
     tRef.current = t;
   }, [t]);
 
+  // A save is on its way: what a notice brings meanwhile would be older than it.
+  const saving = useRef(false);
   useEffect(() => {
     if (!cloudUrl || !cloudToken) return;
     let cancelled = false;
-    void getBookingSettings({ url: cloudUrl, token: cloudToken })
-      .then((next) => {
-        if (!cancelled) setSettings(next);
-      })
-      .catch((caught: unknown) => {
-        if (!cancelled) setError(cloudMessage(caught, tRef.current));
-      });
+    const read = (first: boolean) =>
+      void getBookingSettings({ url: cloudUrl, token: cloudToken })
+        .then((next) => {
+          if (!cancelled && !saving.current) setSettings(next);
+        })
+        .catch((caught: unknown) => {
+          if (!cancelled && first) setError(cloudMessage(caught, tRef.current));
+        });
+    read(true);
+    const stop = onBookingSettings(() => read(false));
     return () => {
       cancelled = true;
+      stop();
     };
   }, [cloudUrl, cloudToken]);
 
@@ -106,7 +117,12 @@ export function BookingSettingsSection() {
   const off = locked || !tableOn || busy;
   const today = londonDay(new Date());
 
-  /** Shows the change and saves it; a period with a problem holds the save until it is fixed. */
+  /**
+   * Shows the change and saves it; a period with a problem holds the save
+   * until it is fixed. The cloud takes the whole set, so the settings are
+   * read again first and only what this change touched goes on top: the
+   * closed dates by their entries, every other field as one.
+   */
   const save = async (next: Settings) => {
     const before = settings;
     setSettings(next);
@@ -118,14 +134,18 @@ export function BookingSettingsSection() {
     }
     setBusy(true);
     setError(null);
+    saving.current = true;
     try {
-      setSettings(await setBookingSettings(cloud, settingsInput(next)));
+      const live = await getBookingSettings(cloud);
+      const merged = { ...onTop(live, before, next), closed: entriesOnTop(live.closed, before.closed, next.closed).sort() };
+      setSettings(await setBookingSettings(cloud, settingsInput(merged)));
       setNote(t("bookingsSaved"));
       return true;
     } catch (caught) {
       setSettings(before);
       setError(cloudMessage(caught, t));
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   };

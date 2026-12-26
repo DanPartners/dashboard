@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { isDanError } from "@/lib/errors";
 import { useFormProblem } from "@/lib/form-problem";
 import { messageForError, useI18n } from "@/lib/i18n";
+import { changedFields } from "@/lib/own-changes";
 import { useShop } from "@/lib/shop-context";
 import { Button, TextField } from "./ui";
 
@@ -22,16 +23,20 @@ function Status({ state, testId }: { state: Saving; testId: string }) {
 /**
  * The shop's name, address and phone, as the ordering site shows
  * them. A shop that joined through the Dan cloud starts with only its name.
+ * A box shows the shop as it is now until something is typed in it, and Save
+ * sends only the boxes that were changed here, so another device's new name
+ * or number is not put back (DAN-211, text 35).
  */
 export function ShopDetailsSection() {
   const { t } = useI18n();
   const shop = useShop();
   const current = shop.persisted.session?.shop;
-  const [name, setName] = useState(current?.name ?? "");
-  const [nameZh, setNameZh] = useState(current?.nameZh ?? "");
-  const [address, setAddress] = useState(current?.address ?? "");
-  const [city, setCity] = useState(current?.city ?? "");
-  const [phone, setPhone] = useState(current?.phone ?? "");
+  // What was typed here and not saved yet; every other box follows the shop.
+  const [typed, setTyped] = useState<{ name?: string; nameZh?: string; address?: string; city?: string; phone?: string }>({});
+  const now = { name: current?.name ?? "", nameZh: current?.nameZh ?? "", address: current?.address ?? "", city: current?.city ?? "", phone: current?.phone ?? "" };
+  const { name, nameZh, address, city, phone } = { ...now, ...typed };
+  const type = (field: keyof typeof now) => (value: string) => setTyped((was) => ({ ...was, [field]: value }));
+  const [setName, setNameZh, setAddress, setCity, setPhone] = [type("name"), type("nameZh"), type("address"), type("city"), type("phone")];
   const [state, setState] = useState<Saving>(IDLE);
   const problem = useFormProblem();
   const shown = Boolean(current);
@@ -53,7 +58,9 @@ export function ShopDetailsSection() {
     problem.clear();
     setState({ busy: true, message: null, failed: false });
     try {
-      await shop.saveShop({ name, nameZh, address, city, phone });
+      const changed = changedFields(now, { name, nameZh, address, city, phone });
+      if (Object.keys(changed).length > 0) await shop.saveShop(changed);
+      setTyped({});
       setState({ busy: false, message: t("shopDetailsSaved"), failed: false });
     } catch (caught) {
       const code = isDanError(caught) ? caught.code : undefined;

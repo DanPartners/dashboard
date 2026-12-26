@@ -6,7 +6,8 @@ import { isDanError } from "@/lib/errors";
 import { CALL_WORDS, getTableCalls, getTableOpening, setTableCalls, setTableOpening, TABLE_CALL_KINDS, type TableCallKind, type TableCallSettings, type TableOpener } from "@/lib/floor";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { kindOf, TYPE_CARDS } from "@/lib/flows";
-import { bankIsEmpty, byWay, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings, type ShopType } from "@/lib/ordering";
+import { bankIsEmpty, byWay, checkOrdering, composeOrdering, DEFAULT_SETUP, EMPTY_BANK, normalised, poundsText, sortCodeDisplay, type BankDetails, type OrderingSettings, type OrderingSetup, type ShopType } from "@/lib/ordering";
+import { onTop, same } from "@/lib/own-changes";
 import { allergensComeBackOn, shopTypeSwitchNeedsConfirm, shownOrderWays } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
 import Link from "next/link";
@@ -404,18 +405,46 @@ function TableCallsSection() {
   );
 }
 
-/** The owner chooses how the shop takes orders and payment. */
+/** The shop's settings as this page's boxes hold them. */
+const asTyped = (setup: OrderingSetup) => ({
+  settings: setup.settings,
+  fee: poundsText(setup.settings.deliveryFeePence),
+  minimum: poundsText(setup.settings.deliveryMinimumPence),
+  bank: setup.bank ? { ...setup.bank, sortCode: sortCodeDisplay(setup.bank.sortCode) } : EMPTY_BANK,
+});
+
+/**
+ * The owner chooses how the shop takes orders and payment. While nothing is
+ * changed here the page follows the shop's live settings, and Save puts only
+ * what was changed here on top of them: a switch another device has just
+ * moved stays where it is, and the bank details are sent only when they were
+ * changed here (DAN-211, text 35).
+ */
 export function OrderingView() {
   const { t } = useI18n();
   const shop = useShop();
   const setup = shop.snapshot?.ordering ?? DEFAULT_SETUP;
   const kind = kindOf(setup.shopType, setup.settings);
+  // The shop as this page last followed it: what differs from it was changed here.
+  const [opened, setOpened] = useState(() => asTyped(setup));
   const [settings, setSettings] = useState<OrderingSettings>(setup.settings);
   const [fee, setFee] = useState(poundsText(setup.settings.deliveryFeePence));
   const [minimum, setMinimum] = useState(poundsText(setup.settings.deliveryMinimumPence));
   const [bank, setBank] = useState<BankDetails>(setup.bank ? { ...setup.bank, sortCode: sortCodeDisplay(setup.bank.sortCode) } : EMPTY_BANK);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  // After a save the boxes take the shop as it now is.
+  const [follow, setFollow] = useState(false);
+  const live = asTyped(setup);
+  const untouched = same(settings, opened.settings) && fee === opened.fee && minimum === opened.minimum && same(bank, opened.bank);
+  if (!busy && (follow || (untouched && !same(live, opened)))) {
+    setOpened(live);
+    setSettings(live.settings);
+    setFee(live.fee);
+    setMinimum(live.minimum);
+    setBank(live.bank);
+    setFollow(false);
+  }
   // Bookings still to come when table service is switched off (DAN-211, text 43).
   const [left, setLeft] = useState<{ day: string; count: number } | null>(null);
   const session = shop.persisted.session;
@@ -429,12 +458,17 @@ export function OrderingView() {
     setMessage(null);
     setLeft(null);
     try {
-      const { settings: next, bank: bankNext } = composeOrdering(settings, fee, minimum, bank, setup.uberReady);
+      const { settings: typed, bank: bankNext } = composeOrdering(settings, fee, minimum, bank, setup.uberReady);
+      // Only what was changed here goes on top of the shop as it is now; the bank details go only when they were changed here.
+      const next = normalised(onTop(normalised(setup.settings), normalised({ ...opened.settings, uberDirect: false }), typed));
+      const bankChanged = !same(bank, opened.bank);
+      checkOrdering(next, bankChanged ? bankNext : setup.bank, setup.uberReady);
       const tableOff = setup.settings.table && !next.table;
       setBusy(true);
       void shop
-        .saveOrdering(next, bankNext ?? EMPTY_BANK)
+        .saveOrdering(next, bankChanged ? (bankNext ?? EMPTY_BANK) : undefined)
         .then(() => {
+          setFollow(true);
           setMessage({ text: t("orderingSaved"), failed: false });
           if (!tableOff || !session?.cloudUrl || !session.cloudToken) return;
           const cloud = { url: session.cloudUrl, token: session.cloudToken };

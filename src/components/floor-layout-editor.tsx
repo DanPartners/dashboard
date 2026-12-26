@@ -54,6 +54,7 @@ import { MAX_LABEL_CHARS, MAX_TABLE_CHARS, ROOM_LENGTH, ROOM_WIDTH, percentOf, p
 import { LOCK_PIXELS, constrain, marksOn, resized, snapDistance, snapMove, snapPixels, snapResize, type Handle, type Held, type Snapped } from "@/lib/floor-snap";
 import { MAX_ZOOM, MIN_ZOOM, WHOLE_ROOM, clampView, nextStop, panBy, pinchFactor, pinched, wheelPixels, zoomAt, zoomPercent, type View } from "@/lib/floor-view";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
+import { same } from "@/lib/own-changes";
 import { useDock } from "@/lib/use-dock";
 import { trackTabClass } from "./button-style";
 import { Button, buttonClass } from "./ui";
@@ -206,7 +207,13 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
   const touches = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ mid: [number, number]; apart: number } | null>(null);
   const space = useRef(false);
-  const dirty = changed(draft, plan);
+  // The plan this editor began from (DAN-211, text 35): while nothing is changed here it follows the shop's plan, and a save says which version it changed.
+  const [began, setBegan] = useState<FloorPlan>(plan);
+  const dirty = changed(draft, began);
+  if (plan !== began && !dirty) {
+    setBegan(plan);
+    if (!same(plan, began)) setDraft(startDraft(plan));
+  }
   const busyIds = useMemo(() => new Set(now.filter((entry) => entry.busy && entry.tableId).map((entry) => entry.tableId!)), [now]);
 
   /** The frame on the screen now, for the handlers. */
@@ -705,7 +712,7 @@ export function FloorLayoutEditor({ plan, now, cloud, onSaved, onCancel }: { pla
     setSaving(true);
     setError(null);
     try {
-      onSaved(await saveFloorPlan(cloud, draft.plan, { layout: true }));
+      onSaved(await saveFloorPlan(cloud, { ...draft.plan, version: began.version }, { layout: true }));
     } catch (caught) {
       setError(cloudMessage(caught, t));
     } finally {

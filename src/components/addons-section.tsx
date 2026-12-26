@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { useId, useState } from "react";
 import { addonNotes, amountLabel, categoryExtras, checkAddons, MAX_ADDON_NAME, MAX_ADDONS, newId, startsTicked, type AddonNote } from "@/lib/addons";
 import { isDanError } from "@/lib/errors";
+import { rowsOnTop } from "@/lib/own-changes";
 import { parsePoundsToPence, primaryName, secondaryName } from "@/lib/format";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
@@ -261,6 +262,8 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
   const saved = all.filter((addon) => belongs(addon, place));
   const copy = COPY[place.level === "bill" ? "bill" : "extras"];
   const [draft, setDraft] = useState<Row[] | null>(null);
+  // The list as it stood at the first touch (DAN-211, text 35): Save puts only the rows added, changed, moved or removed since then on top of the list as the shop has it now.
+  const [began, setBegan] = useState<Addon[] | null>(null);
   const rows = draft ?? toRows(saved);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -268,6 +271,7 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
 
   const edit = (change: (rows: Row[]) => Row[]) => {
     setMessage(null);
+    if (draft === null) setBegan(saved);
     setDraft(change(rows.map((row) => ({ ...row }))));
   };
   const set = (index: number, change: Partial<Row>) => edit((list) => list.map((entry, at) => (at === index ? { ...entry, ...change } : entry)));
@@ -280,7 +284,7 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
     try {
       // A new add-on gets its id from its name here, once, and keeps it: orders name add-ons by it.
       const taken = [...all.map((addon) => addon.id), ...rows.map((row) => row.id).filter((id): id is string => id !== null)];
-      const mine = rows.map((row): Addon => {
+      const asAddon = (row: Row): Addon => {
         const value = valueOf(row);
         if (value === null) throw new Error("amount");
         let id = row.id;
@@ -301,7 +305,10 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
           required: row.required,
           channels: row.channels,
         };
-      });
+      };
+      const typed = rows.map(asAddon);
+      // Both sides through the same rows, so a row nobody touched reads as unchanged.
+      const mine = began ? rowsOnTop(toRows(saved).map(asAddon), toRows(began).map(asAddon), typed) : typed;
       next = checkAddons(merged(all, mine, place));
     } catch (error) {
       if (isDanError(error)) failed(error);
@@ -313,6 +320,7 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
       .saveAddons(next)
       .then(() => {
         setDraft(null);
+        setBegan(null);
         if (onSaved) onSaved();
         else setMessage({ text: t("shopDetailsSaved"), failed: false });
       })
