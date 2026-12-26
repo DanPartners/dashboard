@@ -12,6 +12,7 @@ import { allergensComeBackOn, shopTypeSwitchNeedsConfirm, shownOrderWays } from 
 import { useShop } from "@/lib/shop-context";
 import Link from "next/link";
 import { chosenPos, settingsRoute } from "@/lib/settings";
+import { UnsavedBar } from "./leave-guard";
 import { Button, buttonClass, Dialog, Switch, TextField } from "./ui";
 import { getBookingsAhead, getBookingsNextDay } from "@/lib/bookings";
 import { BookingsLeft } from "./booking-settings";
@@ -589,6 +590,8 @@ export function OrderingView() {
       <Button variant="accent" className="mt-2" busy={busy} onClick={save}>
         {t("orderingSave")}
       </Button>
+      {/* What waits for Save is said at the foot of the screen, with Save, as soon as it is changed (DAN-211, text 25). */}
+      <UnsavedBar dirty={!untouched} busy={busy} onSave={save} />
       {/* Dan Pro (DAN-109): customers ordering ahead, for a time they choose. Coming soon. */}
       <ProFeatureCard feature="SCHEDULED_ORDERS" className="mt-6" />
     </div>

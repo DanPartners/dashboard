@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { lowConfidence } from "@/lib/ai";
 import { ALLERGENS_GROUP, allergensGroup, labels, refOf } from "@/lib/constraints";
 import { formatPence, formatStamp, NO_VALUE, primaryName } from "@/lib/format";
@@ -12,6 +12,7 @@ import {
   importsNow,
   loadImports,
   patchOf,
+  pricesBack,
   publishImport,
   setImportHidden,
   subscribeImports,
@@ -72,6 +73,9 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
   const [discarding, setDiscarding] = useState(false);
   const [note, setNote] = useState<{ tone: "ok" | "problem"; text: string } | null>(null);
   const [changed, setChanged] = useState(0);
+  // The lines saved since the page opened, and the save now on its way (DAN-211, text 25).
+  const [savedRows, setSavedRows] = useState<Record<string, boolean>>({});
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
 
   // The chat and the Import button say when they saved a new draft.
   useEffect(() => subscribeImports(() => setChanged((count) => count + 1)), []);
@@ -170,6 +174,34 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
       sizes[index] = value;
       return { ...current, [row.id]: { ...edit, sizes } };
     });
+  // Each line is saved when its box is left (DAN-211, text 25), one after the other, so a look at another page loses nothing.
+  const leaveBox = (row: ImportRow) => {
+    const typed = edits[row.id];
+    if (!typed || busy === "publish") return;
+    const edit = pricesBack(row, typed);
+    const patch = patchOf(row, edit);
+    setEdits((current) => ({ ...current, [row.id]: edit }));
+    if (!patch) return;
+    const importId = draft.id;
+    saving.current = saving.current
+      .then(() => updateImportRow(cloudUrl, token, importId, row.id, patch))
+      .then((latest) => {
+        setDraft((current) => (current?.id === importId ? latest : current));
+        // The boxes show the saved line again, unless more was typed meanwhile.
+        setEdits((current) => {
+          if (current[row.id] !== edit) return current;
+          const rest = { ...current };
+          delete rest[row.id];
+          return rest;
+        });
+        setSavedRows((current) => ({ ...current, [row.id]: true }));
+      })
+      .catch((error: unknown) => {
+        // The line is off, or the line was refused: what was typed stays, and Publish sends it again.
+        setSavedRows((current) => ({ ...current, [row.id]: false }));
+        setNote({ tone: "problem", text: cloudMessage(error, t) });
+      });
+  };
   const counts = importCounts(draft);
   const allergenNames = (names: string[]) => labels(names.map((name) => refOf(ALLERGENS_GROUP, name)), [allergensGroup(true)], locale).join(", ");
   const choiceName = (choice: ImportChoice) => primaryName(choice.nameEn, choice.nameZh, locale);
@@ -182,6 +214,8 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
     }
     setBusy("publish");
     try {
+      // A line being saved as its box was left is waited for first.
+      await saving.current;
       // The owner's fixes are saved on the draft first, so the cloud publishes what is on screen.
       let latest = draft;
       for (const row of draft.items) {
@@ -251,6 +285,7 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
         data-state={row.matchState}
         data-low={low ? "true" : "false"}
         data-missing-price={missing ? "true" : "false"}
+        onBlur={() => leaveBox(row)}
       >
         <p className="flex flex-wrap items-center gap-2 type-hint text-ink-soft sm:col-span-4">
           <Pill tone={state.tone} data-testid="imported-draft-state">
@@ -264,6 +299,11 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
           {low ? <Pill tone="accent">{t("aiImportLow")}</Pill> : null}
           {missing ? <Pill tone="strong">{t("aiImportNoPrice")}</Pill> : null}
           {row.allergens.length ? <Pill tone="accent">{t("importCheckAllergens")}</Pill> : null}
+          {savedRows[row.id] && !edits[row.id] ? (
+            <span role="status" data-testid="imported-draft-saved">
+              {t("importRowSaved")}
+            </span>
+          ) : null}
         </p>
         <label className="grid gap-1">
           <span className="type-label text-ink-soft">{t("importNumber")}</span>

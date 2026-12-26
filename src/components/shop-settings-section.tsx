@@ -6,6 +6,7 @@ import { useFormProblem } from "@/lib/form-problem";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { changedFields } from "@/lib/own-changes";
 import { useShop } from "@/lib/shop-context";
+import { UnsavedBar } from "./leave-guard";
 import { Button, TextField } from "./ui";
 
 type Saving = { busy: boolean; message: string | null; failed: boolean };
@@ -74,7 +75,7 @@ export function ShopDetailsSection() {
         {t("shopDetailsTitle")}
       </h2>
       <p className="mt-1 mb-4 text-ink-soft">{t("shopDetailsLede")}</p>
-      <form onSubmit={save} className="@container space-y-stack">
+      <form id="shop-details-form" onSubmit={save} className="@container space-y-stack">
         <div className="grid gap-4 @min-[28rem]:grid-cols-2">
           <TextField name="shop-details-name" label={t("shopDetailsName")} value={name} error={problem.at("shop-details-name")} maxLength={80} onChange={(event) => setName(event.target.value)} required />
           <TextField name="shop-details-name-zh" label={t("shopDetailsNameZh")} value={nameZh} maxLength={40} onChange={(event) => setNameZh(event.target.value)} />
@@ -89,6 +90,8 @@ export function ShopDetailsSection() {
           <Status state={state} testId="shop-details-status" />
         </div>
       </form>
+      {/* What waits for Save is said at the foot of the screen, with Save, as soon as it is typed (DAN-211, text 25). */}
+      <UnsavedBar dirty={Object.keys(changedFields(now, { name, nameZh, address, city, phone })).length > 0} busy={state.busy} form="shop-details-form" />
     </section>
   );
 }

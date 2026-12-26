@@ -1,7 +1,8 @@
 "use client";
 
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { askLeave, type Held } from "@/lib/unsaved";
 import { addonNotes, amountLabel, categoryExtras, checkAddons, MAX_ADDON_NAME, MAX_ADDONS, newId, startsTicked, type AddonNote } from "@/lib/addons";
 import { isDanError } from "@/lib/errors";
 import { rowsOnTop } from "@/lib/own-changes";
@@ -9,6 +10,7 @@ import { parsePoundsToPence, primaryName, secondaryName } from "@/lib/format";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
 import type { Addon, Category, MenuItem } from "@/lib/types";
+import { useUnsaved } from "./leave-guard";
 import { Button, IconButton, OtherName } from "./ui";
 
 /**
@@ -207,7 +209,7 @@ export function AddonsSection() {
 const BILL: AddonPlace = { level: "bill" };
 
 /** An item's own extras, with what it gets from its category shown under them. */
-export function ItemExtras({ item }: { item: Pick<MenuItem, "id" | "categoryId"> }) {
+export function ItemExtras({ item, held }: { item: Pick<MenuItem, "id" | "categoryId">; held?: React.RefObject<Held> }) {
   const { t, locale } = useI18n();
   const shop = useShop();
   const inherited = categoryExtras(shop.snapshot?.addons ?? [], item.categoryId);
@@ -215,7 +217,7 @@ export function ItemExtras({ item }: { item: Pick<MenuItem, "id" | "categoryId">
     <section data-testid="item-extras">
       <p className="mb-4 text-ink-soft">{t("extrasItemLede")}</p>
       <div className="section-card">
-        <AddonsEditor place={{ level: "item", item }} />
+        <AddonsEditor place={{ level: "item", item }} held={held} />
       </div>
       {inherited.length > 0 ? (
         <div className="mt-section" data-testid="extras-from-category">
@@ -236,12 +238,12 @@ export function ItemExtras({ item }: { item: Pick<MenuItem, "id" | "categoryId">
 }
 
 /** The extras a category gives every item in it. */
-export function CategoryExtras({ category }: { category: Pick<Category, "id"> }) {
+export function CategoryExtras({ category, held }: { category: Pick<Category, "id">; held?: React.RefObject<Held> }) {
   const { t } = useI18n();
   return (
     <div className="mt-3 tile p-4" data-testid="category-extras">
       <p className="mb-3 type-hint text-ink-soft">{t("extrasCategoryLede")}</p>
-      <AddonsEditor place={{ level: "category", category }} />
+      <AddonsEditor place={{ level: "category", category }} held={held} />
     </div>
   );
 }
@@ -255,7 +257,7 @@ export function CategoryExtras({ category }: { category: Pick<Category, "id"> })
  * drops what was typed. Its fields sit two to a row where there is room for
  * them (in a dialog), one under another where there is not (in the rail).
  */
-function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved?: () => void; onCancel?: () => void }) {
+function AddonsEditor({ place, onSaved, onCancel, held }: { place: AddonPlace; onSaved?: () => void; onCancel?: () => void; held?: React.RefObject<Held> }) {
   const { t } = useI18n();
   const shop = useShop();
   const all = shop.snapshot?.addons ?? [];
@@ -278,7 +280,8 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
   const failed = (error: unknown) =>
     setMessage({ text: messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined), failed: true });
 
-  const save = () => {
+  /** Saves what is typed; false when it is refused, with the reason shown. */
+  const saveNow = async (): Promise<boolean> => {
     setMessage(null);
     let next: Addon[];
     try {
@@ -313,20 +316,42 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
     } catch (error) {
       if (isDanError(error)) failed(error);
       else setMessage({ text: t(copy.invalid), failed: true });
-      return;
+      return false;
     }
     setBusy(true);
-    void shop
-      .saveAddons(next)
-      .then(() => {
-        setDraft(null);
-        setBegan(null);
-        if (onSaved) onSaved();
-        else setMessage({ text: t("shopDetailsSaved"), failed: false });
-      })
-      .catch(failed)
-      .finally(() => setBusy(false));
+    try {
+      await shop.saveAddons(next);
+      setDraft(null);
+      setBegan(null);
+      return true;
+    } catch (error) {
+      failed(error);
+      return false;
+    } finally {
+      setBusy(false);
+    }
   };
+  const save = () =>
+    void saveNow().then((taken) => {
+      if (!taken) return;
+      if (onSaved) onSaved();
+      else setMessage({ text: t("shopDetailsSaved"), failed: false });
+    });
+  // What is typed here is asked about before it is left (DAN-211, text 25), and the form this editor stands in saves it with its own Save.
+  const unsaved = draft !== null;
+  useUnsaved(unsaved);
+  const saveLatest = useRef(saveNow);
+  useEffect(() => {
+    saveLatest.current = saveNow;
+  });
+  useEffect(() => {
+    const list = held?.current;
+    if (!unsaved || !list) return;
+    list.set(notes, () => saveLatest.current());
+    return () => {
+      list.delete(notes);
+    };
+  }, [unsaved, held, notes]);
 
   const field = "mt-1 field disabled:opacity-70";
   const label = "block type-label text-ink-soft";
@@ -491,7 +516,17 @@ function AddonsEditor({ place, onSaved, onCancel }: { place: AddonPlace; onSaved
           {t(copy.save)}
         </Button>
         {onCancel ? (
-          <Button type="button" variant="neutral" disabled={busy} onClick={onCancel} data-testid="addons-cancel">
+          <Button
+            type="button"
+            variant="neutral"
+            disabled={busy}
+            onClick={() =>
+              void askLeave(unsaved).then((yes) => {
+                if (yes) onCancel();
+              })
+            }
+            data-testid="addons-cancel"
+          >
             {t("cancel")}
           </Button>
         ) : null}

@@ -63,6 +63,7 @@ import { getPrinting, type PrinterStatus } from "@/lib/printers";
 import { useShop } from "@/lib/shop-context";
 import { queueSound } from "@/lib/sound-queue";
 import type { Order } from "@/lib/types";
+import { useUnsaved } from "./leave-guard";
 import { BookingMenu, STATE_WORDS } from "./booking-menu";
 import { useSoundAllowed } from "./new-order-sound";
 import { printBill } from "./print-ticket";
@@ -74,6 +75,7 @@ import { Button, buttonClass, PageTitle, Pill, SelectField, TextField } from "./
 import { atTable } from "@/lib/transfers";
 import { useTransfers } from "./transfers-provider";
 import { same } from "@/lib/own-changes";
+import { askLeave } from "@/lib/unsaved";
 import { useDock } from "@/lib/use-dock";
 import { usePhoneSized } from "@/lib/use-wide";
 
@@ -1476,6 +1478,9 @@ function FloorEditor({
     if (!same(plan, began)) setDraft(plan);
   }
   const [adding, setAdding] = useState("");
+  // Tables added, or typed and not added yet, are asked about before they are left (DAN-211, text 25). The browser's Back closes the editor.
+  const dirty = !same(draft, began) || adding.trim() !== "";
+  useUnsaved(dirty, onCancel);
   const [addTo, setAddTo] = useState<string>(plan.areas[0]?.id ?? "");
   const [addError, setAddError] = useState<string | null>(null);
   const [addNote, setAddNote] = useState<string | null>(null);
@@ -1665,7 +1670,16 @@ function FloorEditor({
         <Button busy={saving} onClick={() => void save()} data-testid="floor-save">
           {saving ? t("floorSaving") : t("floorSave")}
         </Button>
-        <Button variant="neutral" disabled={saving} onClick={onCancel} data-testid="floor-cancel">
+        <Button
+          variant="neutral"
+          disabled={saving}
+          onClick={() =>
+            void askLeave(dirty).then((yes) => {
+              if (yes) onCancel();
+            })
+          }
+          data-testid="floor-cancel"
+        >
           {t("cancel")}
         </Button>
       </div>

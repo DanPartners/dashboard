@@ -7,6 +7,7 @@ import {
   importsNow,
   importWithAi,
   patchOf,
+  pricesBack,
   readImport,
   resetMenuImportForTests,
   rowNeedsPrice,
@@ -131,6 +132,16 @@ describe("reading an import", () => {
 });
 
 describe("the owner's edits", () => {
+  it("an emptied price is not saved: the last saved price goes back into its box (DAN-211, text 25)", () => {
+    const [curry, rice] = draft().items as [ImportRow, ImportRow];
+    const saved = editOf(rice);
+    expect(pricesBack(rice, { ...saved, price: " ", nameEn: "Rice" })).toEqual({ ...saved, nameEn: "Rice" });
+    expect(pricesBack(rice, { ...saved, price: "7.80" }).price).toBe("7.80");
+    // A size that had a price gets it back; one that never had one stays empty.
+    expect(pricesBack(curry, { ...editOf(curry), sizes: ["", ""] }).sizes).toEqual(["4.50", ""]);
+    expect(patchOf(rice, pricesBack(rice, { ...saved, price: "" }))).toBeNull();
+  });
+
   it("sends only what changed, and size prices as the whole list", () => {
     const [curry, rice] = draft().items as [ImportRow, ImportRow];
     const edit = editOf(curry);

@@ -22,6 +22,7 @@ import { useSetupGate } from "@/lib/use-setup";
 import { useKitchen } from "@/lib/use-kitchen";
 import { useTablet } from "@/lib/use-wide";
 import { isVisitor } from "@/lib/visitor";
+import { LeaveGuard } from "./leave-guard";
 import { AiAssistant } from "./ai-assistant";
 import { PrintingStrip } from "./printing-strip";
 import { SupportBanner } from "./support-banner";
@@ -515,6 +516,8 @@ export function ShopFrame({ children }: { children: React.ReactNode }) {
         </div>
 
         {/* A drop is the corner light's to tell (RK, 14 Dec 2026, DAN-154): no notice across the top. */}
+        {/* Whoever leaves something unsaved is asked first, here for every page (DAN-211, text 25). */}
+        <LeaveGuard />
 
         {/* Under a band the corner tools are over the band, so the page's first row keeps no room for them (DAN-190). */}
         <main id="main" className={`px-3 pt-2.5 pb-[calc(var(--float-top)+1rem)] ${closedBand || newTerms === "band" ? "[--corner:0px]" : ""} ${whole ? "md:px-4 md:pt-3 md:pb-4" : "md:px-8 md:pt-5 md:pb-10"}`}>

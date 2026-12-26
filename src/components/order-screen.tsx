@@ -10,6 +10,7 @@ import { amountLabel, isOn, signedPence } from "@/lib/addons";
 import { dishesFor, draftKey } from "@/lib/create-order";
 import { draftOnto, type EditDraft } from "@/lib/edit-draft";
 import { same } from "@/lib/own-changes";
+import { askLeave } from "@/lib/unsaved";
 import { sellable } from "@/lib/drafts";
 import { isDanError } from "@/lib/errors";
 import { formatPence, orderLabel, primaryName, secondaryName } from "@/lib/format";
@@ -28,6 +29,7 @@ import { useBoardColour } from "@/lib/use-board-colour";
 import type { Addon, MenuItem, Order } from "@/lib/types";
 import { isVisitor } from "@/lib/visitor";
 import { Roll } from "@/stageshow/kit/motion/Roll";
+import { useUnsaved } from "./leave-guard";
 import { BackOnSale } from "./back-on-sale";
 import { DishChooser, type DishChoice } from "./dish-chooser";
 import { LineDetails } from "./line-details";
@@ -255,7 +257,17 @@ export function OrderScreen({ id }: { id: string }) {
         <div data-testid="order-screen" data-order={order.id} data-section={section}>
           <div className="mb-4 flow-root">
             <CornerSpace />
-            <Button type="button" variant="neutral" onClick={() => open("order")} data-testid="order-back">
+            <Button
+              type="button"
+              variant="neutral"
+              onClick={() =>
+                // A note, a name or a dish typed and not saved is asked about first (DAN-211, text 25).
+                void askLeave().then((yes) => {
+                  if (yes) open("order");
+                })
+              }
+              data-testid="order-back"
+            >
               <ArrowLeft className="size-4 shrink-0" aria-hidden />
               {title}
             </Button>
@@ -428,6 +440,8 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
       if (!same(next.draft, draft)) setDraft(next.draft);
     }
   }
+  // Leaving with a change typed asks first (DAN-211, text 25): the way back to the order, a link, the browser's Back.
+  useUnsaved(!same(draft, began));
   const showNow = () => {
     setBase(order);
     setDraft(draftOf(order));

@@ -3,6 +3,7 @@
 import { ArrowDown, ArrowUp, Clock, Image as ImageIcon } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { askLeave, saveHeld, type Held } from "@/lib/unsaved";
 import { countDrafts, publishPatch, withCount } from "@/lib/drafts";
 import { whyNotMarked } from "@/lib/back-on-sale";
 import { isDanError } from "@/lib/errors";
@@ -18,6 +19,7 @@ import { useShop } from "@/lib/shop-context";
 import { changedFields, entriesOnTop, same } from "@/lib/own-changes";
 import type { Category, DanClient, MenuItem, MenuItemPatch } from "@/lib/types";
 import { categoryExtras, checkOptions } from "@/lib/addons";
+import { useUnsaved } from "./leave-guard";
 import { AddonsSection, CategoryExtras, ItemExtras } from "./addons-section";
 import { ConstraintPicker } from "./constraint-picker";
 import { DishPhoto } from "./dish-photo";
@@ -529,6 +531,17 @@ function DishForm({
   const trouble = useFormProblem();
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
+  // What is typed here is asked about before Cancel, Escape or the browser's Back drop it (DAN-211, text 25). Back closes the form
+  // and shows the Menu page. The extras have a Save of their own: what is typed in them is held for the big Save.
+  const typedNow = { number, nameEn, nameZh, price, categoryId, descriptionEn, constraints, soldOut, remaining, optionRows };
+  const [typedFirst] = useState(typedNow);
+  const dirty = !same(typedFirst, typedNow);
+  const held = useRef<Held>(new Map());
+  const close = () =>
+    void askLeave(dirty || held.current.size > 0).then((yes) => {
+      if (yes) onClose();
+    });
+  useUnsaved(dirty, onClose);
   // One section of the item on the page at a time (RK, 30 Nov 2026, DAN-77). A set meal has no options; a new item no photo yet.
   const sections = ITEM_SECTIONS.filter((entry) => (entry !== "options" || item?.kind !== "set") && (entry !== "photo" || Boolean(item)) && (entry !== "carries" || groups.length > 0));
   const [section, setSection] = useState<ItemSection>("basics");
@@ -586,6 +599,12 @@ function DishForm({
     const withOptions = options.length > 0 || (item?.options?.length ?? 0) > 0 ? { options } : {};
     setBusy(true);
     trouble.clear();
+    // The extras that are typed are saved first (RK, 24 Dec 2026; DAN-211, text 25): refused, the form stays open on Extras with the reason.
+    if (!(await saveHeld(held.current))) {
+      setSection("extras");
+      setBusy(false);
+      return;
+    }
     try {
       if (item) {
         // Only what was changed in this form: a new price leaves a dish that sold out meanwhile sold out, and another device's
@@ -627,7 +646,7 @@ function DishForm({
   }
 
   return (
-    <Dialog open full title={item ? t("menuEdit") : t("menuNew")} onClose={onClose}>
+    <Dialog open full asks title={item ? t("menuEdit") : t("menuNew")} onClose={close}>
       {/* The sections of the item: one on the page, any of them a tap away. */}
       <div className="mb-5 scroll-fade">
         <Segmented label={item ? t("menuEdit") : t("menuNew")} data-testid="dish-sections">
@@ -641,7 +660,7 @@ function DishForm({
       {item && section === "photo" ? <PhotoPicker itemId={item.id} /> : null}
       {/* The item's own extras (DAN-86). Like the photo they save at once, apart from the form below; they stay on the page so nothing typed is lost between sections. */}
       <div className={section === "extras" ? "mb-4" : "hidden"}>
-        {item ? <ItemExtras item={item} /> : <p className="notice type-hint" data-testid="extras-save-first">{t("extrasSaveFirst")}</p>}
+        {item ? <ItemExtras item={item} held={held} /> : <p className="notice type-hint" data-testid="extras-save-first">{t("extrasSaveFirst")}</p>}
       </div>
       <form onSubmit={save} className="space-y-stack" data-testid="dish-form" data-section={section}>
         <div className={section === "basics" ? "section-card space-y-stack" : "hidden"}>
@@ -711,7 +730,7 @@ function DishForm({
           </p>
         ) : null}
         <div className="flex gap-2">
-          <Button type="button" variant="neutral" className="flex-1" onClick={onClose}>
+          <Button type="button" variant="neutral" className="flex-1" onClick={close}>
             {t("cancel")}
           </Button>
           <Button type="submit" variant="accent" className="flex-1" busy={busy}>
@@ -753,18 +772,46 @@ function CategoriesDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const trouble = useFormProblem();
 
-  const run = (work: (client: DanClient) => Promise<unknown>, after?: () => void) => {
+  /** Does one change to the categories; false when it is refused, with the reason shown. */
+  const run = (work: (client: DanClient) => Promise<unknown>): Promise<boolean> => {
     setBusy(true);
     trouble.clear();
-    void shop
+    return shop
       .editMenu(work)
-      .then(() => after?.())
+      .then(() => true)
       .catch((caught: unknown) => {
         const code = isDanError(caught) ? caught.code : undefined;
         trouble.say(messageForError(code, t, caught instanceof Error ? caught.message : undefined));
+        return false;
       })
       .finally(() => setBusy(false));
   };
+  const add = () => {
+    // The form empties as soon as the server has the category, not after the
+    // menu has been read again: the next name may already be being typed.
+    const sent = { nameEn, nameZh };
+    return run((client) =>
+      client.createCategory(sent).then((category) => {
+        setNameEn((now) => (now === sent.nameEn ? "" : now));
+        setNameZh((now) => (now === sent.nameZh ? "" : now));
+        return category;
+      }),
+    );
+  };
+  // Done first adds a section that is typed and saves the changed names and the extras typed (DAN-211, text 25): refused, the box
+  // stays open with the reason. Escape, a press outside and the browser's Back ask before they drop any of it.
+  const typing = Boolean(nameEn.trim() || nameZh.trim());
+  const held = useRef<Held>(new Map());
+  const done = async () => {
+    if (typing && !(await add())) return;
+    if (!(await saveHeld(held.current))) return;
+    onClose();
+  };
+  const close = () =>
+    void askLeave(typing || held.current.size > 0).then((yes) => {
+      if (yes) onClose();
+    });
+  useUnsaved(typing, onClose);
 
   const move = (index: number, by: -1 | 1) => {
     const ids = categories.map((category) => category.id);
@@ -775,7 +822,7 @@ function CategoriesDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Dialog open title={t("menuCategoriesTitle")} onClose={onClose}>
+    <Dialog open asks title={t("menuCategoriesTitle")} onClose={close}>
       <ul className="-mt-1 divide-y divide-rule-faint" data-testid="categories-list">
         {categories.map((category, index) => (
           <CategoryRow
@@ -785,6 +832,7 @@ function CategoriesDialog({ onClose }: { onClose: () => void }) {
             first={index === 0}
             last={index === categories.length - 1}
             busy={busy}
+            held={held}
             onRename={(names) => run((client) => client.updateCategory(category.id, names))}
             onMove={(by) => move(index, by)}
             onRemove={() => run((client) => client.deleteCategory(category.id))}
@@ -797,16 +845,7 @@ function CategoriesDialog({ onClose }: { onClose: () => void }) {
         onSubmit={(event) => {
           event.preventDefault();
           if (!nameEn.trim() && !nameZh.trim()) return trouble.say(t("menuCategoryNeedsName"), "category-name");
-          // The form empties as soon as the server has the category, not after the
-          // menu has been read again: the next name may already be being typed.
-          const sent = { nameEn, nameZh };
-          run((client) =>
-            client.createCategory(sent).then((category) => {
-              setNameEn((now) => (now === sent.nameEn ? "" : now));
-              setNameZh((now) => (now === sent.nameZh ? "" : now));
-              return category;
-            }),
-          );
+          void add();
         }}
       >
         <p className="type-sub">{t("menuCategoryNew")}</p>
@@ -820,7 +859,7 @@ function CategoriesDialog({ onClose }: { onClose: () => void }) {
           </p>
         ) : null}
         <div className="flex gap-2">
-          <Button type="button" variant="neutral" className="flex-1" onClick={onClose}>
+          <Button type="button" variant="neutral" className="flex-1" disabled={busy} onClick={() => void done()}>
             {t("menuCategoriesDone")}
           </Button>
           <Button type="submit" variant="accent" className="flex-1" busy={busy}>
@@ -838,6 +877,7 @@ function CategoryRow({
   first,
   last,
   busy,
+  held,
   onRename,
   onMove,
   onRemove,
@@ -847,7 +887,9 @@ function CategoryRow({
   first: boolean;
   last: boolean;
   busy: boolean;
-  onRename: (names: { nameEn: string; nameZh: string }) => void;
+  /** A changed name waits here for Done (DAN-211, text 25). */
+  held: React.RefObject<Held>;
+  onRename: (names: { nameEn: string; nameZh: string }) => Promise<boolean>;
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
 }) {
@@ -860,6 +902,20 @@ function CategoryRow({
   const [nameEn, setNameEn] = useState(category.nameEn);
   const [nameZh, setNameZh] = useState(oneName ? "" : category.nameZh);
   const changed = nameEn.trim() !== category.nameEn || nameZh.trim() !== (oneName ? "" : category.nameZh);
+  useUnsaved(changed);
+  const rename = useRef(() => onRename({ nameEn, nameZh }));
+  useEffect(() => {
+    // A name emptied is not a new name: it is left as it was.
+    rename.current = () => (nameEn.trim() || nameZh.trim() ? onRename({ nameEn, nameZh }) : Promise.resolve(true));
+  });
+  useEffect(() => {
+    const list = held.current;
+    if (!changed) return;
+    list.set(category.id, () => rename.current());
+    return () => {
+      list.delete(category.id);
+    };
+  }, [changed, held, category.id]);
   return (
     <li className="py-3" data-testid="category-row" data-category={category.nameEn}>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -883,12 +939,12 @@ function CategoryRow({
           {extras > 0 ? ` (${extras})` : ""}
         </Toggle>
         {changed ? (
-          <Button type="button" className="ml-auto" busy={busy} why={!nameEn.trim() && !nameZh.trim() && t("menuCategoryNeedsName")} onClick={() => onRename({ nameEn, nameZh })}>
+          <Button type="button" className="ml-auto" busy={busy} why={!nameEn.trim() && !nameZh.trim() && t("menuCategoryNeedsName")} onClick={() => void onRename({ nameEn, nameZh })}>
             {t("menuSave")}
           </Button>
         ) : null}
       </div>
-      {extrasOpen ? <CategoryExtras category={category} /> : null}
+      {extrasOpen ? <CategoryExtras category={category} held={held} /> : null}
     </li>
   );
 }
