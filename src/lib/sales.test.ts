@@ -173,6 +173,17 @@ describe("the Sales page's figures, live", () => {
     expect(coversRange([...busy.slice(4), ...samples], "today", NOW)).toBe(true);
   });
 
+  it("takes no old order that is still open, or was finished meanwhile, as proof of the whole day (DAN-211, text 67)", () => {
+    const busy = Array.from({ length: ORDER_BOARD_LIMIT }, () => order({ createdAt: "2026-12-19T09:00:00Z" }));
+    // The board sends every older open order after its newest 200: the day's own orders may still go on past them.
+    const open = order({ createdAt: "2026-12-10T20:00:00Z", status: "preparing" });
+    expect(coversRange([...busy, open], "today", NOW)).toBe(false);
+    // Finished while the page is open, it comes in over the live line as Completed: it proves nothing either.
+    expect(coversRange([...busy, { ...open, status: "completed" as const }], "today", NOW)).toBe(false);
+    // An older one among the newest 200 does.
+    expect(coversRange([...busy.slice(1), order({ createdAt: "2026-12-18T20:00:00Z" }), open], "today", NOW)).toBe(true);
+  });
+
   it("keeps the live copy of an order over the one fetched from the order list", () => {
     const fetched = order({ status: "new" });
     const older = order();

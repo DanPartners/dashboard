@@ -86,14 +86,18 @@ export function dayIndex(day: string): number {
 /**
  * Whether the board's orders hold every order of the range: the cloud sends
  * its newest 200, so fewer than that is all of them, and an older one than
- * the range's first day means none of the range is missing. A demo's sample
- * orders are this tab's own and do not count.
+ * the range's first day among them means none of the range is missing. The
+ * board also holds every older order that is still open, and an old one
+ * that was finished while the page was open (DAN-211, text 67): those prove
+ * nothing, so only the newest 200 by when they were placed are looked at. A
+ * demo's sample orders are this tab's own and do not count.
  */
 export function coversRange(boardOrders: Order[], range: SalesRange, now: Date): boolean {
   const real = boardOrders.filter((order) => !isSample(order.id));
   if (real.length < ORDER_BOARD_LIMIT) return true;
   const first = rangeDays(range, now)[0];
-  return real.some((order) => dayKey(new Date(order.createdAt)) < first);
+  const newest = [...real].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, ORDER_BOARD_LIMIT);
+  return newest.some((order) => dayKey(new Date(order.createdAt)) < first);
 }
 
 /** A page of the order list, as `loadOrderHistory` answers it. */

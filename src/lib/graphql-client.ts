@@ -150,7 +150,8 @@ const AGE_CHECK = "ageCheck";
  * 3 with board columns (DAN-25), 2 with couriers (DAN-23), 1 with delivery fees, 0 before them. How an order was paid in person
  * (`paidWith`, DAN-75) is no longer asked: an order is Paid or Not paid yet (DAN-91).
  */
-let orderLevel = 12;
+// 13: the board is asked for every older order that is still open, too (DAN-211, text 67). Its fields are those of 12.
+let orderLevel = 13;
 /** The order fields the dashboard uses, for queries and the live channel alike. */
 export function orderFields(): string {
   const taken = `${ORDER_FIELDS_PRICED} deliveryFeePence deliveryBy ${COURIER} column columnAt columnRemap editCount paidPence takenBy { id name } ${REJECTED}`;
@@ -469,9 +470,11 @@ export class GraphQLDanClient implements DanClient {
     return withDraft(data.setItemRemaining);
   }
 
+  /** The board's orders: the newest 200, and every older one still in New, Preparing or Ready (DAN-211, text 67), newest first. */
   async getOrders(): Promise<{ orders: Order[] }> {
     try {
-      return await this.run<{ orders: Order[] }>(`query Orders { orders { ${orderFields()} } }`);
+      // A cloud from before the older open orders does not know the argument: it is asked as before, one level down.
+      return await this.run<{ orders: Order[] }>(`query Orders { orders${orderLevel >= 13 ? "(olderOpen: true)" : ""} { ${orderFields()} } }`);
     } catch (error) {
       // A shop server from before couriers (or delivery fees): ask for less from now on.
       if (orderLevel > 0 && error instanceof DanError && error.code === "bad_response") {

@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { columnName, columnOf, DEFAULT_BOARD, type Board } from "@/lib/board";
 import { isDanError } from "@/lib/errors";
 import { dayKey, formatPence, fulfilmentLabel, orderLabel, paymentWords } from "@/lib/format";
-import { choiceFilter, listTime, mergeRows, STATUS_CHOICES, takenByName, withLive, type OrderHistoryFilter, type StatusChoice } from "@/lib/history";
+import { choiceFilter, listTime, mergeRows, onOrderChanged, STATUS_CHOICES, takenByName, withChanged, withLive, type OrderHistoryFilter, type StatusChoice } from "@/lib/history";
 import { isToPay } from "@/lib/paying";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
@@ -95,6 +95,9 @@ export function OrdersList() {
     // `fail` only words the error; the list follows the filter and the newest order.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, newest]);
+
+  // A button that gives back the changed order puts it into its row (DAN-211, text 67).
+  useEffect(() => onOrderChanged((order) => setLoaded((latest) => (latest ? { ...latest, rows: withChanged(latest.rows, order) } : latest))), []);
 
   const current = loaded?.key === key ? loaded : null;
   // To pay lists what is still to pay: one marked Paid meanwhile leaves the list at once.
