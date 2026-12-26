@@ -19,6 +19,7 @@ import { cloudMessage, useI18n } from "@/lib/i18n";
 import { lostCall } from "@/lib/ask-again";
 import { useAskAgain } from "@/lib/use-ask-again";
 import { CouldNotLoad } from "./could-not-load";
+import { sendKeyForMark, type SentKeys } from "@/lib/send-key";
 import { Button, Dialog, Hint, SelectField, TextField } from "./ui";
 
 type Cloud = { url: string; token: string };
@@ -28,10 +29,22 @@ const PARTIES = Array.from({ length: MAX_PARTY }, (_, index) => index + 1);
 /** Staff may book any quarter hour, not only the shop's booking hours. */
 const TIMES = timeChoices(15);
 
-/** A table as the table list names it: with its seats, and marked when it is held then. */
-export function tableWords(table: FloorTable, held: boolean, t: (key: "bookingsTableSeats" | "bookingsTableHeld") => string): string {
-  const name = table.seats ? t("bookingsTableSeats").replace("{name}", table.name).replace("{n}", String(table.seats)) : table.name;
-  return held ? t("bookingsTableHeld").replace("{name}", name) : name;
+/**
+ * A table as the table list names it: with its seats, or that they are not
+ * set (Dan picks no such table), marked when it is held then, and, for a
+ * walk-in, when guests are at it now (DAN-211, text 24).
+ */
+export function tableWords(
+  table: FloorTable,
+  held: boolean,
+  t: (key: "bookingsTableSeats" | "bookingsTableHeld" | "bookingsTableNoSeats" | "bookingsTableBusy") => string,
+  busy = false,
+): string {
+  const seated = t(table.seats ? "bookingsTableSeats" : "bookingsTableNoSeats")
+    .replace("{name}", () => table.name)
+    .replace("{n}", String(table.seats ?? ""));
+  const name = busy ? t("bookingsTableBusy").replace("{name}", () => seated) : seated;
+  return held ? t("bookingsTableHeld").replace("{name}", () => name) : name;
 }
 
 /**
@@ -79,6 +92,8 @@ export function BookingForm({
   // The tables could not be loaded (DAN-211, text 72): kept apart from what "Book" was refused, and asked again when the call was lost.
   const [pickFailed, setPickFailed] = useState<{ key: string; lost: object | null } | null>(null);
   const asked = useRef(0);
+  // One press, one booking (DAN-211, text 57): the same details go with the same key, for as long as this form is open.
+  const sentKeys = useRef<SentKeys>(new Map());
   const tRef = useRef(t);
   useEffect(() => {
     tRef.current = t;
@@ -120,7 +135,7 @@ export function BookingForm({
     setError(null);
     const input = { name: name.trim(), phone: phone.trim(), email: email.trim() || null, party, start, minutes: length, tableId: chosen || null, note: note.trim() || null };
     try {
-      onSaved(booking ? await changeBooking(cloud, booking.id, input) : await makeBooking(cloud, input));
+      onSaved(booking ? await changeBooking(cloud, booking.id, input) : await makeBooking(cloud, input, sendKeyForMark(JSON.stringify(input), sentKeys.current)));
     } catch (caught) {
       setError(cloudMessage(caught, t));
       setBusy(false);

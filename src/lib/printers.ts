@@ -48,6 +48,8 @@ export type PrinterStatus = {
   seenAt: string | null;
   /** Tickets not printed yet, still being tried. */
   waiting: number;
+  /** Of those, the tickets of orders and tables' bills: no test tickets (DAN-211, text 38). */
+  waitingOrders: number;
 };
 
 /** A ticket given up: not printed within 30 minutes, or fetched three times without printing. */
@@ -73,7 +75,7 @@ export const MAX_NAME = 40;
 export const CHECK_EVERY_MS = 30_000;
 
 const PRINTER = "id name paper categories language copies drawer enabled link";
-const PRINTING = "printers { printerId name enabled state code seenAt waiting } failed { id printerId printerName orderId orderNumber table reason at }";
+const PRINTING = "printers { printerId name enabled state code seenAt waiting waitingOrders } failed { id printerId printerName orderId orderNumber table reason at }";
 
 export async function getPrinters(cloudUrl: string, token: string): Promise<Printer[]> {
   return (await graphql<{ printers: Printer[] }>(cloudUrl, `query { printers { ${PRINTER} } }`, {}, { token })).printers;
@@ -119,6 +121,15 @@ export async function dismissPrintJob(cloudUrl: string, token: string, id: strin
   await graphql<{ dismissPrintJob: boolean }>(cloudUrl, `mutation($id: String!) { dismissPrintJob(id: $id) }`, { id }, { token });
 }
 
+/**
+ * Sends an order to a kitchen printer once more (DAN-211, text 38). The cloud
+ * refuses an order still in New or cancelled, a printer that is switched off,
+ * and one that takes nothing of the order.
+ */
+export async function printOrderAgain(cloudUrl: string, token: string, orderId: string, printerId: string): Promise<void> {
+  await graphql<{ printOrderAgain: boolean }>(cloudUrl, `mutation($o: String!, $p: String!) { printOrderAgain(orderId: $o, printerId: $p) }`, { o: orderId, p: printerId }, { token });
+}
+
 /** The address the owner puts in the printer: the cloud's, then the printer's link. */
 export function printerAddress(cloudUrl: string, link: string): string {
   return `${cloudUrl.replace(/\/+$/, "")}/${link.replace(/^\/+/, "")}`;
@@ -155,9 +166,23 @@ export const STATE_WORDS: Record<PrinterState, CopyKey> = {
   offline: "printerStateOffline",
 };
 
-/** Printing needs someone: it went quiet, or has no paper, its cover open, a jam or another problem. */
+const NOT_READY: PrinterState[] = ["offline", "paper_out", "cover_open", "paper_jam", "error"];
+
+/** An order's ticket or a table's bill waits for a printer that has never been in touch (DAN-211, text 38). A test alone does not count. */
+export function neverConnected(status: PrinterStatus): boolean {
+  return status.state === "not_connected" && (status.waitingOrders ?? 0) > 0;
+}
+
+/**
+ * Printing needs someone: it went quiet, or has no paper, its cover open, a
+ * jam or another problem. Also, at once, a printer that an order or a bill
+ * waits for and that is not ready: one never connected, and one that does not
+ * print orders but was given a table's bill (DAN-211, text 38).
+ */
 export function printerDown(status: PrinterStatus): boolean {
-  return status.enabled && ["offline", "paper_out", "cover_open", "paper_jam", "error"].includes(status.state);
+  if (neverConnected(status)) return true;
+  if ((status.waitingOrders ?? 0) > 0 && NOT_READY.includes(status.state)) return true;
+  return status.enabled && NOT_READY.includes(status.state);
 }
 
 /** What the strip on every device shows: printers that need someone, and tickets given up. */

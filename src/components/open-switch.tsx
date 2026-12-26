@@ -218,7 +218,7 @@ export function OpenSwitch({ place }: { place: "menu" | "phone" | "settings" }) 
 }
 
 /** While the shop is closed, a band on every screen, saying why when the cloud closed it. */
-export function ClosedBand() {
+export function ClosedBand({ plain = false }: { plain?: boolean } = {}) {
   const { t } = useI18n();
   const { openShop } = useTerms();
   const opening = useOpening();
@@ -242,6 +242,8 @@ export function ClosedBand() {
                 </span>
               ) : null}
             </p>
+            {/* A locked tablet does one job (DAN-211, text 50): it says that the shop is closed, and opens nothing. */}
+            {plain ? null : (
             <Button
               variant="accent"
               busy={busy}
@@ -257,12 +259,13 @@ export function ClosedBand() {
             >
               {t("openShop")}
             </Button>
+            )}
             {problem ? (
               <p role="alert" className="basis-full type-hint text-accent-ink" data-testid="closed-band-problem">
                 {problem}
               </p>
             ) : null}
-            <LateFood className="basis-full" />
+            {plain ? null : <LateFood className="basis-full" />}
           </div>
         </div>
       ) : null}

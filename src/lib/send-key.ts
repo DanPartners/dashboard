@@ -45,3 +45,15 @@ export function sendKeyFor(slip: CreateOrderInput, sent: SentKeys, make: () => s
   sent.set(mark, key);
   return key;
 }
+
+/**
+ * The key for anything else that is sent once, by what makes it this wish
+ * (DAN-211, text 57: a table booking, a walk-in). The same details have the
+ * same key, a changed detail another. The form keeps `sent` for as long as it
+ * is open, and forgets it when the booking is made or the form closes.
+ */
+export function sendKeyForMark(mark: string, sent: SentKeys, make: () => string = newSendKey): string {
+  const key = sent.get(mark) ?? make();
+  sent.set(mark, key);
+  return key;
+}

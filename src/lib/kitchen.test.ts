@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { lineMade, untaken } from "./kitchen";
 import { delayChoices, isLate, MAX_STATIONS, minutesWaiting, newTickets, onKitchen, otherStations, pickedStations, stationProblem, tellKitchen, ticketKey, type KitchenStation, type KitchenTicket } from "./kitchen";
 
 const wok: KitchenStation = { id: "s1", name: "Wok", categories: ["c-noodles"] };
@@ -15,6 +16,9 @@ const ticket = (over: Partial<KitchenTicket> = {}): KitchenTicket => ({
   table: null,
   notes: "",
   changed: false,
+  dishesChanged: false,
+  noteChanged: false,
+  tableChanged: false,
   ageCheck: false,
   lines: [],
   stations: [
@@ -105,5 +109,36 @@ describe("the live channel's settings", () => {
     stop();
     tellKitchen();
     expect(heard).toBe(1);
+  });
+});
+
+describe("categories that nobody takes (DAN-211, text 37)", () => {
+  const categories = [
+    { id: "c-noodles", nameEn: "Noodles", nameZh: "麵", sort: 1 },
+    { id: "c-snacks", nameEn: "Snacks", nameZh: "小食", sort: 2 },
+    { id: "c-hotpot", nameEn: "Hotpot", nameZh: "煲仔", sort: 3 },
+    { id: "c-sets", nameEn: "Sets", nameZh: "套餐", sort: 4 },
+    { id: "c-empty", nameEn: "Empty", nameZh: "空", sort: 5 },
+  ];
+  const item = (categoryId: string, kind: "item" | "set" = "item", draft = false) => ({ categoryId, kind, draft });
+  const items = [item("c-noodles"), item("c-snacks"), item("c-hotpot"), item("c-sets", "set")];
+
+  it("names a category with dishes that no station makes", () => {
+    expect(untaken([wok, fryer], categories, items).map((category) => category.id)).toEqual(["c-hotpot"]);
+  });
+  it("names none when a station takes whole orders, and none without stations", () => {
+    expect(untaken([wok, pass], categories, items)).toEqual([]);
+    expect(untaken([], categories, items)).toEqual([]);
+  });
+  it("leaves out a category of set meals only, an empty one, and one of drafts only", () => {
+    expect(untaken([wok], categories, [item("c-noodles"), item("c-sets", "set"), item("c-hotpot", "item", true)])).toEqual([]);
+  });
+});
+
+describe("a line this station has made (DAN-211, text 37)", () => {
+  it("has a tick only when the whole of it was made", () => {
+    expect(lineMade({ qty: 2, made: 2 })).toBe(true);
+    expect(lineMade({ qty: 2, made: 1 })).toBe(false);
+    expect(lineMade({ qty: 1, made: 0 })).toBe(false);
   });
 });

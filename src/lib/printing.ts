@@ -130,3 +130,20 @@ export function onPrintingChange(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
+
+/**
+ * Orders this device accepted whose ticket it could not print (DAN-211,
+ * text 38): the browser did not open its print box. The ticket on the board
+ * says so until somebody prints it. Kept for the page's life only.
+ */
+let notPrinted: readonly string[] = [];
+
+export function ordersNotPrinted(): readonly string[] {
+  return notPrinted;
+}
+
+export function setNotPrinted(orderId: string, on: boolean) {
+  if (notPrinted.includes(orderId) === on) return;
+  notPrinted = on ? [...notPrinted, orderId] : notPrinted.filter((id) => id !== orderId);
+  for (const listener of listeners) listener();
+}

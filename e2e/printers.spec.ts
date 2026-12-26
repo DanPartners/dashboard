@@ -178,13 +178,15 @@ test("the owner adds a kitchen printer, which prints the orders the shop takes; 
   await printer.confirm(copy!);
   expect(await printer.offered()).toBeNull();
 
-  // Given up again: Print here prints it on this device instead, and it goes.
+  // Given up again: Print here prints it on this device instead. The line stays until somebody dismisses it (DAN-211, text 38).
   const third = await counterOrder(page.request, shop, { pay: "paid" });
   await printer.failThrice();
   await expect(failed).toContainText(`${orderLabel(third.number)} did not print on Kitchen.`);
   await failed.getByTestId("printing-here").click();
-  await expect(strip).toHaveCount(0);
   expect(await printed(orders)).toEqual([third.id]);
+  await expect(failed).toContainText(`${orderLabel(third.number)} did not print on Kitchen.`);
+  await failed.getByTestId("printing-dismiss").click();
+  await expect(strip).toHaveCount(0);
 
   // And Dismiss, once someone has seen to it.
   const copyThree = await printer.offered();

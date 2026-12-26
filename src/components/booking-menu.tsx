@@ -11,6 +11,8 @@ import {
   moveBooking,
   noShowBooking,
   seatBooking,
+  sendBookingEmail,
+  canSendEmailAgain,
   type Booking,
   type BookingPick,
 } from "@/lib/bookings";
@@ -127,7 +129,38 @@ export function BookingMenu({ booking, tables, plan, onDone }: { booking: Bookin
                 {booking.note ? <span className="block text-ink-soft">{booking.note}</span> : null}
               </p>
             )}
-            {booking.emailFailed ? <p className="notice-bad type-hint">{t("bookingsEmailFailed")}</p> : null}
+            {booking.emailFailed ? (
+              <div className="flex flex-wrap items-center gap-3 notice-bad type-hint" data-testid="booking-email-failed">
+                <p className="min-w-0 flex-1">{t("bookingsEmailFailed")}</p>
+                {/* Staff can send it once more (DAN-211, text 53); the cloud tries a few times within the hour by itself too. */}
+                {canSendEmailAgain(booking) ? (
+                  <Button
+                    type="button"
+                    variant="neutral"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      setBusy(true);
+                      setError(null);
+                      void sendBookingEmail(cloud, booking.id)
+                        .then((sent) => {
+                          if (sent.emailFailed) {
+                            setError(t("bookingsEmailStillFailed"));
+                            setBusy(false);
+                          } else onDone();
+                        })
+                        .catch((caught: unknown) => {
+                          setError(cloudMessage(caught, t));
+                          setBusy(false);
+                        });
+                    }}
+                    data-testid="booking-email-again"
+                  >
+                    {t("bookingsEmailAgain")}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
             <div className="flex flex-wrap gap-3">
               {can.seat ? (
                 <Button type="button" disabled={busy} onClick={() => void seat()} data-testid="booking-seat">

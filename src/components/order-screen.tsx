@@ -12,7 +12,8 @@ import { sellable } from "@/lib/drafts";
 import { isDanError } from "@/lib/errors";
 import { formatPence, orderLabel, primaryName, secondaryName } from "@/lib/format";
 import { listTime } from "@/lib/history";
-import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
+import { cloudMessage, messageForError, useI18n, type CopyKey } from "@/lib/i18n";
+import { getPrinting, onPrinting, printOrderAgain, type PrinterStatus } from "@/lib/printers";
 import { applyEdit, cancelPlan, courierBooked, editedBy, newLines, paidDifference, type OrderEdit, type OrderEditInput } from "@/lib/order-edit";
 import { isPaidInPerson, isToPay, owesAtCollected } from "@/lib/paying";
 import { chosen, lineSignature, lineTotal, optionsFor } from "@/lib/pricing";
@@ -34,7 +35,7 @@ import { PaidDifference } from "./paid-difference";
 import { cancelLines } from "./refund-note";
 import { WithReference } from "./with-reference";
 import { PayButtons } from "./pay-buttons";
-import { PrintButton, printOrder } from "./print-ticket";
+import { PrintButton, printAccepted } from "./print-ticket";
 import { CollectedAsk } from "./collected-ask";
 import { Button, buttonClass, CornerSpace, Dialog, IconButton, OtherName, PageTitle } from "./ui";
 
@@ -181,6 +182,8 @@ export function OrderScreen({ id }: { id: string }) {
   const [recordKey, setRecordKey] = useState(0);
   // Which saved state of the order the owner has just made: its editor says so.
   const [savedCount, setSavedCount] = useState<number | null>(null);
+  // The change that was just saved prints a new ticket in the kitchen (DAN-211, text 38).
+  const [newTicket, setNewTicket] = useState(false);
   // One section on the page at a time; the browser's back button returns to the order.
   const [section, open] = useSteps<Section>(SECTIONS);
   const [unpaying, setUnpaying] = useState(false);
@@ -231,6 +234,7 @@ export function OrderScreen({ id }: { id: string }) {
   };
   const saved = (next: Order) => {
     setSavedCount(next.editCount ?? 0);
+    setNewTicket(Boolean(next.newTicketPrinting));
     changed(next);
   };
 
@@ -259,7 +263,7 @@ export function OrderScreen({ id }: { id: string }) {
           <div className="max-w-read">
             {section === "details" || section === "items" ? (
               // A new editor for each saved state of the order, so the form always starts from what is saved.
-              <OrderEditor key={`${order.id}:${order.editCount ?? 0}:${section}`} part={section} order={order} justSaved={savedCount === (order.editCount ?? 0)} onSaved={saved} />
+              <OrderEditor key={`${order.id}:${order.editCount ?? 0}:${section}`} part={section} order={order} justSaved={savedCount === (order.editCount ?? 0)} newTicket={newTicket} onSaved={saved} />
             ) : section === "move" ? (
               <MoveTicket order={order} onMoved={changed} />
             ) : section === "cancel" ? (
@@ -324,6 +328,7 @@ export function OrderScreen({ id }: { id: string }) {
                 </div>
               </section>
             ) : null}
+            {!visitor && !cancelled && order.status !== "new" ? <PrintAgain order={order} /> : null}
             {/* The reference it was paid with (DAN-272): to find the payment in the bank, or to send it back. Cancelled, the docket says it with the sum. */}
             {order.bankReference && !cancelled ? (
               <p data-testid="order-bank-reference">
@@ -402,7 +407,7 @@ export function OrderScreen({ id }: { id: string }) {
  * customer's details and the note, or `items`, what is on the order and the
  * add-ons on its bill. Each page saves the whole order as it then stands.
  */
-function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: "details" | "items"; justSaved: boolean; onSaved: (order: Order) => void }) {
+function OrderEditor({ order, part, justSaved, newTicket, onSaved }: { order: Order; part: "details" | "items"; justSaved: boolean; newTicket: boolean; onSaved: (order: Order) => void }) {
   const { t, locale } = useI18n();
   const shop = useShop();
   const items = useMemo(() => shop.snapshot?.items ?? [], [shop.snapshot?.items]);
@@ -689,6 +694,12 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
         {message ? (
           <p className={`type-hint ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="edit-status">
             {message.text}
+            {/* The cook goes by the paper (DAN-211, text 38). */}
+            {!message.failed && !problem && newTicket ? (
+              <span className="block" data-testid="edit-new-ticket">
+                {t("editNewTicket")}
+              </span>
+            ) : null}
           </p>
         ) : null}
       </div>
@@ -708,6 +719,71 @@ function OrderEditor({ order, part, justSaved, onSaved }: { order: Order; part: 
           }}
           onClose={() => setChoosing(null)}
         />
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * "Print again" for each kitchen printer that is switched on (DAN-211,
+ * text 38), from Preparing on: the cook's paper is lost, or the order was
+ * changed. Nothing shows in a shop without such a printer. Which categories a
+ * printer takes is the owner's to see, so staff are told by the cloud's
+ * answer when a printer takes nothing of this order.
+ */
+function PrintAgain({ order }: { order: Order }) {
+  const { t } = useI18n();
+  const session = useShop().persisted.session;
+  const cloudUrl = session?.cloudUrl ?? null;
+  const cloudToken = session?.cloudToken ?? null;
+  const [printers, setPrinters] = useState<PrinterStatus[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
+
+  useEffect(() => {
+    if (!cloudUrl || !cloudToken) return;
+    let gone = false;
+    const load = () =>
+      void getPrinting(cloudUrl, cloudToken)
+        .then((printing) => {
+          if (!gone) setPrinters(printing.printers.filter((printer) => printer.enabled));
+        })
+        // Not knowing the printers is no trouble of the order's: the buttons are just not there.
+        .catch(() => undefined);
+    load();
+    const stop = onPrinting(load);
+    return () => {
+      gone = true;
+      stop();
+    };
+  }, [cloudUrl, cloudToken]);
+
+  if (!cloudUrl || !cloudToken || printers.length === 0) return null;
+  const print = (printer: PrinterStatus) => {
+    setBusy(printer.printerId);
+    setMessage(null);
+    printOrderAgain(cloudUrl, cloudToken, order.id, printer.printerId)
+      .then(() => setMessage({ text: t("floorPrintSent").replace("{printer}", () => printer.name), failed: false }))
+      .catch((error: unknown) => setMessage({ text: cloudMessage(error, t), failed: true }))
+      .finally(() => setBusy(null));
+  };
+  return (
+    <section aria-labelledby="print-again-title" data-testid="order-print-again">
+      <h2 id="print-again-title" className="type-section">
+        {t("printAgainTitle")}
+      </h2>
+      <p className="mt-1 mb-3 type-hint text-ink-soft">{t("printAgainLede")}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        {printers.map((printer) => (
+          <Button key={printer.printerId} type="button" variant="neutral" disabled={busy !== null} busy={busy === printer.printerId} onClick={() => print(printer)} data-testid="print-again" data-printer={printer.printerId}>
+            {t("printAgainOn").replace("{printer}", () => printer.name)}
+          </Button>
+        ))}
+      </div>
+      {message ? (
+        <p className={`mt-2 type-hint ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="print-again-status">
+          {message.text}
+        </p>
       ) : null}
     </section>
   );
@@ -744,7 +820,7 @@ function MoveTicket({ order, onMoved }: { order: Order; onMoved: (order: Order) 
         setChosen("");
         setMessage({ text: t("moveDone"), failed: false });
         onMoved(moved);
-        if (printing) printOrder(moved);
+        if (printing) printAccepted(moved);
       })
       .catch((error: unknown) => setMessage({ text: messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined), failed: true }))
       .finally(() => {

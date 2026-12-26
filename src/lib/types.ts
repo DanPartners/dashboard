@@ -371,6 +371,8 @@ export type Order = {
   columnRemap?: boolean | null;
   /** How many times the owner has changed its details or items. Each change is recorded for good. */
   editCount?: number | null;
+  /** Only in the answer to a change (DAN-211, text 38): a kitchen printer prints a new ticket for it. */
+  newTicketPrinting?: boolean;
   /** What was taken when it was paid, once a change has made the bill differ from it. */
   paidPence?: number | null;
   /** What was settled since on a changed, paid order (DAN-273): plus collected, minus given back. Missing, as the two below, from an older cloud. */
