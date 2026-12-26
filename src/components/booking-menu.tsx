@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   bookingActions,
   bookingLabel,
@@ -20,6 +20,9 @@ import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { featureState, type ShopPlan } from "@/lib/plans";
 import { useShop } from "@/lib/shop-context";
 import { BookingForm } from "./booking-form";
+import { lostCall } from "@/lib/ask-again";
+import { useAskAgain } from "@/lib/use-ask-again";
+import { CouldNotLoad } from "./could-not-load";
 import { Button, Dialog, Hint, TextField } from "./ui";
 
 const STEPS: Record<string, CopyKey> = {
@@ -207,33 +210,33 @@ function MoveList({
 }) {
   const { t } = useI18n();
   const [pick, setPick] = useState<BookingPick | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const tRef = useRef(t);
-  useEffect(() => {
-    tRef.current = t;
-  }, [t]);
+  // The tables could not be loaded (DAN-211, text 72): said in place of the list, asked again when the call was lost, and "Back" stays.
+  const [failed, setFailed] = useState<{ lost: object | null } | null>(null);
+  const asking = useAskAgain(failed?.lost ?? null);
   useEffect(() => {
     let cancelled = false;
     void getBookingPick(cloud, booking.party, booking.start, booking.minutes, booking.id)
       .then((next) => {
-        if (!cancelled) setPick(next);
+        if (cancelled) return;
+        setPick(next);
+        setFailed(null);
       })
       .catch((caught: unknown) => {
-        if (!cancelled) setError(cloudMessage(caught, tRef.current));
+        if (!cancelled) setFailed({ lost: lostCall(caught) ? {} : null });
       });
     return () => {
       cancelled = true;
     };
-  }, [cloud, booking.party, booking.start, booking.minutes, booking.id]);
+  }, [cloud, booking.party, booking.start, booking.minutes, booking.id, asking.turn]);
 
-  if (error) {
+  if (!pick) {
     return (
-      <p className="notice-bad type-hint" role="alert">
-        {error}
-      </p>
+      <div className="space-y-stack">
+        {failed ? <CouldNotLoad message={t("bookingsTablesFailed")} again={asking.again} testId="booking-move-failed" /> : <p className="text-ink-soft">{t("bookingsPicking")}</p>}
+        {back}
+      </div>
     );
   }
-  if (!pick) return <p className="text-ink-soft">{t("bookingsPicking")}</p>;
   const held = new Set(pick.held);
   const fits = (table: FloorTable) => !table.seats || table.seats >= booking.party;
   const rank = (table: FloorTable) => (held.has(table.id) ? 2 : fits(table) ? 0 : 1);

@@ -211,11 +211,15 @@ function DemoPicker({ onOpen }: { onOpen: (address: string) => Promise<void> }) 
   const [opening, setOpening] = useState<string | null>(null);
   const problem = failure ? messageForError(isDanError(failure.error) ? failure.error.code : undefined, t, failure.error instanceof Error ? failure.error.message : undefined) : null;
 
+  // The list is asked for again by its own button (DAN-211, text 72): nobody is signed in here, so no light says when the line is back.
+  const [turn, setTurn] = useState(0);
   useEffect(() => {
     let cancelled = false;
     listDemos()
       .then((found) => {
-        if (!cancelled) setDemos(found);
+        if (cancelled) return;
+        setDemos(found);
+        setFailure(null);
       })
       .catch((error: unknown) => {
         if (!cancelled) setFailure({ error });
@@ -223,7 +227,7 @@ function DemoPicker({ onOpen }: { onOpen: (address: string) => Promise<void> }) 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [turn]);
 
   const open = async (address: string) => {
     setOpening(address);
@@ -248,7 +252,11 @@ function DemoPicker({ onOpen }: { onOpen: (address: string) => Promise<void> }) 
         </p>
       ) : null}
       {demos === null ? (
-        problem ? null : (
+        problem ? (
+          <Button className="mt-3" variant="neutral" onClick={() => setTurn((current) => current + 1)} data-testid="demos-try-again">
+            {t("retry")}
+          </Button>
+        ) : (
           <p className="mt-6 text-ink-soft" role="status" data-testid="demos-loading">
             {t("demosLoading")}
           </p>

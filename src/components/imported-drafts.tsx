@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { lowConfidence } from "@/lib/ai";
+import { lostCall } from "@/lib/ask-again";
 import { ALLERGENS_GROUP, allergensGroup, labels, refOf } from "@/lib/constraints";
 import { formatPence, formatStamp, NO_VALUE, primaryName } from "@/lib/format";
 import {
@@ -24,7 +25,9 @@ import {
 } from "@/lib/menu-import";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { useShop } from "@/lib/shop-context";
+import { useAskAgain } from "@/lib/use-ask-again";
 import { isVisitor } from "@/lib/visitor";
+import { CouldNotLoad } from "./could-not-load";
 import { Button, Notice, Pill } from "./ui";
 
 const FIELD: Record<string, CopyKey> = {
@@ -72,6 +75,9 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
   const [discarding, setDiscarding] = useState(false);
   const [note, setNote] = useState<{ tone: "ok" | "problem"; text: string } | null>(null);
   const [changed, setChanged] = useState(0);
+  // The drafts could not be loaded (DAN-211, text 72): said in a card, and a call that was lost is asked again.
+  const [loadFailed, setLoadFailed] = useState<{ lost: object | null } | null>(null);
+  const again = useAskAgain(loadFailed?.lost ?? null);
 
   // The chat and the Import button say when they saved a new draft.
   useEffect(() => subscribeImports(() => setChanged((count) => count + 1)), []);
@@ -87,14 +93,17 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
         setUndoable(now.undoable);
         setEdits({});
         setDiscarding(false);
+        setLoadFailed(null);
       })
-      .catch(() => {
-        if (current) setDraft(null);
+      .catch((error: unknown) => {
+        if (!current) return;
+        setDraft(null);
+        setLoadFailed({ lost: lostCall(error) ? {} : null });
       });
     return () => {
       current = false;
     };
-  }, [visitor, cloudUrl, token, changed]);
+  }, [visitor, cloudUrl, token, changed, again.turn]);
 
   if (visitor) return null;
 
@@ -155,6 +164,11 @@ export function ImportedDraftReview({ notice }: { notice?: string | null }) {
     return (
       <>
         {shownNote}
+        {loadFailed ? (
+          <section className="card mb-6 max-w-list p-card" aria-label={t("aiImportTitle")} data-testid="imported-draft-load-failed">
+            <CouldNotLoad again={again.again} />
+          </section>
+        ) : null}
         {undoPanel}
       </>
     );

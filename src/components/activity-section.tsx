@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { lostCall } from "@/lib/ask-again";
 import { isDanError } from "@/lib/errors";
 import { detailWords } from "@/lib/activity-details";
 import { dayAndClock, orderLabel } from "@/lib/format";
@@ -9,7 +10,9 @@ import { kindOf } from "@/lib/flows";
 import { type CopyKey, messageForError, useI18n } from "@/lib/i18n";
 import { usesCatalogue } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
+import { useAskAgain } from "@/lib/use-ask-again";
 import type { ActivityEntry } from "@/lib/types";
+import { CouldNotLoad } from "./could-not-load";
 import { Button } from "./ui";
 
 /*
@@ -180,6 +183,9 @@ export function ActivityView() {
   const [more, setMore] = useState(false);
   const [note, setNote] = useState<Note>(null);
   const [busy, setBusy] = useState(false);
+  // The newest page could not be fetched (DAN-211, text 72): a call that was lost is asked again by itself.
+  const [loadFailed, setLoadFailed] = useState<{ lost: object | null } | null>(null);
+  const asking = useAskAgain(loadFailed?.lost ?? null);
   const owner = shop.persisted.session?.staff.id ?? null;
   const ordering = shop.snapshot?.ordering;
   const actions = usesCatalogue(kindOf(ordering?.shopType, ordering?.settings ?? { table: false })) ? CATALOGUE_ACTIONS : ACTIONS;
@@ -204,15 +210,18 @@ export function ActivityView() {
         setEntries(page.entries);
         setMore(page.more);
         setNote(null);
+        setLoadFailed(null);
       })
       .catch((caught: unknown) => {
-        if (!gone) setNote(failure(caught));
+        if (gone) return;
+        setNote(failure(caught));
+        setLoadFailed({ lost: lostCall(caught) ? {} : null });
       });
     return () => {
       gone = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fetchPage]);
+  }, [fetchPage, asking.turn]);
 
   async function older() {
     setBusy(true);
@@ -244,9 +253,10 @@ export function ActivityView() {
           <input type="date" className="mt-1 field w-auto" value={day} onChange={(event) => setDay(event.target.value)} data-testid="activity-day" />
         </label>
       </div>
-      <NoteLine note={note} testId="activity-status" />
+      {loadFailed?.lost && note ? <CouldNotLoad className="mt-2" message={note.text} again={asking.again} testId="activity-status" /> : <NoteLine note={note} testId="activity-status" />}
       {entries === null ? (
-        <p className="mt-6 text-ink-soft">{t("activityLoading")}</p>
+        // "Loading…" goes when the loading has failed (DAN-211, text 72).
+        loadFailed ? null : <p className="mt-6 text-ink-soft">{t("activityLoading")}</p>
       ) : entries.length === 0 ? (
         <p className="mt-6 text-ink-soft" data-testid="activity-empty">
           {t("activityEmpty")}

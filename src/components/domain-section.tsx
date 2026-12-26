@@ -2,10 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { chosenMain, getAddresses, followMainAddress, isValidMain, mainAfterSubdomain, mainChoices, ownAddressUnlocked, saveAddresses, type ShopAddresses } from "@/lib/domain";
+import { lostCall } from "@/lib/ask-again";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { FEATURES } from "@/lib/features";
 import { useShop } from "@/lib/shop-context";
+import { useAskAgain } from "@/lib/use-ask-again";
 import { getSnapshot, writePersisted } from "@/lib/storage";
+import { CouldNotLoad } from "./could-not-load";
 import { OwnDomains } from "./own-domains";
 import { LockIcon } from "./pro-feature";
 import { Button, Switch } from "./ui";
@@ -45,6 +48,9 @@ export function DomainSettings() {
   // Save would switch off the shop's own dan.partners address: asked first (DAN-258).
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The first call was lost (DAN-211, text 72): asked again by itself, while there is nothing typed to wipe.
+  const [lost, setLost] = useState<object | null>(null);
+  const again = useAskAgain(lost);
   const [saved, setSaved] = useState<string | null>(null);
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -66,14 +72,18 @@ export function DomainSettings() {
         setMain(shownMain(next));
         // The cloud is the truth: the counter's links follow it from here on.
         adoptMain(next);
+        setLost(null);
+        setError(null);
       })
       .catch((caught: unknown) => {
-        if (!cancelled) setError(cloudMessage(caught, tRef.current));
+        if (cancelled) return;
+        setError(cloudMessage(caught, tRef.current));
+        setLost(lostCall(caught) ? {} : null);
       });
     return () => {
       cancelled = true;
     };
-  }, [cloudUrl, cloudToken]);
+  }, [cloudUrl, cloudToken, again.turn]);
 
   useEffect(
     () => () => {
@@ -94,7 +104,9 @@ export function DomainSettings() {
   if (!addresses) {
     return (
       <div className="max-w-read space-y-stack" data-testid="domain-settings">
-        {error ? (
+        {error && lost ? (
+          <CouldNotLoad message={error} again={again.again} testId="domain-error" />
+        ) : error ? (
           <p className="notice-bad type-hint" role="alert" data-testid="domain-error">
             {error}
           </p>

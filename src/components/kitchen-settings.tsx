@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useFormProblem } from "@/lib/form-problem";
+import { lostCall } from "@/lib/ask-again";
 import { cloudMessage, useI18n } from "@/lib/i18n";
 import {
   delayChoices,
@@ -21,7 +22,9 @@ import {
 } from "@/lib/kitchen";
 import { featureState } from "@/lib/plans";
 import { useShop } from "@/lib/shop-context";
+import { useAskAgain } from "@/lib/use-ask-again";
 import { LockIcon, usePlan } from "./pro-feature";
+import { CouldNotLoad } from "./could-not-load";
 import { Button, Dialog, Hint, Label, Segment, Segmented, SelectField, TextField, Toggle } from "./ui";
 
 /**
@@ -43,12 +46,16 @@ export function KitchenSettings() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The first call was lost (DAN-211, text 72): asked again by itself.
+  const [lost, setLost] = useState<object | null>(null);
+  const asking = useAskAgain(lost);
   // `opened` tells one opening of the form from the next.
   const [editing, setEditing] = useState<{ opened: number; draft: StationDraft; whole: boolean } | null>(null);
   const tRef = useRef(t);
   useEffect(() => {
     tRef.current = t;
   }, [t]);
+  const lostNow = useRef(false);
 
   useEffect(() => {
     if (!cloudUrl || !cloudToken) return;
@@ -56,10 +63,18 @@ export function KitchenSettings() {
     const load = () =>
       void getKitchen({ url: cloudUrl, token: cloudToken })
         .then((next) => {
-          if (!cancelled) setKitchen(next);
+          if (cancelled) return;
+          setKitchen(next);
+          // The words of a load that failed go with it; a later refusal of a save is not this effect's to clear.
+          if (lostNow.current) setError(null);
+          lostNow.current = false;
+          setLost(null);
         })
         .catch((caught: unknown) => {
-          if (!cancelled) setError(cloudMessage(caught, tRef.current));
+          if (cancelled) return;
+          setError(cloudMessage(caught, tRef.current));
+          lostNow.current = lostCall(caught);
+          setLost(lostNow.current ? {} : null);
         });
     load();
     const stop = onKitchen(load);
@@ -67,7 +82,7 @@ export function KitchenSettings() {
       cancelled = true;
       stop();
     };
-  }, [cloudUrl, cloudToken]);
+  }, [cloudUrl, cloudToken, asking.turn]);
 
   if (!cloudUrl || !cloudToken) {
     return (
@@ -79,7 +94,9 @@ export function KitchenSettings() {
   if (!kitchen) {
     return (
       <div className="max-w-read" data-testid="kitchen-settings">
-        {error ? (
+        {error && lost ? (
+          <CouldNotLoad message={error} again={asking.again} testId="kitchen-settings-error" />
+        ) : error ? (
           <p className="notice-bad type-hint" role="alert" data-testid="kitchen-settings-error">
             {error}
           </p>

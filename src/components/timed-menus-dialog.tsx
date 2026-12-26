@@ -32,6 +32,7 @@ import {
   type TimedMenus,
 } from "@/lib/timed-menus";
 import type { Category } from "@/lib/types";
+import { CouldNotLoad } from "./could-not-load";
 import { LockIcon } from "./pro-feature";
 import { Button, Dialog, Hint, Pill, SelectField, TextField, Toggle } from "./ui";
 
@@ -50,6 +51,8 @@ export function TimedMenusDialog({
   menus,
   state,
   onChange,
+  failed,
+  again,
 }: {
   open: boolean;
   onClose: () => void;
@@ -58,6 +61,9 @@ export function TimedMenusDialog({
   state: FeatureState;
   /** The cloud's answer to a save or a removal. */
   onChange: (next: TimedMenus) => void;
+  /** The menus could not be loaded (DAN-211, text 72), and how to ask again. */
+  failed?: boolean;
+  again?: () => void;
 }) {
   const { t, locale } = useI18n();
   const shop = useShop();
@@ -108,7 +114,9 @@ export function TimedMenusDialog({
               {note}
             </p>
           ) : null}
-          {menus === null ? null : list.length === 0 ? (
+          {menus === null ? (
+            failed && again ? <CouldNotLoad again={again} testId="timed-menus-load-failed" /> : null
+          ) : list.length === 0 ? (
             locked ? null : (
               <p className="notice text-ink-soft" data-testid="timed-menus-none">
                 {t("timedNone")}

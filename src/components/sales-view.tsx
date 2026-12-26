@@ -6,12 +6,13 @@ import { columnName, DEFAULT_BOARD, type Board, type ColumnRole } from "@/lib/bo
 import type { Link } from "@/lib/cloud-light";
 import { useCountUp, useRise } from "@/lib/count-up";
 import { formatChange, formatClock, formatCount, formatDay, formatDayRange, formatHour, formatPence, formatPercent, primaryName, secondaryName } from "@/lib/format";
-import { useI18n, type CopyKey } from "@/lib/i18n";
+import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
 import { againstLastWeek, dayIndex, PAYMENT_SHARES, percentages, periodAfter, periodWindow, ringArcs, SALES_PERIODS, STATUS_SHARES, type LiveSales, type PaymentShare, type SalesPeriod, type StatusShare, type TakingsBar } from "@/lib/sales";
 import { useShop } from "@/lib/shop-context";
 import type { SalesLastWeek, SalesRange } from "@/lib/types";
 import { useLastWeek, useLiveSales } from "@/lib/use-live-sales";
 import { Roll } from "@/stageshow/kit/motion/Roll";
+import { CouldNotLoad } from "./could-not-load";
 import { OtherName, PageTitle, Segment, Segmented } from "./ui";
 import { useVisitor } from "./visitor-view";
 
@@ -65,7 +66,7 @@ export function SalesView() {
   // What is chosen, and when that was last right: when the day changes on an open page it stays on what it showed (DAN-211, text 58).
   const [choice, setChoice] = useState<{ period: SalesPeriod; since: Date }>(() => ({ period: "today", since: new Date() }));
   const { period } = choice;
-  const { sales, failed, updatedAt, now } = useLiveSales(period);
+  const { sales, failed, error, again, updatedAt, now } = useLiveSales(period);
   useEffect(() => {
     const timer = window.setTimeout(() => setChoice((before) => ({ period: periodAfter(before.period, before.since, now), since: now })), 0);
     return () => window.clearTimeout(timer);
@@ -98,7 +99,7 @@ export function SalesView() {
         </Segmented>
         <LiveLight link={shop.cloud} updatedAt={updatedAt} t={t} />
       </div>
-      {failed ? <p className="mt-4 notice-bad">{t("errGeneric")}</p> : null}
+      {failed ? <CouldNotLoad className="mt-4" message={cloudMessage(error, t)} again={again} testId="sales-load-failed" /> : null}
       {!sales && !failed ? <p className="mt-5 text-ink-soft">{t("salesLoading")}</p> : null}
       {sales ? (
         <div className={`mt-5 grid gap-4 ${sellers ? "@4xl:grid-cols-[minmax(0,1fr)_22rem] @4xl:grid-rows-[auto_1fr] @4xl:items-start @6xl:grid-cols-[minmax(0,1fr)_26rem]" : ""}`}>

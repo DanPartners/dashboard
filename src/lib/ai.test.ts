@@ -296,4 +296,17 @@ describe("a cloud without the assistant", () => {
     );
     expect(await probeAi("https://cloud.test", "token")).toBe("live");
   });
+
+  it("does not say that the cloud has no assistant when the question was lost, and asks anew (DAN-211, text 72)", async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    vi.stubGlobal("fetch", fetchImpl);
+    expect(await probeAi("https://cloud.test", "token")).toBe("unknown");
+    expect(await probeAi("https://cloud.test", "token")).toBe("unknown");
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    // The cloud's own error is not "no assistant" either.
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ errors: [{ message: "internal", extensions: { code: "internal" } }] }), { status: 200, headers: { "content-type": "application/json" } })));
+    expect(await probeAi("https://cloud.test", "token")).toBe("unknown");
+  });
 });

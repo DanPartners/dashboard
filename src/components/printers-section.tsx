@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFormProblem } from "@/lib/form-problem";
+import { lostCall } from "@/lib/ask-again";
 import { cloudMessage, useI18n } from "@/lib/i18n";
 import {
   blankPrinter,
@@ -27,7 +28,9 @@ import {
   type TicketLanguage,
 } from "@/lib/printers";
 import { useShop } from "@/lib/shop-context";
+import { useAskAgain } from "@/lib/use-ask-again";
 import { Roll } from "@/stageshow/kit/motion/Roll";
+import { CouldNotLoad } from "./could-not-load";
 import { Button, Dialog, Hint, Label, Pill, Segment, Segmented, Switch, TextField, Toggle } from "./ui";
 
 /**
@@ -46,6 +49,9 @@ export function PrintersSettings() {
   const [printers, setPrinters] = useState<Printer[] | null>(null);
   const [printing, setPrinting] = useState<Printing | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The list's first call was lost (DAN-211, text 72): asked again by itself.
+  const [lost, setLost] = useState<object | null>(null);
+  const asking = useAskAgain(lost);
   // `opened` tells one opening of the form from the next: saving a new printer keeps the form open, to show its address.
   const [editing, setEditing] = useState<{ opened: number; draft: PrinterDraft; whole: boolean; link: string | null } | null>(null);
   const [tested, setTested] = useState<string | null>(null);
@@ -68,10 +74,15 @@ export function PrintersSettings() {
     let cancelled = false;
     getPrinters(cloudUrl, cloudToken)
       .then((list) => {
-        if (!cancelled) setPrinters(list);
+        if (cancelled) return;
+        setPrinters(list);
+        setLost(null);
+        setError(null);
       })
       .catch((caught: unknown) => {
-        if (!cancelled) setError(cloudMessage(caught, tRef.current));
+        if (cancelled) return;
+        setError(cloudMessage(caught, tRef.current));
+        setLost(lostCall(caught) ? {} : null);
       });
     const tick = () => {
       if (!cancelled) void loadStatus();
@@ -84,7 +95,7 @@ export function PrintersSettings() {
       stop();
       window.clearInterval(timer);
     };
-  }, [cloudUrl, cloudToken, loadStatus]);
+  }, [cloudUrl, cloudToken, loadStatus, asking.turn]);
 
   if (!cloudUrl || !cloudToken) {
     return (
@@ -96,7 +107,9 @@ export function PrintersSettings() {
   if (!printers) {
     return (
       <div className="max-w-read" data-testid="printers-settings">
-        {error ? (
+        {error && lost ? (
+          <CouldNotLoad message={error} again={asking.again} testId="printers-error" />
+        ) : error ? (
           <p className="notice-bad type-hint" role="alert" data-testid="printers-error">
             {error}
           </p>

@@ -16,6 +16,9 @@ import {
 } from "@/lib/bookings";
 import type { FloorTable } from "@/lib/floor";
 import { cloudMessage, useI18n } from "@/lib/i18n";
+import { lostCall } from "@/lib/ask-again";
+import { useAskAgain } from "@/lib/use-ask-again";
+import { CouldNotLoad } from "./could-not-load";
 import { Button, Dialog, Hint, SelectField, TextField } from "./ui";
 
 type Cloud = { url: string; token: string };
@@ -73,6 +76,8 @@ export function BookingForm({
   const [answer, setAnswer] = useState<{ key: string; pick: BookingPick } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The tables could not be loaded (DAN-211, text 72): kept apart from what "Book" was refused, and asked again when the call was lost.
+  const [pickFailed, setPickFailed] = useState<{ key: string; lost: object | null } | null>(null);
   const asked = useRef(0);
   const tRef = useRef(t);
   useEffect(() => {
@@ -82,17 +87,22 @@ export function BookingForm({
   const start = /^\d{4}-\d{2}-\d{2}$/.test(date) ? londonStart(date, time) : null;
   const bookingId = booking?.id;
   const key = `${party} ${start} ${length}`;
+  const pickLost = pickFailed?.key === key && answer?.key !== key ? pickFailed : null;
+  const asking = useAskAgain(pickLost?.lost ?? null);
   useEffect(() => {
     if (!start) return;
     const ask = ++asked.current;
+    const askedFor = `${party} ${start} ${length}`;
     void getBookingPick(cloud, party, start, length, bookingId)
       .then((next) => {
-        if (ask === asked.current) setAnswer({ key: `${party} ${start} ${length}`, pick: next });
+        if (ask !== asked.current) return;
+        setAnswer({ key: askedFor, pick: next });
+        setPickFailed(null);
       })
       .catch((caught: unknown) => {
-        if (ask === asked.current) setError(cloudMessage(caught, tRef.current));
+        if (ask === asked.current) setPickFailed({ key: askedFor, lost: lostCall(caught) ? {} : null });
       });
-  }, [cloud, party, start, length, bookingId]);
+  }, [cloud, party, start, length, bookingId, asking.turn]);
 
   const pick = answer?.key === key ? answer.pick : null;
   const held = new Set(pick?.held ?? []);
@@ -166,7 +176,9 @@ export function BookingForm({
               </option>
             ))}
           </SelectField>
-          {chosen ? null : (
+          {pickLost ? (
+            <CouldNotLoad className="mt-2" message={t("bookingsTablesFailed")} again={asking.again} testId="booking-tables-failed" />
+          ) : chosen ? null : (
             <Hint className="mt-2">
               <span data-testid="booking-pick" data-table={keeps?.id ?? pick?.tableId ?? ""}>
                 {pickLine}

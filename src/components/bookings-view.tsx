@@ -33,6 +33,9 @@ import { useShop } from "@/lib/shop-context";
 import { BookingForm, tableWords } from "./booking-form";
 import { BookingMenu, SOURCE_WORDS, STATE_WORDS } from "./booking-menu";
 import { LockIcon, ProFeaturePage, usePlan } from "./pro-feature";
+import { lostCall } from "@/lib/ask-again";
+import { useAskAgain } from "@/lib/use-ask-again";
+import { CouldNotLoad } from "./could-not-load";
 import { Button, Dialog, Hint, IconButton, PageTitle, Pill, SelectField, TextField } from "./ui";
 
 type Cloud = { url: string; token: string };
@@ -313,17 +316,26 @@ function WalkInForm({ cloud, minutes, tables, onSaved, onClose }: { cloud: Cloud
   const [error, setError] = useState<string | null>(null);
   // Now, to the minute, when the form opened.
   const [now] = useState(() => new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString());
+  // Which tables are held could not be loaded (DAN-211, text 72): said under the list, which stays, and asked again when the call was lost.
+  const [tablesFailed, setTablesFailed] = useState<{ party: number; lost: object | null } | null>(null);
+  const tablesLost = tablesFailed?.party === party ? tablesFailed : null;
+  const asking = useAskAgain(tablesLost?.lost ?? null);
   useEffect(() => {
     let cancelled = false;
     void getBookingPick(cloud, party, now, minutes)
       .then((next) => {
-        if (!cancelled) setPick(next);
+        if (cancelled) return;
+        setPick(next);
+        setTablesFailed(null);
       })
-      .catch(() => undefined);
+      .catch((caught: unknown) => {
+        if (cancelled) return;
+        setTablesFailed({ party, lost: lostCall(caught) ? {} : null });
+      });
     return () => {
       cancelled = true;
     };
-  }, [cloud, party, now, minutes]);
+  }, [cloud, party, now, minutes, asking.turn]);
   const held = new Set(pick?.held ?? []);
   const chosen = tableId && !held.has(tableId) ? tableId : "";
 
@@ -361,6 +373,7 @@ function WalkInForm({ cloud, minutes, tables, onSaved, onClose }: { cloud: Cloud
             ))}
           </SelectField>
           <Hint className="mt-2">{t("bookingsWalkInHint")}</Hint>
+          {tablesLost ? <CouldNotLoad className="mt-2" message={t("bookingsTablesFailed")} again={asking.again} testId="walk-in-tables-failed" /> : null}
         </div>
         {error ? (
           <p className="notice-bad type-hint" role="alert" data-testid="walk-in-error">

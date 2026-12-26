@@ -2,7 +2,7 @@
 
 import { ArrowLeftRight, BellRing, CalendarDays, CreditCard, DoorClosed, DoorOpen, KeyRound, Landmark, List, Plus, Printer, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_BOARD, columnOf } from "@/lib/board";
 import { floorWindow, getBookings, londonTime, onBookings, restOfToday, tileBooking, type Booking } from "@/lib/bookings";
 import { isDanError } from "@/lib/errors";
@@ -67,6 +67,9 @@ import { FloorLayoutEditor } from "./floor-layout-editor";
 import { usePlan } from "./pro-feature";
 import { useVisitor } from "./visitor-view";
 import { trackTabClass } from "./button-style";
+import { lostCall } from "@/lib/ask-again";
+import { useAskAgain } from "@/lib/use-ask-again";
+import { CouldNotLoad } from "./could-not-load";
 import { Button, buttonClass, PageTitle, Pill, SelectField, TextField } from "./ui";
 import { atTable } from "@/lib/transfers";
 import { useTransfers } from "./transfers-provider";
@@ -696,9 +699,10 @@ type Step =
   | { kind: "details" }
   | { kind: "pay" }
   | { kind: "move" }
-  | { kind: "print"; printers: PrinterStatus[] | null }
+  /* `failed`: the list did not load, which is not an empty list (DAN-211, text 72). A call that was lost is asked again by itself. */
+  | { kind: "print"; printers: PrinterStatus[] | null; failed?: { lost: object | null } }
   | { kind: "close" }
-  | { kind: "key"; log: TableKeyIssue[] | null };
+  | { kind: "key"; log: TableKeyIssue[] | null; failed?: { lost: object | null } };
 
 /**
  * A table's menu, kept short: the area and name, one line of phones, time
@@ -776,15 +780,35 @@ function TableMenu({
       setBusy(false);
     }
   };
-  const choosePrinter = async () => {
-    setStep({ kind: "print", printers: null });
+  const loadPrinters = async () => {
     try {
       const printing = await getPrinting(cloud.url, cloud.token);
-      setStep({ kind: "print", printers: printing.printers });
-    } catch {
-      setStep({ kind: "print", printers: [] });
+      setStep((current) => (current.kind === "print" ? { kind: "print", printers: printing.printers } : current));
+    } catch (caught) {
+      setStep((current) => (current.kind === "print" ? { kind: "print", printers: null, failed: { lost: lostCall(caught) ? {} : null } } : current));
     }
   };
+  const choosePrinter = async () => {
+    setStep({ kind: "print", printers: null });
+    await loadPrinters();
+  };
+  const loadKeyLog = async (id: string) => {
+    try {
+      const log = await getTableKeyLog(cloud, id);
+      setStep((current) => (current.kind === "key" ? { kind: "key", log } : current));
+    } catch (caught) {
+      setStep((current) => (current.kind === "key" ? { kind: "key", log: null, failed: { lost: lostCall(caught) ? {} : null } } : current));
+    }
+  };
+  // The printers, or the keys so far, asked again (DAN-211, text 72): by the page when the light is green again, or by "Try again".
+  const listAsking = useAskAgain(step.kind === "print" || step.kind === "key" ? (step.failed?.lost ?? null) : null);
+  const askListAgain = useEffectEvent(() => {
+    if (step.kind === "print") void loadPrinters();
+    else if (step.kind === "key" && tableId) void loadKeyLog(tableId);
+  });
+  useEffect(() => {
+    if (listAsking.turn > 0) askListAgain();
+  }, [listAsking.turn]);
   useEffect(() => {
     onTransferring(step.kind === "move");
     return () => onTransferring(false);
@@ -849,12 +873,7 @@ function TableMenu({
 
   const chooseKey = async (id: string) => {
     setStep({ kind: "key", log: null });
-    try {
-      const log = await getTableKeyLog(cloud, id);
-      setStep((current) => (current.kind === "key" ? { kind: "key", log } : current));
-    } catch {
-      setStep((current) => (current.kind === "key" ? { kind: "key", log: [] } : current));
-    }
+    await loadKeyLog(id);
   };
 
   const row = `${buttonClass("neutral")} w-full justify-start gap-2.5 text-left`;
@@ -1157,7 +1176,7 @@ function TableMenu({
               >
                 {t("floorPrintHere")}
               </Button>
-              {step.printers === null ? <span className="self-center text-ink-soft">…</span> : null}
+              {step.printers === null && !step.failed ? <span className="self-center text-ink-soft">…</span> : null}
               {(step.printers ?? []).map((printer) => (
                 <Button
                   key={printer.printerId}
@@ -1177,6 +1196,7 @@ function TableMenu({
                 </Button>
               ))}
             </div>
+            {step.failed ? <CouldNotLoad className="mt-2" message={t("floorPrintersFailed")} again={listAsking.again} testId="floor-printers-failed" /> : null}
             <Button variant="neutral" className="mt-2" disabled={busy} onClick={() => setStep({ kind: "options" })}>
               {t("cancel")}
             </Button>
@@ -1232,7 +1252,11 @@ function TableMenu({
               </Button>
             </div>
             <h4 className="mt-4 type-label text-ink-soft">{t("floorKeyLog")}</h4>
-            {step.log === null ? <p className="text-ink-soft">…</p> : null}
+            {step.failed ? (
+              <CouldNotLoad className="mt-1" message={t("floorKeyLogFailed")} again={listAsking.again} testId="floor-key-log-failed" />
+            ) : step.log === null ? (
+              <p className="text-ink-soft">…</p>
+            ) : null}
             <ul className="mt-1 divide-y divide-rule-faint" data-testid="floor-key-log">
               {(step.log ?? []).map((entry) => (
                 <li key={entry.generation} className="flex items-center gap-2 py-1.5 type-hint tabular-nums" data-testid="floor-key-entry" data-current={entry.current ? "true" : "false"}>

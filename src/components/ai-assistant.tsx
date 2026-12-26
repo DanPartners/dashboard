@@ -30,6 +30,7 @@ import { messageForError, useI18n } from "@/lib/i18n";
 import { featureState } from "@/lib/plans";
 import { settingsRoute } from "@/lib/settings";
 import { useShop } from "@/lib/shop-context";
+import { useAskAgain } from "@/lib/use-ask-again";
 import { isVisitor } from "@/lib/visitor";
 import { usePlan } from "./pro-feature";
 import { Button, buttonClass, IconButton, Pill } from "./ui";
@@ -59,12 +60,18 @@ export function useAiMode(): "pending" | AiMode {
   const url = session?.serverUrl ?? "";
   const token = session?.token ?? "";
   const [mode, setMode] = useState<"pending" | AiMode>("pending");
+  // The question was lost (DAN-211, text 72): not known yet, so no button, and asked again.
+  const [lost, setLost] = useState<object | null>(null);
+  const asking = useAskAgain(lost);
   useEffect(() => {
     if (!FEATURES.aiAssistant || visitor || !url || !token) return;
     let current = true;
     probeAi(url, token)
       .then((next) => {
-        if (current) setMode(next);
+        if (!current) return;
+        if (next === "unknown") return setLost({});
+        setLost(null);
+        setMode(next);
       })
       .catch(() => {
         if (current) setMode("off");
@@ -72,7 +79,7 @@ export function useAiMode(): "pending" | AiMode {
     return () => {
       current = false;
     };
-  }, [visitor, url, token]);
+  }, [visitor, url, token, asking.turn]);
   if (!FEATURES.aiAssistant || visitor || !url || !token) return "off";
   return mode;
 }

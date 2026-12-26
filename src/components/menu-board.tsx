@@ -209,7 +209,7 @@ export function MenuBoard() {
           }}
         />
       )}
-      {visitor || !timedOffered ? null : <TimedMenusDialog open={timing} onClose={() => setTiming(false)} menus={timed.menus} state={timed.state} onChange={timed.set} />}
+      {visitor || !timedOffered ? null : <TimedMenusDialog open={timing} onClose={() => setTiming(false)} menus={timed.menus} state={timed.state} onChange={timed.set} failed={timed.failed} again={timed.again} />}
       {visitor ? null : (
         <MenuImportDialog
           open={importing}
