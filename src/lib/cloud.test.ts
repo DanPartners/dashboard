@@ -50,7 +50,7 @@ describe("the Dan cloud's account calls, at its one address (DAN-43)", () => {
     }) as typeof fetch;
     await expect(demoSignIn("pearl-party", { base, fetchImpl: down })).rejects.toMatchObject({ code: "cloud_unreachable" });
     await expect(cloudLogin("x@example.com", "p", { base, fetchImpl: answering(200, { data: { signIn: { token: "t" } } }) })).rejects.toMatchObject({ code: "bad_response" });
-    await expect(cloudLogin("x@example.com", "p", { base, fetchImpl: answering(200, undefined) })).rejects.toMatchObject({ code: "bad_response" });
+    await expect(cloudLogin("x@example.com", "p", { base, fetchImpl: answering(200, undefined) })).rejects.toMatchObject({ code: "cloud_unreachable" });
   });
 });
 

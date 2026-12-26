@@ -1,7 +1,7 @@
 import { aiFieldMissing, aiMockOn } from "./ai-mode";
 import { DanError } from "./errors";
 import { parsePoundsToPence } from "./format";
-import { graphql } from "./graphql-client";
+import { AI_IMPORT_LIMIT_MS, graphql, SLOW_LIMIT_MS } from "./graphql-client";
 
 /**
  * Menu imports (DAN-140, DAN-144): a menu read into a draft, matched against
@@ -440,7 +440,7 @@ export async function importWithAi(base: string, token: string, input: AiImportI
       ...(input.sourceName ? { sourceName: input.sourceName } : {}),
     },
   };
-  const data = await graphql<{ importMenu: unknown }>(base, IMPORT_AI, variables, { token, fetchImpl });
+  const data = await graphql<{ importMenu: unknown }>(base, IMPORT_AI, variables, { token, fetchImpl, limitMs: AI_IMPORT_LIMIT_MS });
   return readOrFail(data.importMenu);
 }
 
@@ -498,7 +498,7 @@ export async function publishImport(base: string, token: string, id: string, fet
     });
     return copy(draft);
   }
-  const data = await graphql<{ publishMenuImport: unknown }>(base, PUBLISH, { id }, { token, fetchImpl });
+  const data = await graphql<{ publishMenuImport: unknown }>(base, PUBLISH, { id }, { token, fetchImpl, limitMs: SLOW_LIMIT_MS });
   return readOrFail(data.publishMenuImport);
 }
 

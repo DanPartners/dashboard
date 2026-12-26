@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GraphQLDanClient } from "./graphql-client";
+import { graphql, GraphQLDanClient, unanswered } from "./graphql-client";
 import type { Addon } from "./types";
 
 const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -687,9 +687,9 @@ describe("a shop server from before paying in person (DAN-75)", () => {
     const page = (status: number) => new Response("<html>Bad gateway</html>", { status });
     for (const [answer, code] of [
       [() => Promise.reject(new TypeError("Failed to fetch")), "unreachable"],
-      [() => Promise.resolve(page(502)), "bad_response"],
-      [() => Promise.resolve(page(200)), "bad_response"],
-      [() => Promise.resolve(new Response("", { status: 504 })), "bad_response"],
+      [() => Promise.resolve(page(502)), "unreachable"],
+      [() => Promise.resolve(page(200)), "unreachable"],
+      [() => Promise.resolve(new Response("", { status: 504 })), "unreachable"],
     ] as const) {
       const sent: unknown[] = [];
       vi.stubGlobal(
@@ -796,5 +796,76 @@ describe("a cloud from before late bank transfers (DAN-272)", () => {
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain("awaitingPayments(late: true)");
     expect(asked[0]).toContain("state endedAt");
+  });
+});
+
+describe("an answer that is not whole, or never comes (DAN-211, text 49)", () => {
+  const client = () => new GraphQLDanClient("http://shop.test", "token");
+  const cut = () => new Response('{"data":{"orders":[{"id":"o1","lin', { status: 200, headers: { "content-type": "application/json" } });
+
+  it("keeps asking the whole question about orders, however often the answer breaks off", async () => {
+    const asked: string[] = [];
+    let cuts = 10;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        asked.push((JSON.parse(String(init.body)) as { query: string }).query);
+        return cuts-- > 0 ? cut() : reply({ data: { orders: [] } });
+      }),
+    );
+    for (let i = 0; i < 10; i += 1) await expect(client().getOrders()).rejects.toMatchObject({ code: "unreachable" });
+    await client().getOrders();
+    expect(asked).toHaveLength(11);
+    expect(asked[10]).toContain("options { groupId");
+    expect(asked[10]).toBe(asked[0]);
+  });
+
+  it("never fills settings that could not be read with Dan's starting settings, and asks once", async () => {
+    const fetched = vi.fn(async () => cut());
+    vi.stubGlobal("fetch", fetched);
+    await expect(client().getOrderingSettings()).rejects.toMatchObject({ code: "unreachable" });
+    await expect(client().getBoard()).rejects.toMatchObject({ code: "unreachable" });
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not mark an order paid a second time by itself", async () => {
+    const fetched = vi.fn(async () => new Response("<html>Bad gateway</html>", { status: 502 }));
+    vi.stubGlobal("fetch", fetched);
+    await expect(client().markOrderPaid("o1")).rejects.toMatchObject({ code: "unreachable" });
+    expect(fetched).toHaveBeenCalledTimes(1);
+  });
+
+  it("still reads 401 as signed out, whole or not", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 401 })));
+    await expect(client().getOrders()).rejects.toMatchObject({ code: "unauthorized" });
+  });
+
+  it("ends a call after 20 seconds: a change says no answer, a read says too long, and a named limit is longer", async () => {
+    vi.useFakeTimers();
+    try {
+      const stalled = ((_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))))) as unknown as typeof fetch;
+      const ends = async (query: string, limitMs?: number) => {
+        let code = "";
+        void graphql("http://shop.test", query, {}, { fetchImpl: stalled, limitMs }).catch((error: { code: string }) => (code = error.code));
+        await vi.advanceTimersByTimeAsync(19_999);
+        const before = code;
+        await vi.advanceTimersByTimeAsync(1);
+        return [before, code];
+      };
+      expect(await ends("mutation Save { save }")).toEqual(["", "no_answer"]);
+      expect(await ends("query Read { read }")).toEqual(["", "timeout"]);
+      expect(await ends("mutation Slow { slow }", 60_000)).toEqual(["", ""]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("tells an answer nobody got from the cloud's own refusal", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => reply({ data: null, errors: [{ message: 'Unknown field "x".' }] })));
+    const refused = await graphql("http://shop.test", "{ x }").catch((error: unknown) => error);
+    expect(unanswered(refused)).toBe(false);
+    vi.stubGlobal("fetch", vi.fn(async () => cut()));
+    expect(unanswered(await graphql("http://shop.test", "{ x }").catch((error: unknown) => error))).toBe(true);
   });
 });

@@ -51,7 +51,7 @@ describe("a call refused because its sign-in has ended (DAN-256)", () => {
       throw new TypeError("Failed to fetch");
     }) as unknown as typeof fetch;
     await expect(graphql(CLOUD, "{ x }", {}, { token: "dst_mine", fetchImpl: gone })).rejects.toMatchObject({ code: "unreachable" });
-    await expect(graphql(CLOUD, "{ x }", {}, { token: "dst_mine", fetchImpl: answers("Bad gateway", 502) })).rejects.toMatchObject({ code: "bad_response" });
+    await expect(graphql(CLOUD, "{ x }", {}, { token: "dst_mine", fetchImpl: answers("Bad gateway", 502) })).rejects.toMatchObject({ code: "unreachable" });
     await expect(uploadLogo(CLOUD, "dst_mine", new Blob(["x"]), answers({ code: "photo_too_big", message: "Too big." }, 413))).rejects.toMatchObject({ code: "photo_too_big" });
     expect(told).toEqual([]);
   });
