@@ -1196,6 +1196,12 @@ function TableMenu({
         {step.kind === "close" && tableId ? (
           <div className="mt-2" data-testid="floor-close-confirm">
             <p>{t("floorCloseConfirm").replace("{table}", table.name)}</p>
+            {/* Closing ends the payment under the guest's hands (DAN-274): said before it is closed. */}
+            {table.session?.cardPayment ? (
+              <p className="mt-1 font-medium" data-testid="floor-close-card">
+                {t("floorCloseCard")}
+              </p>
+            ) : null}
             {transfers.map((entry) => (
               <p key={entry.id} className="mt-1 font-medium" data-testid="floor-close-transfer">
                 {t("floorCloseTransfer").replace("{total}", formatPence(entry.totalPence))}
