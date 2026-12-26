@@ -253,6 +253,10 @@ export type MenuItem = {
   photo?: string | null;
   /** The item's options, in the order they are asked. Missing or empty for most items. */
   options?: OptionGroup[];
+  /** It is food or drink its maker packed, such as a carton of juice (DAN-311). Missing from an older cloud. */
+  readyPacked?: boolean;
+  /** What its label says, which customers can read before they order it. Empty until the owner has typed it. */
+  labelText?: string;
 };
 
 /** A new item. A name given in one language only is used for both. */
@@ -270,6 +274,8 @@ export type NewMenuItem = {
   options?: OptionGroup[];
   /** Starts as a draft when true. Left out, the item is for sale. */
   draft?: boolean;
+  readyPacked?: boolean;
+  labelText?: string;
 };
 
 /** A category's names. A name given in one language only is used for both. */
@@ -293,6 +299,8 @@ export type MenuItemPatch = Partial<
     | "soldOut"
     | "draft"
     | "options"
+    | "readyPacked"
+    | "labelText"
   >
 >;
 

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, type Page } from "@playwright/test";
+import { SOLE_TRADER } from "./cloud-shop";
 
 /*
  * Joining Dan in the cloud, for tests that need a brand new shop. They need a
@@ -66,7 +67,16 @@ export async function finishJoining(page: Page) {
   await last.click();
 }
 
-/** The guided setup of a new shop: pick the kind of shop on step 1, give its phone number on step 2, skip the rest (card payments are passed over by themselves). */
+/** Fills in who runs the shop (DAN-312) as one person in their own name: in the setup (`setup-business`), or in Settings, Shop (`business`). */
+export async function fillBusiness(page: Page, form: "setup-business" | "business") {
+  await page.locator(`#${form}-kind-sole_trader`).check();
+  await page.locator(`#${form}-legal-name`).fill(SOLE_TRADER.legalName);
+  await page.locator(`#${form}-address`).fill(SOLE_TRADER.businessAddress);
+  await page.locator(`#${form}-email`).fill(SOLE_TRADER.email);
+  await page.locator(`#${form}-allowed`).check();
+}
+
+/** The guided setup of a new shop: pick the kind of shop on step 1, give its phone number on step 2, say who runs it on step 3, skip the rest (card payments are passed over by themselves). */
 export async function chooseKindAndSkipSetup(page: Page, kind: ShopKind) {
   await expect(page.getByTestId("setup-step-type")).toBeVisible({ timeout: 20_000 });
   // The first step asks the kind of shop (DAN-143): a stall, an e-commerce shop, a takeaway, a cafe or a restaurant.
@@ -80,6 +90,10 @@ export async function chooseKindAndSkipSetup(page: Page, kind: ShopKind) {
   await expect(page.getByTestId("setup-step-details")).toBeVisible({ timeout: 20_000 });
   await expect(page.locator("#setup-phone-hint")).toHaveText("Customers call this number when something goes wrong with an order.");
   await page.locator('[name="setup-phone"]').fill("01632 960123");
+  await page.getByTestId("setup-continue").click();
+  // Who runs the shop, which customers must see (DAN-312).
+  await expect(page.getByTestId("setup-step-business")).toBeVisible({ timeout: 20_000 });
+  await fillBusiness(page, "setup-business");
   await page.getByTestId("setup-continue").click();
   // How customers order and pay, then the items (none yet): each skipped.
   for (const step of ["ordering", "items"]) {

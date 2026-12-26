@@ -58,8 +58,8 @@ describe("one name for one thing (DAN-300)", () => {
     expect(words("en").filter((line) => other.test(line))).toEqual([]);
   });
 
-  it("calls an allergen by one name in Chinese, but for the heading of the column that the cloud reads in a CSV (DAN-309)", () => {
-    expect(words("zh-Hant").flatMap((line) => (line.includes("致敏物") ? [line.trim().split(":")[0]] : []))).toEqual(["importCsvHint"]);
+  it("calls an allergen by one name in Chinese (DAN-309)", () => {
+    expect(words("zh-Hant").filter((line) => line.includes("致敏物"))).toEqual([]);
   });
 
   it("writes paid small in a sentence and on a button: the capital is the tag's own", () => {

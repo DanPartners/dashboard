@@ -48,6 +48,7 @@ import type {
   SalesRange,
   ShopSnapshot,
 } from "./types";
+import type { Business, BusinessInput } from "./business";
 import type { ConstraintGroup, GroupDraft } from "./constraints";
 import { afterFetch, newLiveOrders, tellOrder } from "./live-orders";
 import { demoSignIn, type CloudSession } from "./cloud";
@@ -118,6 +119,10 @@ type ShopContextValue = {
   addItemPhoto: (id: string, file: Blob) => Promise<void>;
   /** The shop's colour and logo for its ordering site (DAN-92). Null: a cloud from before them. */
   loadBrand: () => Promise<Brand | null>;
+  /** Who runs the shop (DAN-312). Null until the owner has said, and for a demo. */
+  loadBusiness: () => Promise<Business | null>;
+  /** Owner only: all of it at once. */
+  saveBusiness: (input: BusinessInput) => Promise<Business>;
   /** The shop's plan, Dan Basic or Dan Pro (DAN-109). */
   loadPlan: () => Promise<ShopPlan>;
   /** Closes the notice about a change of plan, on every device (DAN-211, text 47). */
@@ -883,6 +888,21 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         return new GraphQLDanClient(end.url, end.token).getBrand();
+      },
+      async loadBusiness() {
+        const end = endpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        return new GraphQLDanClient(end.url, end.token).getBusiness();
+      },
+      async saveBusiness(input) {
+        const end = endpointFor(getSnapshot().session);
+        if (!end) throw new Error("Sign in first.");
+        const client = new GraphQLDanClient(end.url, end.token);
+        const saved = await client.saveBusiness(input);
+        // The list of what is left goes by it. Saved all the same when that cannot be read now.
+        const waysReady = await client.getWaysReady().catch(() => null);
+        setRemote((current) => (current ? { ...current, ordering: { ...current.ordering, waysReady: waysReady ?? current.ordering.waysReady } } : current));
+        return saved;
       },
       async loadPlan() {
         const end = endpointFor(getSnapshot().session);

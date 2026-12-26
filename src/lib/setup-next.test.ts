@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_ORDERING, normalised, type OrderingSettings, type WaysReady } from "./ordering";
-import { firstDay, notYetWords, stripeTrouble, type ShopNow } from "./setup-next";
+import { firstDay, notYetWords, stepWords, stripeTrouble, type ShopNow } from "./setup-next";
 
 const after = { inPerson: true, card: false, bankTransfer: false };
 const card = { inPerson: false, card: true, bankTransfer: false };
@@ -85,6 +85,23 @@ describe("what stands between a new shop and its first order (DAN-220)", () => {
     // The number is there, or a cloud from before the rule says nothing of it.
     expect(step(shop(takeaway, { ...ready, phoneNeeded: false }, { open: false }), "phone")).toBeUndefined();
     expect(step(shop(takeaway, { collection: true, cards: true }, { open: false }), "phone")).toBeUndefined();
+  });
+
+  it("asks who runs the shop until its owner has said, and nobody waits for it (DAN-312)", () => {
+    const ready = { collection: true, cards: true, businessNeeded: true };
+    for (const open of [true, false]) {
+      const now = firstDay(shop(takeaway, ready, { published: 3, items: 3, open }));
+      expect(now.canOrder).toBe(true);
+      expect(now.missing).toEqual([]);
+      expect(now.left.map((entry) => entry.id)).toEqual(["business"]);
+      expect(now.left.map(stepWords)).toEqual(["notYetBusiness"]);
+    }
+    expect(step(shop(takeaway, ready), "business")).toMatchObject({ state: "todo", blocks: false, body: "businessWhy", href: "/shop/settings/shop#business" });
+    // After the phone number, which a shop that is open may lack as well.
+    expect(firstDay(shop(takeaway, { ...ready, phoneNeeded: true }, { published: 3, items: 3 })).left.map((entry) => entry.id)).toEqual(["phone", "business"]);
+    // Its owner has said, or a cloud from before the question says nothing of it.
+    expect(step(shop(takeaway, { ...ready, businessNeeded: false }), "business")).toBeUndefined();
+    expect(step(shop(takeaway, { collection: true, cards: true }), "business")).toBeUndefined();
   });
 
   it("items that are all drafts are to be published, not added again", () => {

@@ -22,8 +22,10 @@ describe("a shop server from before dish photos", () => {
     );
     const menu = await new GraphQLDanClient("http://shop.test", "token").getMenu();
     expect(menu.items[0].id).toBe("item-81");
-    // Asked with "none of the 14" (DAN-211, text 55) and the sets that cannot be made (DAN-261), then with those sets alone, then stock counts (DAN-138), then constraints, then drafts, then options, then photos, then none of them.
-    expect(asked).toHaveLength(8);
+    // Asked with the label of an item that comes ready packed (DAN-311), with "none of the 14" (DAN-211, text 55) and the sets that cannot be made (DAN-261), then with those sets alone, then stock counts (DAN-138), then constraints, then drafts, then options, then photos, then none of them.
+    expect(asked).toHaveLength(9);
+    expect(asked.shift()).toContain("readyPacked labelText");
+    expect(asked.some((query) => query.includes("readyPacked"))).toBe(false);
     expect(asked.shift()).toContain("noAllergens");
     expect(asked.shift()).toContain("shortSets");
     expect(asked.some((query) => query.includes("noAllergens"))).toBe(false);
@@ -65,6 +67,40 @@ describe("a shop server from before dish photos", () => {
   });
 });
 
+describe("a cloud from before the label of a ready-packed item (DAN-311)", () => {
+  const older = (asked: { query: string; variables: { patch?: object; input?: object } }[]) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const sent = JSON.parse(String(init.body)) as { query: string; variables: { patch?: object; input?: object } };
+        asked.push(sent);
+        if (/readyPacked|labelText/.test(sent.query)) return reply({ data: null, errors: [{ message: 'Unknown field "readyPacked" on type "Item".' }] });
+        const item = { id: "item-81", number: 81, allergens: [], noAllergens: true };
+        return reply({ data: { updateItem: item, createItem: item } });
+      }),
+    );
+
+  it("still saves an item that is not one, once, and keeps the rest of what was typed", async () => {
+    const asked: Parameters<typeof older>[0] = [];
+    older(asked);
+    const client = new GraphQLDanClient("http://shop.test", "token");
+    await client.updateMenuItem("item-81", { pricePence: 800, noAllergens: true });
+    expect(asked.map((sent) => sent.variables.patch)).toEqual([{ pricePence: 800, noAllergens: true }, { pricePence: 800, noAllergens: true }]);
+    asked.length = 0;
+    await client.createMenuItem({ number: 82, categoryId: "c", nameEn: "Tea", nameZh: "", pricePence: 200, readyPacked: false, labelText: "" });
+    expect(asked.at(-1)!.variables.input).toEqual({ number: 82, categoryId: "c", nameEn: "Tea", nameZh: "", pricePence: 200 });
+  });
+
+  it("never drops what the owner typed from the label without a word", async () => {
+    const asked: Parameters<typeof older>[0] = [];
+    older(asked);
+    const client = new GraphQLDanClient("http://shop.test", "token");
+    await expect(client.updateMenuItem("item-81", { readyPacked: true, labelText: "Carbonated water, sugar." })).rejects.toMatchObject({ code: "bad_response" });
+    await expect(client.createMenuItem({ number: 82, categoryId: "c", nameEn: "Cola", nameZh: "", pricePence: 200, readyPacked: true })).rejects.toMatchObject({ code: "bad_response" });
+    expect(asked).toHaveLength(2);
+  });
+});
+
 describe("drafts on the wire", () => {
   it("asks for draft with every dish and sends a draft patch", async () => {
     const asked: { query: string; variables: Record<string, unknown> }[] = [];
@@ -102,9 +138,9 @@ describe("a cloud from before open and closed (DAN-88)", () => {
     const setup = await client.getOrderingSettings();
     expect(setup.opening ?? null).toBeNull();
     expect(setup.settings.collection).toBe(true);
-    // With when a table pays first (DAN-239), then the ways customers can order (DAN-220), the kind of shop (DAN-143), the estimated wait's switch (DAN-58), then with open and closed, then without either.
-    expect(asked).toHaveLength(9);
-    expect(asked[8]).not.toContain("opening");
+    // With who runs the shop first (DAN-312), then when a table pays (DAN-239), the ways customers can order (DAN-220), the kind of shop (DAN-143), the estimated wait's switch (DAN-58), then with open and closed, then without either.
+    expect(asked).toHaveLength(10);
+    expect(asked[9]).not.toContain("opening");
   });
 });
 
@@ -129,9 +165,9 @@ describe("a cloud from before the estimated wait (DAN-58)", () => {
     const setup = await client.getOrderingSettings();
     expect(setup.showWait).toBeUndefined();
     expect(setup.opening?.open).toBe(true);
-    expect(asked).toHaveLength(8);
-    expect(asked[6]).toContain("showWait");
-    expect(asked[7]).not.toContain("showWait");
+    expect(asked).toHaveLength(9);
+    expect(asked[7]).toContain("showWait");
+    expect(asked[8]).not.toContain("showWait");
   });
 });
 
@@ -157,8 +193,33 @@ describe("a cloud from before the ways customers can order by now (DAN-220)", ()
     expect(setup.waysReady).toBeUndefined();
     expect(setup.shopType).toBe("takeaway");
     expect(setup.opening?.open).toBe(true);
-    expect(asked).toHaveLength(6);
-    expect(asked[5]).not.toContain("waysReady");
+    expect(asked).toHaveLength(7);
+    expect(asked[6]).not.toContain("waysReady");
+  });
+});
+
+describe("a cloud from before it asked who runs the shop (DAN-312)", () => {
+  it("reads which ways work without it, with the settings and by themselves, and asks nothing of the owner", async () => {
+    const waysReady = { table: false, collection: true, delivery: false, cards: true, phoneNeeded: false, cardsState: "ready", payoutsHeld: false };
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const { query } = JSON.parse(String(init.body)) as { query: string };
+        asked.push(query);
+        if (query.includes("businessNeeded")) return reply({ data: null, errors: [{ message: 'Unknown field "businessNeeded" on type "WaysReady".' }] });
+        return reply({ data: { orderingSettings: { settings: { payments: null }, bank: null, showWait: false, tablePaysAtEnd: true, uberReady: false }, opening: { open: true, reason: "owner", since: null, full: [] }, shopType: "takeaway", waysReady } });
+      }),
+    );
+    const client = new GraphQLDanClient("http://shop.test", "token");
+    const setup = await client.getOrderingSettings();
+    expect(setup.waysReady).toEqual(waysReady);
+    expect(setup.waysReady?.businessNeeded).toBeUndefined();
+    expect(await client.getWaysReady()).toEqual(waysReady);
+    // One question more each time, and what it did know is not lost with it.
+    expect(asked).toHaveLength(4);
+    expect(asked[1]).toContain("cardsState payoutsHeld");
+    expect(asked[1]).toContain("full { kind limit }");
   });
 });
 
@@ -180,7 +241,7 @@ describe("a cloud from before a shop needed a phone number to open (DAN-273)", (
     expect(setup.waysReady).toEqual(waysReady);
     expect(setup.tablePaysAtEnd).toBe(true);
     expect(await client.getWaysReady()).toEqual(waysReady);
-    expect(asked).toHaveLength(7);
+    expect(asked).toHaveLength(9);
   });
 
   it("reads an order's record without the settled sums", async () => {
@@ -222,8 +283,8 @@ describe("a cloud from before the owner said when a table pays (DAN-239)", () =>
     expect(setup.tablePaysAtEnd).toBeUndefined();
     expect(setup.waysReady?.table).toBe(true);
     expect(setup.shopType).toBe("restaurant");
-    expect(asked).toHaveLength(5);
-    expect(asked[4]).toContain("waysReady");
+    expect(asked).toHaveLength(6);
+    expect(asked[5]).toContain("waysReady");
   });
 });
 
@@ -248,9 +309,9 @@ describe("a cloud from before the kind of shop (DAN-143)", () => {
     const setup = await client.getOrderingSettings();
     expect(setup.shopType).toBeUndefined();
     expect(setup.showWait).toBe(false);
-    expect(asked).toHaveLength(7);
-    expect(asked[5]).toContain("shopType");
-    expect(asked[6]).not.toContain("shopType");
+    expect(asked).toHaveLength(8);
+    expect(asked[6]).toContain("shopType");
+    expect(asked[7]).not.toContain("shopType");
   });
 
   it("reads the kind the cloud gives, and none for a name it does not know", async () => {
@@ -680,13 +741,11 @@ describe("a shop server from before constraints", () => {
       constraints: ["allergens/soya", "g-legal/e-18"],
       options: [{ id: "size", nameEn: "Size", nameZh: "Size", kind: "one", choices: [{ id: "large", nameEn: "Large", nameZh: "Large", pricePence: 100, allergens: [], constraints: ["allergens/eggs"] }] }],
     });
-    expect(sent).toHaveLength(4);
-    // First as it is now (with "none of the 14", then with counts, then without): everything in the one field, each choice with its allergens in step.
-    expect(sent[0].patch.constraints).toEqual(["allergens/soya", "g-legal/e-18"]);
-    expect(sent[1].patch.constraints).toEqual(["allergens/soya", "g-legal/e-18"]);
-    expect(sent[2].patch.constraints).toEqual(["allergens/soya", "g-legal/e-18"]);
+    expect(sent).toHaveLength(5);
+    // First as it is now (with the label, with "none of the 14", then with counts, then without): everything in the one field, each choice with its allergens in step.
+    for (const { patch } of sent.slice(0, 4)) expect(patch.constraints).toEqual(["allergens/soya", "g-legal/e-18"]);
     // Then as a server from before takes it: allergens only, on the item and on each choice.
-    expect(sent[3].patch).toEqual({
+    expect(sent[4].patch).toEqual({
       allergens: ["soya"],
       options: [{ id: "size", nameEn: "Size", nameZh: "Size", kind: "one", choices: [{ id: "large", nameEn: "Large", nameZh: "Large", pricePence: 100, allergens: ["eggs"] }] }],
     });

@@ -48,4 +48,10 @@ describe("what the form says before an item is sent (DAN-211, text 36)", () => {
     for (const typed of ["", "0", "1000", "1.5", "-3", "abc"]) expect(itemNumber(typed), typed).toBeNull();
     expect([descriptionTooLong("a".repeat(400)), descriptionTooLong("a".repeat(401))]).toEqual([false, true]);
   });
+
+  it("takes up to 2,000 letters from the label of a ready-packed item, the space around them aside", async () => {
+    const { labelTooLong } = await import("./drafts");
+    expect([labelTooLong("a".repeat(2000)), labelTooLong(` \n${"a".repeat(2000)} `), labelTooLong("糖".repeat(2000))]).toEqual([false, false, false]);
+    expect([labelTooLong("a".repeat(2001)), labelTooLong("糖".repeat(2001))]).toEqual([true, true]);
+  });
 });

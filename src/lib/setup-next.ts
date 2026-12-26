@@ -10,7 +10,7 @@ import { settingsRoute } from "./settings";
  * none of them says that customers can order when they cannot, or ticks
  * something nobody has done. Pure, so it can be tested without a screen.
  */
-export type NextStepId = "details" | "phone" | "ordering" | "publish" | "connect_card" | "pay" | "bank" | "add_tables" | "ways" | "link" | "tables" | "till";
+export type NextStepId = "details" | "phone" | "business" | "ordering" | "publish" | "connect_card" | "pay" | "bank" | "add_tables" | "ways" | "link" | "tables" | "till";
 
 export type NextStep = {
   id: NextStepId;
@@ -72,6 +72,9 @@ const suggestion = (id: NextStepId, title: CopyKey, body: CopyKey, action: CopyK
 /** The shop's phone number, in Settings, Shop: the page goes to the field and puts the cursor in it (DAN-273). */
 export const PHONE_FIELD = `${settingsRoute("shop")}#shop-details-phone`;
 
+/** Who runs the shop, in Settings, Shop (DAN-312). */
+export const BUSINESS_FORM = `${settingsRoute("shop")}#business`;
+
 /**
  * What Stripe has done to a shop whose card payments worked (DAN-271): stopped
  * them, or put the payouts on hold. Said on Orders without "Hide", until
@@ -104,6 +107,10 @@ export function firstDay(now: ShopNow): FirstDay {
   if (now.details) steps.push(done("details", "nextDetailsDone"));
   if (now.ways.phoneNeeded) {
     steps.push({ id: "phone", state: "todo", blocks: phoneBlocks, title: "nextPhoneTitle", body: "phoneUse", action: "nextPhoneGo", href: PHONE_FIELD });
+  }
+  // Customers must see who sells to them (DAN-312). The shop is asked, and takes orders meanwhile.
+  if (now.ways.businessNeeded) {
+    steps.push({ id: "business", state: "todo", blocks: false, title: "nextBusinessTitle", body: "businessWhy", action: "nextBusinessGo", href: BUSINESS_FORM });
   }
   if (on.length > 0) steps.push({ ...done("ordering", "nextOrderingDone"), ways: on });
 
@@ -161,6 +168,7 @@ export function stepWords(step: NextStep): CopyKey {
   if (step.id === "publish") return step.title === "nextPublishTitle" ? "notYetPublish" : "notYetAdd";
   if (step.id === "connect_card") return "notYetCard";
   if (step.id === "phone") return "notYetPhone";
+  if (step.id === "business") return "notYetBusiness";
   if (step.id === "pay") return "notYetPay";
   if (step.id === "add_tables") return "notYetTables";
   return step.id === "bank" ? "notYetBank" : "notYetWays";

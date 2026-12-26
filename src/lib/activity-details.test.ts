@@ -111,6 +111,10 @@ describe("detailWords", () => {
     expect(detailWords("ordering_changed", "somethingNew:on", en, "en")).toBe("somethingNew:on");
     expect(detailWords("shop_changed", "name,phone", en, "en")).toBe("Shop name, Phone");
     expect(detailWords("shop_kind_changed", "restaurant,table:on", en, "en")).toBe("Restaurant, Table service: on");
+    // Who runs the shop (DAN-312).
+    expect(detailWords("business_changed", "kind,legalName,companyNumber,registeredIn", en, "en")).toBe("Kind of business, Legal name, Company number, Where it is registered");
+    expect(detailWords("business_changed", "registeredOffice,businessAddress,email,vatNumber", en, "en")).toBe("Registered office, Business address, Email for customers, VAT number");
+    expect(detailWords("business_changed", "legalName,somethingNew", zh, "zh-Hant")).toBe("\u6CD5\u5B9A\u540D\u7A31\u3001somethingNew");
     expect(detailWords("charges_changed", "Service charge | Bag | +2", en, "en")).toBe("Service charge, Bag, and 2 more");
     expect(detailWords("category_added", "Mains | \u4E3B\u83DC", zh, "zh-Hant")).toBe("\u4E3B\u83DC");
     expect(detailWords("category_added", "Mains | \u4E3B\u83DC", en, "en")).toBe("Mains");

@@ -4,11 +4,11 @@ import { ArrowDown, ArrowUp, Clock, Image as ImageIcon } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { askLeave, saveHeld, type Held } from "@/lib/unsaved";
-import { countDrafts, descriptionTooLong, itemNumber, nameTooLong, publishPatch, withCount } from "@/lib/drafts";
+import { countDrafts, descriptionTooLong, itemNumber, labelTooLong, nameTooLong, publishPatch, withCount } from "@/lib/drafts";
 import { whyNotMarked } from "@/lib/back-on-sale";
 import { isDanError } from "@/lib/errors";
 import { formatPence, parsePoundsToPence, primaryName, secondaryName } from "@/lib/format";
-import { ALLERGENS_GROUP, allergensOf, blankAllergens, carried, labels } from "@/lib/constraints";
+import { ALLERGENS_GROUP, allergensOf, blankAllergens, blankLabels, carried, labels } from "@/lib/constraints";
 import { kindOf } from "@/lib/flows";
 import { useFormProblem } from "@/lib/form-problem";
 import { messageForError, useI18n } from "@/lib/i18n";
@@ -24,7 +24,7 @@ import { AddonsSection, CategoryExtras, ItemExtras } from "./addons-section";
 import { ConstraintPicker } from "./constraint-picker";
 import { DishPhoto } from "./dish-photo";
 import { fromOptionRows, OptionsEditor, toOptionRows, type GroupRow } from "./options-editor";
-import { Button, buttonClass, Dialog, IconButton, PageTitle, Pill, Segment, Segmented, SelectField, TextField, Toggle } from "./ui";
+import { Button, buttonClass, Dialog, Hint, IconButton, PageTitle, Pill, Segment, Segmented, SelectField, TextArea, TextField, Toggle } from "./ui";
 import { MailDan } from "./mail-dan";
 import { ImportedDraftReview } from "./imported-drafts";
 import { MenuImportDialog } from "./menu-import-dialog";
@@ -143,9 +143,14 @@ export function MenuBoard() {
   const drafts = countDrafts(items);
   // Items whose allergens nobody has filled in (DAN-211, text 55): counted, with a way to them, and nothing is stopped. Not where the shop does not ask about allergens.
   const asksAllergens = groups.some((group) => group.id === ALLERGENS_GROUP && group.on !== false);
-  const [onlyBlank, setOnlyBlank] = useState(false);
   const blank = useMemo(() => (asksAllergens ? blankAllergens(shop.snapshot?.items ?? []) : []), [asksAllergens, shop.snapshot?.items]);
-  const showBlank = onlyBlank && blank.length > 0;
+  // And the ones that come ready packed with nothing typed from their label (DAN-311).
+  const unlabelled = useMemo(() => blankLabels(shop.snapshot?.items ?? []), [shop.snapshot?.items]);
+  // Which of the two the owner looks at alone. Once the last of them is filled in, the menu is whole again, and stays so when another comes.
+  const [only, setOnly] = useState<"allergens" | "labels" | null>(null);
+  const alone = only === "allergens" ? blank : only === "labels" ? unlabelled : null;
+  const shown = alone && alone.length > 0 ? alone : null;
+  if (only && !shown) setOnly(null);
   // The extras and the choices left blank, by name: a customer reads "not given" for one they take (DAN-310).
   const blankParts = asksAllergens
     ? [
@@ -159,8 +164,8 @@ export function MenuBoard() {
   const moreParts = blankParts.length - BLANK_NAMED;
   const blankNames = `${blankParts.slice(0, BLANK_NAMED).join(t("langListJoin"))}${moreParts > 0 ? `${locale === "en" ? " " : "，"}${t("actMore").replace("{n}", String(moreParts))}` : ""}`;
   const sections = useMemo(
-    () => menuSections(shop.snapshot?.categories ?? [], showBlank ? blank : (shop.snapshot?.items ?? []), showBlank ? ALL_CATEGORIES : tab),
-    [tab, showBlank, blank, shop.snapshot?.categories, shop.snapshot?.items],
+    () => menuSections(shop.snapshot?.categories ?? [], shown ?? shop.snapshot?.items ?? [], shown ? ALL_CATEGORIES : tab),
+    [tab, shown, shop.snapshot?.categories, shop.snapshot?.items],
   );
 
   // The page takes the whole width (RK, 20 Dec 2026, DAN-177): the items are the main column, and the
@@ -180,8 +185,16 @@ export function MenuBoard() {
       {blank.length > 0 && !visitor ? (
         <div className="mb-4 flex max-w-form flex-wrap items-center gap-x-4 gap-y-2 notice type-hint" role="status" data-testid="menu-allergens-blank">
           <span>{withCount(t(blank.length === 1 ? "menuAllergensBlankOne" : "menuAllergensBlank"), blank.length)}</span>
-          <Button type="button" variant="neutral" aria-pressed={showBlank} onClick={() => setOnlyBlank(!showBlank)} data-testid="menu-allergens-blank-show">
-            {t(showBlank ? "menuAllergensBlankAll" : "menuAllergensBlankShow")}
+          <Button type="button" variant="neutral" aria-pressed={only === "allergens"} onClick={() => setOnly(only === "allergens" ? null : "allergens")} data-testid="menu-allergens-blank-show">
+            {t(only === "allergens" ? "menuAllergensBlankAll" : "menuAllergensBlankShow")}
+          </Button>
+        </div>
+      ) : null}
+      {unlabelled.length > 0 && !visitor ? (
+        <div className="mb-4 flex max-w-form flex-wrap items-center gap-x-4 gap-y-2 notice type-hint" role="status" data-testid="menu-labels-blank">
+          <span>{withCount(t(unlabelled.length === 1 ? "menuLabelsBlankOne" : "menuLabelsBlank"), unlabelled.length)}</span>
+          <Button type="button" variant="neutral" aria-pressed={only === "labels"} onClick={() => setOnly(only === "labels" ? null : "labels")} data-testid="menu-labels-blank-show">
+            {t(only === "labels" ? "menuAllergensBlankAll" : "menuAllergensBlankShow")}
           </Button>
         </div>
       ) : null}
@@ -551,6 +564,10 @@ function DishForm({
   const saysNone = none && !partBlank && allergensOf(constraints).length === 0;
   // A new name or new parts may be a new recipe: the tick is left as it is, and the owner is asked to look.
   const renamed = Boolean(item) && (nameEn.trim() !== item!.nameEn || (nameZh.trim() || nameEn.trim()) !== item!.nameZh);
+  // Food or drink its maker packed, and what its label says (DAN-311). A cloud from before it is asked nothing.
+  const asksLabel = !item || item.readyPacked !== undefined;
+  const [readyPacked, setReadyPacked] = useState(item?.readyPacked ?? false);
+  const [labelText, setLabelText] = useState(item?.labelText ?? "");
   const [soldOut, setSoldOut] = useState(item?.soldOut ?? false);
   // How many are left (DAN-138): Dan Pro's, set apart from the rest of the item.
   const plan = usePlan();
@@ -565,7 +582,17 @@ function DishForm({
   const [opened] = useState(() =>
     item
       ? {
-          fields: { number: item.number, nameEn: item.nameEn, nameZh: item.nameZh !== item.nameEn ? item.nameZh : "", pricePence: item.pricePence, categoryId: startCategory, descriptionEn: item.descriptionEn ?? "", soldOut: item.soldOut ?? false },
+          fields: {
+            number: item.number,
+            nameEn: item.nameEn,
+            nameZh: item.nameZh !== item.nameEn ? item.nameZh : "",
+            pricePence: item.pricePence,
+            categoryId: startCategory,
+            descriptionEn: item.descriptionEn ?? "",
+            soldOut: item.soldOut ?? false,
+            readyPacked: item.readyPacked ?? false,
+            labelText: item.labelText ?? "",
+          },
           constraints: carried(item),
           optionRows: toOptionRows(item.options ?? []),
         }
@@ -576,7 +603,7 @@ function DishForm({
   const [removing, setRemoving] = useState(false);
   // What is typed here is asked about before Cancel, Escape or the browser's Back drop it (DAN-211, text 25). Back closes the form
   // and shows the Menu page. The extras have a Save of their own: what is typed in them is held for the big Save.
-  const typedNow = { number, nameEn, nameZh, price, categoryId, descriptionEn, constraints, none, soldOut, remaining, optionRows };
+  const typedNow = { number, nameEn, nameZh, price, categoryId, descriptionEn, constraints, none, readyPacked, labelText, soldOut, remaining, optionRows };
   const [typedFirst] = useState(typedNow);
   const dirty = !same(typedFirst, typedNow);
   const held = useRef<Held>(new Map());
@@ -631,6 +658,11 @@ function DishForm({
       return;
     }
     const parsedNumber = typedNumber;
+    if (readyPacked && labelTooLong(labelText)) {
+      setSection("carries");
+      trouble.say(t("errLabelText"), "dish-label");
+      return;
+    }
     // The options are checked here as the server will check them, so the owner is told at once what is wrong.
     const typed = fromOptionRows(optionRows);
     if (!typed) {
@@ -667,7 +699,10 @@ function DishForm({
       if (item) {
         // Only what was changed in this form: a new price leaves a dish that sold out meanwhile sold out, and another device's
         // new name or price alone. The allergens are one list: the ticks changed here go on top of the item as the menu has it now.
-        const patch: MenuItemPatch = opened ? changedFields(opened.fields, { number: parsedNumber, nameEn, nameZh, pricePence, categoryId, descriptionEn, soldOut }) : {};
+        // The words of a label that is not on the page are left as they are.
+        const patch: MenuItemPatch = opened
+          ? changedFields(opened.fields, { number: parsedNumber, nameEn, nameZh, pricePence, categoryId, descriptionEn, soldOut, readyPacked, labelText: readyPacked ? labelText : opened.fields.labelText })
+          : {};
         // An item with one name for both languages: a new name is both of them, as before.
         if ("nameEn" in patch && nameZh === "") patch.nameZh = nameZh;
         if (opened && !same(opened.constraints, constraints)) {
@@ -682,7 +717,7 @@ function DishForm({
         if (counting && wantedLeft !== leftBefore) await shop.setItemRemaining(item.id, wantedLeft);
       } else {
         await shop.editMenu((client) =>
-          client.createMenuItem({ number: parsedNumber, nameEn, nameZh, pricePence, categoryId, descriptionEn, constraints, noAllergens: saysNone, ...withOptions }),
+          client.createMenuItem({ number: parsedNumber, nameEn, nameZh, pricePence, categoryId, descriptionEn, constraints, noAllergens: saysNone, ...(readyPacked ? { readyPacked, labelText } : {}), ...withOptions }),
         );
       }
       const missing = translating && newNames(item, { nameEn, nameZh, options }) ? await languagesToType() : [];
@@ -798,6 +833,18 @@ function DishForm({
             }
           />
           <p className="type-hint text-ink-soft">{t("menuConstraintsHint")}</p>
+          {asksLabel ? (
+            <div className="space-y-stack border-t border-rule-faint pt-stack">
+              <div>
+                <label className="flex min-h-control items-center gap-2">
+                  <input type="checkbox" className="shrink-0" checked={readyPacked} onChange={(event) => setReadyPacked(event.target.checked)} aria-describedby="dish-packed-hint" data-testid="dish-packed" />
+                  <span className="min-w-0">{t("menuReadyPacked")}</span>
+                </label>
+                <Hint id="dish-packed-hint">{t("menuReadyPackedHint")}</Hint>
+              </div>
+              {readyPacked ? <TextArea id="dish-label" label={t("menuLabelText")} hint={t("menuLabelTextHint")} value={labelText} rows={8} error={trouble.at("dish-label")} errorTestId="dish-error" onChange={(event) => setLabelText(event.target.value)} /> : null}
+            </div>
+          ) : null}
         </div>
         {/* A set meal has no options: its items are fixed. */}
         {item?.kind === "set" ? null : (

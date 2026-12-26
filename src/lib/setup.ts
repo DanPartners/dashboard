@@ -11,7 +11,7 @@ import { graphql } from "./graphql-client";
 export const SETUP_ROUTE = "/shop/setup";
 
 /** The cloud's names for the steps, in order. */
-export const SETUP_STEPS = ["type", "details", "ordering", "payments", "items"] as const;
+export const SETUP_STEPS = ["type", "details", "business", "ordering", "payments", "items"] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 
 /** A step, or the closing screen that comes after the last one. It is never saved as a step. */

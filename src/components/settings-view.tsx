@@ -22,6 +22,7 @@ import { ShopDetailsSection } from "./shop-settings-section";
 import { ConstraintsSection } from "./constraints-section";
 import { Button, Dialog, buttonClass, OtherName, PageTitle, Pill } from "./ui";
 import { VISITOR_SECTIONS } from "@/lib/visitor";
+import { BusinessSection } from "./business-form";
 import { ReadOnly, useVisitor, VisitorNote } from "./visitor-view";
 
 /**
@@ -162,14 +163,15 @@ export function SettingsFrame({ section, sub, children }: { section: SettingsSec
 }
 
 /**
- * Settings, Shop: the shop's details, its colour and logo for the ordering
- * site (DAN-92) and the constraints. The dashboard itself is
- * always in Dan's look: there is no theme.
+ * Settings, Shop: the shop's details, who runs it (DAN-312), its colour and
+ * logo for the ordering site (DAN-92) and the constraints. The dashboard
+ * itself is always in Dan's look: there is no theme.
  */
 export function ShopSettings() {
   return (
     <div className="max-w-list space-y-4">
       <ShopDetailsSection />
+      <BusinessSection />
       <BrandSection />
       <ConstraintsSection />
     </div>

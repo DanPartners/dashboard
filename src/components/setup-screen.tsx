@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { applyShopType, getShopType, homeRoute, kindOf, TYPE_CARDS, type ShopType } from "@/lib/flows";
-import type { NextStepId } from "@/lib/setup-next";
+import { BUSINESS_FORM, type NextStepId } from "@/lib/setup-next";
 import { shopAddressOf } from "@/lib/tables";
 import { useFormProblem } from "@/lib/form-problem";
 import { cloudMessage, useI18n, type CopyKey } from "@/lib/i18n";
@@ -28,6 +28,7 @@ import { markSetupFinished, useSetupAccess } from "@/lib/use-setup";
 import { Roll } from "@/stageshow/kit/motion/Roll";
 import { announce } from "@/lib/announce";
 import { forCount, StepButton, StepRow, StepsToOpen } from "./first-day";
+import { BusinessFields, useBusinessForm } from "./business-form";
 import { ItemsStep, OrderingStep, PaymentsStep } from "./setup-steps";
 import { StepFrame, type SetupFlow } from "./setup-frame";
 import { Button, buttonClass, Kicker, PageTitle, TextField } from "./ui";
@@ -37,6 +38,7 @@ import { useTerms } from "./terms-provider";
 const LATER: Record<SetupStep, { href: string; label: CopyKey }> = {
   type: { href: settingsRoute("ordering"), label: "setupLaterType" },
   details: { href: settingsRoute("shop"), label: "setupLaterDetails" },
+  business: { href: BUSINESS_FORM, label: "setupLaterBusiness" },
   ordering: { href: settingsRoute("ordering"), label: "setupLaterOrdering" },
   payments: { href: `${settingsRoute("integrations")}/stripe`, label: "setupLaterPayments" },
   items: { href: "/shop/menu", label: "setupLaterItems" },
@@ -44,8 +46,8 @@ const LATER: Record<SetupStep, { href: string; label: CopyKey }> = {
 
 /**
  * The guided setup for a new owner: how the shop serves (collection or table
- * service), shop details, how customers order and each way is paid, card
- * payments (only if a way takes card), and the shop's items (it starts with
+ * service), shop details, who runs it, how customers order and each way is
+ * paid, card payments (only if a way takes card), and the shop's items (it starts with
  * none). Where the owner got to is kept in the Dan cloud after every step,
  * so it can be left and picked up later, on any device. The demo is sent to
  * the orders screen.
@@ -210,6 +212,7 @@ export function SetupScreen() {
       <div key={view} className={view === "done" ? undefined : "step-arrive"}>
         {view === "type" ? <TypeStep flow={flow} /> : null}
         {view === "details" ? <DetailsStep flow={flow} /> : null}
+        {view === "business" ? <BusinessStep flow={flow} /> : null}
         {view === "ordering" ? <OrderingStep flow={flow} /> : null}
         {view === "payments" ? <PaymentsStep flow={flow} /> : null}
         {view === "items" ? <ItemsStep flow={flow} /> : null}
@@ -343,6 +346,27 @@ function DetailsStep({ flow }: { flow: SetupFlow }) {
 }
 
 /**
+ * Step 3: who runs the shop (DAN-312), which the law wants customers to see:
+ * the form that Settings, Shop keeps (`business-form.tsx`).
+ */
+function BusinessStep({ flow }: { flow: SetupFlow }) {
+  const { t } = useI18n();
+  const form = useBusinessForm("setup-business");
+  const next = () =>
+    flow.run(async () => {
+      if (await form.save()) await flow.leave("continue");
+    });
+
+  return (
+    <StepFrame step="business" title={t("businessTitle")} lede={t("businessWhy")} flow={flow} onContinue={() => void next()} whyNot={form.draft.kind === null && t("whyBusinessKind")} form>
+      <div className="section-card">
+        <BusinessFields form={form} />
+      </div>
+    </StepFrame>
+  );
+}
+
+/**
  * The end of the setup, chosen from the shop as it stands (DAN-68, DAN-220).
  * While something is still between the shop and its first customer, it says
  * how much is left and lists it, the next job's button filled; only a shop
@@ -362,7 +386,7 @@ function DoneStep({ flow, skipped }: { flow: SetupFlow; skipped: SetupStep[] }) 
   const suggestions = [...(day?.left ?? []), ...(day?.steps.filter((step) => step.state === "ready") ?? [])];
   // A skipped step that is ticked or listed above is not listed twice.
   const listed = (id: NextStepId) => day?.steps.some((step) => step.id === id);
-  const later = skipped.filter((step) => !((step === "details" && listed("details")) || (step === "payments" && listed("connect_card")) || (step === "items" && listed("publish"))));
+  const later = skipped.filter((step) => !((step === "details" && listed("details")) || (step === "business" && listed("business")) || (step === "payments" && listed("connect_card")) || (step === "items" && listed("publish"))));
   // After the heading has landed, one at a time.
   const delay = (index: number) => ({ animationDelay: `${380 + index * 90}ms` });
 

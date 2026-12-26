@@ -106,7 +106,7 @@ export function csvRefusal(error: unknown, t: (key: CopyKey) => string): string 
 /** Two dishes with every column, to start a menu file from (DAN-211, text 40). With a mark at its start, so Excel reads the Chinese. */
 function exampleCsv(chinese: boolean): string {
   const head = chinese
-    ? "編號,英文名稱,中文名稱,價錢,英文類別,中文類別,致敏物,描述,套餐,售罄"
+    ? "編號,英文名稱,中文名稱,價錢,英文分類,中文分類,致敏原,描述,套餐,售罄"
     : "number,name_en,name_zh,price,category_en,category_zh,allergens,description_en,includes,sold_out";
   return `\ufeff${head}\r\n11,Spring rolls,春卷,3.20,Starters,小食,gluten,Two crisp rolls,,\r\n31,House special noodles,招牌麵,7.80,Noodles,麵,soya,,,\r\n`;
 }

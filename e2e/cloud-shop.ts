@@ -140,9 +140,13 @@ const CATEGORIES: Record<string, string> = { Appetisers: "小食", Beef: "牛", 
 
 const EVERY_WAY = (inPerson: boolean, card: boolean) => ({ inPerson, card, bankTransfer: false });
 
-type ShopOptions = { acceptDeal?: boolean; allergens?: boolean; phone?: boolean };
+/** Who runs the shop (DAN-312), as its owner says it. */
+export type BusinessSaid = { kind: string; legalName: string; companyNumber?: string; registeredIn?: string; registeredOffice?: string; businessAddress: string; email: string; vatNumber?: string; allowed: boolean };
+type ShopOptions = { acceptDeal?: boolean; allergens?: boolean; phone?: boolean; business?: BusinessSaid | null };
 /** The shop's own number: a made-up one, from the range kept for that. */
 export const SHOP_PHONE = "01632 960123";
+/** A made-up owner who runs the shop in their own name. */
+export const SOLE_TRADER = { kind: "sole_trader", legalName: "Mei Chan", businessAddress: "12 High Street, Reading, RG1 2AB", email: "hello@mei.example", allowed: true };
 
 /**
  * A new shop in the test cloud, joined as Dan's invite allows, with its
@@ -151,9 +155,10 @@ export const SHOP_PHONE = "01632 960123";
  * Dan's deal for the spec to accept; `allergens: false` sells the same items
  * with none of them carrying an allergen, as a shop of goods does. It has a
  * phone number, as a shop that sells food opens only with one (DAN-273);
- * `phone: false` leaves it out, and the shop closed.
+ * `phone: false` leaves it out, and the shop closed. It says who runs it
+ * (DAN-312), as the owner is asked to; `business: null` leaves that open.
  */
-export async function makeCloudShop(request: APIRequestContext, label: string, { acceptDeal = true, allergens = true, phone = true }: ShopOptions = {}): Promise<CloudShop> {
+export async function makeCloudShop(request: APIRequestContext, label: string, { acceptDeal = true, allergens = true, phone = true, business = SOLE_TRADER }: ShopOptions = {}): Promise<CloudShop> {
   const termsVersion = ensureTerms();
   const stamp = `${Date.now().toString(36)}${crypto.randomBytes(2).toString("hex")}`;
   const email = `${label}-${stamp}@e2e.example`;
@@ -169,6 +174,7 @@ export async function makeCloudShop(request: APIRequestContext, label: string, {
 
   // Before the setup is finished: that is when the cloud opens the shop, or leaves it closed.
   if (phone) await owner("mutation($p: ShopPatch!) { updateShop(patch: $p) { phone } }", { p: { phone: SHOP_PHONE } });
+  if (business) await owner("mutation($b: BusinessInput!) { saveBusiness(input: $b) { legalName } }", { b: business });
 
   // Collection, paid in person or by card; the setup is finished, so the owner lands on the Orders page.
   await owner("mutation($s: OrderingSettingsInput!) { updateOrderingSettings(settings: $s) { __typename } }", {

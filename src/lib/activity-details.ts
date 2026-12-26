@@ -53,7 +53,10 @@ export function detailWords(action: string, detail: string, t: (key: CopyKey) =>
     const [kind, ...pairs] = detail.split(",");
     return [KIND_WORDS[kind] ? t(KIND_WORDS[kind]) : kind, ...(pairs.length > 0 ? [pairsWords(pairs, t, locale)] : [])].join(t("langListJoin"));
   }
-  if (action === "shop_changed") return detail.split(",").map((field) => (SHOP_FIELDS[field] ? t(SHOP_FIELDS[field]) : field)).join(t("langListJoin"));
+  if (action === "shop_changed" || action === "business_changed") {
+    const names = action === "shop_changed" ? SHOP_FIELDS : BUSINESS_FIELDS;
+    return detail.split(",").map((field) => (names[field] ? t(names[field]) : field)).join(t("langListJoin"));
+  }
   if (action === "charges_changed" || action === "constraints_changed") return detail.split(" | ").map((name) => more(name, t) ?? name).join(t("langListJoin"));
   if (action.startsWith("category_")) {
     const [nameEn, nameZh] = detail.split(" | ");
@@ -110,6 +113,17 @@ function bookingWords(action: string, detail: string, t: (key: CopyKey) => strin
 const ITEM_ACTIONS = new Set(["dish_added", "dish_changed", "dish_removed", "sold_out_on", "sold_out_off", "stock_set", "stock_off"]);
 const KIND_WORDS: Record<string, CopyKey> = { stall: "typeStall", retail: "typeRetail", takeaway: "typeTakeaway", cafe: "typeCafe", restaurant: "typeRestaurant" };
 const SHOP_FIELDS: Record<string, CopyKey> = { name: "shopDetailsName", nameZh: "actFieldNameZh", address: "shopDetailsAddress", city: "shopDetailsCity", phone: "shopDetailsPhone" };
+/** Who runs the shop (DAN-312). */
+const BUSINESS_FIELDS: Record<string, CopyKey> = {
+  kind: "actFieldBusinessKind",
+  legalName: "actFieldLegalName",
+  companyNumber: "businessNumber",
+  registeredIn: "actFieldRegisteredIn",
+  registeredOffice: "businessOffice",
+  businessAddress: "businessAddress",
+  email: "actFieldBusinessEmail",
+  vatNumber: "actFieldVat",
+};
 const WAY_WORDS: Record<string, CopyKey> = { table: "wayTable", collection: "wayCollection", delivery: "wayDelivery" };
 const PAY_WORDS: Record<string, CopyKey> = { inPerson: "payInPerson", card: "actPayCard", bankTransfer: "payBank" };
 const SWITCH_WORDS: Record<string, CopyKey> = { ...WAY_WORDS, table: "serviceTable", uberDirect: "actUberDirect", deliveryFee: "actDeliveryFee", deliveryMinimum: "actDeliveryMinimum", deliveryArea: "actDeliveryArea" };

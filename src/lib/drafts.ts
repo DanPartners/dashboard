@@ -19,10 +19,11 @@ export function publishPatch(item: Pick<MenuItem, "draft">): MenuItemPatch {
   return { draft: !item.draft };
 }
 
-/** The longest names and description the cloud takes for an item, in letters. */
+/** The longest names and description the cloud takes for an item, and the words of its label (DAN-311), in letters. */
 export const NAME_MAX = 120;
 export const NAME_ZH_MAX = 60;
 export const DESCRIPTION_MAX = 400;
+export const LABEL_MAX = 2000;
 
 const letters = (text: string) => Array.from(text.trim()).length;
 
@@ -40,6 +41,7 @@ export function nameTooLong(nameEn: string, nameZh: string): "en" | "zh" | null 
 }
 
 export const descriptionTooLong = (text: string) => letters(text) > DESCRIPTION_MAX;
+export const labelTooLong = (text: string) => letters(text) > LABEL_MAX;
 
 /** An item's number as typed: a whole number from 1 to 999, or null. */
 export function itemNumber(text: string): number | null {

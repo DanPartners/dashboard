@@ -53,6 +53,8 @@ const ACTIONS: Record<string, CopyKey> = {
   // What was changed, by its name (DAN-211, text 93).
   ordering_changed: "actOrderingChanged",
   shop_changed: "actShopChanged",
+  // Who runs the shop (DAN-312).
+  business_changed: "actBusinessChanged",
   shop_kind_changed: "actShopKindChanged",
   charges_changed: "actChargesChanged",
   constraints_changed: "actConstraintsChanged",

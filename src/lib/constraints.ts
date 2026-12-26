@@ -117,6 +117,13 @@ export function blankAllergens<T extends BlankCheck>(items: T[]): T[] {
   });
 }
 
+type LabelCheck = { readyPacked?: boolean; labelText?: string };
+
+/** The items that come ready packed and whose label has no words yet (DAN-311). */
+export function blankLabels<T extends LabelCheck>(items: T[]): T[] {
+  return items.filter((item) => item.readyPacked === true && !item.labelText?.trim());
+}
+
 /** What is carried without its allergens: what is left when the owner says "none of the 14". */
 export function withoutAllergens(refs: string[]): string[] {
   return refs.filter((ref) => !ref.startsWith(`${ALLERGENS_GROUP}/`));

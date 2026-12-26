@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { joinToSetup, type ShopKind } from "./cloud-join";
+import { fillBusiness, joinToSetup, type ShopKind } from "./cloud-join";
 import { changeAnswers, cloudGraphql, cloudShopOn, cloudShopSkip, connectCards, ownerShop } from "./cloud-shop";
 import { unreadable } from "./words";
 
@@ -15,7 +15,7 @@ import { unreadable } from "./words";
 test.skip(!cloudShopOn, cloudShopSkip);
 test.describe.configure({ timeout: 120_000 });
 
-/** The setup from its first step to its items, with the shop's address and phone number filled in unless `details` is false, or "no phone". */
+/** The setup from its first step to its items, with the shop's address and phone number and who runs it filled in unless `details` is false, or "no phone". */
 async function toItems(page: Page, kind: ShopKind, details: boolean | "no phone" = true) {
   await page.getByTestId(`setup-type-${kind}`).getByRole("radio").check();
   await page.getByTestId("setup-continue").click();
@@ -25,7 +25,12 @@ async function toItems(page: Page, kind: ShopKind, details: boolean | "no phone"
     await page.locator('[name="setup-city"]').fill("Watford");
     if (details !== "no phone") await page.locator('[name="setup-phone"]').fill("01632 960123");
     await page.getByTestId("setup-continue").click();
+    await expect(page.getByTestId("setup-step-business")).toBeVisible();
+    await fillBusiness(page, "setup-business");
+    await page.getByTestId("setup-continue").click();
   } else {
+    await page.getByTestId("setup-skip").click();
+    await expect(page.getByTestId("setup-step-business")).toBeVisible();
     await page.getByTestId("setup-skip").click();
   }
   await expect(page.getByTestId("setup-step-ordering")).toBeVisible();

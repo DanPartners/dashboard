@@ -31,6 +31,7 @@ import type {
 import { DAN_PRODUCT } from "./types";
 import { isShopType, normalised, type BankDetails, type Opening, type OrderingSettings, type OrderingSetup, type ShopType, type WaysReady } from "./ordering";
 import { DEFAULT_BOARD, type Board } from "./board";
+import type { Business, BusinessInput } from "./business";
 import { HISTORY_PAGE, historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
 import { orderEditFields, type OrderEdit, type OrderEditInput } from "./order-edit";
 import { DEFAULT_UBER, UBER_FIELDS, type UberKeys, type UberOptions, type UberOptionsInput } from "./uber";
@@ -61,8 +62,10 @@ const MENU_ITEM_CONSTRAINTS = MENU_ITEM.replace("allergens soldOut", "allergens 
 const MENU_ITEM_STOCK = `${MENU_ITEM_CONSTRAINTS} remaining`;
 /** With whether the owner said that the item, or a choice, has none of the 14 allergens (DAN-211, text 55). */
 const MENU_ITEM_NONE = MENU_ITEM_STOCK.replace("allergens constraints soldOut", "allergens noAllergens constraints soldOut").replace("pricePence allergens constraints }", "pricePence allergens noAllergens constraints }");
+/** With whether the item comes ready packed, and the words of its label (DAN-311). */
+const MENU_ITEM_LABEL = `${MENU_ITEM_NONE} readyPacked labelText`;
 /** What the server may know of an item, newest first: asked in turn until one is read. */
-const MENU_ITEM_LEVELS = [MENU_ITEM_NONE, MENU_ITEM_STOCK, MENU_ITEM_CONSTRAINTS, MENU_ITEM, MENU_ITEM_OPTIONS, MENU_ITEM_PHOTO, MENU_ITEM_BASE];
+const MENU_ITEM_LEVELS = [MENU_ITEM_LABEL, MENU_ITEM_NONE, MENU_ITEM_STOCK, MENU_ITEM_CONSTRAINTS, MENU_ITEM, MENU_ITEM_OPTIONS, MENU_ITEM_PHOTO, MENU_ITEM_BASE];
 /** A set that cannot be made now, and the dish it is short of (DAN-261). */
 const SHORT_SET = "number short reason";
 const CONSTRAINT_GROUP_BEFORE = "id nameEn nameZh entries { id nameEn nameZh } confirmEn confirmZh ask on locked";
@@ -112,6 +115,17 @@ function beforeNone<T extends { noAllergens?: boolean; options?: MenuItem["optio
   return next;
 }
 
+/** Whether a label is sent with an item. A cloud from before it would drop the words, so the item is not sent there without them (DAN-311). */
+const hasLabel = (sent: { readyPacked?: boolean; labelText?: string }) => sent.readyPacked === true || Boolean(sent.labelText?.trim());
+
+/** An item as a cloud from before the label of a ready-packed one takes it. */
+function beforeLabel<T extends { readyPacked?: boolean; labelText?: string }>(sent: T): T {
+  const next = { ...sent };
+  delete next.readyPacked;
+  delete next.labelText;
+  return next;
+}
+
 /** An item as it is sent now: each choice says what it carries in the one field, so an old list of allergens cannot bring one back. */
 function withConstraints<T extends { options?: MenuItem["options"] }>(sent: T): T {
   if (!sent.options) return sent;
@@ -143,6 +157,10 @@ const WAYS_READY_BEFORE = "table collection delivery cards";
 const WAYS_READY = `${WAYS_READY_BEFORE} phoneNeeded`;
 /** With whether Stripe has stopped cards that worked, or holds the payouts (DAN-271). */
 const WAYS_READY_STRIPE = `${WAYS_READY} cardsState payoutsHeld`;
+/** With whether the owner still has to say who runs the shop (DAN-312). */
+const WAYS_READY_BUSINESS = `${WAYS_READY_STRIPE} businessNeeded`;
+/** Who runs the shop. */
+const BUSINESS = "kind legalName companyNumber registeredIn registeredOffice businessAddress email vatNumber";
 /** The order fields a shop server from before delivery and bank transfer knows. */
 const ORDER_HEAD = "id number createdAt source fulfilment status customerName phone address notes table totalPence payment { method status }";
 const LINE_FIELDS = "itemId number nameEn nameZh qty unitPricePence kind components { number nameEn nameZh qty }";
@@ -412,18 +430,15 @@ export class GraphQLDanClient implements DanClient {
   async getMenu(): Promise<MenuPayload> {
     const ask = (fields: string, sets = "") => `query Catalog { catalog { categories { id nameEn nameZh sort } items { ${fields} }${sets} } }`;
     const menu = ({ catalog }: { catalog: MenuPayload }) => ({ ...catalog, items: catalog.items.map(withDraft), shortSets: catalog.shortSets ?? [] });
-    try {
-      return menu(await this.run(ask(MENU_ITEM_NONE, ` shortSets { ${SHORT_SET} }`)));
-    } catch (error) {
-      if (!(error instanceof NotKnownError)) throw error;
-    }
-    try {
-      return menu(await this.run(ask(MENU_ITEM_STOCK, ` shortSets { ${SHORT_SET} }`)));
-    } catch (error) {
-      if (!(error instanceof NotKnownError)) throw error;
+    for (const fields of [MENU_ITEM_LABEL, MENU_ITEM_NONE, MENU_ITEM_STOCK]) {
+      try {
+        return menu(await this.run(ask(fields, ` shortSets { ${SHORT_SET} }`)));
+      } catch (error) {
+        if (!(error instanceof NotKnownError)) throw error;
+      }
     }
     // A cloud from before it said which sets cannot be made: it is older than "none of the 14", so that level is not asked twice (DAN-211, text 55).
-    return menu(await this.withPhotos<{ catalog: MenuPayload }>(ask, {}, 1));
+    return menu(await this.withPhotos<{ catalog: MenuPayload }>(ask, {}, 2));
   }
 
   /** Owner only. Takes an item's photo off (any server). */
@@ -440,6 +455,12 @@ export class GraphQLDanClient implements DanClient {
   async createMenuItem(input: NewMenuItem): Promise<MenuItem> {
     const create = (fields: string, sent: NewMenuItem) =>
       this.run<{ createItem: MenuItem }>(`mutation CreateItem($input: NewItem!) { createItem(input: $input) { ${fields} } }`, { input: sent });
+    try {
+      return withDraft((await create(MENU_ITEM_LABEL, withConstraints(input))).createItem);
+    } catch (error) {
+      if (!(error instanceof NotKnownError) || hasLabel(input)) throw error;
+    }
+    input = beforeLabel(input);
     try {
       return withDraft((await create(MENU_ITEM_NONE, withConstraints(input))).createItem);
     } catch (error) {
@@ -578,6 +599,12 @@ export class GraphQLDanClient implements DanClient {
   async updateMenuItem(id: string, patch: MenuItemPatch): Promise<MenuItem> {
     const update = (fields: string) => `mutation UpdateItem($id: ID!, $patch: ItemPatch!) { updateItem(id: $id, patch: $patch) { ${fields} } }`;
     // A query the server cannot read is refused before it runs: asking again saves once.
+    try {
+      return withDraft((await this.run<{ updateItem: MenuItem }>(update(MENU_ITEM_LABEL), { id, patch: withConstraints(patch) })).updateItem);
+    } catch (error) {
+      if (!(error instanceof NotKnownError) || hasLabel(patch)) throw error;
+    }
+    patch = beforeLabel(patch);
     for (const fields of [MENU_ITEM_NONE, MENU_ITEM_STOCK, MENU_ITEM_CONSTRAINTS]) {
       try {
         return withDraft((await this.run<{ updateItem: MenuItem }>(update(fields), { id, patch: withConstraints(patch) })).updateItem);
@@ -588,7 +615,7 @@ export class GraphQLDanClient implements DanClient {
       patch = beforeNone(patch);
     }
     // A shop server from before constraints takes the allergens alone.
-    const data = await this.withPhotos<{ updateItem: MenuItem }>(update, { id, patch: beforeConstraints(patch) }, 3);
+    const data = await this.withPhotos<{ updateItem: MenuItem }>(update, { id, patch: beforeConstraints(patch) }, 4);
     return withDraft(data.updateItem);
   }
 
@@ -697,10 +724,10 @@ export class GraphQLDanClient implements DanClient {
 
   /** How the shop takes orders and payment. */
   async getOrderingSettings(): Promise<OrderingSetup> {
-    // With when a table pays (DAN-239), the ways customers can order by now (DAN-220), the kind of shop (DAN-143), whether customers see the estimated wait (DAN-58), and whether the shop is open (DAN-88).
+    // With who runs the shop still to say (DAN-312), when a table pays (DAN-239), the ways customers can order by now (DAN-220), the kind of shop (DAN-143), whether customers see the estimated wait (DAN-58), and whether the shop is open (DAN-88).
     // Then as a cloud from before the phone number a shop needs to open (DAN-273), and one from before when a table pays: no choice to show, and every order to pay is paid first.
     // First with the limits that are reached now (DAN-265); a cloud from before them is asked without.
-    for (const [tablePays, ready, opening] of [["tablePaysAtEnd", WAYS_READY_STRIPE, OPENING_FULL], ["tablePaysAtEnd", WAYS_READY, OPENING_FULL], ["tablePaysAtEnd", WAYS_READY, OPENING], ["tablePaysAtEnd", WAYS_READY_BEFORE, OPENING], ["", WAYS_READY_BEFORE, OPENING]]) {
+    for (const [tablePays, ready, opening] of [["tablePaysAtEnd", WAYS_READY_BUSINESS, OPENING_FULL], ["tablePaysAtEnd", WAYS_READY_STRIPE, OPENING_FULL], ["tablePaysAtEnd", WAYS_READY, OPENING_FULL], ["tablePaysAtEnd", WAYS_READY, OPENING], ["tablePaysAtEnd", WAYS_READY_BEFORE, OPENING], ["", WAYS_READY_BEFORE, OPENING]]) {
       try {
         const data = await this.run<{ orderingSettings: OrderingSetup; opening: Opening; shopType: string | null; waysReady: WaysReady }>(
           `query Ordering { orderingSettings { ${ORDERING_AREA} showWait ${tablePays} } opening { ${opening} } shopType waysReady { ${ready} } }`,
@@ -750,7 +777,7 @@ export class GraphQLDanClient implements DanClient {
   /** The ways customers can order by now (DAN-220), asked again after the settings are saved. */
   async getWaysReady(): Promise<WaysReady> {
     const ask = async (fields: string) => (await this.run<{ waysReady: WaysReady }>(`query WaysReady { waysReady { ${fields} } }`)).waysReady;
-    for (const fields of [WAYS_READY_STRIPE, WAYS_READY]) {
+    for (const fields of [WAYS_READY_BUSINESS, WAYS_READY_STRIPE, WAYS_READY]) {
       try {
         return await ask(fields);
       } catch (error) {
@@ -998,6 +1025,16 @@ export class GraphQLDanClient implements DanClient {
       { phone },
     );
     return data.redeemReward;
+  }
+
+  /** Who runs the shop, as its owner said (DAN-312). Null until the owner has, and for a demo. */
+  async getBusiness(): Promise<Business | null> {
+    return (await this.run<{ business: Business | null }>(`query Business { business { ${BUSINESS} } }`)).business;
+  }
+
+  /** Owner only: all of it at once. The cloud checks what is typed, and says the field in the code of a refusal. */
+  async saveBusiness(input: BusinessInput): Promise<Business> {
+    return (await this.run<{ saveBusiness: Business }>(`mutation SaveBusiness($input: BusinessInput!) { saveBusiness(input: $input) { ${BUSINESS} } }`, { input })).saveBusiness;
   }
 
   /** The shop's colour and logo for its ordering site (DAN-92). A cloud from before: null. */

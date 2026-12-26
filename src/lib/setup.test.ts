@@ -18,20 +18,22 @@ import {
 } from "./setup";
 
 describe("the setup's steps", () => {
-  it("are the cloud's five, in order", () => {
-    expect(SETUP_STEPS).toEqual(["type", "details", "ordering", "payments", "items"]);
+  it("are the cloud's six, in order", () => {
+    expect(SETUP_STEPS).toEqual(["type", "details", "business", "ordering", "payments", "items"]);
   });
 
   it("walks every step in order when card is chosen, ending on done", () => {
     expect(nextView("type", true)).toBe("details");
-    expect(nextView("details", true)).toBe("ordering");
+    // Who runs the shop (DAN-312), straight after its name and address.
+    expect(nextView("details", true)).toBe("business");
+    expect(nextView("business", true)).toBe("ordering");
     expect(nextView("ordering", true)).toBe("payments");
     expect(nextView("payments", true)).toBe("items");
     expect(nextView("items", true)).toBe("done");
   });
 
   it("passes over card payments when card is not chosen", () => {
-    expect(visibleSteps(false)).toEqual(["type", "details", "ordering", "items"]);
+    expect(visibleSteps(false)).toEqual(["type", "details", "business", "ordering", "items"]);
     expect(nextView("ordering", false)).toBe("items");
     expect(nextView("items", false)).toBe("done");
     // Going back from the items does not land on a step that was passed over.
@@ -80,12 +82,12 @@ describe("whether card was chosen", () => {
 
 describe("leaving a step", () => {
   it("Skip marks the step skipped and moves on", () => {
-    expect(leaveStep("details", "skip", [], true)).toEqual({ next: "ordering", skipped: ["details"] });
+    expect(leaveStep("details", "skip", [], true)).toEqual({ next: "business", skipped: ["details"] });
     expect(leaveStep("items", "skip", ["details"], true)).toEqual({ next: "done", skipped: ["details", "items"] });
   });
 
   it("Continue takes the step off the skipped list, since it is done now", () => {
-    expect(leaveStep("details", "continue", ["details", "items"], true)).toEqual({ next: "ordering", skipped: ["items"] });
+    expect(leaveStep("details", "continue", ["details", "items"], true)).toEqual({ next: "business", skipped: ["items"] });
   });
 
   it("skips card payments by itself, unmarked, when card is not ticked", () => {

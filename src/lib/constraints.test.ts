@@ -165,3 +165,16 @@ describe("allergens filled in, or not (DAN-211, text 55)", () => {
   });
 });
 
+describe("the label of an item that comes ready packed (DAN-311)", () => {
+  it("is still to fill in only where the owner said it comes so and typed nothing", async () => {
+    const { blankLabels } = await import("./constraints");
+    const cola = { number: 1, readyPacked: true, labelText: "Carbonated water, sugar." };
+    const crisps = { number: 2, readyPacked: true, labelText: "" };
+    const spaces = { number: 3, readyPacked: true, labelText: " \n " };
+    // Switched off again, the words are kept and nothing is asked. A cloud from before says nothing of it.
+    const rice = { number: 4, readyPacked: false, labelText: "Rice, egg." };
+    const items: { number: number; readyPacked?: boolean; labelText?: string }[] = [cola, crisps, spaces, rice, { number: 5 }];
+    expect(blankLabels(items).map((item) => item.number)).toEqual([2, 3]);
+  });
+});
+
