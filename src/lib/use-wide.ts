@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 
 /** From a tablet up: the width Dan's side menu appears at. */
-const WIDE = "(min-width: 48rem)";
+const WIDE = "(width >= 48em)";
 /** A tablet: as wide as one, and worked with a finger alone. A computer, a till with a touch screen among them, has a mouse. */
 const TABLET = `${WIDE} and (hover: none) and (pointer: coarse)`;
 

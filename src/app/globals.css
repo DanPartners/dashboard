@@ -38,6 +38,20 @@
  * them to a contrast floor. The values in :root are the Dan preset, used
  * until a saved theme is applied (a test keeps the two in step).
  */
+/*
+ * The widths at which the page changes shape, in em, so they follow the size
+ * of text the person set in the browser: with larger text the narrow layout
+ * comes sooner, where the words need it (DAN-306). The values are Tailwind's
+ * own, which were in rem.
+ */
+@theme {
+  --breakpoint-sm: 40em;
+  --breakpoint-md: 48em;
+  --breakpoint-lg: 64em;
+  --breakpoint-xl: 80em;
+  --breakpoint-2xl: 96em;
+}
+
 @theme inline {
   --color-paper: var(--dan-paper);
   --color-paper-raised: var(--dan-paper-raised);
@@ -243,16 +257,13 @@
   font-size: 0.875rem;
   line-height: 1.25rem;
 }
-/* A page's title: one to a page. 28px, 32px from tablet width. */
+/* A page's title: one to a page. 28px on a phone to 32px on a desktop, with no step between; the rem keeps it growing with zoom (DAN-306). */
 @utility type-page {
   font-family: var(--font-display);
   font-weight: var(--dan-display-weight);
-  font-size: 1.75rem;
+  font-size: clamp(1.75rem, 1.6522rem + 0.4348vw, 2rem);
   line-height: 1.15;
   letter-spacing: -0.02em;
-  @variant md {
-    font-size: 2rem;
-  }
 }
 /* A section's heading: 21px. */
 @utility type-section {
@@ -322,10 +333,14 @@
   border-radius: var(--radius-panel);
   background-color: var(--color-paper-raised);
   box-shadow: var(--shadow-card);
-  padding: 1.25rem var(--spacing-card);
-  @media (width >= 40rem) {
-    padding: 1.5rem;
-  }
+  /*
+   * 20px on a phone to 24px on a desktop, with no step between, by the width
+   * of what the card stands in (the page where nothing else is named), so a
+   * card in a narrow column is not padded as on a wide page. The rem keeps it
+   * growing with zoom (DAN-306).
+   */
+  --section-pad: clamp(1.25rem, 1.1522rem + 0.4348cqi, 1.5rem);
+  padding: var(--section-pad) min(var(--section-pad), var(--spacing-card));
 }
 /* A soft tile: what belongs together inside a card, or what is not there yet. A tint, no line. */
 @utility tile {
@@ -518,7 +533,7 @@ html[data-ticket-drag] * {
   --dan-rule: var(--dan-chrome-rule);
 }
 
-@media (width < 48rem) {
+@media (width < 48em) {
   .chrome-sm {
     --dan-paper: var(--dan-chrome-paper);
     --dan-paper-raised: var(--dan-chrome-paper-raised);
@@ -805,7 +820,7 @@ dialog.sheet:not([open]) {
   border-radius: var(--radius-panel) var(--radius-panel) 0 0;
 }
 
-@media (width < 48rem) {
+@media (width < 48em) {
   dialog.sheet:not(.sheet-full) {
     width: 100%;
     max-width: 100%;
@@ -947,7 +962,7 @@ dialog.sheet:not([open])::backdrop {
   animation: leave-page 0.16s ease-out forwards;
 }
 
-@media (width < 48rem) {
+@media (width < 48em) {
   .leaving.sheet:not(.sheet-full) {
     border-radius: var(--radius-panel) var(--radius-panel) 0 0;
     animation: leave-sheet 0.2s var(--ease-travel) forwards;
@@ -1590,7 +1605,7 @@ dialog.sheet:not([open])::backdrop {
   transition: opacity 0.2s ease-out;
 }
 
-@media (min-width: 768px) {
+@media (width >= 48em) {
   .closed-shop-overlay {
     inset: 0 -2rem -2.5rem;
   }
