@@ -198,7 +198,8 @@ test("the Menu page shows the set as sold out and why, and says what Unpublish d
   // Sold out as well, it is said as plainly.
   await changeItem(request, shop, 42, { soldOut: true });
   await expect(page.getByRole("switch", { name: "42 Crispy chilli beef" })).toHaveAttribute("aria-checked", "false", { timeout: 15_000 });
-  expect(await strength(line)).toBe(1);
+  // The line fades in as it comes: it is read once it stands.
+  await expect.poll(() => strength(line)).toBe(1);
   await changeItem(request, shop, 42, { soldOut: false });
   await expect(page.getByRole("switch", { name: "42 Crispy chilli beef" })).toHaveAttribute("aria-checked", "true", { timeout: 15_000 });
   await inChinese(page);

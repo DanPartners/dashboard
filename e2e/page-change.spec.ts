@@ -56,7 +56,8 @@ test("the side menu and the corner hold still while the page crossfades, and no 
   const menu = page.getByTestId("side-menu");
   await expect(menu).toBeVisible();
   for (const [name, path] of [["Menu", "/shop/menu"], ["Settings", "/shop/settings"], ["Orders", "/shop/orders"]]) {
-    const result = await watch(page, ['[data-testid="side-menu"]', '[data-testid="corner-tools"]'], 900);
+    // Long enough for a machine that is busy: a page's first change can take a second there.
+    const result = await watch(page, ['[data-testid="side-menu"]', '[data-testid="corner-tools"]'], 2_000);
     await menu.getByRole("link", { name: new RegExp(`^${name}`) }).click();
     await ready(page, path);
     const { boxes, moving, frames } = await result();

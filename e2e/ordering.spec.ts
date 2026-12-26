@@ -147,6 +147,8 @@ test("the kind of shop changes the dashboard: New order follows it, and Settings
   await ownerShop(page, "kind");
   const kindOfShop = page.getByTestId("shop-type").filter({ visible: true });
   const newOrderKinds = async (expected: string[]) => {
+    // Saved, the page takes away the step it had put in front of itself (leave-guard.tsx). A page opened during that is given up again.
+    await expect.poll(() => page.evaluate(() => Boolean((history.state as { danHeld?: boolean } | null)?.danHeld))).toBe(false);
     await page.goto("/shop/orders/new");
     const kind = page.getByTestId("order-kind").filter({ visible: true });
     await expect(kind.getByRole("button")).toHaveText(expected);

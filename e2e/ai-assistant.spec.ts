@@ -129,7 +129,7 @@ test("chat with a key, and an imported draft to review", async ({ page }) => {
   await expect(wings).toHaveAttribute("data-low", "false");
   await shot(page, "ai-import-review-desktop");
   await page.getByTestId("imported-draft-publish").click();
-  await expect(page.getByTestId("imported-draft-note")).toContainText("Add a price");
+  await expect(noodles.getByRole("alert")).toHaveText("House special noodles still needs a price.");
   await expect(page.getByTestId("imported-draft-row")).toHaveCount(2);
   await noodles.getByTestId("imported-draft-price").fill("6.50");
   await expect(noodles).toHaveAttribute("data-missing-price", "false");
