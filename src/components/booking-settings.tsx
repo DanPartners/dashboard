@@ -205,6 +205,14 @@ export function BookingSettingsSection() {
             )}
           </p>
         ))}
+        {/* A hint, not a refusal (DAN-211, text 68): without a number a guest who is late cannot reach the shop. */}
+        {settings.online && shop.snapshot && !shop.snapshot.shop.phone?.trim() ? (
+          <p className="notice type-hint" role="note" data-testid="booking-settings-phone">
+            <Link href={settingsRoute("shop")} className="underline underline-offset-4">
+              {t("bookingsAddPhone")}
+            </Link>
+          </p>
+        ) : null}
       </section>
       <section aria-labelledby="bookings-hours-title" className="space-y-2 section-card">
         <div>
