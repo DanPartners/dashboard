@@ -44,6 +44,16 @@ export function isToPay(order: Pick<Order, "status" | "payment">): boolean {
   return order.status !== "cancelled" && order.payment?.method === "at_shop" && order.payment.status === "due";
 }
 
+/**
+ * Whether the shop is asked about the money before this order goes to
+ * Completed (DAN-211, text 71): an order to collect that is still to pay in
+ * person. Not at a table, where the question belongs to the bill and to
+ * Close table, and not a delivery.
+ */
+export function owesAtCollected(order: Pick<Order, "status" | "payment" | "fulfilment">): boolean {
+  return order.fulfilment === "collection" && isToPay(order);
+}
+
 /** Paid in person, so the owner can say it was not paid after all. Not a free order (DAN-67): nothing was paid. */
 export function isPaidInPerson(order: Pick<Order, "status" | "payment">): boolean {
   return order.payment?.method === "at_shop" && order.payment.status === "paid" && !order.payment.free;

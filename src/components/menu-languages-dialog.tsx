@@ -18,6 +18,7 @@ import {
   publishMenuNames,
   setMenuLanguages,
   setMenuName,
+  settleNames,
   shownName,
   withName,
   type MenuLanguage,
@@ -89,6 +90,15 @@ export function MenuLanguagesDialog({
   useEffect(() => {
     tRef.current = t;
   }, [t]);
+  // The names being saved, and what was typed into each box that did not save (DAN-211, text 89).
+  const saving = useRef(new Map<string, Promise<boolean>>());
+  const unsavedNow = useRef(new Map<string, string>());
+  const [unsaved, setUnsaved] = useState<Record<string, string>>({});
+  const markUnsaved = (key: string, value: string | null) => {
+    if (value == null) unsavedNow.current.delete(key);
+    else unsavedNow.current.set(key, value);
+    setUnsaved(Object.fromEntries(unsavedNow.current));
+  };
 
   const loadSettings = useCallback(async () => {
     if (!url || !token) return;
@@ -144,6 +154,8 @@ export function MenuLanguagesDialog({
     setFilter("all");
     setDiscarding(false);
     say(null);
+    unsavedNow.current.clear();
+    setUnsaved({});
     if (!next) void loadSettings();
   };
   const close = () => {
@@ -166,11 +178,44 @@ export function MenuLanguagesDialog({
     }
   };
 
+  const saveName = (key: string, value: string): Promise<boolean> => {
+    if (!language || locked) return Promise.resolve(false);
+    const run = (async () => {
+      try {
+        const changed = await setMenuName(cloud, language, key, value);
+        markUnsaved(key, null);
+        setNames((list) => (list ? withName(list, changed) : list));
+        say(t("langSaved"));
+        return true;
+      } catch {
+        // Said beside its own box, where it stays until the name is saved: the top of a long list is out of sight.
+        markUnsaved(key, value);
+        return false;
+      }
+    })();
+    saving.current.set(key, run);
+    void run.finally(() => {
+      if (saving.current.get(key) === run) saving.current.delete(key);
+    });
+    return run;
+  };
+
+  /** True when every box on the page is saved. Otherwise the page goes to the first that is not, and nothing more is done. */
+  const allSaved = async () => {
+    const left = await settleNames(() => [...saving.current.values()], () => [...unsavedNow.current.entries()], saveName);
+    if (left == null) return true;
+    const box = Array.from(document.querySelectorAll<HTMLElement>("[data-testid=menu-name]")).find((row) => row.dataset.key === left);
+    box?.scrollIntoView({ block: "center" });
+    box?.querySelector<HTMLElement>("input")?.focus({ preventScroll: true });
+    return false;
+  };
+
   const fill = async () => {
     if (language !== "zh_hans" || busy || locked) return;
     setBusy("fill");
     say(null);
     try {
+      if (!(await allSaved())) return;
       const done = await fillSimplifiedChinese(cloud);
       setNames(done.names);
       const lines = [];
@@ -190,6 +235,8 @@ export function MenuLanguagesDialog({
     setBusy("publish");
     say(null);
     try {
+      // The name in a box when Publish is pressed is the one guests read: its saving is waited for.
+      if (!(await allSaved())) return;
       setNames(await publishMenuNames(cloud, language));
       say(t("langPublished"));
       void loadSettings();
@@ -205,6 +252,7 @@ export function MenuLanguagesDialog({
     setBusy("discard");
     say(null);
     try {
+      if (!(await allSaved())) return;
       setNames(await discardMenuNames(cloud, language));
       setDiscarding(false);
       say(t("langDiscarded"));
@@ -212,17 +260,6 @@ export function MenuLanguagesDialog({
       fail(caught);
     } finally {
       setBusy(null);
-    }
-  };
-
-  const save = async (name: MenuName, value: string) => {
-    if (!language || locked) return;
-    try {
-      const changed = await setMenuName(cloud, language, name.key, value);
-      setNames((list) => (list ? withName(list, changed) : list));
-      say(t("langSaved"));
-    } catch (caught) {
-      fail(caught);
     }
   };
 
@@ -261,7 +298,8 @@ export function MenuLanguagesDialog({
             onFill={() => void fill()}
             onPublish={() => void publish()}
             onDiscard={() => void discard()}
-            onSave={(name, value) => void save(name, value)}
+            unsaved={unsaved}
+            onSave={(name, value) => void saveName(name.key, value)}
           />
         ) : settings ? (
           <>
@@ -338,6 +376,7 @@ function LanguageNames({
   onFill,
   onPublish,
   onDiscard,
+  unsaved,
   onSave,
 }: {
   language: MenuLanguage;
@@ -352,6 +391,7 @@ function LanguageNames({
   onFill: () => void;
   onPublish: () => void;
   onDiscard: () => void;
+  unsaved: Record<string, string>;
   onSave: (name: MenuName, value: string) => void;
 }) {
   const { t } = useI18n();
@@ -430,6 +470,7 @@ function LanguageNames({
                   name={name}
                   language={language}
                   locked={locked}
+                  unsaved={unsaved[name.key]}
                   onSave={(value) => onSave(name, value)}
                 />
               ))}
@@ -445,22 +486,25 @@ function NameRow({
   name,
   language,
   locked,
+  unsaved,
   onSave,
 }: {
   name: MenuName;
   language: MenuLanguage;
   locked: boolean;
+  /** What was typed here and did not save: it stays in the box (DAN-211, text 89). */
+  unsaved?: string;
   onSave: (value: string) => void;
 }) {
   const { t } = useI18n();
-  const [value, setValue] = useState(shownName(name));
+  const [value, setValue] = useState(unsaved ?? shownName(name));
   const removed = name.draft === "";
   const status = removed ? t("langStatusRemoved") : t(name.status === "missing" ? "langStatusMissing" : name.status === "draft" ? "langStatusDraft" : "langStatusPublished");
   const commit = () => {
-    if (value.trim() !== shownName(name)) onSave(value);
+    if (value.trim() !== shownName(name) || unsaved != null) onSave(value);
   };
   return (
-    <li className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center sm:gap-x-3" data-testid="menu-name" data-key={name.key} data-status={name.status}>
+    <li className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center sm:gap-x-3" data-testid="menu-name" data-key={name.key} data-status={name.status} data-unsaved={unsaved != null ? "true" : "false"}>
       <div className="min-w-0">
         <p className={`break-words ${name.fromChinese ? "font-zh" : ""}`} data-testid="menu-name-text">
           {name.text}
@@ -485,7 +529,15 @@ function NameRow({
           className="field"
           data-testid="menu-name-input"
         />
-        <span className="flex flex-wrap items-center gap-2">
+        {unsaved != null ? (
+          <span className="flex flex-wrap items-center gap-2" role="alert" data-testid="menu-name-unsaved">
+            <span className="type-hint text-accent-ink">{t("langNotSaved")}</span>
+            <Button type="button" variant="neutral" onClick={() => onSave(value)} data-testid="menu-name-save-again">
+              {t("langSaveAgain")}
+            </Button>
+          </span>
+        ) : null}
+        <span className={unsaved != null ? "hidden" : "flex flex-wrap items-center gap-2"}>
           <Pill tone={name.status === "draft" ? "accent" : "quiet"} data-testid="menu-name-status">
             {status}
           </Pill>

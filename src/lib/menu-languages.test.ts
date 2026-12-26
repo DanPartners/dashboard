@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { copyFor, type CopyKey } from "./i18n";
 import {
+  settleNames,
   danDrafts,
   fillSimplifiedChinese,
   filterNames,
@@ -169,5 +170,35 @@ describe("Menu languages (DAN-137)", () => {
     expect(bodies[0].variables).toEqual({});
     await setMenuName(cloud, "fr", "en|Large", "  Grand  ");
     expect(bodies[1].variables).toEqual({ l: "fr", k: "en|Large", n: "Grand" });
+  });
+});
+
+describe("Publish waits for the names being saved (DAN-211, text 89)", () => {
+  it("waits for every save under way before anything else, and says all are saved", async () => {
+    const order: string[] = [];
+    let answer: (saved: boolean) => void = () => {};
+    const underWay = new Promise<boolean>((resolve) => (answer = resolve)).then((saved) => {
+      order.push("saved");
+      return saved;
+    });
+    const settled = settleNames(() => [underWay], () => [], async () => true).then((left) => {
+      order.push("publish");
+      return left;
+    });
+    answer(true);
+    expect(await settled).toBeNull();
+    expect(order).toEqual(["saved", "publish"]);
+  });
+
+  it("tries a name that did not save once more, and names the first box that still is not saved", async () => {
+    const tried: string[] = [];
+    const retry = async (key: string, value: string) => {
+      tried.push(`${key}=${value}`);
+      return key !== "item:81";
+    };
+    const unsaved = (): [string, string][] => [["item:80", "炒饭"], ["item:81", "鸡蛋炒饭"]];
+    expect(await settleNames(() => [Promise.resolve(false)], unsaved, retry)).toBe("item:81");
+    expect(tried).toEqual(["item:80=炒饭", "item:81=鸡蛋炒饭"]);
+    expect(await settleNames(() => [], unsaved, async () => true)).toBeNull();
   });
 });

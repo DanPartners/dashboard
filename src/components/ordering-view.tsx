@@ -166,7 +166,7 @@ export function BankFields({ bank, onChange }: { bank: BankDetails; onChange: (b
 /**
  * Whether customers see the estimated wait on their order's page (DAN-58):
  * about how long, and how many orders are ahead, learned from the orders
- * moved on to the last column. Saved at once, like open and closed, and off
+ * that became ready in the past 30 minutes (DAN-211, text 82). Saved at once, like open and closed, and off
  * until the owner turns it on. A cloud from before has no such switch, so
  * none is shown.
  */

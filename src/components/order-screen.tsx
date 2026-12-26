@@ -17,7 +17,7 @@ import { formatPence, orderLabel, primaryName, secondaryName } from "@/lib/forma
 import { listTime } from "@/lib/history";
 import { messageForError, useI18n, type CopyKey } from "@/lib/i18n";
 import { applyEdit, cancelPlan, courierBooked, editedBy, newLines, paidDifference, type OrderEdit, type OrderEditInput } from "@/lib/order-edit";
-import { isPaidInPerson, isToPay } from "@/lib/paying";
+import { isPaidInPerson, isToPay, owesAtCollected } from "@/lib/paying";
 import { chosen, lineSignature, lineTotal, optionsFor } from "@/lib/pricing";
 import { isAccepting } from "@/lib/printing";
 import { lineDetails } from "@/lib/ticket";
@@ -39,7 +39,8 @@ import { cancelLines } from "./refund-note";
 import { WithReference } from "./with-reference";
 import { PayButtons } from "./pay-buttons";
 import { PrintButton, printOrder } from "./print-ticket";
-import { Button, buttonClass, CornerSpace, IconButton, OtherName, PageTitle } from "./ui";
+import { CollectedAsk } from "./collected-ask";
+import { Button, buttonClass, CornerSpace, Dialog, IconButton, OtherName, PageTitle } from "./ui";
 
 /**
  * The pages of one order (RK, 30 Nov 2026, DAN-77): the order itself first,
@@ -769,22 +770,33 @@ function MoveTicket({ order, onMoved }: { order: Order; onMoved: (order: Order) 
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
   const to = chosen && chosen !== here ? chosen : "";
 
-  const move = () => {
+  // To Completed while an order to collect is still to pay: the money is asked about once (DAN-211, text 71).
+  const [askingPaid, setAskingPaid] = useState(false);
+  const owes = board.columns.find((column) => column.id === to)?.role === "completed" && owesAtCollected(order);
+  const move = (paid = false) => {
     if (!to) return;
     setBusy(true);
     setMessage(null);
     // Moving a New order on accepts it: on a device set to print what it accepts, its ticket prints (DAN-107).
     const printing = shop.persisted.printOnAccept && isAccepting(board, order, to);
-    shop
-      .moveOrderTo(order, to)
+    (paid ? shop.markOrderPaid(order.id) : Promise.resolve(order))
+      .then((now) => {
+        // Paid, whatever becomes of the move: the page shows it.
+        if (paid) onMoved(now);
+        return shop.moveOrderTo(now, to);
+      })
       .then((moved) => {
+        setAskingPaid(false);
         setChosen("");
         setMessage({ text: t("moveDone"), failed: false });
         onMoved(moved);
         if (printing) printOrder(moved);
       })
       .catch((error: unknown) => setMessage({ text: messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined), failed: true }))
-      .finally(() => setBusy(false));
+      .finally(() => {
+        setBusy(false);
+        setAskingPaid(false);
+      });
   };
 
   return (
@@ -805,9 +817,21 @@ function MoveTicket({ order, onMoved }: { order: Order; onMoved: (order: Order) 
             ))}
           </select>
         </label>
-        <Button variant="neutral" busy={busy} why={!to && t("whyMoveTo")} onClick={move}>
+        <Button variant="neutral" busy={busy} why={!to && t("whyMoveTo")} onClick={() => (owes ? setAskingPaid(true) : move())}>
           {t("moveGo")}
         </Button>
+        {askingPaid && owes ? (
+          <Dialog
+            open
+            title={`${orderLabel(order.number, t("numberWaiting"))} · ${t("moveGo")}`}
+            onClose={() => {
+              if (!busy) setAskingPaid(false);
+            }}
+            data-testid="collected-confirm"
+          >
+            <CollectedAsk order={order} busy={busy} onAnswer={(paid) => move(paid)} onCancel={() => setAskingPaid(false)} />
+          </Dialog>
+        ) : null}
         {message ? (
           <p className={`type-hint ${message.failed ? "text-accent-ink" : "text-ink-soft"}`} role={message.failed ? "alert" : "status"} data-testid="move-status">
             {message.text}

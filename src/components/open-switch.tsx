@@ -4,11 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { isDanError } from "@/lib/errors";
+import { getTablesNow, tablesAtClosing } from "@/lib/floor";
 import { kindOf } from "@/lib/flows";
-import { formatClock } from "@/lib/format";
+import { formatClock, formatPence } from "@/lib/format";
 import { messageForError, useI18n } from "@/lib/i18n";
 import { isLateInTheUk } from "@/lib/late-food";
 import { notYetWords } from "@/lib/setup-next";
+import { fullNow } from "@/lib/ordering";
 import { useScreenOn } from "@/lib/screen-on";
 import { sellsFood } from "@/lib/shop-capabilities";
 import { useShop } from "@/lib/shop-context";
@@ -19,7 +21,7 @@ import { isVisitor } from "@/lib/visitor";
 import { Collapse } from "@/stageshow/kit/motion/Collapse";
 import { Roll } from "@/stageshow/kit/motion/Roll";
 import { useTerms } from "./terms-provider";
-import { Button, CornerSpace, Switch } from "./ui";
+import { Button, CornerSpace, Dialog, Switch } from "./ui";
 
 /**
  * Open and closed (DAN-88). Open, customers can order online and at a table;
@@ -105,6 +107,8 @@ export function OpenSwitch({ place }: { place: "menu" | "phone" | "settings" }) 
   const pathname = usePathname();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // Closing ends every table: the tables that would lose something, asked about first (DAN-275).
+  const [atTables, setAtTables] = useState<ReturnType<typeof tablesAtClosing> | null>(null);
   if (!opening || !shown) return null;
   if (day && !day.canOrder) {
     return (
@@ -122,12 +126,24 @@ export function OpenSwitch({ place }: { place: "menu" | "phone" | "settings" }) 
       </div>
     );
   }
-  const flip = () => {
+  const send = (work: Promise<unknown>) => {
     setBusy(true);
     setProblem(null);
-    void (opening.open ? shop.setOpen(false) : openShop())
+    void work
       .catch((error: unknown) => setProblem(messageForError(isDanError(error) ? error.code : undefined, t, error instanceof Error ? error.message : undefined)))
       .finally(() => setBusy(false));
+  };
+  const session = shop.persisted.session;
+  const flip = () => {
+    if (!opening.open) return send(openShop());
+    // Tables that have items not sent, or still have to pay, are named before the shop closes (DAN-275). Tables that cannot be read are not asked about.
+    send(
+      (session?.cloudUrl && session.cloudToken ? getTablesNow({ url: session.cloudUrl, token: session.cloudToken }).catch(() => []) : Promise.resolve([])).then(async (tables) => {
+        const found = tablesAtClosing(tables);
+        if (found.ordering > 0 || found.owing > 0) setAtTables(found);
+        else await shop.setOpen(false);
+      }),
+    );
   };
   return (
     <div className={place === "phone" ? "mt-3" : ""} data-testid={`open-switch-${place}`} data-open={opening.open ? "true" : "false"}>
@@ -139,9 +155,9 @@ export function OpenSwitch({ place }: { place: "menu" | "phone" | "settings" }) 
           {place === "settings" ? (
             <span className="block type-hint text-ink-soft">{t("shopOpenHint")}</span>
           ) : (
-            // Open, it says that customers can order only when the cloud says they can.
+            // Open, it says that customers can order only when the cloud says they can, and not while a limit turns some away (DAN-265).
             <span className="block type-hint text-balance text-ink-soft" data-testid="open-switch-says">
-              {opening.open ? (day ? t("shopOpenSays") : null) : t("shopClosedSays")}
+              {opening.open ? (day && fullNow(opening).length === 0 ? t("shopOpenSays") : null) : t("shopClosedSays")}
             </span>
           )}
         </span>
@@ -157,6 +173,35 @@ export function OpenSwitch({ place }: { place: "menu" | "phone" | "settings" }) 
         <p role="alert" className="mt-1 type-hint text-accent-ink">
           {problem}
         </p>
+      ) : null}
+      {atTables ? (
+        <Dialog open title={t("closeShopYes")} onClose={() => setAtTables(null)} data-testid="close-shop-ask">
+          <div className="space-y-stack">
+            {atTables.ordering > 0 ? (
+              <p data-testid="close-shop-ordering">{atTables.ordering === 1 ? t("closeShopOrderingOne") : t("closeShopOrdering").replace("{n}", String(atTables.ordering))}</p>
+            ) : null}
+            {atTables.owing > 0 ? (
+              <p data-testid="close-shop-owing">
+                {(atTables.owing === 1 ? t("closeShopOwingOne") : t("closeShopOwing").replace("{n}", String(atTables.owing))).replace("{total}", formatPence(atTables.owingPence))}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap gap-3">
+              <Button
+                type="button"
+                onClick={() => {
+                  setAtTables(null);
+                  send(shop.setOpen(false));
+                }}
+                data-testid="close-shop-yes"
+              >
+                {t("closeShopYes")}
+              </Button>
+              <Button type="button" variant="neutral" onClick={() => setAtTables(null)} data-testid="close-shop-no">
+                {t("closeShopNo")}
+              </Button>
+            </div>
+          </div>
+        </Dialog>
       ) : null}
       {/* Said once on each device, the first time the shop is open there (DAN-211, text 41). */}
       {opening.open && !shop.persisted.keepOpenTold && !isVisitor(shop.persisted.session) ? (

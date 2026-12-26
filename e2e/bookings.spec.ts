@@ -176,18 +176,21 @@ test("the floor plan shows the next booking and seats it", async ({ page }) => {
 test("with table service off, a booking to come is seated without opening its table, and Change is not offered", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const shop = await bookingShop(page, "tableoff");
-  // Tomorrow, so the booking is still to come whenever the test runs. Dan picks T2 for 3.
-  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  // In a quarter of an hour or two, so the booking is still to come and can be seated: the cloud seats one on its own day, or from two hours before its start. Dan picks T2 for 3.
+  const quarter = 15 * 60 * 1000;
+  const start = new Date(Math.ceil(Date.now() / quarter) * quarter + quarter);
+  const londonDay = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(date);
   await cloudGraphql(
     page.request,
     "mutation($i: BookingInput!) { makeBooking(input: $i) { id } }",
-    { i: { name: "Katherine Johnson", phone: "07700 900654", party: 3, start: `${tomorrow}T19:00:00Z` } },
+    { i: { name: "Katherine Johnson", phone: "07700 900654", party: 3, start: start.toISOString() } },
     shop.token,
   );
   await tableService(page.request, shop, false);
   await page.reload();
   await expect(page.getByTestId("bookings-table-off")).toBeVisible();
-  await page.getByTestId("bookings-next").click();
+  // Just before midnight it is tomorrow's.
+  if (londonDay(start) !== londonDay(new Date())) await page.getByTestId("bookings-next").click();
   const row = page.getByTestId("booking-row");
   await expect(row).toContainText("Katherine Johnson");
   await expect(row).toContainText("T2");

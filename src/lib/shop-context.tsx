@@ -8,7 +8,7 @@ import { DanError, isDanError } from "./errors";
 import { settle, soldOutOn, type GaveBack } from "./back-on-sale";
 import { formatPence, fulfilmentLabel, orderLabel } from "./format";
 import { english } from "./i18n";
-import { historyPage, type OrderHistoryFilter, type OrderPage } from "./history";
+import { historyPage, tellOrderChanged, type OrderHistoryFilter, type OrderPage } from "./history";
 import type { OrderEdit, OrderEditInput } from "./order-edit";
 import { GraphQLDanClient, orderFields, pingServer, uploadLogo, uploadMenuPhoto, type CourierAction } from "./graphql-client";
 import { same } from "./own-changes";
@@ -966,6 +966,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const end = endpointFor(getSnapshot().session);
         if (!end) throw new Error("Sign in first.");
         const paid = showOrder(await new GraphQLDanClient(end.url, end.token).markOrderPaid(id));
+        // The list's row takes it, too: an order older than the board's is in no live list (DAN-211, text 67).
+        tellOrderChanged(paid);
         await reread();
         return paid;
       },

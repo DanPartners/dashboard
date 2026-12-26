@@ -2,7 +2,7 @@
 
 import { ArrowDown, ArrowUp, Clock, Image as ImageIcon } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { askLeave, saveHeld, type Held } from "@/lib/unsaved";
 import { countDrafts, descriptionTooLong, itemNumber, nameTooLong, publishPatch, withCount } from "@/lib/drafts";
 import { whyNotMarked } from "@/lib/back-on-sale";
@@ -27,6 +27,7 @@ import { fromOptionRows, OptionsEditor, toOptionRows, type GroupRow } from "./op
 import { Button, buttonClass, Dialog, IconButton, PageTitle, Pill, Segment, Segmented, SelectField, TextField, Toggle } from "./ui";
 import { ImportedDraftReview } from "./imported-drafts";
 import { MenuImportDialog } from "./menu-import-dialog";
+import { idleReading, readingNow, subscribeReading } from "@/lib/menu-import";
 import { MenuLanguagesDialog } from "./menu-languages-dialog";
 import { MenuWays } from "./menu-ways";
 import { getMenuLanguages, LANGUAGE_NAME, languagesMissing, newNames, type MenuLanguage, type NameFilter } from "@/lib/menu-languages";
@@ -86,6 +87,8 @@ export function MenuBoard() {
     if (asked && !up) window.history.replaceState(null, "", window.location.pathname);
   }, [asked, up]);
   const [importNote, setImportNote] = useState<string | null>(null);
+  // A reading that failed while its window was away is told on the page (DAN-211, text 85).
+  const readFailedAway = useSyncExternalStore(subscribeReading, readingNow, idleReading).state === "failed" && !importing;
   const [notice, setNotice] = useState<string | null>(null);
   // After a new or renamed item (DAN-137): the languages switched on still missing names, for the owner to type.
   const [missing, setMissing] = useState<MenuLanguage[]>([]);
@@ -166,7 +169,7 @@ export function MenuBoard() {
           </Button>
         </div>
       ) : null}
-      {visitor ? null : <ImportedDraftReview notice={importNote} />}
+      {visitor ? null : <ImportedDraftReview notice={importNote} problem={readFailedAway ? t("importReadFailed") : null} />}
       {visitor ? null : (
         <div className="mb-4 flex flex-wrap gap-2" data-testid="menu-tools">
           {categories.length > 0 ? (
