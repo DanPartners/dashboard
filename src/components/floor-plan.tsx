@@ -48,6 +48,7 @@ import {
   type TableNow,
   type Tile,
   type WaitingCall,
+  tableNameParts,
 } from "@/lib/floor";
 import { placeBeside, tableBrief } from "@/lib/floor-layout";
 import { percentOf, piecesIn, roomRects, type RoomTable } from "@/lib/floor-room";
@@ -573,6 +574,11 @@ function TableTile({
         .replace("{time}", londonTime(booking.booking.start))
         .replace("{n}", String(booking.booking.party))
     : null;
+  const nameParts = tableNameParts(now.name);
+  const owes = now.toPayPence > 0;
+  // The sum carries the words, except where a card or a bank transfer is said in its place.
+  const sumSaysIt = !card && !bank && now.orderIds.length > 0;
+  const [toPayBefore, toPayAfter] = t("floorToPaySum").split("{sum}");
   return (
     <button
       type="button"
@@ -605,8 +611,10 @@ function TableTile({
           t(now.busy ? "floorBusy" : "floorFree")
         )}
       </span>
-      <span className="max-w-full truncate font-display text-[clamp(0.85rem,1.5vw,1.35rem)] leading-none tabular-nums" data-testid="floor-table-name">
-        {now.name}
+      {/* Too long for its table, a name keeps its last part whole, the part that differs: "Wi… 3" (DAN-211, text 32). */}
+      <span className="flex max-w-full font-display text-[clamp(0.85rem,1.5vw,1.35rem)] leading-none tabular-nums" data-testid="floor-table-name">
+        <span className="min-w-0 truncate">{nameParts.start}</span>
+        {nameParts.last ? <span className="shrink-0 whitespace-pre">{nameParts.last}</span> : null}
       </span>
       {booking && booked && !now.busy ? (
         <span
@@ -635,8 +643,19 @@ function TableTile({
           </span>
         </>
       ) : now.orderIds.length > 0 ? (
-        <span className="mt-1 text-[clamp(0.625rem,0.9vw,0.8125rem)] leading-none tabular-nums" data-testid="floor-table-total">
-          {formatPence(now.totalPence)}
+        // While something is to pay, that sum takes the total's place: "£3.90 to pay", the words only where the table has room (DAN-211, text 32).
+        <span className="mt-1 text-[clamp(0.625rem,0.9vw,0.8125rem)] leading-none tabular-nums">
+          {owes && toPayBefore ? (
+            <span className="sr-only @min-[4.5rem]:not-sr-only" data-testid="floor-table-to-pay">
+              {toPayBefore}
+            </span>
+          ) : null}
+          <span data-testid="floor-table-total">{formatPence(owes ? now.toPayPence : now.totalPence)}</span>
+          {owes && toPayAfter ? (
+            <span className="sr-only @min-[4.5rem]:not-sr-only" data-testid="floor-table-to-pay">
+              {toPayAfter}
+            </span>
+          ) : null}
         </span>
       ) : null}
       {paying && !card ? <span className="mt-1 text-[clamp(0.625rem,0.9vw,0.8125rem)] leading-none font-semibold">{t("floorPaying")}</span> : null}
@@ -646,7 +665,7 @@ function TableTile({
         </span>
       ) : null}
       {/* Said in words too where the table is big enough for them, so red is not the only sign. */}
-      {now.toPayPence > 0 ? (
+      {owes && !sumSaysIt ? (
         <span className="sr-only @min-[4.5rem]:not-sr-only @min-[4.5rem]:mt-0.5 @min-[4.5rem]:text-[clamp(0.625rem,0.9vw,0.8125rem)] @min-[4.5rem]:leading-none" data-testid="floor-table-to-pay">
           {t("floorToPay")}
         </span>

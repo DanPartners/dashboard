@@ -542,3 +542,16 @@ export function onFloorPlan(listener: Listener): () => void {
     listeners.delete(listener);
   };
 }
+
+/**
+ * A table's name for its tile (DAN-211, text 32): the last part, the one that
+ * tells "Window 1" from "Window 2", is shown whole, and only the start is cut
+ * to the room that is left. A name of one word, or one whose last part is
+ * itself a long word, is cut at its end as before.
+ */
+export function tableNameParts(name: string): { start: string; last: string } {
+  const found = /^(.*\S)([ -]+)(\S+)$/.exec(name.trim());
+  if (!found || [...found[3]].length > 3) return { start: name, last: "" };
+  // The hyphen stays with the last part, a space is kept before it.
+  return { start: found[1], last: `${found[2].includes("-") ? "-" : " "}${found[3]}` };
+}

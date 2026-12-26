@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isDanError } from "./errors";
-import { CALL_WORDS, EMPTY_PLAN, TABLE_CALL_KINDS, addTables, cardsOf, counts, guestName, liveNow, minutesSince, moveTargets, newCalls, openCollection, partyNow, payingByCard, planInput, removeArea, roomChoices, roomTiles, sections, sinceLabel, sittingQuestion, tablesAtClosing, waitingCalls, type FloorPlan, type TableNow, type TableSessionNow } from "./floor";
-import { copyFor } from "./i18n";
+import { CALL_WORDS, EMPTY_PLAN, TABLE_CALL_KINDS, addTables, cardsOf, counts, guestName, liveNow, minutesSince, moveTargets, newCalls, openCollection, partyNow, payingByCard, planInput, removeArea, roomChoices, roomTiles, sections, sinceLabel, sittingQuestion, tableNameParts, tablesAtClosing, waitingCalls, type FloorPlan, type TableNow, type TableSessionNow } from "./floor";
+import { copyFor, english, messageForError } from "./i18n";
 import type { Order } from "./types";
 
 const plan: FloorPlan = {
@@ -348,5 +348,29 @@ describe("the party at a table now, apart from an earlier one (DAN-211, text 71)
     expect(partyNow(table)).toEqual({ orderIds: ["b", "c"], toPayPence: 310, beforePence: 810, part: "NOW" });
     // An earlier order that is paid and not served yet: nothing "From before" to pay, and still not this party's.
     expect(partyNow({ ...table, toPayPence: 310, before: { orderIds: ["a"], toPayPence: 0 } })).toEqual({ orderIds: ["b", "c"], toPayPence: 310, beforePence: 0, part: "NOW" });
+  });
+});
+
+describe("a table's name on its tile (DAN-211, text 32)", () => {
+  it("keeps the last part whole, the part that differs", () => {
+    expect(tableNameParts("Window 3")).toEqual({ start: "Window", last: " 3" });
+    expect(tableNameParts("Terrace 12")).toEqual({ start: "Terrace", last: " 12" });
+    expect(tableNameParts("Bar-2")).toEqual({ start: "Bar", last: "-2" });
+    expect(tableNameParts("\u7A97\u908A 3")).toEqual({ start: "\u7A97\u908A", last: " 3" });
+  });
+
+  it("cuts a name of one word, or one that ends in a long word, as before", () => {
+    expect(tableNameParts("12")).toEqual({ start: "12", last: "" });
+    expect(tableNameParts("Conservatory")).toEqual({ start: "Conservatory", last: "" });
+    expect(tableNameParts("Big window")).toEqual({ start: "Big window", last: "" });
+  });
+});
+
+describe("a floor plan that would take off a table guests have joined (DAN-211, text 32)", () => {
+  it("names the table the cloud names, in the owner's language", () => {
+    const said = "Guests are at table Window 3 now. Close the table first. Window 3 \u865F\u67B1\u73FE\u6709\u5BA2\u4EBA\uFF0C\u8ACB\u5148\u95DC\u67B1\u3002";
+    expect(messageForError("table_in_use", english, said)).toBe("Guests are at table Window 3 now. Close the table first.");
+    expect(messageForError("table_in_use", (key) => copyFor("zh-Hant", key), said)).toBe("Window 3 \u865F\u67B1\u73FE\u6709\u5BA2\u4EBA\uFF0C\u8ACB\u5148\u95DC\u67B1\u3002");
+    expect(messageForError("table_in_use", english)).toBe("Guests are at a table now. Close the table first.");
   });
 });

@@ -79,7 +79,8 @@ test("the owner lays out the tables; each shows how it is doing live, with its o
   await tableOrder(page.request, shop, "9", "paid");
   const collection = await counterOrder(page.request, shop, { name: "Amy", pay: "paid" });
   await expect(tile(page, "2")).toHaveAttribute("data-busy", "true");
-  await expect(tile(page, "2").getByTestId("floor-table-total")).toHaveText(pounds(due.totalPence + paid.totalPence));
+  // What is still to pay stands in the total's place (DAN-211, text 32).
+  await expect(tile(page, "2").getByTestId("floor-table-total")).toHaveText(pounds(due.totalPence));
   await expect(tile(page, "2")).toHaveAttribute("data-to-pay", "true");
   await expect(tile(page, "2").getByTestId("floor-table-state")).toHaveText(/^Busy · \d+ min$/);
   await expect(tile(page, "5")).toHaveAttribute("data-to-pay", "true");

@@ -1385,6 +1385,8 @@ const en = {
   floorBusy: "Busy",
   floorFree: "Free",
   floorToPay: "To pay",
+  // What a table still owes, on its tile in place of the total (DAN-211, text 32).
+  floorToPaySum: "{sum} to pay",
   floorPaid: "Paid",
   floorSubtotal: "Subtotal",
   floorBill: "Bill",
@@ -1613,7 +1615,7 @@ const en = {
   floorLayoutSquare: "Square",
   floorLayoutCopy: "Copy",
   floorLayoutDelete: "Delete",
-  floorLayoutBusy: "This table has open orders, so it stays.",
+  floorLayoutBusy: "This table is in use, so it stays.",
   floorLayoutPiece: "Piece",
   floorLayoutBar: "Bar",
   floorLayoutKitchen: "Kitchen",
@@ -1697,6 +1699,9 @@ const en = {
   errSameArea: "Two areas have the same name. Give each its own.",
   errBadArea: "Give each area a name of up to 24 characters.",
   errTableBusy: "That table has open orders. Move them to another table or finish them first.",
+  // Guests have joined a table that the saved floor plan would take off (DAN-211, text 32).
+  errTableInUse: "Guests are at table {name} now. Close the table first.",
+  errTableInUseAny: "Guests are at a table now. Close the table first.",
   errTotalChanged: "The table’s bill changed just now. Look at the total again.",
   errNothingToPay: "This table has nothing to pay.",
   errNotOnPlan: "Choose a table on the floor plan.",
@@ -3661,6 +3666,7 @@ const zhHant: { [K in CopyKey]: string } = {
   floorBusy: "使用中",
   floorFree: "空枱",
   floorToPay: "未付款",
+  floorToPaySum: "未付 {sum}",
   floorPaid: "已付款",
   floorSubtotal: "小計",
   floorBill: "帳單",
@@ -3888,7 +3894,7 @@ const zhHant: { [K in CopyKey]: string } = {
   floorLayoutSquare: "方形",
   floorLayoutCopy: "複製",
   floorLayoutDelete: "刪除",
-  floorLayoutBusy: "這張枱仍有未完成的單，不能刪除。",
+  floorLayoutBusy: "這張枱使用中，不能刪除。",
   floorLayoutPiece: "物件",
   floorLayoutBar: "吧枱",
   floorLayoutKitchen: "廚房",
@@ -3972,6 +3978,8 @@ const zhHant: { [K in CopyKey]: string } = {
   errSameArea: "有兩個區域同名，請分別命名。",
   errBadArea: "請為每個區域命名，最多 24 個字。",
   errTableBusy: "這張枱仍有未完成的單。請先轉枱或完成這些單。",
+  errTableInUse: "{name} 號枱現有客人，請先關枱。",
+  errTableInUseAny: "有枱現有客人，請先關枱。",
   errTotalChanged: "賬單剛剛有變，請再看一次總額。",
   errNothingToPay: "這張枱沒有未付款項。",
   errNotOnPlan: "請選擇枱位圖上的枱。",
@@ -4573,7 +4581,11 @@ export function messageForError(code: string | undefined, t: (key: CopyKey) => s
   // Tables typed for the floor plan (DAN-300): what was typed is named, in the owner's language.
   const part = code === "table_range" || code === "table_name" ? /^"(.+)" (?:runs|is not)/.exec(fallback ?? "") : null;
   if (part) return t(code === "table_range" ? "errTableRange" : "errTableName").replace("{part}", () => part[1]);
+  // Guests have joined a table the plan would take off (DAN-211, text 32): the cloud names the table in its English sentence.
+  const inUse = code === "table_in_use" ? /^Guests are at table (.+?) now\./.exec(fallback ?? "") : null;
+  if (inUse) return t("errTableInUse").replace("{name}", () => inUse[1]);
   const map: Partial<Record<string, CopyKey>> = {
+    table_in_use: "errTableInUseAny",
     too_many_tables: "errTooManyTables",
     address_https: "errAddressHttps",
     address_sign_in: "errAddressSignIn",
